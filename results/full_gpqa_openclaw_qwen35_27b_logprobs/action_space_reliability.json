@@ -1,0 +1,18 @@
+{
+  "run_id": "full_gpqa_openclaw_qwen35_27b_logprobs",
+  "metrics": {
+    "num_samples": 1,
+    "expected_sample_count": 198,
+    "written_records": 92,
+    "valid_scored": 41,
+    "observed_valid_accuracy": 0.0,
+    "expected_sample_accuracy": 0.0,
+    "coverage": 0.46464646464646464,
+    "missing_samples": 106,
+    "error_records": 51,
+    "pass_at_k": 0.0,
+    "avg_at_k": 0.0,
+    "pass_power_k_available": false,
+    "pass_power_k": null
+  }
+}
