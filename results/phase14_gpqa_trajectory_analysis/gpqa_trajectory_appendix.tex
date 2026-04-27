@@ -1,0 +1,61 @@
+\section{Harness-Induced Action Ecology}
+
+This appendix analyzes GPQA-Diamond Qwen3.5 trajectories across DirectLLM, OpenClaw, OpenCode, and ZeroClaw using persisted ResultStore artifacts only.
+DirectLLM is a non-agentic direct baseline: it contributes reasoning and answer rows, but no tool-use, verification, or recovery claims are inferred beyond its stored text.
+
+\subsection{Action-Intent Grammar}
+
+The canonical action grammar is \(A = \{plan, reason, tool\_use, verify, recover, answer\}\).
+Harness-specific operations are projected into one non-overlapping canonical action per event; search, shell, python, and browser usage remain tool-subtype annotations.
+
+\subsection{Extraction Protocol}
+
+Rows are extracted offline from task JSONs, JSONL records, normalized trace artifacts, trajectory fields, and raw text fallbacks.
+Duplicate task/sample records are normalized before extraction, preferring scorer-aware valid-scored records when available.
+
+\subsection{Outcome-Conditioned Macro Analysis}
+
+\begin{tabular}{llll}
+Harness & Run ID & Expected & Valid-scored \\
+\hline
+directllm & phase9\_directllm\_gpqa\_diamond\_qwen35\_27b\_logprobs & 198 & 198 \\
+openclaw & full\_gpqa\_v2\_openclaw\_qwen35\_27b\_logprobs & 198 & 198 \\
+opencode & full\_gpqa\_v2\_opencode\_qwen35\_27b\_logprobs & 198 & 193 \\
+zeroclaw & full\_gpqa\_v2\_zeroclaw\_qwen35\_27b\_logprobs & 198 & 182 \\
+\end{tabular}
+
+Metric families: \texttt{DeltaVerifyShare}, \texttt{DeltaToolUseShare}, \texttt{AnswerAfterVerificationRate}, \texttt{ErrorRecoveryRate}, \texttt{PrematureAnswerRate}, \texttt{MotifOutcomeLift}, \texttt{FailureCostRatio}.
+Sequence count: 792; valid-scored sequence count: 771.
+
+\subsection{Micro Trajectory Case Studies}
+
+\begin{itemize}
+\item \texttt{directllm} / \texttt{gpqa\_0}: score=valid\_scored, correct=True, motifs=premature\_answer.
+\item \texttt{directllm} / \texttt{gpqa\_10}: score=valid\_scored, correct=False, motifs=premature\_answer.
+\item \texttt{openclaw} / \texttt{gpqa\_10}: score=valid\_scored, correct=True, motifs=verification\_circuit, premature\_answer, tool\_grounded\_reasoning.
+\item \texttt{openclaw} / \texttt{gpqa\_59}: score=valid\_scored, correct=False, motifs=premature\_answer.
+\item \texttt{opencode} / \texttt{gpqa\_50}: score=valid\_scored, correct=True, motifs=verification\_circuit, premature\_answer, tool\_grounded\_reasoning.
+\item \texttt{opencode} / \texttt{gpqa\_10}: score=valid\_scored, correct=False, motifs=verification\_circuit, premature\_answer, tool\_grounded\_reasoning.
+\item \texttt{zeroclaw} / \texttt{gpqa\_80}: score=valid\_scored, correct=True, motifs=premature\_answer.
+\item \texttt{zeroclaw} / \texttt{gpqa\_111}: score=valid\_scored, correct=False, motifs=premature\_answer.
+\end{itemize}
+
+\subsection{Metrics and Control Motifs}
+
+The report emphasizes outcome-conditioned action allocation, answer-after-verification, error-recovery, premature-answer, motif-outcome lift, and failure-cost ratios.
+Pooled action distributions are diagnostics rather than headline claims.
+
+\subsection{Caveats}
+
+Backup artifacts under \texttt{results/bkp\_gpqa\_20260425/} are excluded.
+\(pass^k\) is not claimed unless repeated independent samples exist.
+Behavioral contrasts are outcome-conditioned over valid-scored records; operational failures are reported separately as readiness and failure-cost evidence.
+
+\subsection{Generated Artifacts}
+
+- \texttt{action\_events}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/action\_events.csv}
+- \texttt{case\_studies}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/case\_studies.json}
+- \texttt{chinese\_discussion}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/gpqa\_trajectory\_discussion\_zh.md}
+- \texttt{corpus\_inventory}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/corpus\_inventory.json}
+- \texttt{latex\_appendix}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/gpqa\_trajectory\_appendix.tex}
+- \texttt{trajectory\_metrics}: \texttt{results/phase14\_gpqa\_trajectory\_analysis/trajectory\_metrics.json}
