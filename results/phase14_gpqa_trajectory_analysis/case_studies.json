@@ -96,30 +96,25 @@
     {
       "run_id": "full_gpqa_v2_openclaw_qwen35_27b_logprobs",
       "harness": "openclaw",
-      "task_id": "gpqa_59",
+      "task_id": "gpqa_111",
       "sample_index": 0,
       "correct": false,
       "score_status": "valid_scored",
       "actions": [
         "answer",
         "verify",
-        "recover",
-        "recover",
         "tool_use",
-        "recover",
-        "recover",
-        "recover",
-        "tool_use",
-        "recover",
-        "recover"
+        "answer"
       ],
       "motifs": [
-        "premature_answer"
+        "verification_circuit",
+        "premature_answer",
+        "tool_grounded_reasoning"
       ],
       "evidence_snippets": [
         "You are solving expert-level science multiple-choice questions. When given a question, actively use your available tools and skills throughout your reasoning process. Do not attempt to answer purely in your head when tools can help. Use cod",
-        "This is a complex molecular biology question about SARS-CoV-2. I need to analyze each statement carefully to identify which one is incorrect. Let me break down each option: **Option A:** Discusses frameshifting rate correlation with pseudok",
-        "The first search didn't give me the specific information I need. Let me search for more specific information about each statement, particularly about: 1. Frameshifting and pseudoknot conformations 2. nsp10/nsp14-ExoN domain structure 3. ORF"
+        "This is an organic chemistry synthesis question. I need to identify the starting materials that would lead to methyl 2-propyl-1,2,4a,5,6,7,8,8a-octahydronaphthalene-1-carboxylate. Let me first understand the target molecule: - It's a methyl",
+        "Let me think through each option more carefully: **Option A: Cyclohexene and methyl 2,3-dimethylenehexanoate** - Cyclohexene is a simple alkene (dienophile) - Methyl 2,3-dimethylenehexanoate has two exocyclic double bonds - This could poten"
       ],
       "strict_label_count": 3
     },
