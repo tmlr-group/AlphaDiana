@@ -1,0 +1,5 @@
+behavioral_correct,behavioral_wrong,benchmark,corpus_label,error_records,expected_samples,harness,missing_samples,model_label,public_ref,selected_records,source_kind,status,status_counts,task_files,task_records,unavailable_reason,valid_scored
+131,67,gpqa,gpqa-openclaw-v2,0,6,openclaw,0,Qwen/Qwen3.5-27B,results/full_gpqa_v2_openclaw_qwen35_27b_logprobs,198,repo,validated_records,"{""valid_scored"": 198}",198,198,,198
+145,52,gpqa,gpqa-opencode-v2,0,1,opencode,0,Qwen/Qwen3.5-27B,results/full_gpqa_v2_opencode_qwen35_27b_logprobs,198,repo,validated_records,"{""valid_scored"": 198}",198,198,,198
+154,37,gpqa,gpqa-zeroclaw-v2,7,4,zeroclaw,0,Qwen/Qwen3.5-27B,results/full_gpqa_v2_zeroclaw_qwen35_27b_logprobs,198,repo,validated_records,"{""runtime_error"": 7, ""valid_scored"": 191}",198,198,,191
+0,0,unknown,hf-alphadiana-benchmark-results,0,0,unknown,0,Qwen/Qwen3.5-27B,T-MARS/alphadiana-benchmark-results,0,hf_synced,unavailable,{},0,0,missing run artifacts,0
