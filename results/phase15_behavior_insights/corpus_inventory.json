@@ -1,0 +1,89 @@
+[
+  {
+    "behavioral_correct": 131,
+    "behavioral_wrong": 67,
+    "benchmark": "gpqa",
+    "corpus_label": "gpqa-openclaw-v2",
+    "error_records": 0,
+    "expected_samples": 6,
+    "harness": "openclaw",
+    "missing_samples": 0,
+    "model_label": "Qwen/Qwen3.5-27B",
+    "public_ref": "results/full_gpqa_v2_openclaw_qwen35_27b_logprobs",
+    "selected_records": 198,
+    "source_kind": "repo",
+    "status": "validated_records",
+    "status_counts": {
+      "valid_scored": 198
+    },
+    "task_files": 198,
+    "task_records": 198,
+    "unavailable_reason": null,
+    "valid_scored": 198
+  },
+  {
+    "behavioral_correct": 145,
+    "behavioral_wrong": 52,
+    "benchmark": "gpqa",
+    "corpus_label": "gpqa-opencode-v2",
+    "error_records": 0,
+    "expected_samples": 1,
+    "harness": "opencode",
+    "missing_samples": 0,
+    "model_label": "Qwen/Qwen3.5-27B",
+    "public_ref": "results/full_gpqa_v2_opencode_qwen35_27b_logprobs",
+    "selected_records": 198,
+    "source_kind": "repo",
+    "status": "validated_records",
+    "status_counts": {
+      "valid_scored": 198
+    },
+    "task_files": 198,
+    "task_records": 198,
+    "unavailable_reason": null,
+    "valid_scored": 198
+  },
+  {
+    "behavioral_correct": 154,
+    "behavioral_wrong": 37,
+    "benchmark": "gpqa",
+    "corpus_label": "gpqa-zeroclaw-v2",
+    "error_records": 7,
+    "expected_samples": 4,
+    "harness": "zeroclaw",
+    "missing_samples": 0,
+    "model_label": "Qwen/Qwen3.5-27B",
+    "public_ref": "results/full_gpqa_v2_zeroclaw_qwen35_27b_logprobs",
+    "selected_records": 198,
+    "source_kind": "repo",
+    "status": "validated_records",
+    "status_counts": {
+      "runtime_error": 7,
+      "valid_scored": 191
+    },
+    "task_files": 198,
+    "task_records": 198,
+    "unavailable_reason": null,
+    "valid_scored": 191
+  },
+  {
+    "behavioral_correct": 0,
+    "behavioral_wrong": 0,
+    "benchmark": "unknown",
+    "corpus_label": "hf-alphadiana-benchmark-results",
+    "error_records": 0,
+    "expected_samples": 0,
+    "harness": "unknown",
+    "missing_samples": 0,
+    "model_label": "Qwen/Qwen3.5-27B",
+    "public_ref": "T-MARS/alphadiana-benchmark-results",
+    "selected_records": 0,
+    "source_kind": "hf_synced",
+    "status": "unavailable",
+    "status_counts": {},
+    "task_files": 0,
+    "task_records": 0,
+    "unavailable_reason": "missing run artifacts",
+    "valid_scored": 0
+  }
+]
