@@ -176,7 +176,7 @@ CMAP_WRONG = LinearSegmentedColormap.from_list("kde_wrong",
 
 ### Academic plot style
 ```python
-SKILL_DIR = Path("/home/user/academic-plot/scripts")
+SKILL_DIR = Path("/home/xxx/academic-plot/scripts")
 sys.path.insert(0, str(SKILL_DIR))
 from academic_plot import set_academic_style
 set_academic_style(font_size=18)

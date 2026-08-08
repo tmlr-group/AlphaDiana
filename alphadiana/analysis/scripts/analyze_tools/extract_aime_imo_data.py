@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "analyze_tools" / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
-AIME_DIR = Path("/data2/weikai/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1")
-IMO_DIR = Path("/data2/weikai/alphadiana_results/phase9_directllm_qwen35_27b_imo_answerbench_logprobs")
+AIME_DIR = Path("/data2/xxx/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1")
+IMO_DIR = Path("/data2/xxx/alphadiana_results/phase9_directllm_qwen35_27b_imo_answerbench_logprobs")
 
 ERROR_STATUSES = {"agent_error", "provider_error", "runtime_error", "scorer_error"}
 

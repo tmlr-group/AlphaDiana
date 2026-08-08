@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 # ─── academic-plot setup ─────────────────────────────────────────────────
-SKILL_DIR = Path("/home/user/academic-plot/scripts")
+SKILL_DIR = Path("/home/xxx/academic-plot/scripts")
 if str(SKILL_DIR) not in sys.path:
     sys.path.insert(0, str(SKILL_DIR))
 
