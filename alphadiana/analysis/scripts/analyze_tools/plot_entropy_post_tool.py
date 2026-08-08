@@ -71,10 +71,10 @@ class Setting:
 
 SETTINGS = [
     # HLE
-    Setting("HLE", "Qwen", "DirectLLM", Path("/data2/weikai/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs")),
+    Setting("HLE", "Qwen", "DirectLLM", Path("/data2/xxx/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs")),
     Setting("HLE", "Qwen", "OpenClaw", ROOT / "results/quick_260430_hle_openclaw_qwen35_27b_merged"),
-    Setting("HLE", "Qwen", "OpenCode", Path("/data3/jinbo/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01")),
-    Setting("HLE", "Qwen", "ZeroClaw", Path("/data3/jinbo/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01")),
+    Setting("HLE", "Qwen", "OpenCode", Path("/data3/xxx/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01")),
+    Setting("HLE", "Qwen", "ZeroClaw", Path("/data3/xxx/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01")),
     Setting("HLE", "Gemma", "DirectLLM", ROOT / "results/422_full/results/full_hle_directllm_gemma4_31b_logprobs"),
     Setting("HLE", "Gemma", "OpenClaw", ROOT / "results/422_full/results/full_hle_openclaw_gemma4_31b_logprobs"),
     Setting("HLE", "Gemma", "OpenCode", ROOT / "results/422_full/results/full_hle_opencode_gemma4_31b_logprobs"),
@@ -94,14 +94,14 @@ SETTINGS = [
     Setting("GPQA", "Gemma", "OpenCode", ROOT / "results/422_full/results/full_gpqa_opencode_gemma4_31b_logprobs"),
     Setting("GPQA", "Gemma", "ZeroClaw", ROOT / "results/422_full/results/full_gpqa_zeroclaw_gemma4_31b_logprobs"),
     # AIME pass@4
-    Setting("AIMEPass4", "Qwen", "DirectLLM", Path("/data2/weikai/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1_pass4")),
-    Setting("AIMEPass4", "Qwen", "OpenClaw", Path("/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_openclaw_qwen35_27b_pass4_t9300_from_20260428")),
-    Setting("AIMEPass4", "Qwen", "OpenCode", Path("/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_opencode_qwen35_27b_pass4_t9300_from_20260425")),
-    Setting("AIMEPass4", "Qwen", "ZeroClaw", Path("/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_zeroclaw_qwen35_27b_pass4_t9300_from_20260428")),
-    Setting("AIMEPass4", "Gemma", "DirectLLM", Path("/data2/weikai/results/full_aime2026_directllm_gemma4_31b_k4_logprobs")),
-    Setting("AIMEPass4", "Gemma", "OpenClaw", Path("/data2/weikai/results/quick_260503_aime2026_openclaw_gemma4_31b_8012_pass4_c1")),
-    Setting("AIMEPass4", "Gemma", "OpenCode", Path("/data2/weikai/results/full_20260503_aime2026_opencode_gemma4_31b_8012_pass4_c4")),
-    Setting("AIMEPass4", "Gemma", "ZeroClaw", Path("/data2/weikai/results/full_20260503_aime2026_zeroclaw_gemma4_31b_8011_pass4_c4")),
+    Setting("AIMEPass4", "Qwen", "DirectLLM", Path("/data2/xxx/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1_pass4")),
+    Setting("AIMEPass4", "Qwen", "OpenClaw", Path("/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_openclaw_qwen35_27b_pass4_t9300_from_20260428")),
+    Setting("AIMEPass4", "Qwen", "OpenCode", Path("/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_opencode_qwen35_27b_pass4_t9300_from_20260425")),
+    Setting("AIMEPass4", "Qwen", "ZeroClaw", Path("/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_zeroclaw_qwen35_27b_pass4_t9300_from_20260428")),
+    Setting("AIMEPass4", "Gemma", "DirectLLM", Path("/data2/xxx/results/full_aime2026_directllm_gemma4_31b_k4_logprobs")),
+    Setting("AIMEPass4", "Gemma", "OpenClaw", Path("/data2/xxx/results/quick_260503_aime2026_openclaw_gemma4_31b_8012_pass4_c1")),
+    Setting("AIMEPass4", "Gemma", "OpenCode", Path("/data2/xxx/results/full_20260503_aime2026_opencode_gemma4_31b_8012_pass4_c4")),
+    Setting("AIMEPass4", "Gemma", "ZeroClaw", Path("/data2/xxx/results/full_20260503_aime2026_zeroclaw_gemma4_31b_8011_pass4_c4")),
 ]
 
 

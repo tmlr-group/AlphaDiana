@@ -36,7 +36,7 @@ def _reg(model: str, harness: str, benchmark: str, path: str) -> None:
         RUNS[(model, harness, benchmark)] = p
 
 # --- GPQA ---
-_reg("Qwen3.5-27B",  "directllm", "GPQA", "/data2/weikai/alphadiana_results/phase9_directllm_gpqa_diamond_qwen35_27b_logprobs")
+_reg("Qwen3.5-27B",  "directllm", "GPQA", "/data2/xxx/alphadiana_results/phase9_directllm_gpqa_diamond_qwen35_27b_logprobs")
 _reg("Qwen3.5-27B",  "openclaw",  "GPQA", "results/full_gpqa_v2_openclaw_qwen35_27b_logprobs")
 _reg("Qwen3.5-27B",  "opencode",  "GPQA", "results/full_gpqa_v2_opencode_qwen35_27b_logprobs")
 _reg("Qwen3.5-27B",  "zeroclaw",  "GPQA", "results/full_gpqa_v2_zeroclaw_qwen35_27b_logprobs")
@@ -46,24 +46,24 @@ _reg("Gemma4-31B",   "opencode",  "GPQA", "results/422_full/results/full_gpqa_op
 _reg("Gemma4-31B",   "zeroclaw",  "GPQA", "results/422_full/results/full_gpqa_zeroclaw_gemma4_31b_logprobs")
 
 # --- HLE ---
-_reg("Qwen3.5-27B",  "directllm", "HLE", "/data2/weikai/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs")
+_reg("Qwen3.5-27B",  "directllm", "HLE", "/data2/xxx/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs")
 _reg("Qwen3.5-27B",  "openclaw",  "HLE", "results/quick_260430_hle_openclaw_qwen35_27b_merged")
-_reg("Qwen3.5-27B",  "opencode",  "HLE", "/data3/jinbo/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01")
-_reg("Qwen3.5-27B",  "zeroclaw",  "HLE", "/data3/jinbo/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01")
+_reg("Qwen3.5-27B",  "opencode",  "HLE", "/data3/xxx/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01")
+_reg("Qwen3.5-27B",  "zeroclaw",  "HLE", "/data3/xxx/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01")
 _reg("Gemma4-31B",   "directllm", "HLE", "results/422_full/results/full_hle_directllm_gemma4_31b_logprobs")
 _reg("Gemma4-31B",   "openclaw",  "HLE", "results/422_full/results/full_hle_openclaw_gemma4_31b_logprobs")
 _reg("Gemma4-31B",   "opencode",  "HLE", "results/422_full/results/full_hle_opencode_gemma4_31b_logprobs")
 _reg("Gemma4-31B",   "zeroclaw",  "HLE", "results/422_full/results/full_hle_zeroclaw_gemma4_31b_logprobs")
 
 # --- AIME ---
-_reg("Qwen3.5-27B",  "directllm", "AIME", "/data2/weikai/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1_pass4")
-_reg("Qwen3.5-27B",  "openclaw",  "AIME", "/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_openclaw_qwen35_27b_pass4_t9300_from_20260428")
-_reg("Qwen3.5-27B",  "opencode",  "AIME", "/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_opencode_qwen35_27b_pass4_t9300_from_20260425")
-_reg("Qwen3.5-27B",  "zeroclaw",  "AIME", "/data2/weikai/alphadiana_offload/422_full/results/repair_20260502_aime2026_zeroclaw_qwen35_27b_pass4_t9300_from_20260428")
-_reg("Gemma4-31B",   "directllm", "AIME", "/data2/weikai/results/full_aime2026_directllm_gemma4_31b_k4_logprobs")
-_reg("Gemma4-31B",   "openclaw",  "AIME", "/data2/weikai/results/quick_260503_aime2026_openclaw_gemma4_31b_8012_pass4_c1")
-_reg("Gemma4-31B",   "opencode",  "AIME", "/data2/weikai/results/full_20260503_aime2026_opencode_gemma4_31b_8012_pass4_c4")
-_reg("Gemma4-31B",   "zeroclaw",  "AIME", "/data2/weikai/results/full_20260503_aime2026_zeroclaw_gemma4_31b_8011_pass4_c4")
+_reg("Qwen3.5-27B",  "directllm", "AIME", "/data2/xxx/alphadiana_results/full_20260423_qwen35_27b_aime2026_directllm_r1_pass4")
+_reg("Qwen3.5-27B",  "openclaw",  "AIME", "/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_openclaw_qwen35_27b_pass4_t9300_from_20260428")
+_reg("Qwen3.5-27B",  "opencode",  "AIME", "/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_opencode_qwen35_27b_pass4_t9300_from_20260425")
+_reg("Qwen3.5-27B",  "zeroclaw",  "AIME", "/data2/xxx/alphadiana_offload/422_full/results/repair_20260502_aime2026_zeroclaw_qwen35_27b_pass4_t9300_from_20260428")
+_reg("Gemma4-31B",   "directllm", "AIME", "/data2/xxx/results/full_aime2026_directllm_gemma4_31b_k4_logprobs")
+_reg("Gemma4-31B",   "openclaw",  "AIME", "/data2/xxx/results/quick_260503_aime2026_openclaw_gemma4_31b_8012_pass4_c1")
+_reg("Gemma4-31B",   "opencode",  "AIME", "/data2/xxx/results/full_20260503_aime2026_opencode_gemma4_31b_8012_pass4_c4")
+_reg("Gemma4-31B",   "zeroclaw",  "AIME", "/data2/xxx/results/full_20260503_aime2026_zeroclaw_gemma4_31b_8011_pass4_c4")
 
 
 def is_valid_record(record: dict) -> bool:

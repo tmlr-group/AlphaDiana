@@ -40,13 +40,13 @@ GPQA_RUNS = {
 
 HLE_RUNS = {
     "directllm": {
-        "dir": Path("/data2/weikai/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs"),
+        "dir": Path("/data2/xxx/alphadiana_results/phase9_directllm_qwen35_27b_hle_logprobs"),
     },
     "opencode": {
-        "dir": Path("/data3/jinbo/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01"),
+        "dir": Path("/data3/xxx/alphadiana-results/20260426-hle-opencode-qwen35_27b-v01"),
     },
     "zeroclaw": {
-        "dir": Path("/data3/jinbo/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01"),
+        "dir": Path("/data3/xxx/alphadiana-results/20260426-hle-zeroclaw-qwen35_27b-v01"),
     },
 }
 

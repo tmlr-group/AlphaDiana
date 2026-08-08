@@ -16,10 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "analyze_tools" / "data"
 
 RESULT_DIRS = {
-    "directllm": "/data2/weikai/alphadiana_offload/422_full/results/full_gpqa_directllm_gemma4_31b_logprobs",
-    "openclaw":  "/data2/weikai/alphadiana_offload/422_full/results/full_gpqa_openclaw_gemma4_31b_logprobs",
-    "opencode":  "/data2/weikai/alphadiana_offload/422_full/results/full_gpqa_opencode_gemma4_31b_logprobs",
-    "zeroclaw":  "/data2/weikai/alphadiana_offload/422_full/results/full_gpqa_zeroclaw_gemma4_31b_logprobs",
+    "directllm": "/data2/xxx/alphadiana_offload/422_full/results/full_gpqa_directllm_gemma4_31b_logprobs",
+    "openclaw":  "/data2/xxx/alphadiana_offload/422_full/results/full_gpqa_openclaw_gemma4_31b_logprobs",
+    "opencode":  "/data2/xxx/alphadiana_offload/422_full/results/full_gpqa_opencode_gemma4_31b_logprobs",
+    "zeroclaw":  "/data2/xxx/alphadiana_offload/422_full/results/full_gpqa_zeroclaw_gemma4_31b_logprobs",
 }
 
 # ── ARM keyword rules (same as extract_arm_features.py) ──────────────

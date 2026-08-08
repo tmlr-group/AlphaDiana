@@ -23,7 +23,7 @@ import matplotlib.ticker as ticker
 from matplotlib import gridspec
 
 # Academic plot skill (same pattern as plot_figures.py)
-SKILL_DIR = Path("/home/xuanli/academic-plot/scripts")
+SKILL_DIR = Path("/home/xxx/academic-plot/scripts")
 if str(SKILL_DIR) not in sys.path:
     sys.path.insert(0, str(SKILL_DIR))
 
