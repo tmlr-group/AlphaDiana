@@ -185,6 +185,15 @@ class AuditTests(unittest.TestCase):
             audit.accepted_response(self.root, "Q0000", manifest), "Reasoning"
         )
         report = agreement.analyze(self.root, self.base / "analysis")
+        self.assertIn("Development-set calibration", report["scope"])
+        limitations = " ".join(report["statistical_limits"])
+        self.assertIn("restores human category precedence", limitations)
+        self.assertIn("not independent validation", limitations)
+        self.assertNotIn("new prompt uses primary function", limitations)
+        markdown = (self.base / "analysis/summary.md").read_text()
+        self.assertIn(report["scope"], markdown)
+        self.assertIn("not independent validation", markdown)
+        self.assertIn("historical UI phase", markdown)
         self.assertEqual(report["phases"]["blind"]["completed_human_records"], 6)
         self.assertEqual(report["phases"]["verify"]["completed_human_records"], 5)
         self.assertEqual(
