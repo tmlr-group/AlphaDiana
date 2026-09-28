@@ -276,8 +276,8 @@ class PaperArchive:
             add(
                 f"transitions_{i}",
                 edges,
-                x="source",
-                y="target",
+                x="target",
+                y="source",
                 title=f"{model} / {benchmark}: transitions",
                 ylabel="Previous action",
                 xlabel="Next action",
@@ -306,6 +306,7 @@ class PaperArchive:
                 rows,
                 x="token_offset",
                 y="entropy_nats",
+                xlabel="Archived trajectory token position",
                 title=f"{cell['model']} / {cell['benchmark']} / {cell['harness']}",
                 xscale="log",
                 ylabel="Top-K entropy (nats)",
