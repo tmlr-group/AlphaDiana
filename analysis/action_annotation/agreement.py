@@ -91,7 +91,7 @@ def summarize(snapshot: dict, predictions: dict[str, str]) -> dict:
         if r["label"] in LABELS
     }
     report = {
-        "scope": "Descriptive fixed-span alignment on the selected legacy audit",
+        "scope": "Development-set calibration on the selected fixed-span human audit",
         "primary_phase": "blind",
         "secondary_phase": "verify (legacy machine label was shown)",
         "annotator_aliases_private": aliases,
@@ -102,7 +102,8 @@ def summarize(snapshot: dict, predictions: dict[str, str]) -> dict:
             "Six-class macro-F1 uses zero for classes absent from both reference and prediction; per-class undefined rates are null.",
             "Unknown population inclusion probabilities and source-trajectory IDs: no population weights, confidence intervals or p-values.",
             "Verify-minus-blind is not a causal anchoring estimate: the item sets differ.",
-            "Human instructions used legacy category precedence; the new prompt uses primary function.",
+            "The v2 prompt restores human category precedence for evidenced overlaps.",
+            "The v2 strategy was developed using this audit: alignment is not independent validation.",
             "This measures fixed-span classification, not natural-step segmentation or full-trajectory performance.",
         ],
     }
@@ -217,7 +218,7 @@ def analyze(root: Path, output: Path, reuse_existing: bool = False) -> dict:
         "",
         report["scope"],
         "",
-        "Blind is the primary comparison; verify is secondary and machine-assisted.",
+        "Blind is the primary historical UI phase; verify is secondary and machine-assisted.",
         "",
         "| Phase | Human reference | Paired items | New agreement | Legacy agreement | New macro-F1 (six classes) |",
         "| --- | --- | ---: | ---: | ---: | ---: |",

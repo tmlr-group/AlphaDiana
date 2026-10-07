@@ -1,8 +1,43 @@
 # Re-label the existing 120 human-audited action spans
 
 This is the fixed-span human-alignment slice of [issue #93](https://github.com/tmlr-group/AlphaDiana/issues/93).
-It uses the new six-class, single-A prompt in `PROMPT.md`, **not MAST error codes**.
+It uses the human-protocol v2, six-class, single-A prompt in `PROMPT.md`,
+**not MAST error codes**.
 It does not change the old human database or start full-corpus annotation.
+
+## Human-protocol calibration v2
+
+The v2 prompt restores the human overlap rule: **Finalization > Tool Use >
+Verification > Reasoning > Planning > Understanding**, applied only when the
+fixed target actually performs those functions. It clarifies:
+
+- choosing a method versus carrying out or presenting a derivation;
+- first-pass option analysis versus checking an established result;
+- corrective re-reading and task-level answer commitment in context;
+- visible tool interaction/results versus a proposed future call.
+
+The runner, six-label response schema and metric calculations are unchanged.
+This strategy was developed using disagreements on the existing audit, so
+agreement here is **development-set calibration, not independent validation**.
+"Blind" below describes what the humans saw in the original UI; it does not
+mean these examples were unseen during prompt development. Do not transfer a
+calibration result into a claim of 90% accuracy on new data or against every
+individual rater. Independent evaluation needs fresh problem/trajectory-disjoint
+human annotations after the strategy is frozen.
+
+Keep the original prompt, code checkout and run artifacts intact. **Use a new
+v2 worktree and a new output directory**, including when an older run has valid
+responses. The manifest rejects changed prompt/code; do not edit hashes or copy
+old responses into the new run to bypass that check. The report wording now
+reflects calibration and restored precedence; older frozen reports retain their
+historical wording and must be interpreted with their own prompt version.
+
+When comparing versions, verify identical reference snapshot and per-item
+request hashes, and unchanged model/effort/CLI settings. Report each human,
+strict-majority agreement, six-class macro-F1 and kappa separately for blind and
+verify, including repaired and newly regressed items. Keep ties, missingness and
+denominators unchanged. Do not remap labels, filter hard items, or rerun accepted
+responses to improve agreement.
 
 ## What is being compared?
 
@@ -25,7 +60,8 @@ or add a full trajectory/GT that the humans did not receive. The model gets no
 human labels, old predictions, phase, confidence, model/harness or outcome fields.
 One A call classifies one original item; independent excerpts are not invented
 into one ordered trajectory. The later whole-trajectory workflow remains one
-call per trajectory. This run validates classification, not segmentation.
+call per trajectory. This run measures fixed-span classification alignment, not segmentation or
+independent generalization.
 
 ```text
 Original annotation.db (read-only)
@@ -56,12 +92,14 @@ From a checkout of `tmlr-group/AlphaDiana`, create a separate worktree:
 
 ```bash
 git fetch origin feat/issue93-action-human-alignment
-git worktree add ../alphadiana-action-audit origin/feat/issue93-action-human-alignment
-cd ../alphadiana-action-audit
+git worktree add ../alphadiana-action-audit-v2 origin/feat/issue93-action-human-alignment
+cd ../alphadiana-action-audit-v2
 ```
 
-If this worktree already exists, enter it rather than creating it again. Record
-`git rev-parse HEAD`; do not change code/prompt after preparing a run.
+If this v2 worktree already exists, enter it rather than creating it again.
+Do not reuse or update the checkout needed to validate an older frozen run.
+Record `git rev-parse HEAD` and the prompt hash; do not change code/prompt after
+preparing a run.
 
 ### Network and login, once per operator/session
 
@@ -101,10 +139,12 @@ verification, or expose the proxy publicly. See the official
 
 ### The command to run
 
-For `user`, choose a **new output directory owned by that account**:
+Choose a **new output directory owned by your account**. Set this variable once
+for all commands below; do not point it at the original v1 run:
 
 ```bash
-bash analysis/action_annotation/run_audit.sh /workspace/action_audit_sol_20260919
+ACTION_AUDIT_RUN=/absolute/path/you/own/action-audit-human-v2
+bash analysis/action_annotation/run_audit.sh "$ACTION_AUDIT_RUN"
 ```
 
 This reads `/workspace/action_audit_handoff/annotation.db`, prepares all 120
@@ -124,9 +164,9 @@ These commands make **no model calls**:
 ```bash
 python3 analysis/action_annotation/audit.py prepare \
   --db /workspace/action_audit_handoff/annotation.db \
-  --run /workspace/action_audit_sol_20260919
+  --run "$ACTION_AUDIT_RUN"
 python3 analysis/action_annotation/audit.py status \
-  --run /workspace/action_audit_sol_20260919
+  --run "$ACTION_AUDIT_RUN"
 ```
 
 `prepare` refuses an existing directory. `status` exits **2** until every item
@@ -136,7 +176,7 @@ For an explicitly selected failed item, for example `Q0001`:
 
 ```bash
 python3 analysis/action_annotation/audit.py run \
-  --run /workspace/action_audit_sol_20260919 --codex "${CODEX_BIN:-codex}" \
+  --run "$ACTION_AUDIT_RUN" --codex "${CODEX_BIN:-codex}" \
   --model gpt-5.6-sol --effort high --workers 4 \
   --item-id Q0001 --retry-failed
 ```
@@ -181,9 +221,10 @@ Interpretation rules:
   implementation does not invent weights, population CIs, p-values or an
   independent sample size of 350. Source CSV access was unavailable to the
   implementation account; that does not block comparison on exact UI spans.
-- Humans received the legacy priority rule; the new prompt uses primary
-  function without global precedence. Report this protocol difference. Old
-  human-alignment numbers cannot be inherited by the new classifier.
+- Humans received the legacy priority rule; v2 restores that precedence for
+  evidenced overlaps. The original v1 prompt instead used primary function
+  without global precedence. Report which version was used and that v2 was
+  calibrated on this audit. Old results cannot be inherited by another prompt.
 
 The 200K input threshold remains a ceiling, not a reason to combine unrelated
 items. These fixed excerpts are small; a conservative UTF-8 payload-byte bound
@@ -202,13 +243,14 @@ Tests use constructed data and a fake CLI, including real subprocess execution,
 timeouts, invalid outputs, tool attempts, immutable inputs, resume and metrics.
 They do not establish live GPT-5.6-sol availability or annotation quality.
 
-### Handoff checks observed on 2026-09-19
+### Original v1 handoff checks (2026-09-19, historical)
 
 - All 120 real requests matched the original UI text exactly; no reference or
   legacy-label fields entered a request. Maximum serialized request: 2,717
   UTF-8 bytes, plus 2,537 bytes of classifier instructions.
-- The source database SHA-256 was unchanged before/after preparation. All 120
-  items remain **not run**; there are no live model responses or agreement claims.
+- The source database SHA-256 was unchanged before/after preparation. At that
+  initial handoff, all 120 items were **not run**. This is historical preflight
+  evidence, not the status of subsequent operator runs or the v2 prompt.
 - All 23 offline tests passed on Python 3.10.6 and 3.13.12; Ruff and shell syntax
   checks passed. The shared Codex 0.153.4 supports the required execution flags
   and the 16 disabled-feature settings. Proxy connectivity returned
