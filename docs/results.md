@@ -10,8 +10,6 @@ model–harness–task combination.
 > evidence. Cite exact values only together with the corresponding archived
 > task records, raw logs, and evaluation contract.
 
-![From model-centric to harness-aware evaluation](assets/motivation.png)
-
 ## Selected macro results
 
 Values are percentages. AIME 2026 reports Pass@4 and Avg@4; the other columns
