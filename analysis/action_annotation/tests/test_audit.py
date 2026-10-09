@@ -4,18 +4,18 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import sqlite3
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 CODE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CODE))
-import audit  # noqa: E402 -- test the standalone operator entry points
 import agreement  # noqa: E402
+import audit  # noqa: E402 -- test the standalone operator entry points
 
 
 def database(path):
@@ -71,6 +71,19 @@ def database(path):
 
 
 class AuditTests(unittest.TestCase):
+    def test_api_and_audit_share_the_exact_protocol(self):
+        from alphadiana.analysis import action_protocol
+
+        self.assertIs(audit.request_for, action_protocol.request_for)
+        self.assertIs(audit.validate_response, action_protocol.validate_response)
+        manifest = self.prepare()
+        self.assertEqual(
+            (self.root / "instructions.md").read_bytes(), action_protocol.prompt_bytes()
+        )
+        self.assertIn(
+            "../../alphadiana/analysis/action_protocol.py", manifest["code_sha256"]
+        )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
