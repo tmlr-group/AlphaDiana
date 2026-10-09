@@ -1,7 +1,8 @@
 # Re-label the existing 120 human-audited action spans
 
 This is the fixed-span human-alignment slice of [issue #93](https://github.com/tmlr-group/AlphaDiana/issues/93).
-It uses the human-protocol v2, six-class, single-A prompt in `PROMPT.md`,
+It uses the human-protocol v2, six-class, single-A prompt in
+[`alphadiana/analysis/action_prompt.md`](../../alphadiana/analysis/action_prompt.md),
 **not MAST error codes**.
 It does not change the old human database or start full-corpus annotation.
 
@@ -16,7 +17,11 @@ fixed target actually performs those functions. It clarifies:
 - corrective re-reading and task-level answer commitment in context;
 - visible tool interaction/results versus a proposed future call.
 
-The runner, six-label response schema and metric calculations are unchanged.
+The six-label response schema and metric calculations are unchanged. The runner
+and Python API now share the packaged prompt, request projection and response
+validator. Existing frozen runs must be checked with their original checkout;
+new runs also record the shared protocol implementation hash. Do not edit old
+manifests to bypass the code check.
 This strategy was developed using disagreements on the existing audit, so
 agreement here is **development-set calibration, not independent validation**.
 "Blind" below describes what the humans saw in the original UI; it does not
