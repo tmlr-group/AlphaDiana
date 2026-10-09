@@ -9,15 +9,10 @@ adapter deliberately does not resegment or infer full trajectories from excerpts
 from __future__ import annotations
 
 import argparse
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
-from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import signal
@@ -26,16 +21,22 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LABELS = (
-    "Understanding",
-    "Planning",
-    "Reasoning",
-    "Tool Use",
-    "Verification",
-    "Finalization",
+# Support the documented direct script entry point from a source checkout.
+sys.path.insert(0, str(HERE.parents[1]))
+from alphadiana.analysis.action_protocol import (  # noqa: E402
+    LABELS,
+    prompt_bytes,
+    request_for,
+    validate_response,
 )
+
 FORMAT = "alphadiana-action-audit-v1"
 # Adapted from the tool-disabled transport in the issue87 annotation runner;
 # no error-taxonomy schema, A/B/C routing, or label-repair loop is imported.
@@ -201,21 +202,11 @@ def validate_snapshot(snapshot: dict, expected_items: int) -> dict:
     }
 
 
-def request_for(row: dict) -> dict:
-    # Exact UI text only. No outcome/model/harness, human response, phase, legacy
-    # prediction, classifier rule, or inferred full-trajectory context is exposed.
-    return {
-        "before_context": row["context_text"] or "",
-        "actions": [{"action_id": row["item_id"], "text": row["full_text"]}],
-        "after_context": row["following_text"] or "",
-    }
-
-
 def prepare(db: Path, root: Path, expected_items: int = 120) -> dict:
     source_before = digest(db.read_bytes())
     snapshot = snapshot_database(db)
     counts = validate_snapshot(snapshot, expected_items)
-    instructions = (HERE / "PROMPT.md").read_bytes()
+    instructions = prompt_bytes()
     requests = {r["item_id"]: json_bytes(request_for(r)) for r in snapshot["items"]}
     if secret_signals(instructions.decode()) or any(
         secret_signals(v.decode()) for v in requests.values()
@@ -244,7 +235,11 @@ def prepare(db: Path, root: Path, expected_items: int = 120) -> dict:
         "files": {key: digest(data) for key, data in files.items()},
         "code_sha256": {
             name: digest((HERE / name).read_bytes())
-            for name in ("audit.py", "agreement.py")
+            for name in (
+                "audit.py",
+                "agreement.py",
+                "../../alphadiana/analysis/action_protocol.py",
+            )
         },
         "evidence_mode": "original_human_ui_fixed_span",
         "max_request_utf8_bytes": max(map(len, requests.values())),
@@ -267,30 +262,18 @@ def checked_manifest(root: Path) -> dict:
             raise ValueError(f"Frozen input changed: {filename}")
     for name, expected in manifest["code_sha256"].items():
         if (
-            name not in ("audit.py", "agreement.py")
+            name
+            not in (
+                "audit.py",
+                "agreement.py",
+                "../../alphadiana/analysis/action_protocol.py",
+            )
             or digest((HERE / name).read_bytes()) != expected
         ):
             raise ValueError(
                 "Code changed; preserve this run and prepare a new version"
             )
     return manifest
-
-
-def validate_response(value: dict, item_id: str) -> str:
-    if not isinstance(value, dict) or set(value) != {"actions"}:
-        raise ValueError("Expected only the actions object")
-    actions = value["actions"]
-    if not isinstance(actions, list) or len(actions) != 1:
-        raise ValueError("Expected exactly one fixed target action")
-    row = actions[0]
-    if (
-        not isinstance(row, dict)
-        or set(row) != {"action_id", "label"}
-        or row["action_id"] != item_id
-        or row["label"] not in LABELS
-    ):
-        raise ValueError("Invalid ID or category")
-    return row["label"]
 
 
 def accepted_response(root: Path, item_id: str, manifest: dict) -> str:
