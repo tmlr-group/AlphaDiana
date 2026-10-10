@@ -86,11 +86,11 @@ very short text (< 5 words) defaults to **Plan Formation** (`low_confidence=true
 
 ```bash
 # Stage 1 — extract action events from raw trajectories
-python analyze_tools/compute_six_action_statistics.py \
+python scripts/paper_analysis/compute_six_action_statistics.py \
   --spec GPQA:DirectLLM:gpqa_qwen_dl:results/gpqa_directllm_qwen \
   --spec GPQA:OpenClaw:gpqa_qwen_oc:results/gpqa_openclaw_qwen \
   ... (one --spec per harness)
-  --output-dir analyze_tools/data/six_action_statistics
+  --output-dir scripts/paper_analysis/data/six_action_statistics
 ```
 
 Each `--spec` format: `BENCHMARK:HARNESS:SOURCE_ID:PATH`
@@ -251,9 +251,9 @@ From `action_counts_by_outcome.csv`:
 ## 7. Checklist for new-machine setup
 
 1. Copy these files to the new machine:
-   - `analyze_tools/compute_six_action_frequencies.py`
-   - `analyze_tools/compute_six_action_statistics.py`
-   - `analyze_tools/plot_action_chords.py`
+   - `scripts/paper_analysis/compute_six_action_frequencies.py`
+   - `scripts/paper_analysis/compute_six_action_statistics.py`
+   - `scripts/paper_analysis/plot_action_chords.py`
    - This guide
 
 2. Verify result stores have `tasks/*.json` with `trajectory` and `correct` fields
@@ -270,14 +270,14 @@ From `action_counts_by_outcome.csv`:
 4. Run the pipeline:
    ```bash
    # Step 1 — extract transitions
-   python analyze_tools/compute_six_action_statistics.py \
+   python scripts/paper_analysis/compute_six_action_statistics.py \
      --spec BENCH1:DirectLLM:src1:/path/to/result1 \
      --spec BENCH1:OpenClaw:src2:/path/to/result2 \
      ... \
-     --output-dir analyze_tools/data/six_action_statistics
+     --output-dir scripts/paper_analysis/data/six_action_statistics
 
    # Step 2 — generate chord plots
-   python analyze_tools/plot_action_chords.py
+   python scripts/paper_analysis/plot_action_chords.py
    ```
 
 5. Adapt `plot_action_chords.py`:
