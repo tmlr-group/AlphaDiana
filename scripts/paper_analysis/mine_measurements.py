@@ -3,24 +3,30 @@
 mine_measurements.py -- derive general-purpose agent measurement tables.
 
 This script is intentionally offline-only. It reads persisted ResultStore
-artifacts plus analyze_tools CSVs and writes compact CSV/JSON summaries under
-scripts/paper_analysis/data/.
+artifacts plus analyze_tools CSVs and writes compact CSV/JSON summaries into a fresh explicit output directory.
 
 Run:
-    python3 scripts/paper_analysis/mine_measurements.py
+    python3 scripts/paper_analysis/mine_measurements.py --output-dir /tmp/diana-mine_measurements
 """
 
 from __future__ import annotations
 
-import os
+# Source-checkout operator; import the shared boundary by its canonical name.
+import sys
+from pathlib import Path
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import csv
 import json
 import math
+import os
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
+
+from scripts.paper_analysis.output import output_arguments
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = Path(os.environ.get("ALPHADIANA_RESULTS_DIR", str(Path(__file__).resolve().parents[2] / "results")))
@@ -383,7 +389,12 @@ def extract_verification_conversion() -> list[dict[str, object]]:
     return out
 
 
-def main() -> None:
+def main(argv=None) -> None:
+    global DATA_DIR, OUTPUT_DIR
+    args = output_arguments(
+        argv, description="Compute paper measurement tables", data=True
+    )
+    DATA_DIR, OUTPUT_DIR = args.data_dir, args.output_dir
     print("Mining general-purpose measurements...")
     tables = {
         "entropy_token_quadrants": extract_entropy_token_quadrants(),
@@ -463,8 +474,8 @@ def main() -> None:
         ],
     }
     for name, rows in tables.items():
-        write_csv(DATA_DIR / f"{name}.csv", rows, fields[name])
-    write_json(DATA_DIR / "measurement_summary.json", tables)
+        write_csv(OUTPUT_DIR / f"{name}.csv", rows, fields[name])
+    write_json(OUTPUT_DIR / "measurement_summary.json", tables)
     print("Done.")
 
 

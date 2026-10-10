@@ -2,18 +2,22 @@
 """Paired GPQA degradation diagnostics for DirectLLM vs agent harnesses.
 
 This tool is offline-only. It reads persisted ResultStore artifacts and writes
-task-level explanatory features plus harness-level summaries under
-``scripts/paper_analysis/data``.
+task-level explanatory features plus harness-level summaries into a fresh explicit output directory.
 """
 
 from __future__ import annotations
 
-import os
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse
 import csv
 import json
 import math
+import os
 import re
 import statistics
 import sys
@@ -24,10 +28,10 @@ from typing import Any
 from alphadiana.analysis.actions.keyword_baseline import extract_action_event_rows
 from alphadiana.results.reader import RunBundle, load_run_bundle
 from alphadiana.results.status import VALID_SCORE_STATUS, infer_score_status
+from scripts.paper_analysis.output import prepare_output_dir
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RESULTS_DIR = Path(os.environ.get("ALPHADIANA_RESULTS_DIR", str(Path(__file__).resolve().parents[2] / "results")))
-DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data"
 DEFAULT_DIRECT_RUN = "phase9_directllm_gpqa_diamond_qwen35_27b_logprobs"
 DEFAULT_RUNS = {
     "openclaw": "full_gpqa_v2_openclaw_qwen35_27b_logprobs",
@@ -86,7 +90,7 @@ LANGUAGE_MARKERS = {
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--direct-run", default=DEFAULT_DIRECT_RUN)
     parser.add_argument(
         "--harness-run",
@@ -100,6 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    args.output_dir = prepare_output_dir(args.output_dir)
     harness_runs = dict(DEFAULT_RUNS)
     for item in args.harness_run:
         if "=" not in item:
@@ -160,7 +165,6 @@ def main(argv: list[str] | None = None) -> int:
         "cause_buckets": cause_rows,
     }
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
     write_csv(args.output_dir / "degradation_task_features.csv", task_rows)
     write_csv(args.output_dir / "degradation_summary.csv", summary_rows)
     write_csv(args.output_dir / "degradation_cause_buckets.csv", cause_rows)
