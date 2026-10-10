@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # Support the documented direct script entry point from a source checkout.
 sys.path.insert(0, str(HERE.parents[1]))
-from alphadiana.analysis.action_protocol import (  # noqa: E402
+from alphadiana.analysis.actions.protocol import (  # noqa: E402
     LABELS,
     prompt_bytes,
     request_for,
@@ -238,7 +238,7 @@ def prepare(db: Path, root: Path, expected_items: int = 120) -> dict:
             for name in (
                 "audit.py",
                 "agreement.py",
-                "../../alphadiana/analysis/action_protocol.py",
+                "../../alphadiana/analysis/actions/protocol.py",
             )
         },
         "evidence_mode": "original_human_ui_fixed_span",
@@ -266,7 +266,7 @@ def checked_manifest(root: Path) -> dict:
             not in (
                 "audit.py",
                 "agreement.py",
-                "../../alphadiana/analysis/action_protocol.py",
+                "../../alphadiana/analysis/actions/protocol.py",
             )
             or digest((HERE / name).read_bytes()) != expected
         ):

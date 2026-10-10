@@ -14,10 +14,10 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from alphadiana.analysis.analyzer import Figure, Measurement
+from alphadiana.analysis.measurements import Figure, Measurement
 
 
-class PaperArchive:
+class PaperFigureTables:
     name = "paper_archive"
 
     def __init__(self, root: str | Path):
