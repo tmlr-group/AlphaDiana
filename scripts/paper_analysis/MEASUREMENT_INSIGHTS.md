@@ -2,7 +2,7 @@
 
 本报告基于当前 checkout 中的离线结果，不调用模型或 benchmark runtime。输入包括：
 
-- `analyze_tools/data/*.csv`
+- `scripts/paper_analysis/data/*.csv`
 - `results/phase14_gpqa_trajectory_analysis/action_events.csv`
 - `results/phase14_gpqa_trajectory_analysis/trajectory_metrics.json`
 - `results/*/tasks/*.json`
@@ -10,8 +10,8 @@
 生成命令：
 
 ```bash
-python3 analyze_tools/extract_data.py
-python3 analyze_tools/mine_measurements.py
+python3 scripts/paper_analysis/extract_data.py
+python3 scripts/paper_analysis/mine_measurements.py
 ```
 
 输出表：
@@ -238,7 +238,7 @@ TaxAdjustedNetGain = DeployableAccuracy_agent - DeployableAccuracy_direct
 
 ## 8. Tool Usage Pattern Analysis Across Harnesses
 
-All numbers in §8 are derived from `analyze_tools/data/fig11_tool_usage_numbers.json` (see `figures/fig11_tool_usage_patterns.pdf` and `figures/fig10_harness_outcome_2x2.pdf`).
+All numbers in §8 are derived from `scripts/paper_analysis/data/fig11_tool_usage_numbers.json` (see `figures/fig11_tool_usage_patterns.pdf` and `figures/fig10_harness_outcome_2x2.pdf`).
 
 ### 8.1 Per-harness action rates by outcome
 

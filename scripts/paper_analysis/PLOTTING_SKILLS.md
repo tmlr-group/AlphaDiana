@@ -186,7 +186,7 @@ If unavailable on new machine: use `plt.style.use("default")` + manual `rcParams
 
 ### Output organization
 ```
-analyze_tools/
+scripts/paper_analysis/
   figures/
     chords/     ← 48+ individual chord PDFs, flat naming
     scatter/    ← 2 KDE density PDFs

@@ -18,8 +18,8 @@ import matplotlib.patches as patches
 LW = 0.3
 
 ROOT = Pathlib(__file__).resolve().parents[2]
-DATA_DIR = Path(__file__).resolve().parent / "data"
-OUT_DIR = Path(__file__).resolve().parent / "figures" / "chords"
+DATA_DIR = Pathlib(__file__).resolve().parent / "data"
+OUT_DIR = Pathlib(__file__).resolve().parent / "figures" / "chords"
 
 OLD_TO_NEW = {
     "Problem Framing":   "Understanding",
