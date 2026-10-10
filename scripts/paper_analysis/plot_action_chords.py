@@ -206,9 +206,13 @@ def load_transitions():
         ("Gemma", "six_action_statistics_gemma/action_transitions_by_outcome.csv"),
     ]:
         p = DATA_DIR / fn
-        if p.exists():
-            for r in csv.DictReader(open(p)):
+        if not p.is_file():
+            raise FileNotFoundError(f"Missing chord transition input: {p}")
+        with p.open(newline="") as source:
+            for r in csv.DictReader(source):
                 r["model"] = model; rows.append(r)
+    if not rows:
+        raise ValueError("Chord transition inputs contain no observations")
     return rows
 
 
@@ -260,10 +264,10 @@ def make_plots():
         for model in ["Qwen", "Gemma"]:
             for harness in HARNESSES:
                 for outcome in ["success", "failure"]:
-                    mat = build_matrix(rows, bench, model, harness, outcome)
-                    total = int(mat.sum())
-                    if total < 1:
+                    raw = build_matrix_raw(rows, bench, model, harness, outcome)
+                    if raw.sum() <= 0:
                         continue
+                    mat = pad_matrix(raw)
 
                     fig, ax = plt.subplots(figsize=(6, 6))
                     fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
@@ -286,7 +290,10 @@ def make_plots():
             for harness in HARNESSES:
                 mat_s = build_matrix_raw(rows, bench, model, harness, "success")
                 mat_f = build_matrix_raw(rows, bench, model, harness, "failure")
-                mat_agg = pad_matrix(mat_s + mat_f)
+                raw = mat_s + mat_f
+                if raw.sum() <= 0:
+                    continue
+                mat_agg = pad_matrix(raw)
 
                 fig, ax = plt.subplots(figsize=(6, 6))
                 fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
