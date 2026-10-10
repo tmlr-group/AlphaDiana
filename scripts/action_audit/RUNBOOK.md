@@ -89,8 +89,9 @@ validate + save each response          |
 
 ## Run on a800
 
-Use Python **3.10+** and Codex CLI; no Python packages, GPU, web server or new
-human annotation are needed. Work on the branch **`feat/issue93-action-human-alignment`**.
+Use Python **3.10+** with the checkout's declared base dependencies and Codex CLI.
+The audit imports the packaged action protocol. No GPU, web server or new human
+annotation is needed. Work on the branch **`feat/issue93-action-human-alignment`**.
 Do not mix in the issue87 failure-annotation branch.
 
 From a checkout of `tmlr-group/AlphaDiana`, create a separate worktree:
