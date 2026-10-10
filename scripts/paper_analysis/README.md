@@ -1,4 +1,4 @@
-# analyze_tools — GPQA LogProb / Entropy 分析工具
+# Paper analysis — GPQA LogProb / Entropy 分析工具
 
 本目录包含对 OpenClaw 和 OpenCode 两个 harness 在 GPQA-Diamond 上运行结果的
 LogProb / Entropy 分析脚本与图表，对话分析结论完全可复现。
@@ -57,6 +57,14 @@ python3 scripts/paper_analysis/plot_figures.py
 ```
 
 ## 依赖
+
+本目录保留归档 CSV 和图表。数据提取需要完整的外部实验记录；直接绘图
+可使用现有 CSV。请在副本中复现，以保留归档文件。
+
+`plot_action_chords.py` 还需要 `data/six_action_statistics/` 和
+`data/six_action_statistics_gemma/` 中的 `action_transitions_by_outcome.csv`。
+这两份输入未随仓库归档。输入缺失或为空时，脚本会报错；没有观测的
+设置不生成 chord 图。
 
 - Python ≥ 3.10
 - matplotlib ≥ 3.9、scipy ≥ 1.10、numpy ≥ 1.24
@@ -117,4 +125,3 @@ It writes:
 The tool reads current task JSONs as task sample lists and uses the first sample
 record for `num_samples=1` runs. It refreshes action events from persisted artifacts
 instead of trusting previously generated Phase 14 CSVs.
-
