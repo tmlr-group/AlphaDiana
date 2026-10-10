@@ -9,19 +9,27 @@ Figures:
   C: fig_gpqa_paired_outcome.pdf — paired-outcome failure signatures heatmap
 """
 
+# Source-checkout operator; import the shared boundary by its canonical name.
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import os
+
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
+
+from scripts.paper_analysis.output import output_arguments
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+FIG_DIR: Path
 
-os.makedirs(FIG_DIR, exist_ok=True)
 
 # ── Style constants ─────────────────────────────────────────────────────────
 FONT_SIZE = 9
@@ -285,7 +293,10 @@ def plot_paired_outcome_heatmap(summary_df):
 # ─────────────────────────────────────────────────────────────────────────────
 # Main
 # ─────────────────────────────────────────────────────────────────────────────
-def main():
+def main(argv=None):
+    global DATA_DIR, FIG_DIR
+    args = output_arguments(argv, description="Export GPQA paper figures", data=True)
+    DATA_DIR, FIG_DIR = args.data_dir, args.output_dir
     features_path  = os.path.join(DATA_DIR, "degradation_task_features.csv")
     passrate_path  = os.path.join(DATA_DIR, "gpqa_subdomain_passrate.csv")
     summary_path   = os.path.join(DATA_DIR, "degradation_summary.csv")

@@ -8,10 +8,10 @@ LogProb / Entropy 分析脚本与图表，对话分析结论完全可复现。
 ```
 scripts/paper_analysis/
 ├── README.md                   本文件
-├── extract_data.py             从 results/ 提取数据 → data/ CSV
-├── plot_figures.py             读取 data/ CSV，生成学术风格图表 → figures/
+├── extract_data.py             从 results/ 提取数据 → 显式输出目录
+├── plot_figures.py             读取 CSV，生成图表 → 显式输出目录
 ├── degradation_diagnostics.py  DirectLLM vs harness paired regression diagnostics
-├── data/                       中间数据（由 extract_data.py 生成）
+├── data/                       归档数据（只读输入）
 │   ├── entropy_calibration.csv         entropy bin vs accuracy
 │   ├── token_count_by_outcome.csv      OpenClaw 每题 token 数
 │   ├── tool_boundary_profile.csv       tool call 边界 ±15 token entropy
@@ -29,7 +29,7 @@ scripts/paper_analysis/
 │   ├── degradation_cause_buckets.csv   cause-bucket counts for regressions/errors
 │   ├── degradation_summary.json        machine-readable degradation report
 │   └── measurement_summary.json        all derived measurement tables
-└── figures/                    输出图表（PDF，300 dpi）
+└── figures/                    归档图表（只读输入）
     ├── fig1_entropy_calibration.pdf
     ├── fig2_openclaw_tokens.pdf
     ├── fig3_tool_boundary_profile.pdf
@@ -40,26 +40,24 @@ scripts/paper_analysis/
 ## 快速复现
 
 ```bash
-# 1. 安装依赖（仅需一次）
 pip install matplotlib scipy numpy
 
-# 2. 提取数据（读取 results/，约 2 分钟）
-python3 scripts/paper_analysis/extract_data.py
-
-# 3. 挖掘通用 measurement / insight 表
-python3 scripts/paper_analysis/mine_measurements.py
-
-# 4. 诊断 DirectLLM 正确但 harness 退化的任务
-python3 scripts/paper_analysis/degradation_diagnostics.py
-
-# 5. 生成所有图表
-python3 scripts/paper_analysis/plot_figures.py
+# Each stage owns a fresh output directory; extraction requires saved experiments.
+python scripts/paper_analysis/extract_data.py --output-dir /tmp/diana-paper/extracted
+python scripts/paper_analysis/mine_measurements.py \
+  --data-dir /tmp/diana-paper/extracted --output-dir /tmp/diana-paper/measurements
+python scripts/paper_analysis/degradation_diagnostics.py \
+  --output-dir /tmp/diana-paper/diagnostics
+python scripts/paper_analysis/plot_figures.py \
+  --data-dir scripts/paper_analysis/data --output-dir /tmp/diana-paper/figures
+python scripts/paper_analysis/plot_gpqa_figures.py \
+  --data-dir scripts/paper_analysis/data --output-dir /tmp/diana-paper/gpqa-figures
 ```
 
 ## 依赖
 
 本目录保留归档 CSV 和图表。数据提取需要完整的外部实验记录；直接绘图
-可使用现有 CSV。请在副本中复现，以保留归档文件。
+可使用现有 CSV。上面五个入口要求显式 `--output-dir`，拒绝非空目录、输入目录及归档 data/figures。每次复现使用新目录。`output.py` 是这些入口的写入边界，并记录输入 CSV 的 SHA256。其余历史脚本尚未采用此边界，继续在独立副本中运行。
 
 `plot_action_chords.py` 还需要 `data/six_action_statistics/` 和
 `data/six_action_statistics_gemma/` 中的 `action_transitions_by_outcome.csv`。
@@ -108,18 +106,18 @@ python3 scripts/paper_analysis/plot_figures.py
 when a harness performs worse than DirectLLM on the same GPQA task, which
 observable factors changed?
 
-It writes:
+It writes the following files under `--output-dir`:
 
-- `data/degradation_task_features.csv` — one row per `(harness, task_id)` pair with
+- `degradation_task_features.csv` — one row per `(harness, task_id)` pair with
   paired outcome, cause bucket, answer-format flags, action counts, tool/verify
   conversion flags, language-loop markers, token/entropy deltas, and logprob-sidecar
   summaries.
-- `data/degradation_summary.csv` — aggregate rates by harness and paired outcome.
-- `data/degradation_cause_buckets.csv` — counts of operational errors,
+- `degradation_summary.csv` — aggregate rates by harness and paired outcome.
+- `degradation_cause_buckets.csv` — counts of operational errors,
   answer-format/extraction failures, long-low-entropy overruns, verification without
   conversion, tool-use-not-integrated, planning/recovery churn, and valid answer
   changes.
-- `data/degradation_summary.json` — machine-readable report with run IDs and summary
+- `degradation_summary.json` — machine-readable report with run IDs and summary
   tables.
 
 The tool reads current task JSONs as task sample lists and uses the first sample

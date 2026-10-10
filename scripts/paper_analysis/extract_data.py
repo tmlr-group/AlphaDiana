@@ -3,9 +3,9 @@
 extract_data.py — 从 results/ 目录提取分析所需数据，写入 data/ CSV。
 
 运行方式：
-    python3 scripts/paper_analysis/extract_data.py
+    python3 scripts/paper_analysis/extract_data.py --output-dir /tmp/diana-extract_data
 
-输出文件（scripts/paper_analysis/data/）：
+输出文件（--output-dir 指定的新目录）：
     entropy_calibration.csv     — entropy bin vs accuracy (OpenClaw / OpenCode)
     token_count_by_outcome.csv  — OpenClaw 每题 token 数 + 答对/错
     tool_boundary_profile.csv   — tool call 边界 ±15 token 的 entropy（OpenCode）
@@ -14,6 +14,12 @@ extract_data.py — 从 results/ 目录提取分析所需数据，写入 data/ C
 
 from __future__ import annotations
 
+# Source-checkout operator; import the shared boundary by its canonical name.
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import csv
 import json
 import os
@@ -24,15 +30,17 @@ from pathlib import Path
 
 import numpy as np
 
+from scripts.paper_analysis.output import output_arguments
+
 RESULTS_DIR = Path(os.environ.get("ALPHADIANA_RESULTS_DIR", str(Path(__file__).resolve().parents[2] / "results")))
-DATA_DIR = Path(__file__).parent / "data"
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR: Path
 
 OC_RUN = "full_gpqa_v2_openclaw_qwen35_27b_logprobs"
 OCODE_RUN = "full_gpqa_v2_opencode_qwen35_27b_logprobs"
 
 
 # ─── helpers ──────────────────────────────────────────────────────────────────
+
 
 def load_valid_tasks(run_id: str) -> dict:
     tasks_dir = RESULTS_DIR / run_id / "tasks"
@@ -115,6 +123,7 @@ def find_turn_boundaries(tokens: list, turns: list) -> list:
 
 # ─── 1. entropy_calibration.csv ───────────────────────────────────────────────
 
+
 def extract_entropy_calibration() -> None:
     rows = []
     for run_id, model_name in [(OC_RUN, "OpenClaw"), (OCODE_RUN, "OpenCode")]:
@@ -142,6 +151,7 @@ def extract_entropy_calibration() -> None:
 
 # ─── 2. token_count_by_outcome.csv ────────────────────────────────────────────
 
+
 def extract_token_counts() -> None:
     tasks = load_valid_tasks(OC_RUN)
     rows = []
@@ -168,6 +178,7 @@ def extract_token_counts() -> None:
 
 
 # ─── 3. tool_boundary_profile.csv ─────────────────────────────────────────────
+
 
 def extract_tool_boundary_profile() -> None:
     tasks = load_valid_tasks(OCODE_RUN)
@@ -216,6 +227,7 @@ def extract_tool_boundary_profile() -> None:
 
 # ─── 4. baseline_vs_posttool.csv ──────────────────────────────────────────────
 
+
 def extract_baseline_vs_posttool() -> None:
     tasks = load_valid_tasks(OCODE_RUN)
     WINDOW = 30
@@ -263,6 +275,7 @@ def extract_baseline_vs_posttool() -> None:
 
 # ─── 5. openclaw_entropy_by_outcome.csv ───────────────────────────────────────
 
+
 def extract_openclaw_entropy_by_outcome() -> None:
     """Per-task mean entropy and wall time for OpenClaw, grouped by correct/wrong."""
     tasks = load_valid_tasks(OC_RUN)
@@ -290,10 +303,11 @@ def extract_openclaw_entropy_by_outcome() -> None:
 # ─── main ─────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
+    DATA_DIR = output_arguments(description="Extract saved-run paper tables").output_dir
     print("Extracting data...")
     extract_entropy_calibration()
     extract_token_counts()
     extract_tool_boundary_profile()
     extract_baseline_vs_posttool()
     extract_openclaw_entropy_by_outcome()
-    print("Done. All CSVs written to scripts/paper_analysis/data/")
+    print(f"Done. All CSVs written to {DATA_DIR}")

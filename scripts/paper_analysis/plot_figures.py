@@ -5,9 +5,9 @@ plot_figures.py — 生成所有分析图表（使用 academic-plot 风格）。
 前置条件：先运行 extract_data.py 生成 data/ 下的 CSV。
 
 运行方式：
-    python3 scripts/paper_analysis/plot_figures.py
+    python3 scripts/paper_analysis/plot_figures.py --output-dir /tmp/diana-plot_figures
 
-输出（scripts/paper_analysis/figures/）：
+输出（--output-dir 指定的新目录）：
     fig1_entropy_calibration.pdf    — entropy bin vs accuracy 校准曲线
     fig2_openclaw_tokens.pdf        — OpenClaw token 数 × 答对/错分布
     fig3_tool_boundary_profile.pdf  — tool call 边界 ±15 token entropy profile
@@ -16,16 +16,24 @@ plot_figures.py — 生成所有分析图表（使用 academic-plot 风格）。
 
 from __future__ import annotations
 
+# Source-checkout operator; import the shared boundary by its canonical name.
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import csv
 import json
 import os
 import sys
-from pathlib import Path
 from collections import defaultdict
+from pathlib import Path
 
-import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
+import numpy as np
+
+from scripts.paper_analysis.output import output_arguments
 
 # ─── 安装 academic-plot skill ──────────────────────────────────────────────────
 SKILL_DIR = os.environ.get("ALPHADIANA_ACADEMIC_PLOT_DIR", "").strip()
@@ -33,14 +41,12 @@ if SKILL_DIR and SKILL_DIR not in sys.path:
     sys.path.insert(0, SKILL_DIR)
 
 from academic_plot import (
-    register_academic_colormaps,
-    set_academic_style,
     PALETTES,
+    set_academic_style,
 )
 
 DATA_DIR = Path(__file__).parent / "data"
-FIG_DIR = Path(__file__).parent / "figures"
-FIG_DIR.mkdir(exist_ok=True)
+FIG_DIR: Path
 
 # ─── Paths resolved against repo root ─────────────────────────────────────────
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -69,6 +75,7 @@ def load_csv(name: str) -> list[dict]:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 1: Entropy-binned accuracy (校准曲线)
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def plot_fig1_entropy_calibration() -> None:
     rows = load_csv("entropy_calibration.csv")
@@ -120,6 +127,7 @@ def plot_fig1_entropy_calibration() -> None:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 2: OpenClaw token count distribution — correct vs wrong
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def plot_fig2_openclaw_tokens() -> None:
     rows = load_csv("token_count_by_outcome.csv")
@@ -185,6 +193,7 @@ def plot_fig2_openclaw_tokens() -> None:
 # Fig 3: Tool call boundary entropy profile (±15 token)
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 def plot_fig3_tool_boundary_profile() -> None:
     rows = load_csv("tool_boundary_profile.csv")
     offsets = [int(r["offset"]) for r in rows]
@@ -223,6 +232,7 @@ def plot_fig3_tool_boundary_profile() -> None:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 4: Baseline vs post-tool entropy (grouped bar)
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def plot_fig4_baseline_vs_posttool() -> None:
     rows = load_csv("baseline_vs_posttool.csv")
@@ -291,6 +301,7 @@ def plot_fig4_baseline_vs_posttool() -> None:
 # Fig 5: OpenClaw — mean entropy vs token count scatter (correct/wrong)
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 def plot_fig5_openclaw_entropy_scatter() -> None:
     rows = load_csv("openclaw_entropy_by_outcome.csv")
 
@@ -325,6 +336,7 @@ def plot_fig5_openclaw_entropy_scatter() -> None:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 6 (Q1): Entropy-token quadrant heatmap
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def plot_fig6_entropy_quadrant() -> None:
     rows = load_csv("entropy_token_quadrants.csv")
@@ -394,6 +406,7 @@ def plot_fig6_entropy_quadrant() -> None:
 # Fig 7 (Q2): Post-tool entropy separation
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 def plot_fig7_posttool_separation() -> None:
     rows = load_csv("posttool_state_shift.csv")
 
@@ -462,6 +475,7 @@ def plot_fig7_posttool_separation() -> None:
 # Fig 8 (Q3): Verification conversion gap
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 def plot_fig8_verify_conversion() -> None:
     rows = load_csv("verification_conversion.csv")
 
@@ -520,6 +534,7 @@ def plot_fig8_verify_conversion() -> None:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 9 (Q4): Deployable accuracy + paired net gain
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def plot_fig9_deployable_accuracy() -> None:
     tax_rows  = load_csv("operational_tax_adjusted_accuracy.csv")
@@ -625,6 +640,7 @@ def plot_fig9_deployable_accuracy() -> None:
 # ──────────────────────────────────────────────────────────────────────────────
 # Fig 10: 2x2 Harness × Outcome diagnostic grid
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def _load_task_records_from_dir(d: Path) -> list[dict]:
     """Glob gpqa_*.json, unwrap single-element lists, return per-task summary dicts.
@@ -1099,10 +1115,12 @@ def plot_fig11_tool_usage_patterns() -> None:
 
 # ─── main ─────────────────────────────────────────────────────────────────────
 
+
 def _register_palettes() -> None:
     """register_cmap was removed in matplotlib 3.9+; use colormaps.register instead."""
-    from matplotlib.colors import LinearSegmentedColormap
     import matplotlib
+    from matplotlib.colors import LinearSegmentedColormap
+
     for name, colors in PALETTES.items():
         for suffix, cols in [("", colors), ("_r", colors[::-1])]:
             cmap = LinearSegmentedColormap.from_list(name + suffix, cols, N=1024)
@@ -1113,6 +1131,8 @@ def _register_palettes() -> None:
 
 
 if __name__ == "__main__":
+    args = output_arguments(description="Export paper figures", data=True)
+    DATA_DIR, FIG_DIR = args.data_dir, args.output_dir
     _register_palettes()
     set_academic_style(font_size=FONT_SIZE)
 
