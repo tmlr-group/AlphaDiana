@@ -72,7 +72,7 @@ def database(path):
 
 class AuditTests(unittest.TestCase):
     def test_api_and_audit_share_the_exact_protocol(self):
-        from alphadiana.analysis import action_protocol
+        from alphadiana.analysis.actions import protocol as action_protocol
 
         self.assertIs(audit.request_for, action_protocol.request_for)
         self.assertIs(audit.validate_response, action_protocol.validate_response)
@@ -81,7 +81,7 @@ class AuditTests(unittest.TestCase):
             (self.root / "instructions.md").read_bytes(), action_protocol.prompt_bytes()
         )
         self.assertIn(
-            "../../alphadiana/analysis/action_protocol.py", manifest["code_sha256"]
+            "../../alphadiana/analysis/actions/protocol.py", manifest["code_sha256"]
         )
 
     def setUp(self):

@@ -2,7 +2,7 @@
 
 This is the fixed-span human-alignment slice of [issue #93](https://github.com/tmlr-group/AlphaDiana/issues/93).
 It uses the human-protocol v2, six-class, single-A prompt in
-[`alphadiana/analysis/action_prompt.md`](../../alphadiana/analysis/action_prompt.md),
+[`alphadiana/analysis/actions/action_prompt.md`](../../alphadiana/analysis/actions/action_prompt.md),
 **not MAST error codes**.
 It does not change the old human database or start full-corpus annotation.
 
