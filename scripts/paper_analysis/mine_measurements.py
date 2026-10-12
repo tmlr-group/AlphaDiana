@@ -31,7 +31,7 @@ from scripts.paper_analysis.output import output_arguments
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = Path(os.environ.get("ALPHADIANA_RESULTS_DIR", str(Path(__file__).resolve().parents[2] / "results")))
 DATA_DIR = Path(__file__).resolve().parent / "data"
-PHASE14_DIR = RESULTS_DIR / "phase14_gpqa_trajectory_analysis"
+TRAJECTORY_DIR = RESULTS_DIR / "phase14_gpqa_trajectory_analysis"
 csv.field_size_limit(sys.maxsize)
 
 DIRECT_RUN = "phase9_directllm_gpqa_diamond_qwen35_27b_logprobs"
@@ -310,7 +310,7 @@ def extract_paired_net_gain() -> list[dict[str, object]]:
 
 def load_action_sequences() -> dict[tuple[str, str], list[dict[str, str]]]:
     sequences: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
-    for row in read_csv(PHASE14_DIR / "action_events.csv"):
+    for row in read_csv(TRAJECTORY_DIR / "action_events.csv"):
         if row["score_status"] != "valid_scored":
             continue
         sequences[(row["harness"], row["task_id"])].append(row)
@@ -319,7 +319,7 @@ def load_action_sequences() -> dict[tuple[str, str], list[dict[str, str]]]:
 
 def extract_action_space_distance() -> list[dict[str, object]]:
     counters: dict[str, Counter[str]] = defaultdict(Counter)
-    for row in read_csv(PHASE14_DIR / "action_events.csv"):
+    for row in read_csv(TRAJECTORY_DIR / "action_events.csv"):
         if row["score_status"] != "valid_scored":
             continue
         counters[row["harness"]][row["canonical_action"]] += 1

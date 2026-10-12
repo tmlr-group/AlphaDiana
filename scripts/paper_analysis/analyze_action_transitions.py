@@ -30,7 +30,7 @@ csv.field_size_limit(sys.maxsize)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(__file__).resolve().parent / "data"
-PHASE14_DIR = ROOT / "results" / "phase14_gpqa_trajectory_analysis"
+TRAJECTORY_DIR = ROOT / "results" / "phase14_gpqa_trajectory_analysis"
 
 # Import load_gpqa_records from compute_trajectory_stats.py
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,7 +79,7 @@ def load_trajectories() -> dict:
         correct: str ("True", "False", or "")
     """
     trajectories: dict = {}
-    for row in read_csv(PHASE14_DIR / "action_events.csv"):
+    for row in read_csv(TRAJECTORY_DIR / "action_events.csv"):
         key = (row["harness"], row["task_id"], row["sample_index"])
         if key not in trajectories:
             trajectories[key] = {
