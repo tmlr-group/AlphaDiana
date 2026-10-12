@@ -1,7 +1,6 @@
 # Paper analysis — GPQA LogProb / Entropy 分析工具
 
-本目录包含对 OpenClaw 和 OpenCode 两个 harness 在 GPQA-Diamond 上运行结果的
-LogProb / Entropy 分析脚本与图表，对话分析结论完全可复现。
+本目录包含对 OpenClaw 和 OpenCode 两个 harness 在 GPQA-Diamond 上运行结果的 LogProb / Entropy 分析脚本与图表，对话分析结论完全可复现。
 
 ## 目录结构
 
@@ -56,13 +55,9 @@ python scripts/paper_analysis/plot_gpqa_figures.py \
 
 ## 依赖
 
-本目录保留归档 CSV 和图表。数据提取需要完整的外部实验记录；直接绘图
-可使用现有 CSV。上面五个入口要求显式 `--output-dir`，拒绝非空目录、输入目录及归档 data/figures。每次复现使用新目录。`output.py` 是这些入口的写入边界，并记录输入 CSV 的 SHA256。其余历史脚本尚未采用此边界，继续在独立副本中运行。
+本目录保留归档 CSV 和图表。数据提取需要完整的外部实验记录；直接绘图 可使用现有 CSV。上面五个入口要求显式 `--output-dir`，拒绝非空目录、输入目录及归档 data/figures。每次复现使用新目录。`output.py` 是这些入口的写入边界，并记录输入 CSV 的 SHA256。其余历史脚本尚未采用此边界，继续在独立副本中运行。
 
-`plot_action_chords.py` 还需要 `data/six_action_statistics/` 和
-`data/six_action_statistics_gemma/` 中的 `action_transitions_by_outcome.csv`。
-这两份输入未随仓库归档。输入缺失或为空时，脚本会报错；没有观测的
-设置不生成 chord 图。
+`plot_action_chords.py` 还需要 `data/six_action_statistics/` 和 `data/six_action_statistics_gemma/` 中的 `action_transitions_by_outcome.csv`。 这两份输入未随仓库归档。输入缺失或为空时，脚本会报错；没有观测的 设置不生成 chord 图。
 
 - Python ≥ 3.10
 - matplotlib ≥ 3.9、scipy ≥ 1.10、numpy ≥ 1.24
@@ -90,8 +85,7 @@ python scripts/paper_analysis/plot_gpqa_figures.py \
 
 ## 通用 measurement 报告
 
-见 `MEASUREMENT_INSIGHTS.md`。新增脚本 `mine_measurements.py` 将现有 GPQA / Qwen3.5
-结果转成更通用的 agent-eval measurement：
+见 `MEASUREMENT_INSIGHTS.md`。新增脚本 `mine_measurements.py` 将现有 GPQA / Qwen3.5 结果转成更通用的 agent-eval measurement：
 
 - `LowEntropyLongCollapseRate`：低 entropy + 长输出是否变成高风险坍缩区
 - `PostToolEntropySeparation`：tool result 后正确/错误轨迹是否分叉
@@ -102,24 +96,13 @@ python scripts/paper_analysis/plot_gpqa_figures.py \
 
 ## Degradation diagnostics
 
-`degradation_diagnostics.py` answers the narrower root-cause question:
-when a harness performs worse than DirectLLM on the same GPQA task, which
-observable factors changed?
+`degradation_diagnostics.py` answers the narrower root-cause question: when a harness performs worse than DirectLLM on the same GPQA task, which observable factors changed?
 
 It writes the following files under `--output-dir`:
 
-- `degradation_task_features.csv` — one row per `(harness, task_id)` pair with
-  paired outcome, cause bucket, answer-format flags, action counts, tool/verify
-  conversion flags, language-loop markers, token/entropy deltas, and logprob-sidecar
-  summaries.
+- `degradation_task_features.csv` — one row per `(harness, task_id)` pair with paired outcome, cause bucket, answer-format flags, action counts, tool/verify conversion flags, language-loop markers, token/entropy deltas, and logprob-sidecar summaries.
 - `degradation_summary.csv` — aggregate rates by harness and paired outcome.
-- `degradation_cause_buckets.csv` — counts of operational errors,
-  answer-format/extraction failures, long-low-entropy overruns, verification without
-  conversion, tool-use-not-integrated, planning/recovery churn, and valid answer
-  changes.
-- `degradation_summary.json` — machine-readable report with run IDs and summary
-  tables.
+- `degradation_cause_buckets.csv` — counts of operational errors, answer-format/extraction failures, long-low-entropy overruns, verification without conversion, tool-use-not-integrated, planning/recovery churn, and valid answer changes.
+- `degradation_summary.json` — machine-readable report with run IDs and summary tables.
 
-The tool reads current task JSONs as task sample lists and uses the first sample
-record for `num_samples=1` runs. It refreshes action events from persisted artifacts
-instead of trusting previously generated Phase 14 CSVs.
+The tool reads current task JSONs as task sample lists and uses the first sample record for `num_samples=1` runs. It refreshes action events from persisted artifacts instead of trusting previously generated Phase 14 CSVs.

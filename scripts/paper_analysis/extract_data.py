@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-extract_data.py — 从 results/ 目录提取分析所需数据，写入 data/ CSV。
+extract_data.py — Extract analysis data from results/ and write CSV files to the output directory.
 
-运行方式：
+Usage:
     python3 scripts/paper_analysis/extract_data.py --output-dir /tmp/diana-extract_data
 
-输出文件（--output-dir 指定的新目录）：
+Output files (in the new directory specified by --output-dir):
     entropy_calibration.csv     — entropy bin vs accuracy (OpenClaw / OpenCode)
-    token_count_by_outcome.csv  — OpenClaw 每题 token 数 + 答对/错
-    tool_boundary_profile.csv   — tool call 边界 ±15 token 的 entropy（OpenCode）
+    token_count_by_outcome.csv  — OpenClaw token counts and correct/wrong outcomes per task
+    tool_boundary_profile.csv   — entropy within 15 tokens of tool-call boundaries (OpenCode)
     baseline_vs_posttool.csv    — turn-level mean entropy (baseline vs post-tool)
 """
 

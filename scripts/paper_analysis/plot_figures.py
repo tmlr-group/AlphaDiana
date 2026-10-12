@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-plot_figures.py — 生成所有分析图表（使用 academic-plot 风格）。
+plot_figures.py — Generate all analysis figures using the academic-plot style.
 
-前置条件：先运行 extract_data.py 生成 data/ 下的 CSV。
+Prerequisite: run extract_data.py to generate the input CSV files.
 
-运行方式：
+Usage:
     python3 scripts/paper_analysis/plot_figures.py --output-dir /tmp/diana-plot_figures
 
-输出（--output-dir 指定的新目录）：
-    fig1_entropy_calibration.pdf    — entropy bin vs accuracy 校准曲线
-    fig2_openclaw_tokens.pdf        — OpenClaw token 数 × 答对/错分布
-    fig3_tool_boundary_profile.pdf  — tool call 边界 ±15 token entropy profile
-    fig4_baseline_vs_posttool.pdf   — baseline vs post-tool entropy 对比
+Outputs (in the new directory specified by --output-dir):
+    fig1_entropy_calibration.pdf    — entropy-bin accuracy calibration curve
+    fig2_openclaw_tokens.pdf        — OpenClaw token counts by correct/wrong outcome
+    fig3_tool_boundary_profile.pdf  — entropy profile within 15 tokens of tool-call boundaries
+    fig4_baseline_vs_posttool.pdf   — baseline vs post-tool entropy comparison
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import numpy as np
 
 from scripts.paper_analysis.output import output_arguments
 
-# ─── 安装 academic-plot skill ──────────────────────────────────────────────────
+# ─── Load the academic-plot skill ──────────────────────────────────────────────────
 SKILL_DIR = os.environ.get("ALPHADIANA_ACADEMIC_PLOT_DIR", "").strip()
 if SKILL_DIR and SKILL_DIR not in sys.path:
     sys.path.insert(0, SKILL_DIR)
@@ -58,13 +58,13 @@ ACTION_EVENTS_CSV = _RESULTS_DIR / "phase14_gpqa_trajectory_analysis/action_even
 
 FONT_SIZE = 14
 
-# ─── 调色板 ────────────────────────────────────────────────────────────────────
-# contrast: #103778 (深蓝) / #8e375f (深玫红) / #e3371e (红)
-C_CORRECT = "#103778"   # 答对
-C_WRONG   = "#e3371e"   # 答错
+# ─── Palette ────────────────────────────────────────────────────────────────────
+# contrast: #103778 (dark blue) / #8e375f (dark rose) / #e3371e (red)
+C_CORRECT = "#103778"   # Correct
+C_WRONG   = "#e3371e"   # Wrong
 C_OC      = "#103778"   # OpenClaw
 C_OCODE   = "#8e375f"   # OpenCode
-C_ALL     = "#555555"   # 全体
+C_ALL     = "#555555"   # All
 
 
 def load_csv(name: str) -> list[dict]:
@@ -73,7 +73,7 @@ def load_csv(name: str) -> list[dict]:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Fig 1: Entropy-binned accuracy (校准曲线)
+# Fig 1: Entropy-binned accuracy (calibration curve)
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -96,7 +96,7 @@ def plot_fig1_entropy_calibration() -> None:
     ax.plot(oc_bins, oc_acc, "o-", color=C_OC, linewidth=2.2, markersize=6, label="OpenClaw")
     ax.plot(ocode_bins, ocode_acc, "s-", color=C_OCODE, linewidth=2.2, markersize=6, label="OpenCode")
 
-    # 标注样本量
+    # Annotate sample counts.
     for b, a, n in zip(oc_bins, oc_acc, oc_n):
         ax.annotate(f"n={n}", (b, a), textcoords="offset points", xytext=(0, 8),
                     fontsize=9, color=C_OC, ha="center")
@@ -104,7 +104,7 @@ def plot_fig1_entropy_calibration() -> None:
         ax.annotate(f"n={n}", (b, a), textcoords="offset points", xytext=(0, -14),
                     fontsize=9, color=C_OCODE, ha="center")
 
-    # 突出 OpenClaw 的 <0.1 危险区
+    # Highlight the OpenClaw <0.1 risk region.
     ax.axvspan(-0.05, 0.1, alpha=0.08, color=C_WRONG, zorder=0)
     ax.text(0.025, 0.06, "\"confident\nwrong\"\nzone", fontsize=8.5, color=C_WRONG,
             ha="center", va="bottom", transform=ax.get_xaxis_transform())
@@ -136,7 +136,7 @@ def plot_fig2_openclaw_tokens() -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
 
-    # 左：箱线图
+    # Left: box plot
     ax = axes[0]
     bp = ax.boxplot(
         [correct_tok, wrong_tok],
@@ -158,12 +158,12 @@ def plot_fig2_openclaw_tokens() -> None:
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{int(x):,}"))
     ax.grid(axis="y", alpha=0.25, linestyle="--", linewidth=0.6)
 
-    # 中位数标注
+    # Annotate medians.
     for i, (vals, color) in enumerate([(correct_tok, C_CORRECT), (wrong_tok, C_WRONG)], 1):
         med = np.median(vals)
         ax.text(i, med + 1500, f"med={int(med):,}", ha="center", fontsize=9.5, color=color)
 
-    # 右：CDF
+    # Right: CDF
     ax2 = axes[1]
     for vals, color, label in [
         (sorted(correct_tok), C_CORRECT, f"Correct (n={len(correct_tok)})"),
@@ -207,12 +207,12 @@ def plot_fig3_tool_boundary_profile() -> None:
     ax.plot(offsets, mean_corr, color=C_CORRECT, linewidth=2.2, label="Correct")
     ax.plot(offsets, mean_wrong,color=C_WRONG,   linewidth=2.2, label="Wrong")
 
-    # 边界线
+    # Boundary line
     ax.axvline(0, color="#333333", linewidth=1.0, linestyle="-")
     ax.text(0.3, ax.get_ylim()[1] * 0.97 if ax.get_ylim()[1] > 0 else 0.85,
             "← tool call │ tool result →", fontsize=9, color="#333333", va="top")
 
-    # 结构区着色（近零熵区 offset -5~-2）
+    # Shade the structural region (near-zero entropy at offsets -5 to -2).
     ax.axvspan(-5.5, -1.5, alpha=0.07, color="#888888", zorder=0)
     ax.text(-3.5, 0.02, "struct\ntokens", fontsize=7.5, color="#888888", ha="center", va="bottom")
 
@@ -271,13 +271,13 @@ def plot_fig4_baseline_vs_posttool() -> None:
                       color=color, alpha=0.78, label=label,
                       error_kw=dict(linewidth=1.2, ecolor="#333333"))
 
-        # 标注 n
+        # Annotate n.
         for xi, (m, n) in enumerate(zip(means, ns)):
             if not np.isnan(m) and n > 0:
                 ax.text(xi + shift, m + errs[xi] + 0.005, f"n={n}",
                         ha="center", va="bottom", fontsize=7.5, color=color)
 
-    # baseline 参考线（答对 baseline = 0.312）
+    # Baseline reference line (Correct baseline = 0.312)
     baseline_correct = data.get(("baseline", 1), (0.312, 0, 0))[0]
     ax.axhline(baseline_correct, color=C_CORRECT, linewidth=1.0, linestyle=":", alpha=0.6)
     ax.text(len(label_order) - 0.4, baseline_correct + 0.005, f"baseline-correct\n({baseline_correct:.3f})",
@@ -315,7 +315,7 @@ def plot_fig5_openclaw_entropy_scatter() -> None:
     ax.axvline(65536, color="#aaaaaa", linestyle=":", linewidth=1.2)
     ax.text(65536 + 500, 0.28, "max_tokens", fontsize=8, color="#888888", rotation=90, va="center")
 
-    # "confident wrong" 区域标注
+    # Annotate the "confident wrong" region.
     ax.axvspan(20000, 90000, alpha=0.04, color=C_WRONG)
     ax.text(52000, 0.25, '"confident wrong"\n(long + low entropy)', fontsize=8,
             color=C_WRONG, ha="center", va="center", alpha=0.8)
