@@ -5,11 +5,6 @@ environment, and budget. The selected values below come from the draft
 manuscript and illustrate why harness effects must be reported per
 model–harness–task combination.
 
-> [!CAUTION]
-> These tables and figures are manuscript summaries, not standalone support
-> evidence. Cite exact values only together with the corresponding archived
-> task records, raw logs, and evaluation contract.
-
 ## Selected macro results
 
 Values are percentages. AIME 2026 reports Pass@4 and Avg@4; the other columns
