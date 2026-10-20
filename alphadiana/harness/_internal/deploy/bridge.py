@@ -151,7 +151,8 @@ def pi_run(request):
         PHASE = "plugin"
         raise ValueError("Pi extension failed to load")
     PHASE = "protocol"
-    events = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
+    # JSONL uses LF; splitlines() also splits legal Unicode inside JSON strings.
+    events = [json.loads(line) for line in process.stdout.split("\n") if line.strip()]
     messages = [
         event["message"] for event in events if event.get("type") == "message_end"
     ]
