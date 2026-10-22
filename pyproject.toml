@@ -53,6 +53,7 @@ where = ["."]
 include = ["alphadiana*"]
 
 [tool.setuptools.package-data]
+"alphadiana.benchmarks.robotics" = ["*.jsonl", "README.md"]
 "alphadiana.harness" = ["skills/**/*", "skills/**/.claude-plugin/*.json"]
 "alphadiana.analysis.actions" = ["action_prompt.md"]
 "alphadiana.harness.pi" = ["assets/*.ts", "deploy/*.yaml"]

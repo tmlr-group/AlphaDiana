@@ -1,0 +1,192 @@
+"""Catalog identities and configuration boundaries; no simulator is required."""
+
+import json
+import subprocess
+import sys
+from collections import Counter
+
+import pytest
+
+from alphadiana.benchmarks.robotics.benchmark import (
+    LIBEROPRO_SUITES,
+    LiberoProBenchmark,
+    RoboCasaBenchmark,
+)
+
+
+def test_libero_catalog_has_all_published_cells_in_upstream_order():
+    tasks = LiberoProBenchmark().load_tasks({})
+    assert len(tasks) == len({task.task_id for task in tasks}) == 160
+    identities = [task.metadata["robotics"] for task in tasks]
+    assert list(dict.fromkeys(row["suite"] for row in identities)) == list(
+        LIBEROPRO_SUITES
+    )
+    assert Counter(row["suite"] for row in identities) == dict.fromkeys(
+        LIBEROPRO_SUITES, 10
+    )
+    for suite in LIBEROPRO_SUITES:
+        assert [
+            row["task_index"] for row in identities if row["suite"] == suite
+        ] == list(range(10))
+    assert identities[0] == {
+        "benchmark": "liberopro",
+        "suite": "libero_goal_object",
+        "task_index": 0,
+        "task_name": "open_the_middle_drawer_of_the_cabinet",
+        "horizon": 300,
+        "seed": 7,
+        "episode_index": 0,
+        "category": "object",
+    }
+    horizons = {(row["suite"].rsplit("_", 1)[0], row["horizon"]) for row in identities}
+    assert horizons == {
+        ("libero_goal", 300),
+        ("libero_spatial", 220),
+        ("libero_10", 520),
+        ("libero_object", 280),
+    }
+    assert all(task.ground_truth is True for task in tasks)
+    assert all("instruction" not in row for row in identities)
+    assert LiberoProBenchmark().default_scorer() == "native_episode"
+
+
+def test_libero_subset_keeps_catalog_order_and_exact_configuration():
+    config = {
+        "suites": ["libero_10_task", "libero_goal_swap"],
+        "task_indices": [9, 1],
+        "seed": 42,
+    }
+    tasks = LiberoProBenchmark().load_tasks(config)
+    assert [task.task_id for task in tasks] == [
+        f"liberopro-{suite}-task-{index:03d}-seed-42-episode-000"
+        for suite in ("libero_goal_swap", "libero_10_task")
+        for index in (1, 9)
+    ]
+    assert tasks[0].metadata["benchmark_config"] == config
+    config["task_indices"].append(2)
+    assert tasks[0].metadata["benchmark_config"]["task_indices"] == [9, 1]
+    tasks[0].metadata["benchmark_config"]["suites"].clear()
+    assert tasks[1].metadata["benchmark_config"]["suites"]
+
+
+def test_robocasa_catalog_has_official_target50_groups_and_horizons():
+    tasks = RoboCasaBenchmark().load_tasks({})
+    assert len(tasks) == len({task.task_id for task in tasks}) == 50
+    identities = [task.metadata["robotics"] for task in tasks]
+    assert Counter(row["suite"] for row in identities) == {
+        "atomic_seen": 18,
+        "composite_seen": 16,
+        "composite_unseen": 16,
+    }
+    assert identities[0] == {
+        "benchmark": "robocasa",
+        "task_name": "CloseBlenderLid",
+        "suite": "atomic_seen",
+        "category": "atomic_seen",
+        "horizon": 900,
+        "seed": 7,
+        "episode_index": 0,
+        "split": "pretrain",
+    }
+    assert identities[-1]["task_name"] == "WeighIngredients"
+    assert identities[-1]["horizon"] == 3000
+    assert all(type(row["horizon"]) is int and row["horizon"] > 0 for row in identities)
+    assert RoboCasaBenchmark().default_scorer() == "native_episode"
+
+
+def test_robocasa_names_groups_and_scene_split_are_distinct():
+    selected = RoboCasaBenchmark().load_tasks(
+        {
+            "task_names": ["WeighIngredients", "CloseFridge"],
+            "split": "target",
+            "seed": 0,
+        }
+    )
+    assert [task.task_id for task in selected] == [
+        "robocasa-CloseFridge-target-seed-0-episode-000",
+        "robocasa-WeighIngredients-target-seed-0-episode-000",
+    ]
+    grouped = RoboCasaBenchmark().load_tasks(
+        {"task_groups": ["composite_unseen", "atomic_seen"]}
+    )
+    assert len(grouped) == 34
+    assert grouped[0].metadata["robotics"]["suite"] == "atomic_seen"
+    assert len(RoboCasaBenchmark().load_tasks({"task_groups": ["target50"]})) == 50
+    assert (
+        selected[0].task_id
+        != RoboCasaBenchmark().load_tasks({"task_names": ["CloseFridge"]})[0].task_id
+    )
+
+
+@pytest.mark.parametrize("benchmark", [LiberoProBenchmark, RoboCasaBenchmark])
+@pytest.mark.parametrize(
+    "config,match",
+    [
+        (None, "mapping"),
+        ({"seed": True}, "seed"),
+        ({"seed": -1}, "seed"),
+        ({"seed": 2**32}, "seed"),
+        ({"seed": "7"}, "seed"),
+        ({"episode_index": 1}, "first episode"),
+        ({"episode_index": False}, "episode_index"),
+        ({"initial_state_index": 0}, "Unsupported"),
+    ],
+)
+def test_common_execution_contract_rejects_unsupported_values(benchmark, config, match):
+    with pytest.raises(ValueError, match=match):
+        benchmark().load_tasks(config)
+
+
+@pytest.mark.parametrize(
+    "config,match",
+    [
+        ({"suites": []}, "nonempty"),
+        ({"suites": "libero_10_task"}, "list"),
+        ({"suites": ["libero_10_env"]}, "Unknown"),
+        ({"suites": ["libero_10_task", "libero_10_task"]}, "duplicate"),
+        ({"task_indices": [0, 0]}, "duplicate"),
+        ({"task_indices": [10]}, "Unknown"),
+        ({"task_indices": [True]}, "int"),
+        ({"task_indices": []}, "nonempty"),
+    ],
+)
+def test_libero_rejects_invalid_selections(config, match):
+    with pytest.raises(ValueError, match=match):
+        LiberoProBenchmark().load_tasks(config)
+
+
+@pytest.mark.parametrize(
+    "config,match",
+    [
+        ({"task_names": []}, "nonempty"),
+        ({"task_names": ["NoSuchTask"]}, "Unknown"),
+        ({"task_names": ["CloseFridge", "CloseFridge"]}, "duplicate"),
+        ({"task_groups": ["target50", "atomic_seen"]}, "overlaps"),
+        ({"task_groups": ["target50", "target50"]}, "duplicate"),
+        ({"task_groups": ["atomic_unseen"]}, "Unknown"),
+        ({"task_groups": [], "task_names": ["CloseFridge"]}, "not both"),
+        ({"split": "all"}, "split"),
+    ],
+)
+def test_robocasa_rejects_invalid_selections(config, match):
+    with pytest.raises(ValueError, match=match):
+        RoboCasaBenchmark().load_tasks(config)
+
+
+def test_catalogs_load_with_optional_runtimes_blocked():
+    code = """
+import importlib.abc
+import json
+import sys
+class RejectOptional(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split(".")[0] in {"numpy", "torch", "scipy", "mujoco", "robocasa", "libero", "vla_eval", "openpi", "datasets"}:
+            raise AssertionError(f"optional dependency imported: {fullname}")
+sys.meta_path.insert(0, RejectOptional())
+from alphadiana.benchmarks.robotics.benchmark import LiberoProBenchmark, RoboCasaBenchmark
+print(json.dumps([len(LiberoProBenchmark().load_tasks({})), len(RoboCasaBenchmark().load_tasks({}))]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code], text=True, capture_output=True, check=True
+    )
+    assert json.loads(result.stdout) == [160, 50]
