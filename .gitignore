@@ -58,6 +58,8 @@ dump.rdb
 !/configs/micro_runs/**
 !/configs/acceptance/
 !/configs/acceptance/**
+!/configs/robotics/
+!/configs/robotics/**
 # Keep launcher documentation while ignoring generated example configs.
 !/configs/examples/
 /configs/examples/*
