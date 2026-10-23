@@ -25,6 +25,7 @@ _EPISODE_FIELDS = {"seed", "episode_index"}
 
 
 def _episode_config(config: dict, selection_fields: set[str]) -> int:
+    """Validate the first-episode settings and return the simulator seed."""
     if not isinstance(config, dict):
         raise ValueError("benchmark.config must be a mapping")
     unknown = set(config) - selection_fields - _EPISODE_FIELDS
@@ -75,7 +76,7 @@ class LiberoProBenchmark(Benchmark):
         seed = _episode_config(config, {"suites", "task_indices"})
         suites = _selection(config, "suites", LIBEROPRO_SUITES, str)
         indices = _selection(config, "task_indices", tuple(range(10)), int)
-        tasks = []
+        tasks: list[BenchmarkTask] = []
         for row in _catalog("liberopro_task_catalog.jsonl"):
             if row["suite"] not in suites or row["task_index"] not in indices:
                 continue
@@ -146,7 +147,7 @@ class RoboCasaBenchmark(Benchmark):
                         "task_groups target50 overlaps every other task group"
                     )
                 groups = ROBOCASA_TASK_GROUPS
-        tasks = []
+        tasks: list[BenchmarkTask] = []
         for row in catalog:
             if row["suite"] not in groups or (
                 names is not None and row["task_name"] not in names

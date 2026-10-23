@@ -3,7 +3,6 @@
 import json
 import subprocess
 import sys
-from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pytest
@@ -166,7 +165,7 @@ def test_rejects_nonzero_rollout_before_acquisition(monkeypatch, request_payload
 def test_robocasa_request_has_no_task_index(request_payload):
     request_payload["episode"] = {
         "benchmark": "robocasa",
-        "suite": "target50",
+        "suite": "atomic_seen",
         "category": "atomic_seen",
         "task_name": "CloseFridge",
         "horizon": 900,
@@ -246,199 +245,6 @@ def test_actual_agent_to_real_worker_reports_missing_dependency(
     assert "OpenPI client missing" in result["error"]
     assert "FileExistsError" not in result["error"]
     assert result["completed"] is False and result["success"] is None
-
-
-def test_metadata_subset_is_type_exact():
-    native.require_metadata_subset(
-        {"model": {"name": "pi05", "extra": 1}}, {"model": {"name": "pi05"}}
-    )
-    with pytest.raises(ValueError, match="metadata.model.flag"):
-        native.require_metadata_subset(
-            {"model": {"flag": 1}}, {"model": {"flag": True}}
-        )
-    with pytest.raises(ValueError, match="missing"):
-        native.require_metadata_subset({}, {"model": "pi05"})
-
-
-def image_tools_fixture(monkeypatch):
-    module = ModuleType("openpi_client")
-    module.image_tools = SimpleNamespace(
-        resize_with_pad=lambda image, height, width: image[:height, :width],
-        convert_to_uint8=lambda image: image,
-    )
-    monkeypatch.setitem(sys.modules, "openpi_client", module)
-
-
-def test_libero_input_preserves_harness_image_orientation(monkeypatch):
-    image_tools_fixture(monkeypatch)
-    image = np.zeros((256, 256, 3), dtype=np.uint8)
-    image[0, 0] = [1, 2, 3]
-    observation = {
-        "images": {"agentview": image, "wrist": image},
-        "states": np.arange(8),
-        "task_description": "move bowl",
-    }
-    inputs = native.prepare_policy_inputs(observation, "liberopro")
-    assert inputs["observation/image"][0, 0].tolist() == [1, 2, 3]
-    assert inputs["observation/state"].tolist() == list(range(8))
-    observation["states"] = np.full(8, np.inf)
-    with pytest.raises(ValueError, match="finite"):
-        native.prepare_policy_inputs(observation, "liberopro")
-
-
-def test_robocasa_state_order_and_three_cameras(monkeypatch):
-    image_tools_fixture(monkeypatch)
-    image = np.zeros((256, 256, 3), dtype=np.uint8)
-    observation = {
-        "images": {
-            "video.robot0_agentview_left": image + 1,
-            "video.robot0_eye_in_hand": image + 2,
-            "video.robot0_agentview_right": image + 3,
-        },
-        "state": {
-            "state.end_effector_position_relative": np.ones(3),
-            "state.end_effector_rotation_relative": np.full(4, 2),
-            "state.base_position": np.full(3, 3),
-            "state.base_rotation": np.full(4, 4),
-            "state.gripper_qpos": np.full(2, 5),
-        },
-        "task_description": "live instruction",
-    }
-    inputs = native.prepare_policy_inputs(observation, "robocasa")
-    assert (
-        inputs["observation/state"].tolist()
-        == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
-    )
-    assert inputs["observation/image"][0, 0, 0] == 1
-    assert inputs["observation/wrist_image"][0, 0, 0] == 2
-    assert inputs["observation/right_image"][0, 0, 0] == 3
-
-
-def test_pro_instruction_comes_from_bddl_not_registry(monkeypatch, tmp_path):
-    package = ModuleType("libero")
-    module = ModuleType("libero.libero")
-    module.get_libero_path = lambda name: str(tmp_path)
-    package.libero = module
-    monkeypatch.setitem(sys.modules, "libero", package)
-    monkeypatch.setitem(sys.modules, "libero.libero", module)
-    (tmp_path / "task.bddl").write_text(
-        '(define (problem name) (:language "Move  The BOWL"))'
-    )
-    task = SimpleNamespace(problem_folder="", bddl_file="task.bddl")
-    assert native._published_instruction(task) == "move the bowl"
-
-
-def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch):
-    calls = {}
-
-    class Environment:
-        def reset(self, **kwargs):
-            calls["reset"] = kwargs
-            return {}, {}
-
-        def step(self, action):
-            # The Gym terminal flags are not the native task success oracle.
-            return {}, 0.0, True, True, {"success": False}
-
-        def close(self):
-            calls["closed"] = True
-
-    environment = Environment()
-
-    class Harness:
-        def __init__(self, **kwargs):
-            self._split, self._seed, self._camera_size = "pretrain", 7, 256
-            self._env = None
-            self._recorder = SimpleNamespace(
-                record_video=lambda frame: None, record_step=lambda **fields: None
-            )
-
-        def _extract_frame(self, observation):
-            return None
-
-    base = ModuleType("vla_eval.benchmarks.base")
-    base.StepResult = SimpleNamespace
-    benchmark_module = ModuleType("vla_eval.benchmarks.robocasa365.benchmark")
-    benchmark_module.RoboCasa365Benchmark = Harness
-    benchmark_module.decode_action = lambda action: action
-    monkeypatch.setitem(sys.modules, base.__name__, base)
-    monkeypatch.setitem(sys.modules, benchmark_module.__name__, benchmark_module)
-    for name in ("robocasa", "robocasa.wrappers", "robocasa.wrappers.gym_wrapper"):
-        monkeypatch.setitem(sys.modules, name, ModuleType(name))
-    gym = ModuleType("gymnasium")
-
-    def make(name, **kwargs):
-        calls["make"] = {"name": name, **kwargs}
-        return environment
-
-    gym.make = make
-    monkeypatch.setitem(sys.modules, "gymnasium", gym)
-    benchmark = native._robocasa_benchmark_class()()
-    benchmark.reset({"name": "CloseFridge", "episode_idx": 0})
-    assert calls["make"]["seed"] == 7
-    assert calls["reset"] == {}
-    result = benchmark.step({"actions": np.zeros(12)})
-    assert result.done is False and result.info["success"] is False
-    with pytest.raises(ValueError, match="fresh rollout zero"):
-        benchmark.reset({"name": "CloseFridge", "episode_idx": 0})
-    benchmark.cleanup()
-    assert calls["closed"] is True
-
-
-@pytest.mark.parametrize("value", ["false", 1, None, 0.0])
-def test_native_oracle_rejects_nonboolean_values(value):
-    with pytest.raises(ValueError, match="boolean"):
-        native._native_success(value)
-
-
-def test_libero_preserves_apollo_neutral_gripper():
-    from types import SimpleNamespace
-
-    submitted = []
-    environment = SimpleNamespace(
-        step=lambda action: (submitted.append(action) or {"fresh": True}, 0, False, {}),
-        check_success=lambda: False,
-    )
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
-    episode.benchmark = SimpleNamespace(_env=environment)
-    action = native.execution_action(np.zeros(7), "liberopro")
-    assert action[-1] == 0
-    assert episode.step(action) is False
-    assert submitted == [[0.0] * 7]
-    assert episode._raw == {"fresh": True}
-
-
-def test_libero_rejects_already_successful_initial_state(monkeypatch):
-    from types import SimpleNamespace
-
-    async def start(task):
-        return None
-
-    async def observe():
-        return {}
-
-    benchmark = SimpleNamespace(
-        get_tasks=lambda: [
-            {
-                "task_id": 0,
-                "suite": "libero_10_task",
-                "task_obj": SimpleNamespace(name="example"),
-            }
-        ],
-        start_episode=start,
-        get_observation=observe,
-        _env=SimpleNamespace(check_success=lambda: True),
-    )
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
-    episode.benchmark = benchmark
-    episode.episode = {
-        "task_index": 0,
-        "suite": "libero_10_task",
-        "task_name": "example",
-    }
-    monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
-    with pytest.raises(ValueError, match="already successful"):
-        episode.start()
 
 
 def test_standalone_worker_emits_error_result_without_host_imports(

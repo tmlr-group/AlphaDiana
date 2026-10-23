@@ -20,7 +20,8 @@ else:
     import native
 
 
-def _validate_request(request):
+def _validate_request(request: dict) -> None:
+    """Validate the JSON boundary independently of Diana's host environment."""
     if not isinstance(request, dict):
         raise ValueError("request must be an object")
     if not isinstance(request.get("task_id"), str) or not request["task_id"]:
@@ -76,7 +77,8 @@ def _validate_request(request):
         raise ValueError("record_dir must be an absolute path")
 
 
-def _initial_result(request):
+def _initial_result(request: object) -> dict:
+    """Retain available identity fields even when the request is malformed."""
     request = request if isinstance(request, dict) else {}
     episode = request.get("episode", {})
     episode = episode if isinstance(episode, dict) else {}
@@ -97,38 +99,39 @@ def _initial_result(request):
     }
 
 
-def run_request(request):
+def _record_failure(result: dict, error: str) -> None:
+    """Invalidate any provisional outcome while keeping its recorded evidence."""
+    result.update(success=None, completed=False, stop_reason="error", error=error)
+
+
+def run_request(request: dict) -> dict:
     """Return a persisted-result payload; all owned resources close on failure."""
     result = _initial_result(request)
     started = time.monotonic()
     environment = policy = trace = None
 
-    def event(kind, *, required=True, **fields):
-        if trace is not None:
-            try:
-                trace.write(
-                    json.dumps(
-                        {
-                            "event": kind,
-                            "elapsed_seconds": time.monotonic() - started,
-                            **fields,
-                        },
-                        allow_nan=False,
-                    )
-                    + "\n"
+    def event(kind: str, *, required: bool = True, **fields) -> None:
+        if trace is None:
+            return
+        try:
+            trace.write(
+                json.dumps(
+                    {
+                        "event": kind,
+                        "elapsed_seconds": time.monotonic() - started,
+                        **fields,
+                    },
+                    allow_nan=False,
                 )
-                trace.flush()
-            except Exception as exc:
-                result.update(
-                    success=None,
-                    completed=False,
-                    stop_reason="error",
-                    error=f"trace write failed: {type(exc).__name__}: {exc}",
-                )
-                if required:
-                    raise
+                + "\n"
+            )
+            trace.flush()
+        except Exception as exc:
+            _record_failure(result, f"trace write failed: {type(exc).__name__}: {exc}")
+            if required:
+                raise
 
-    def record_settling(phase, index, action):
+    def record_settling(phase: str, index: int, action: list[float]) -> None:
         if phase == "completed":
             result["settling_action_count"] = index
         event(f"settling_action_{phase}", action_index=index, action=action)
@@ -227,12 +230,7 @@ def run_request(request):
             stop_reason="native_success" if success else "horizon",
         )
     except BaseException as exc:
-        result.update(
-            success=None,
-            completed=False,
-            stop_reason="error",
-            error=f"{type(exc).__name__}: {exc}",
-        )
+        _record_failure(result, f"{type(exc).__name__}: {exc}")
         event("episode_error", required=False, error=result["error"])
     finally:
         for name, resource in (("environment", environment), ("policy", policy)):
@@ -242,11 +240,8 @@ def run_request(request):
                 resource.close()
             except BaseException as exc:
                 error = f"{name} cleanup failed: {type(exc).__name__}: {exc}"
-                result.update(
-                    success=None,
-                    completed=False,
-                    stop_reason="error",
-                    error="; ".join(filter(None, (result.get("error"), error))),
+                _record_failure(
+                    result, "; ".join(filter(None, (result.get("error"), error)))
                 )
                 event("cleanup_error", required=False, resource=name, error=error)
         result["elapsed_seconds"] = time.monotonic() - started
@@ -261,16 +256,13 @@ def run_request(request):
             try:
                 trace.close()
             except Exception as exc:
-                result.update(
-                    success=None,
-                    completed=False,
-                    stop_reason="error",
-                    error=f"trace close failed: {type(exc).__name__}: {exc}",
+                _record_failure(
+                    result, f"trace close failed: {type(exc).__name__}: {exc}"
                 )
     return result
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)

@@ -13,23 +13,32 @@ import signal
 import subprocess
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
+from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.engine.components import register_agent
 from alphadiana.harness.base import Agent, AgentResponse
 
+if TYPE_CHECKING:
+    from alphadiana.engine.config.experiment_config import ExperimentConfig
+
 
 class DirectVLAExecutionError(RuntimeError):
-    def __init__(self, message: str, response: AgentResponse):
+    """Keep partial native evidence available to Runner after an execution failure."""
+
+    def __init__(self, message: str, response: AgentResponse) -> None:
         super().__init__(message)
         self.partial_response = response
 
 
 def validate_runtime_config(config: dict) -> None:
+    """Check the host configuration before acquiring a simulator process."""
     if not isinstance(config, dict):
         raise ValueError("direct_vla config must be a mapping")
     allowed = {"python_executable", "policy", "episode_timeout_sec", "environment"}
-    if set(config) - allowed:
-        raise ValueError(f"Unknown direct_vla options: {sorted(set(config) - allowed)}")
+    unknown = set(config) - allowed
+    if unknown:
+        raise ValueError(f"Unknown direct_vla options: {sorted(unknown)}")
     executable = config.get("python_executable")
     if not isinstance(executable, str) or not Path(executable).is_absolute():
         raise ValueError("direct_vla.python_executable must be an absolute path")
@@ -45,12 +54,12 @@ def validate_runtime_config(config: dict) -> None:
         raise ValueError("direct_vla.episode_timeout_sec must be positive and finite")
     environment = config.get("environment", {})
     if not isinstance(environment, dict) or any(
-        not isinstance(k, str)
-        or not k
-        or not isinstance(v, str)
-        or "=" in k
-        or "\0" in k + v
-        for k, v in environment.items()
+        not isinstance(key, str)
+        or not key
+        or not isinstance(value, str)
+        or "=" in key
+        or "\0" in key + value
+        for key, value in environment.items()
     ):
         raise ValueError("direct_vla.environment must contain valid string assignments")
     policy = config.get("policy")
@@ -68,10 +77,8 @@ def validate_runtime_config(config: dict) -> None:
             raise ValueError(f"policy.{key} must be a nonempty string")
     if type(policy["port"]) is not int or not 1 <= policy["port"] <= 65535:
         raise ValueError("policy.port must be an integer in 1..65535")
-    if (
-        type(policy.get("replan_steps", 5)) is not int
-        or policy.get("replan_steps", 5) != 5
-    ):
+    replan_steps = policy.get("replan_steps", 5)
+    if type(replan_steps) is not int or replan_steps != 5:
         raise ValueError("The initial direct_vla profiles require replan_steps=5")
     if not isinstance(policy.get("expected_server_metadata", {}), dict):
         raise ValueError("policy.expected_server_metadata must be a mapping")
@@ -83,14 +90,16 @@ def validate_runtime_config(config: dict) -> None:
 
 @register_agent("direct_vla")
 class DirectVLAAgent(Agent):
+    """Run one isolated simulator worker and project its evidence into a response."""
+
     name = "direct_vla"
     version = "0.1"
     owns_task_runtime = True
     runtime_isolation_mode = "process"
 
     @classmethod
-    def validate_experiment_config(cls, config) -> list[str]:
-        errors = []
+    def validate_experiment_config(cls, config: ExperimentConfig) -> list[str]:
+        errors: list[str] = []
         try:
             validate_runtime_config(config.agent_config)
         except ValueError as exc:
@@ -118,7 +127,7 @@ class DirectVLAAgent(Agent):
         self.config = dict(config)
         self.config["policy"] = {"replan_steps": 5, **config["policy"]}
 
-    def solve(self, task, sandbox=None) -> AgentResponse:
+    def solve(self, task: BenchmarkTask, sandbox: Any = None) -> AgentResponse:
         if sandbox is not None:
             raise ValueError("direct_vla owns its simulator process; omit sandbox")
         episode = task.metadata.get("robotics")
@@ -180,7 +189,7 @@ class DirectVLAAgent(Agent):
                     start_new_session=True,
                 )
             except OSError as exc:
-                response = self._response(
+                response = self._read_response(
                     task,
                     output_path,
                     record_dir,
@@ -199,12 +208,12 @@ class DirectVLAAgent(Agent):
             except subprocess.TimeoutExpired:
                 failure = "Direct VLA episode deadline exceeded; outcome is incomplete"
             except BaseException:
-                self._stop(process)
+                self._stop_worker(process)
                 raise
             finally:
                 if process.poll() is None:
-                    self._stop(process)
-        response = self._response(
+                    self._stop_worker(process)
+        response = self._read_response(
             task, output_path, record_dir, artifact_root, time.monotonic() - start
         )
         if failure:
@@ -227,7 +236,8 @@ class DirectVLAAgent(Agent):
         return response
 
     @staticmethod
-    def _stop(process) -> None:
+    def _stop_worker(process: subprocess.Popen) -> None:
+        """Terminate the worker's process group, escalating after the grace period."""
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
@@ -242,14 +252,21 @@ class DirectVLAAgent(Agent):
             process.wait(timeout=3)
 
     @staticmethod
-    def _response(task, output_path, record_dir, artifact_root, elapsed):
+    def _read_response(
+        task: BenchmarkTask,
+        output_path: Path,
+        record_dir: Path,
+        artifact_root: Path,
+        elapsed: float,
+    ) -> AgentResponse:
+        """Read the outcome and retain every native sidecar, including partial runs."""
         try:
             result = json.loads(output_path.read_text(encoding="utf-8"))
             if not isinstance(result, dict):
                 raise ValueError("episode result must be an object")
         except (OSError, ValueError) as exc:
             result = {"completed": False, "success": None, "error": str(exc)}
-        files = {}
+        files: dict[str, str] = {}
         for path in sorted(record_dir.rglob("*")):
             if path.is_file():
                 if path.is_symlink() or not path.resolve().is_relative_to(
