@@ -84,7 +84,7 @@ def test_policy_contract_is_explicit(runtime_config, change, match):
         ("task_retries", 1, "task_retries=0"),
         ("redo_all", False, "redo_all=True"),
         ("benchmark_name", "aime", "benchmark liberopro or robocasa"),
-        ("scorer_name", "exact_match", "scorer native_episode"),
+        ("scorer_name", "exact_match", "scorer 'native_episode'"),
         ("sandbox_name", "local", "owns"),
     ],
 )

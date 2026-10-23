@@ -84,6 +84,17 @@ class ConfigValidator:
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "
                 f"got '{config.scorer_name}'"
             )
+        if config.benchmark_name in {"liberopro", "robocasa"}:
+            if config.scorer_name != "native_episode":
+                errors.append(
+                    f"benchmark '{config.benchmark_name}' must use scorer 'native_episode'; "
+                    f"got '{config.scorer_name}'"
+                )
+            if config.agent_name != "direct_vla":
+                errors.append(
+                    f"benchmark '{config.benchmark_name}' must use agent 'direct_vla' "
+                    f"for its first-episode integration; got '{config.agent_name}'"
+                )
         if config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS and not config.sandbox_name:
             errors.append(
                 f"benchmark '{config.benchmark_name}' requires a sandbox "
@@ -243,8 +254,10 @@ class ConfigValidator:
         if task_retries is not None and task_retries < 0:
             errors.append("task_retries must be >= 0")
 
-        from alphadiana.engine.components import AgentRegistry
-        from alphadiana.engine.components import load_builtin_agent_validators
+        from alphadiana.engine.components import (
+            AgentRegistry,
+            load_builtin_agent_validators,
+        )
 
         load_builtin_agent_validators()
         try:

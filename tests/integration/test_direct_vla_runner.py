@@ -5,8 +5,12 @@ The real native worker is never launched, and no GPU or model service is used.
 """
 
 import json
+import os
+import signal
+import subprocess
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -25,6 +29,7 @@ def synthetic_worker(tmp_path, monkeypatch):
         import json
         import os
         from pathlib import Path
+        import subprocess
         import sys
         import time
 
@@ -35,6 +40,21 @@ def synthetic_worker(tmp_path, monkeypatch):
         request = json.loads(Path(args.request).read_text())
         episode = request["episode"]
         mode = os.environ["DIANA_SYNTHETIC_WORKER_MODE"]
+        child_info_path = os.environ.get("DIANA_SYNTHETIC_CHILD_INFO")
+        if child_info_path:
+            child_code = (
+                "import json,os,signal,time; from pathlib import Path; "
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                f"Path({child_info_path!r}).write_text(json.dumps(dict(pid=os.getpid(),pgid=os.getpgrp()))); "
+                f"Path({(child_info_path + '.ready')!r}).touch(); "
+                "time.sleep(60)"
+            )
+            subprocess.Popen([sys.executable, "-c", child_code])
+            deadline = time.monotonic() + 5
+            while not Path(child_info_path + ".ready").exists():
+                if time.monotonic() > deadline:
+                    raise RuntimeError("synthetic child did not start")
+                time.sleep(0.01)
         success = mode != "failure"
         result = {
             "schema_version": 1, "task_id": request["task_id"],
@@ -65,7 +85,7 @@ def synthetic_worker(tmp_path, monkeypatch):
     return directory
 
 
-def execute(tmp_path, benchmark, mode, **runner_options):
+def execute(tmp_path, benchmark, mode, *, worker_environment=None, **runner_options):
     selection = (
         {"suites": ["libero_10_task"], "task_indices": [0]}
         if benchmark == "liberopro"
@@ -84,7 +104,10 @@ def execute(tmp_path, benchmark, mode, **runner_options):
             version="0.1",
             python_executable=sys.executable,
             episode_timeout_sec=2 if mode == "deadline" else 10,
-            environment={"DIANA_SYNTHETIC_WORKER_MODE": mode},
+            environment={
+                "DIANA_SYNTHETIC_WORKER_MODE": mode,
+                **(worker_environment or {}),
+            },
             policy={
                 "host": "127.0.0.1",
                 "port": 8000,
@@ -192,3 +215,65 @@ def test_invalid_runner_recipe_rejected_before_subprocess_or_output(
     with pytest.raises(ValueError, match="num_samples=1"):
         execute(tmp_path, "liberopro", "success", num_samples=2)
     assert not (tmp_path / "results").exists()
+
+
+def _process_running(pid):
+    status = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)],
+        text=True,
+        capture_output=True,
+        check=False,
+    ).stdout.strip()
+    return bool(status) and not status.startswith("Z")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+@pytest.mark.parametrize("mode", ["success", "nonzero", "deadline"])
+def test_worker_reclaims_descendants_after_every_exit(synthetic_worker, tmp_path, mode):
+    child_info = tmp_path / "child.json"
+    try:
+        options = {
+            "worker_environment": {"DIANA_SYNTHETIC_CHILD_INFO": str(child_info)}
+        }
+        if mode == "success":
+            artifacts = execute(tmp_path, "liberopro", mode, **options)
+            assert artifacts.records()[0]["score_status"] == "valid_scored"
+        else:
+            with pytest.raises(RuntimeError, match="no valid scored results"):
+                execute(tmp_path, "liberopro", mode, **options)
+        child = json.loads(child_info.read_text())
+        deadline = time.monotonic() + 3
+        while _process_running(child["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert not _process_running(child["pid"]), "worker left a live descendant"
+    finally:
+        # A failed assertion must not leave the test's own child running.
+        if child_info.exists():
+            child = json.loads(child_info.read_text())
+            try:
+                os.killpg(child["pgid"], signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_worker_cleanup_failure_preserves_evidence_without_a_score(
+    synthetic_worker, tmp_path, monkeypatch
+):
+    stop_worker = agent_module.DirectVLAAgent._stop_worker
+
+    def fail_cleanup(process):
+        stop_worker(process)
+        raise OSError("synthetic cleanup failure")
+
+    monkeypatch.setattr(
+        agent_module.DirectVLAAgent, "_stop_worker", staticmethod(fail_cleanup)
+    )
+    with pytest.raises(RuntimeError, match="no valid scored results"):
+        execute(tmp_path, "liberopro", "success")
+    artifacts = Artifacts(tmp_path / "results" / "synthetic-liberopro-success.jsonl")
+    record = artifacts.records(latest=False)[0]
+    assert record["score_status"] == "runtime_error"
+    assert record["score"] is None
+    assert "worker cleanup failed" in record["error"]["error"]
+    assert read_native_files(artifacts, record)["success"] is True
+    assert record["response_json"]["completed"] is False

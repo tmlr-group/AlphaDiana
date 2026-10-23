@@ -106,8 +106,6 @@ class DirectVLAAgent(Agent):
             errors.append(str(exc))
         if config.benchmark_name not in {"liberopro", "robocasa"}:
             errors.append("direct_vla requires benchmark liberopro or robocasa")
-        if config.scorer_name != "native_episode":
-            errors.append("direct_vla requires scorer native_episode")
         for name, expected in (
             ("num_samples", 1),
             ("max_concurrent", 1),
@@ -207,12 +205,13 @@ class DirectVLAAgent(Agent):
                     failure = f"Direct VLA worker exited with status {returncode}"
             except subprocess.TimeoutExpired:
                 failure = "Direct VLA episode deadline exceeded; outcome is incomplete"
-            except BaseException:
-                self._stop_worker(process)
-                raise
             finally:
-                if process.poll() is None:
+                # Descendants can outlive a successful or failed leader.
+                try:
                     self._stop_worker(process)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    cleanup_error = f"Direct VLA worker cleanup failed: {exc}"
+                    failure = "; ".join(filter(None, (failure, cleanup_error)))
         response = self._read_response(
             task, output_path, record_dir, artifact_root, time.monotonic() - start
         )
@@ -237,14 +236,17 @@ class DirectVLAAgent(Agent):
 
     @staticmethod
     def _stop_worker(process: subprocess.Popen) -> None:
-        """Terminate the worker's process group, escalating after the grace period."""
+        """Reclaim the owned process group even when its leader has exited."""
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
-            return
+            pass
         try:
             process.wait(timeout=3)
         except subprocess.TimeoutExpired:
+            pass
+        finally:
+            # A reaped leader does not prove its descendants honored SIGTERM.
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:

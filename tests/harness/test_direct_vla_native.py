@@ -195,3 +195,91 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
     with pytest.raises(ValueError, match="already successful"):
         episode.start()
+
+
+@pytest.fixture
+def libero_settling_episode(monkeypatch):
+    def make_episode(*, success_steps=(), terminal_steps=()):
+        calls = SimpleNamespace(steps=0, oracle_checks=[], recordings=[])
+
+        async def start(task):
+            return None
+
+        async def observe():
+            return {"step": 0}
+
+        def step(action):
+            calls.steps += 1
+            return SimpleNamespace(
+                obs={"step": calls.steps}, done=calls.steps in terminal_steps
+            )
+
+        def check_success():
+            calls.oracle_checks.append(calls.steps)
+            return calls.steps in success_steps
+
+        def record(phase, index, action):
+            calls.recordings.append((phase, index, list(action)))
+
+        episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
+        episode.episode = {
+            "task_index": 0,
+            "suite": "libero_10_task",
+            "task_name": "example",
+        }
+        episode._raw_observation = None
+        episode.benchmark = SimpleNamespace(
+            get_tasks=lambda: [
+                {
+                    "task_id": 0,
+                    "suite": "libero_10_task",
+                    "task_obj": SimpleNamespace(name="example"),
+                }
+            ],
+            start_episode=start,
+            get_observation=observe,
+            step=step,
+            _env=SimpleNamespace(check_success=check_success),
+        )
+        return episode, calls, record
+
+    monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
+    return make_episode
+
+
+@pytest.mark.parametrize(
+    "success_steps,terminal_steps",
+    [(tuple(range(2, 11)), ()), ((), (2,)), ((2,), ())],
+    ids=["native-success", "terminal-without-success", "transient-native-success"],
+)
+def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
+    libero_settling_episode, success_steps, terminal_steps
+):
+    episode, calls, record = libero_settling_episode(
+        success_steps=success_steps, terminal_steps=terminal_steps
+    )
+    with pytest.raises(ValueError, match="settling step 2 must not terminate"):
+        episode.start(record_settling=record)
+
+    assert calls.steps == 2
+    assert calls.oracle_checks == [0, 1, 2]
+    assert episode._raw_observation == {"step": 2}
+    assert calls.recordings == [
+        (phase, index, [0.0] * 6 + [-1.0])
+        for index in (1, 2)
+        for phase in ("attempt", "completed")
+    ]
+
+
+def test_libero_normal_settling_executes_and_records_ten_steps(libero_settling_episode):
+    episode, calls, record = libero_settling_episode()
+    episode.start(record_settling=record)
+
+    assert calls.steps == 10
+    assert calls.oracle_checks == list(range(11))
+    assert episode._raw_observation == {"step": 10}
+    assert calls.recordings == [
+        (phase, index, [0.0] * 6 + [-1.0])
+        for index in range(1, 11)
+        for phase in ("attempt", "completed")
+    ]
