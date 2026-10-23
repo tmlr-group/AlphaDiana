@@ -139,19 +139,18 @@ def register_metric(name: str):
 
 
 def load_builtin_benchmarks() -> None:
-    import alphadiana.benchmarks.robotics.benchmark  # noqa: F401
     import alphadiana.benchmarks.aime.benchmark  # noqa: F401
     import alphadiana.benchmarks.custom.benchmark  # noqa: F401
     import alphadiana.benchmarks.gpqa.benchmark  # noqa: F401
     import alphadiana.benchmarks.hle.benchmark  # noqa: F401
     import alphadiana.benchmarks.imo.benchmark  # noqa: F401
     import alphadiana.benchmarks.mmmu_pro.benchmark  # noqa: F401
+    import alphadiana.benchmarks.robotics.benchmark  # noqa: F401
     import alphadiana.benchmarks.swe_bench.benchmark  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.benchmark  # noqa: F401
 
 
 def load_builtin_agents() -> None:
-    import alphadiana.harness.direct_vla.agent  # noqa: F401
     import alphadiana.harness.sweagent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
     import alphadiana.harness.container_patch.agent  # noqa: F401
@@ -161,6 +160,7 @@ def load_builtin_agents() -> None:
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.harness.zeroclaw.terminal  # noqa: F401
     import alphadiana.harness.direct_llm.agent  # noqa: F401
+    import alphadiana.harness.direct_vla.agent  # noqa: F401
     import alphadiana.harness.pi.agent  # noqa: F401
     import alphadiana.harness.deepseek_harness.agent  # noqa: F401
     import alphadiana.harness.openclaw.agent  # noqa: F401
@@ -182,13 +182,13 @@ def load_builtin_sandboxes() -> None:
 
 
 def load_builtin_scorers() -> None:
-    import alphadiana.scorer.native_episode  # noqa: F401
     import alphadiana.benchmarks.imo.verify  # noqa: F401
     import alphadiana.benchmarks.swe_bench.scorer  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.scorer  # noqa: F401
     import alphadiana.scorer.exact_match  # noqa: F401
     import alphadiana.scorer.llm_judge  # noqa: F401
     import alphadiana.scorer.math_verify_scorer  # noqa: F401
+    import alphadiana.scorer.native_episode  # noqa: F401
     import alphadiana.scorer.numeric  # noqa: F401
 
 

@@ -13,10 +13,20 @@ import asyncio
 import json
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
+
+_LIBERO_ACTION_CHUNK_SHAPE = (10, 7)
+_ROBOCASA_ACTION_CHUNK_SHAPE = (50, 12)
+_SOURCE_IMAGE_SIZE = 256
+_POLICY_IMAGE_SIZE = 224
 
 
-def _array(value, shape, label):
+def _array(value: Any, shape: tuple[int, ...], label: str) -> np.ndarray:
     import numpy as np
 
     array = np.asarray(value)
@@ -27,22 +37,31 @@ def _array(value, shape, label):
     return np.ascontiguousarray(array)
 
 
-def validate_actions(value, benchmark):
+def validate_actions(value: Any, benchmark: str) -> np.ndarray:
     """Validate the complete native OpenPI chunk before executing any part."""
-    shape = (10, 7) if benchmark == "liberopro" else (50, 12)
+    shape = (
+        _LIBERO_ACTION_CHUNK_SHAPE
+        if benchmark == "liberopro"
+        else _ROBOCASA_ACTION_CHUNK_SHAPE
+    )
     return _array(value, shape, "policy actions")
 
 
-def execution_action(value, benchmark):
+def execution_action(value: Any, benchmark: str) -> np.ndarray:
     """Expose the benchmark's gripper conversion in the executed-action trace."""
-    width = 7 if benchmark == "liberopro" else 12
+    shape = (
+        _LIBERO_ACTION_CHUNK_SHAPE
+        if benchmark == "liberopro"
+        else _ROBOCASA_ACTION_CHUNK_SHAPE
+    )
+    width = shape[1]
     action = _array(value, (width,), "benchmark action").copy()
     if benchmark == "liberopro" and action[-1] != 0:
         action[-1] = -1.0 if action[-1] < 0 else 1.0
     return action
 
 
-def _native_success(value):
+def _native_success(value: Any) -> bool:
     import numpy as np
 
     if not isinstance(value, (bool, np.bool_)):
@@ -50,7 +69,9 @@ def _native_success(value):
     return bool(value)
 
 
-def prepare_policy_inputs(observation, benchmark):
+def prepare_policy_inputs(
+    observation: dict[str, Any], benchmark: str
+) -> dict[str, Any]:
     """Convert the harness observation to the known OpenPI benchmark profile."""
     import numpy as np
     from openpi_client import image_tools
@@ -88,18 +109,24 @@ def prepare_policy_inputs(observation, benchmark):
         "observation/right_image",
     )
     for output_key, camera_key in zip(output_keys, camera_keys):
-        image = _array(images[camera_key], (256, 256, 3), camera_key)
+        image = _array(
+            images[camera_key], (_SOURCE_IMAGE_SIZE, _SOURCE_IMAGE_SIZE, 3), camera_key
+        )
         if image.dtype != np.uint8:
             raise ValueError(f"{camera_key} must contain uint8 RGB pixels")
         # LIBERO make_obs already rotates both images by 180 degrees.
         # RoboCasa's Gym wrapper likewise supplies upright images.
         inputs[output_key] = np.ascontiguousarray(
-            image_tools.convert_to_uint8(image_tools.resize_with_pad(image, 224, 224))
+            image_tools.convert_to_uint8(
+                image_tools.resize_with_pad(
+                    image, _POLICY_IMAGE_SIZE, _POLICY_IMAGE_SIZE
+                )
+            )
         )
     return inputs
 
 
-def require_metadata_subset(actual, expected, path="metadata"):
+def require_metadata_subset(actual: Any, expected: Any, path: str = "metadata") -> None:
     """Compare only the explicitly requested fields, with exact value types."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
@@ -113,7 +140,9 @@ def require_metadata_subset(actual, expected, path="metadata"):
 
 
 class OpenPIPolicy:
-    def __init__(self, config):
+    """Own one OpenPI connection and validate its declared server metadata."""
+
+    def __init__(self, config: dict[str, Any]) -> None:
         from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
         self._client = None
@@ -132,10 +161,11 @@ class OpenPIPolicy:
             self.close()
             raise
 
-    def infer(self, inputs):
+    def infer(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return self._client.infer(inputs)
 
-    def close(self):
+    def close(self) -> None:
+        """Close the connection once; propagate errors from the owned socket."""
         client, self._client = self._client, None
         if client is None:
             return
@@ -153,11 +183,12 @@ class OpenPIPolicy:
         socket.close()
 
 
-def create_policy(config):
+def create_policy(config: dict[str, Any]) -> OpenPIPolicy:
+    """Open the model connection inside the simulator runtime."""
     return OpenPIPolicy(config)
 
 
-def _published_instruction(task_object):
+def _published_instruction(task_object: Any) -> str:
     from libero.libero import get_libero_path
 
     path = (
@@ -175,7 +206,9 @@ def _published_instruction(task_object):
 
 
 class LiberoEpisode:
-    def __init__(self, episode):
+    """Adapt one LIBERO-Pro rollout, including explicit recorded settling."""
+
+    def __init__(self, episode: dict[str, Any]) -> None:
         from vla_eval.benchmarks.libero.benchmark import LIBEROBenchmark
 
         self.episode = episode
@@ -190,11 +223,15 @@ class LiberoEpisode:
             max_steps=episode["horizon"],
             quat_no_antipodal=True,
         )
-        self._raw = None
-        self._observation = None
+        self._raw_observation = None
+        self._initial_observation = None
         self.task = None
 
-    def start(self, record_settling=None):
+    def start(
+        self,
+        record_settling: Callable[[str, int, list[float]], None] | None = None,
+    ) -> None:
+        """Reset and settle; the callback receives phase, step index, and action."""
         matches = [
             task
             for task in self.benchmark.get_tasks()
@@ -219,44 +256,47 @@ class LiberoEpisode:
             "episode_idx": 0,
         }
         asyncio.run(self.benchmark.start_episode(self.task))
-        self._observation = asyncio.run(self.benchmark.get_observation())
+        self._initial_observation = asyncio.run(self.benchmark.get_observation())
         if _native_success(self.benchmark._env.check_success()):
             raise ValueError("LIBERO-Pro initial state is already successful")
-        action = [0.0] * 6 + [-1.0]
+        action = [0.0] * (_LIBERO_ACTION_CHUNK_SHAPE[1] - 1) + [-1.0]
         for index in range(1, 11):
             if record_settling is not None:
                 record_settling("attempt", index, action)
-            self._raw = self.benchmark.step({"actions": action}).obs
+            self._raw_observation = self.benchmark.step({"actions": action}).obs
             if record_settling is not None:
                 record_settling("completed", index, action)
 
-    def observe(self):
-        if self._raw is not None:
-            return self.benchmark.make_obs(self._raw, self.task)
-        return self._observation
+    def observe(self) -> dict[str, Any]:
+        """Return the current policy observation after start() has completed."""
+        if self._raw_observation is not None:
+            return self.benchmark.make_obs(self._raw_observation, self.task)
+        return self._initial_observation
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> bool:
+        """Execute one benchmark action and return native task success."""
         if action[-1] == 0:
             # Apollo preserves neutral gripper input; the upstream harness
             # otherwise converts zero to +1. Our worker records this step.
-            self._raw, _, _, _ = self.benchmark._env.step(action.tolist())
+            self._raw_observation, _, _, _ = self.benchmark._env.step(action.tolist())
         else:
             result = self.benchmark.step({"actions": action})
-            self._raw = result.obs
+            self._raw_observation = result.obs
         # LIBERO's native oracle is independent of simulator time-limit done.
         # Do not use upstream get_result(), which equates done with success.
         return _native_success(self.benchmark._env.check_success())
 
-    def close(self):
+    def close(self) -> None:
         environment, self.benchmark._env = self.benchmark._env, None
         if environment is not None:
             # Upstream cleanup suppresses close errors. Diana must expose them.
             environment.close()
 
 
-def _robocasa_benchmark_class():
+def _robocasa_benchmark_class() -> type:
     """Adapt the upstream benchmark to Apollo's task-scoped OpenPI protocol.
 
+    Define the subclass lazily so importing this module never loads a simulator.
     Adapted from AlphaApollo, Copyright 2026 TMLR Group, Apache License 2.0.
     https://github.com/tmlr-group/AlphaApollo/blob/main/
     alphaapollo/common/execution/robotics/backends/robocasa/protocol.py
@@ -267,8 +307,8 @@ def _robocasa_benchmark_class():
         decode_action,
     )
 
-    class ApolloRoboCasaBenchmark(RoboCasa365Benchmark):
-        def _make_env(self, task_name):
+    class _OpenPIRoboCasaBenchmark(RoboCasa365Benchmark):
+        def _make_env(self, task_name: str) -> Any:
             os.environ.setdefault("MUJOCO_GL", "egl")
             import gymnasium as gym
             import robocasa.wrappers.gym_wrapper  # noqa: F401
@@ -283,7 +323,7 @@ def _robocasa_benchmark_class():
                 disable_env_checker=True,
             )
 
-        def reset(self, task):
+        def reset(self, task: dict[str, Any]) -> dict[str, Any]:
             if self._env is not None or task.get("episode_idx") != 0:
                 raise ValueError("this worker supports one fresh rollout zero per task")
             self._env = self._make_env(task["name"])
@@ -295,7 +335,7 @@ def _robocasa_benchmark_class():
             self._recorder.record_video(self._extract_frame(observation))
             return observation
 
-        def step(self, action):
+        def step(self, action: dict[str, Any]) -> Any:
             observation, _, _, _, info = self._env.step(decode_action(action))
             self._steps += 1
             if "success" not in info:
@@ -314,29 +354,35 @@ def _robocasa_benchmark_class():
                 info=info,
             )
 
-        def cleanup(self):
+        def cleanup(self) -> None:
             environment, self._env = self._env, None
             if environment is not None:
                 environment.close()
 
-    return ApolloRoboCasaBenchmark
+    return _OpenPIRoboCasaBenchmark
 
 
 class RoboCasaEpisode:
-    def __init__(self, episode):
+    """Adapt one RoboCasa365 rollout using the OpenPI task-reset protocol."""
+
+    def __init__(self, episode: dict[str, Any]) -> None:
         self.episode = episode
         self.benchmark = _robocasa_benchmark_class()(
             tasks=[episode["task_name"]],
-            camera_size=256,
+            camera_size=_SOURCE_IMAGE_SIZE,
             split=episode["split"],
             seed=episode["seed"],
             success_check_interval=1,
         )
         self.task = None
-        self._raw = None
-        self._observation = None
+        self._raw_observation = None
+        self._initial_observation = None
 
-    def start(self, record_settling=None):
+    def start(
+        self,
+        record_settling: Callable[[str, int, list[float]], None] | None = None,
+    ) -> None:
+        """Reset one task; RoboCasa has no settling actions to record."""
         from robocasa.utils.dataset_registry_utils import get_task_horizon
 
         tasks = self.benchmark.get_tasks()
@@ -354,31 +400,38 @@ class RoboCasaEpisode:
             )
         self.task = {**tasks[0], "episode_idx": 0}
         asyncio.run(self.benchmark.start_episode(self.task))
-        self._observation = asyncio.run(self.benchmark.get_observation())
+        self._initial_observation = asyncio.run(self.benchmark.get_observation())
 
-    def observe(self):
-        if self._raw is not None:
-            observation = self.benchmark.make_obs(self._raw, self.task)
+    def observe(self) -> dict[str, Any]:
+        """Return the current observation with its live sampled instruction."""
+        if self._raw_observation is not None:
+            observation = self.benchmark.make_obs(self._raw_observation, self.task)
         else:
-            observation = self._observation
+            observation = self._initial_observation
         # Upstream make_obs has a task-name fallback. A live instruction is
         # required for model comparison, so reject that fallback explicitly.
-        raw = self._raw if self._raw is not None else self.benchmark._last_result.obs
+        raw = (
+            self._raw_observation
+            if self._raw_observation is not None
+            else self.benchmark._last_result.obs
+        )
         prompt = raw.get("annotation.human.task_description")
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("RoboCasa reset supplied no live task instruction")
         return {**observation, "task_description": prompt}
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> bool:
+        """Execute one benchmark action and return native task success."""
         result = self.benchmark.step({"actions": action})
-        self._raw = result.obs
+        self._raw_observation = result.obs
         return _native_success(result.info["success"])
 
-    def close(self):
+    def close(self) -> None:
         self.benchmark.cleanup()
 
 
-def create_episode(episode):
+def create_episode(episode: dict[str, Any]) -> LiberoEpisode | RoboCasaEpisode:
+    """Seed this fresh worker and construct its benchmark-specific episode."""
     import numpy as np
 
     np.random.seed(episode["seed"])
