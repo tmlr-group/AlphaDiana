@@ -263,9 +263,18 @@ class LiberoEpisode:
         for index in range(1, 11):
             if record_settling is not None:
                 record_settling("attempt", index, action)
-            self._raw_observation = self.benchmark.step({"actions": action}).obs
+            result = self.benchmark.step({"actions": action})
+            self._raw_observation = result.obs
             if record_settling is not None:
                 record_settling("completed", index, action)
+            # Keep the executed step's evidence before rejecting a terminal
+            # settling transition; it must never become a policy success.
+            success = _native_success(self.benchmark._env.check_success())
+            if result.done or success:
+                raise ValueError(
+                    f"LIBERO-Pro settling step {index} must not terminate "
+                    "or reach task success"
+                )
 
     def observe(self) -> dict[str, Any]:
         """Return the current policy observation after start() has completed."""

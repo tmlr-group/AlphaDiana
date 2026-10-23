@@ -3,6 +3,8 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -115,6 +117,76 @@ def test_horizon_is_valid_failure_and_never_success(monkeypatch, request_payload
     assert result["action_count"] == 220
     assert result["inference_count"] == 44
     assert environment.closed and policy.closed
+
+
+def test_settling_success_is_unscored_and_preserves_executed_steps(
+    monkeypatch, request_payload
+):
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.harness.base import AgentResponse
+    from alphadiana.scorer.native_episode import NativeEpisodeScorer
+
+    _, policy = install_runtime(monkeypatch)
+    state = {"steps": 0, "closed": False}
+
+    async def start(task):
+        pass
+
+    async def observe():
+        return {}
+
+    def step(action):
+        state["steps"] += 1
+        return SimpleNamespace(obs={"step": state["steps"]}, done=False)
+
+    config = request_payload["episode"]
+    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
+    episode.episode = config
+    episode.benchmark = SimpleNamespace(
+        get_tasks=lambda: [
+            {
+                "task_id": config["task_index"],
+                "suite": config["suite"],
+                "task_obj": SimpleNamespace(name=config["task_name"]),
+            }
+        ],
+        start_episode=start,
+        get_observation=observe,
+        step=step,
+        _env=SimpleNamespace(
+            check_success=lambda: state["steps"] == 2,
+            close=lambda: state.update(closed=True),
+        ),
+    )
+    monkeypatch.setattr(native, "create_episode", lambda config: episode)
+    monkeypatch.setattr(native, "_published_instruction", lambda task: "fixture")
+
+    def forbidden_inference(inputs):
+        pytest.fail("A settling success reached policy inference")
+
+    monkeypatch.setattr(policy, "infer", forbidden_inference)
+    result = worker.run_request(request_payload)
+    assert result["completed"] is False and result["success"] is None
+    assert "settling step 2" in result["error"]
+    assert result["settling_action_count"] == 2
+    assert result["action_count"] == result["inference_count"] == 0
+    assert state["closed"] and policy.closed
+    events = [
+        json.loads(line)
+        for line in Path(result["evidence_files"]["trace"]).read_text().splitlines()
+    ]
+    assert [
+        item["action_index"]
+        for item in events
+        if item["event"] == "settling_action_completed"
+    ] == [1, 2]
+    task = BenchmarkTask(
+        request_payload["task_id"], "fixture", True, {"robotics": config}
+    )
+    with pytest.raises(ValueError, match="incomplete"):
+        NativeEpisodeScorer().score(
+            task, AgentResponse(answer=None, response_json=result)
+        )
 
 
 @pytest.mark.parametrize("actions", [np.zeros((5, 7)), np.full((10, 7), np.nan)])

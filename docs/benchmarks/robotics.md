@@ -69,7 +69,10 @@ horizon. LIBERO policy instructions come from the actual task BDDL language;
 RoboCasa instructions come from the reset observation.
 
 All examples require `num_samples: 1`, `max_concurrent: 1`, `task_retries: 0`,
-and `redo_all: true`. Each invocation reruns its selected first episodes and
+and `redo_all: true`. Both datasets require `direct_vla` with `native_episode`;
+CLI and Python API validation reject other agent/scorer combinations before
+starting a runtime or creating results. Each invocation reruns its selected first
+episodes and
 preserves earlier attempt records. It must not be described as partial-stream
 continuation. A fresh simulator does not reset an external model service's random
 state; establish matching policy initialization and request order for comparisons.
@@ -107,6 +110,11 @@ produces score 0. Initialization, inference, simulator, deadline and cleanup
 failures remain unscored runtime failures, with retained partial evidence.
 The worker stops immediately on success within a predicted action chunk.
 LIBERO's ten settling actions are separate from its policy-action budget.
+An already-successful initial state, or success/termination during settling,
+invalidates the episode before policy inference. Completed settling steps remain
+in the partial trace. The host reclaims the worker process group on every exit,
+including descendants left behind by a completed leader; cleanup errors also
+remain unscored.
 
 `artifact_manifest.files` names the native summary, action trace, policy input
 arrays, full predicted chunks and worker log. These files live under the run's
