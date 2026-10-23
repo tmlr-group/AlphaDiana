@@ -54,7 +54,8 @@ and the candidate fields below. Process mode adds the local paths documented bel
 model reasoning settings fail in the native harness. DeepSeek uses its official
 `sdk-minimal` profile and `deepseek-official` adapter; an endpoint must implement
 that adapter's compatible chat protocol. Pi uses an explicit OpenAI-compatible
-provider. Pi also accepts `context_window`, `presence_penalty`, and `bash_timeout`;
+provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
+`model_compat`, `thinking_level_map`, and `thinking_budget`;
 DeepSeek rejects these Pi-only settings.
 
 - Set `context_window` below the provider's model limit to account for tokenizer
@@ -69,6 +70,59 @@ DeepSeek rejects these Pi-only settings.
   call gets this budget; a timed-out shell returns exit 124 to Pi, allowing the
   model to continue. GNU timeout sends TERM to the shell group, then KILL after
   five seconds if needed. The overall task deadline still applies.
+
+### Pi thinking controls
+
+Pi 0.85.1 reads provider compatibility and effort mappings from `models.json`,
+and numeric reasoning budgets from `settings.json`. The bridge forwards
+`model_compat` as the model's `compat`, `thinking_level_map` as
+`thinkingLevelMap`, and `thinking_budget` into the requested level's
+`thinkingBudgets` entry. Pi reads xhigh's numeric budget from the **high** key;
+the effort sent to the provider remains xhigh. Existing settings, including
+compaction and other levels' budgets, are retained.
+
+For a provider that accepts effort in chat-template kwargs and a separate
+`thinking_token_budget` request field, use this fragment inside Pi's `config`:
+
+```yaml
+reasoning: medium
+max_tokens: 81920
+context_window: 131072
+thinking_budget: 32768
+model_compat:
+  supportsDeveloperRole: false
+  supportsReasoningEffort: false
+  thinkingFormat: chat-template
+  chatTemplateKwargs:
+    enable_thinking: {"$var": thinking.enabled}
+    preserve_thinking: true
+    reasoning_effort: {"$var": thinking.effort, omitWhenOff: true}
+  thinkingTokenBudgetField: thinking_token_budget
+thinking_level_map:
+  minimal: null
+  high: null
+  xhigh: xhigh
+  max: null
+```
+
+These values illustrate independent controls, not recommended experiment
+budgets. The mapping must match the provider. In particular, Pi's legacy
+`qwen-chat-template` format toggles thinking but does not propagate the selected
+effort; the explicit `chat-template` mapping above does. A null level disables
+it, while an explicit xhigh mapping prevents Pi from clamping it to high.
+
+The budget must be a positive integer below `max_tokens`, with an enabled
+`reasoning` level and an explicit `thinkingTokenBudgetField`. It limits thinking
+per model request, not total tokens across an episode. Pi can further reduce
+output and thinking budgets to fit the remaining context. Provider-side budget
+enforcement must be configured separately; Diana forwarding the field does not
+prove a particular server implements it. With `reasoning: off`, omit
+`thinking_budget`; `omitWhenOff` removes effort from the template kwargs.
+
+Both process and Podman runtimes use this configuration path. For Podman, rebuild
+and explicitly select an immutable image containing the updated bridge; changing
+the host package does not update an existing image. No model, GPU, or endpoint
+is selected by these settings.
 
 No host credentials/configuration are discovered by the solvers.
 
