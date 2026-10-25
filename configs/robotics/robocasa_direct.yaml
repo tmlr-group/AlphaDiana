@@ -4,7 +4,7 @@ agent:
   version: "0.1"
   config:
     python_executable: "${ROBOCASA_PYTHON}"
-    episode_timeout_sec: 3600
+    timeout: 3600
     environment:
       MUJOCO_GL: egl
     policy:
@@ -12,14 +12,12 @@ agent:
       port: 8001
       checkpoint: pi05_pretrain_human300
       runtime_version: "${ROBOCASA_POLICY_VERSION}"
-      replan_steps: 5
 benchmark:
   name: robocasa
   config:
     task_names: [OpenDrawer]
     split: pretrain
     seed: 7
-    episode_index: 0
 scorer:
   name: native_episode
 max_concurrent: 1

@@ -151,6 +151,21 @@ def test_native_oracle_rejects_nonboolean_values(value):
         native._native_success(value)
 
 
+def test_executable_actions_check_whole_chunk_and_discretize_libero_gripper():
+    chunk = np.zeros((10, 7))
+    chunk[:3, -1] = [-0.2, 0.0, 0.7]
+    actions = native.executable_actions(chunk, "liberopro", limit=3)
+    assert [action[-1] for action in actions] == [-1.0, 0.0, 1.0]
+    assert len(native.executable_actions(chunk, "liberopro", limit=520)) == 5
+    robocasa = np.full((50, 12), 0.5)
+    assert native.executable_actions(robocasa, "robocasa", limit=2)[1][-1] == 0.5
+    chunk[9, 0] = np.nan  # Outside the executed prefix, still rejected.
+    with pytest.raises(ValueError, match="finite"):
+        native.executable_actions(chunk, "liberopro", limit=1)
+    with pytest.raises(ValueError, match="shape"):
+        native.executable_actions(np.zeros((5, 7)), "liberopro", limit=1)
+
+
 def test_libero_preserves_apollo_neutral_gripper():
     submitted = []
     environment = SimpleNamespace(
@@ -159,8 +174,7 @@ def test_libero_preserves_apollo_neutral_gripper():
     )
     episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
     episode.benchmark = SimpleNamespace(_env=environment)
-    action = native.execution_action(np.zeros(7), "liberopro")
-    assert action[-1] == 0
+    [action] = native.executable_actions(np.zeros((10, 7)), "liberopro", limit=1)
     assert episode.step(action) is False
     assert submitted == [[0.0] * 7]
     assert episode._raw_observation == {"fresh": True}
@@ -169,9 +183,6 @@ def test_libero_preserves_apollo_neutral_gripper():
 def test_libero_rejects_already_successful_initial_state(monkeypatch):
     async def start(task):
         return None
-
-    async def observe():
-        return {}
 
     benchmark = SimpleNamespace(
         get_tasks=lambda: [
@@ -182,7 +193,6 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
             }
         ],
         start_episode=start,
-        get_observation=observe,
         _env=SimpleNamespace(check_success=lambda: True),
     )
     episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
@@ -194,7 +204,7 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
     }
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
     with pytest.raises(ValueError, match="already successful"):
-        episode.start()
+        episode.start(record_settling=lambda phase, index, action: None)
 
 
 @pytest.fixture
@@ -205,14 +215,9 @@ def libero_settling_episode(monkeypatch):
         async def start(task):
             return None
 
-        async def observe():
-            return {"step": 0}
-
         def step(action):
             calls.steps += 1
-            return SimpleNamespace(
-                obs={"step": calls.steps}, done=calls.steps in terminal_steps
-            )
+            return {"step": calls.steps}, 0.0, calls.steps in terminal_steps, {}
 
         def check_success():
             calls.oracle_checks.append(calls.steps)
@@ -237,9 +242,7 @@ def libero_settling_episode(monkeypatch):
                 }
             ],
             start_episode=start,
-            get_observation=observe,
-            step=step,
-            _env=SimpleNamespace(check_success=check_success),
+            _env=SimpleNamespace(step=step, check_success=check_success),
         )
         return episode, calls, record
 

@@ -1,7 +1,10 @@
 """Run one native robotics episode in its isolated simulator Python runtime.
 
 Usage: python /absolute/path/worker.py --request request.json --output episode.json
-Only this sibling module and standard-library dependencies load at startup.
+
+The agent writes the request from validated configuration and reads the result.
+Diana is not installed in simulator interpreters, so this script imports only
+its sibling ``native`` module, NumPy, and the standard library.
 """
 
 from __future__ import annotations
@@ -11,79 +14,44 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
+
+import numpy as np
 
 if __package__:
     from . import native
 else:
-    # Python already adds this script's directory. Avoid importing alphadiana
-    # and its host dependencies into incompatible simulator environments.
+    # Run as a script: Python puts this directory, not Diana, on sys.path.
     import native
 
-
-def _validate_request(request: dict) -> None:
-    """Validate the JSON boundary independently of Diana's host environment."""
-    if not isinstance(request, dict):
-        raise ValueError("request must be an object")
-    if not isinstance(request.get("task_id"), str) or not request["task_id"]:
-        raise ValueError("task_id must be a nonempty string")
-    episode, policy = request.get("episode"), request.get("policy")
-    if not isinstance(episode, dict) or not isinstance(policy, dict):
-        raise ValueError("episode and policy must be objects")
-    if episode.get("benchmark") not in {"liberopro", "robocasa"}:
-        raise ValueError("benchmark must be liberopro or robocasa")
-    for key in ("suite", "task_name"):
-        if not isinstance(episode.get(key), str) or not episode[key]:
-            raise ValueError(f"episode.{key} must be a nonempty string")
-    integers = [("horizon", 1), ("seed", 0), ("episode_index", 0)]
-    if episode["benchmark"] == "liberopro":
-        integers.append(("task_index", 0))
-    for key, minimum in integers:
-        if type(episode.get(key)) is not int or episode[key] < minimum:
-            raise ValueError(f"episode.{key} must be an integer >= {minimum}")
-    if episode["seed"] >= 2**32 or episode["episode_index"] != 0:
-        raise ValueError("the worker requires a uint32 seed and episode_index zero")
-    if episode["benchmark"] == "liberopro":
-        horizons = {
-            "libero_spatial": 220,
-            "libero_object": 280,
-            "libero_goal": 300,
-            "libero_10": 520,
-        }
-        base, _, perturbation = episode["suite"].rpartition("_")
-        if base not in horizons or perturbation not in {
-            "object",
-            "swap",
-            "lan",
-            "task",
-        }:
-            raise ValueError("unsupported published LIBERO-Pro suite")
-        if episode["horizon"] != horizons[base]:
-            raise ValueError(
-                "LIBERO-Pro horizon must match its official base-suite horizon"
-            )
-    elif episode.get("split") not in {"pretrain", "target"}:
-        raise ValueError("RoboCasa split must be pretrain or target")
-    for key in ("host", "checkpoint", "runtime_version"):
-        if not isinstance(policy.get(key), str) or not policy[key].strip():
-            raise ValueError(f"policy.{key} must be a nonempty string")
-    if type(policy.get("port")) is not int or not 0 < policy["port"] < 65536:
-        raise ValueError("policy.port must be an integer in [1, 65535]")
-    if type(policy.get("replan_steps")) is not int or policy["replan_steps"] != 5:
-        raise ValueError("the reference OpenPI profiles require replan_steps=5")
-    if not isinstance(policy.get("expected_server_metadata", {}), dict):
-        raise ValueError("expected_server_metadata must be an object")
-    record_dir = request.get("record_dir")
-    if not isinstance(record_dir, str) or not Path(record_dir).is_absolute():
-        raise ValueError("record_dir must be an absolute path")
+RESULT_SCHEMA_VERSION = 1
 
 
-def _initial_result(request: object) -> dict:
-    """Retain available identity fields even when the request is malformed."""
-    request = request if isinstance(request, dict) else {}
+class EpisodeRecord:
+    """The episode's JSONL trace; evidence files sit beside it."""
+
+    def __init__(self, directory: Path, started: float) -> None:
+        self.directory = directory
+        self._started = started
+        self._trace = (directory / "trace.jsonl").open("x", encoding="utf-8")
+
+    def event(self, kind: str, **fields: Any) -> None:
+        entry = {"event": kind, "elapsed_seconds": time.monotonic() - self._started}
+        self._trace.write(json.dumps({**entry, **fields}, allow_nan=False) + "\n")
+        self._trace.flush()
+
+    def close(self, **final_fields: Any) -> None:
+        """Write the closing event; the file closes even if that write fails."""
+        try:
+            self.event("episode_finished", **final_fields)
+        finally:
+            self._trace.close()
+
+
+def _initial_result(request: dict) -> dict:
     episode = request.get("episode", {})
-    episode = episode if isinstance(episode, dict) else {}
     return {
-        "schema_version": 1,
+        "schema_version": RESULT_SCHEMA_VERSION,
         "task_id": request.get("task_id"),
         "benchmark": episode.get("benchmark"),
         "task_name": episode.get("task_name"),
@@ -95,143 +63,114 @@ def _initial_result(request: object) -> dict:
         "action_count": 0,
         "settling_action_count": 0,
         "inference_count": 0,
-        "evidence_files": {},
     }
 
 
-def _record_failure(result: dict, error: str) -> None:
-    """Invalidate any provisional outcome while keeping its recorded evidence."""
-    result.update(success=None, completed=False, stop_reason="error", error=error)
+def _fail(result: dict, error: str) -> None:
+    """Invalidate any provisional outcome, keeping earlier error messages."""
+    message = "; ".join(filter(None, (result.get("error"), error)))
+    result.update(success=None, completed=False, stop_reason="error", error=message)
+
+
+def _note(record: EpisodeRecord | None, kind: str, **fields: Any) -> None:
+    """Trace a failure on a best-effort basis; the result already records it."""
+    if record is not None:
+        try:
+            record.event(kind, **fields)
+        except Exception:
+            pass
+
+
+def _run_policy(
+    environment, policy, record: EpisodeRecord, result: dict, episode: dict
+) -> bool:
+    """Alternate inference and chunk execution; return whether the task succeeded."""
+    benchmark, horizon = episode["benchmark"], episode["horizon"]
+    while result["action_count"] < horizon:
+        inputs = native.prepare_policy_inputs(environment.observe(), benchmark)
+        inference = result["inference_count"] + 1
+        input_path = record.directory / f"input-{inference:04d}.npz"
+        with input_path.open("xb") as stream:
+            np.savez_compressed(stream, **inputs)
+        result["inference_count"] = inference
+        record.event("inference_started", inference=inference, inputs=str(input_path))
+        prediction = policy.infer(inputs)
+        if not isinstance(prediction, dict) or "actions" not in prediction:
+            raise ValueError("OpenPI response must contain an actions array")
+        chunk = np.asarray(prediction["actions"])
+        if chunk.dtype.kind not in "uif":
+            raise ValueError("OpenPI actions must be numeric")
+        prediction_path = record.directory / f"prediction-{inference:04d}.npy"
+        with prediction_path.open("xb") as stream:
+            np.save(stream, chunk, allow_pickle=False)
+        record.event(
+            "inference_returned",
+            inference=inference,
+            predictions=str(prediction_path),
+            shape=list(chunk.shape),
+        )
+        actions = native.executable_actions(
+            chunk, benchmark, horizon - result["action_count"]
+        )
+        for offset, action in enumerate(actions):
+            index = result["action_count"] + 1
+            record.event(
+                "action_attempt",
+                action_index=index,
+                inference=inference,
+                prediction_offset=offset,
+                action=action.tolist(),
+            )
+            success = environment.step(action)
+            result["action_count"] = index
+            record.event("action_completed", action_index=index, native_success=success)
+            if success:
+                return True
+    return False
 
 
 def run_request(request: dict) -> dict:
-    """Return a persisted-result payload; all owned resources close on failure."""
+    """Run one episode and return its result; owned resources close on every path."""
     result = _initial_result(request)
     started = time.monotonic()
-    environment = policy = trace = None
-
-    def event(kind: str, *, required: bool = True, **fields) -> None:
-        if trace is None:
-            return
-        try:
-            trace.write(
-                json.dumps(
-                    {
-                        "event": kind,
-                        "elapsed_seconds": time.monotonic() - started,
-                        **fields,
-                    },
-                    allow_nan=False,
-                )
-                + "\n"
-            )
-            trace.flush()
-        except Exception as exc:
-            _record_failure(result, f"trace write failed: {type(exc).__name__}: {exc}")
-            if required:
-                raise
+    record = environment = policy = None
 
     def record_settling(phase: str, index: int, action: list[float]) -> None:
         if phase == "completed":
             result["settling_action_count"] = index
-        event(f"settling_action_{phase}", action_index=index, action=action)
+        record.event(f"settling_action_{phase}", action_index=index, action=action)
 
     try:
-        _validate_request(request)
-        import numpy as np
-
+        episode, policy_config = request["episode"], request["policy"]
         record_dir = Path(request["record_dir"])
         record_dir.mkdir(parents=True, exist_ok=True)
-        trace_path = record_dir / "trace.jsonl"
-        trace = trace_path.open("x", encoding="utf-8")
-        evidence = result["evidence_files"]
-        evidence["trace"] = str(trace_path)
-        request_path = record_dir / "request.json"
-        if request_path.exists():
-            if json.loads(request_path.read_text(encoding="utf-8")) != request:
-                raise ValueError(
-                    "record_dir/request.json differs from the worker request"
-                )
-        else:
-            with request_path.open("x", encoding="utf-8") as stream:
-                json.dump(request, stream, indent=2, allow_nan=False)
-        evidence["request"] = str(request_path)
-        episode = request["episode"]
+        record = EpisodeRecord(record_dir, started)
         result["policy"] = {
-            "checkpoint_declared": request["policy"]["checkpoint"],
-            "runtime_version_declared": request["policy"]["runtime_version"],
+            "checkpoint_declared": policy_config["checkpoint"],
+            "runtime_version_declared": policy_config["runtime_version"],
             "checkpoint_verified": False,
             "server_metadata_checked": bool(
-                request["policy"].get("expected_server_metadata")
+                policy_config.get("expected_server_metadata")
             ),
         }
-        event(
+        record.event(
             "episode_start", benchmark=episode["benchmark"], task_id=request["task_id"]
         )
-        policy = native.create_policy(request["policy"])
+        policy = native.OpenPIPolicy(policy_config)
         metadata_path = record_dir / "server-metadata.json"
         with metadata_path.open("x", encoding="utf-8") as stream:
             json.dump(policy.metadata, stream, indent=2, allow_nan=False)
-        evidence["server_metadata"] = str(metadata_path)
         environment = native.create_episode(episode)
-        environment.start(record_settling=record_settling)
-        success = False
-        while result["action_count"] < episode["horizon"] and not success:
-            inputs = native.prepare_policy_inputs(
-                environment.observe(), episode["benchmark"]
-            )
-            inference = result["inference_count"] + 1
-            input_path = record_dir / f"input-{inference:04d}.npz"
-            with input_path.open("xb") as stream:
-                np.savez_compressed(stream, **inputs)
-            evidence[f"input_{inference:04d}"] = str(input_path)
-            result["inference_count"] = inference
-            event("inference_started", inference=inference, inputs=str(input_path))
-            prediction = policy.infer(inputs)
-            if not isinstance(prediction, dict) or "actions" not in prediction:
-                raise ValueError("OpenPI response must contain an actions array")
-            raw_actions = np.asarray(prediction["actions"])
-            if raw_actions.dtype.kind not in "uif":
-                raise ValueError("OpenPI actions must be numeric")
-            prediction_path = record_dir / f"prediction-{inference:04d}.npy"
-            with prediction_path.open("xb") as stream:
-                np.save(stream, raw_actions, allow_pickle=False)
-            evidence[f"prediction_{inference:04d}"] = str(prediction_path)
-            event(
-                "inference_returned",
-                inference=inference,
-                predictions=str(prediction_path),
-                shape=list(raw_actions.shape),
-            )
-            actions = native.validate_actions(raw_actions, episode["benchmark"])
-            remaining = episode["horizon"] - result["action_count"]
-            for offset, predicted_action in enumerate(
-                actions[: min(request["policy"]["replan_steps"], remaining)]
-            ):
-                action = native.execution_action(predicted_action, episode["benchmark"])
-                index = result["action_count"] + 1
-                event(
-                    "action_attempt",
-                    action_index=index,
-                    inference=inference,
-                    prediction_offset=offset,
-                    action=action.tolist(),
-                )
-                success = environment.step(action)
-                if type(success) is not bool:
-                    raise ValueError("the native success oracle must return a boolean")
-                result["action_count"] = index
-                event("action_completed", action_index=index, native_success=success)
-                if success:
-                    break
+        environment.start(record_settling)
+        success = _run_policy(environment, policy, record, result, episode)
         result.update(
             success=success,
             completed=True,
             stop_reason="native_success" if success else "horizon",
         )
     except BaseException as exc:
-        _record_failure(result, f"{type(exc).__name__}: {exc}")
-        event("episode_error", required=False, error=result["error"])
+        _fail(result, f"{type(exc).__name__}: {exc}")
+        _note(record, "episode_error", error=result["error"])
     finally:
         for name, resource in (("environment", environment), ("policy", policy)):
             if resource is None:
@@ -240,25 +179,18 @@ def run_request(request: dict) -> dict:
                 resource.close()
             except BaseException as exc:
                 error = f"{name} cleanup failed: {type(exc).__name__}: {exc}"
-                _record_failure(
-                    result, "; ".join(filter(None, (result.get("error"), error)))
-                )
-                event("cleanup_error", required=False, resource=name, error=error)
+                _fail(result, error)
+                _note(record, "cleanup_error", resource=name, error=error)
         result["elapsed_seconds"] = time.monotonic() - started
-        event(
-            "episode_finished",
-            required=False,
-            completed=result["completed"],
-            success=result["success"],
-            stop_reason=result["stop_reason"],
-        )
-        if trace is not None:
+        if record is not None:
             try:
-                trace.close()
-            except Exception as exc:
-                _record_failure(
-                    result, f"trace close failed: {type(exc).__name__}: {exc}"
+                record.close(
+                    completed=result["completed"],
+                    success=result["success"],
+                    stop_reason=result["stop_reason"],
                 )
+            except Exception as exc:
+                _fail(result, f"trace write failed: {type(exc).__name__}: {exc}")
     return result
 
 
@@ -268,17 +200,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
-        request = json.loads(args.request.read_text(encoding="utf-8"))
-        result = run_request(request)
-    except BaseException as exc:
+        result = run_request(json.loads(args.request.read_text(encoding="utf-8")))
+    except Exception as exc:
         result = _initial_result({})
-        result["error"] = f"{type(exc).__name__}: {exc}"
-    args.output.parent.mkdir(parents=True, exist_ok=True)
+        _fail(result, f"{type(exc).__name__}: {exc}")
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2, allow_nan=False)
         stream.write("\n")
     if not result["completed"]:
-        print(result.get("error", "episode incomplete"), file=sys.stderr)
+        print(result["error"], file=sys.stderr)
         return 1
     return 0
 

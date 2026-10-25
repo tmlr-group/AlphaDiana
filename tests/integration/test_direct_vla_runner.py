@@ -103,7 +103,7 @@ def execute(tmp_path, benchmark, mode, *, worker_environment=None, **runner_opti
             "direct_vla",
             version="0.1",
             python_executable=sys.executable,
-            episode_timeout_sec=2 if mode == "deadline" else 10,
+            timeout=2 if mode == "deadline" else 10,
             environment={
                 "DIANA_SYNTHETIC_WORKER_MODE": mode,
                 **(worker_environment or {}),
@@ -172,7 +172,7 @@ def test_direct_vla_real_runner_retains_native_outcome_and_original_sidecars(
 @pytest.mark.parametrize(
     "mode,expected_message",
     [
-        ("nonzero", "exited with status 9"),
+        ("nonzero", "exited 9"),
         ("deadline", "deadline exceeded"),
         ("malformed", "does not match the scheduled task"),
     ],
@@ -211,7 +211,7 @@ def test_invalid_runner_recipe_rejected_before_subprocess_or_output(
     def forbidden_launch(*args, **kwargs):
         pytest.fail("Invalid Runner configuration started a subprocess")
 
-    monkeypatch.setattr(agent_module.subprocess, "Popen", forbidden_launch)
+    monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
     with pytest.raises(ValueError, match="num_samples=1"):
         execute(tmp_path, "liberopro", "success", num_samples=2)
     assert not (tmp_path / "results").exists()
@@ -259,21 +259,19 @@ def test_worker_reclaims_descendants_after_every_exit(synthetic_worker, tmp_path
 def test_worker_cleanup_failure_preserves_evidence_without_a_score(
     synthetic_worker, tmp_path, monkeypatch
 ):
-    stop_worker = agent_module.DirectVLAAgent._stop_worker
+    run_native = agent_module.run_native
 
-    def fail_cleanup(process):
-        stop_worker(process)
+    def fail_cleanup(*args, **kwargs):
+        run_native(*args, **kwargs)
         raise OSError("synthetic cleanup failure")
 
-    monkeypatch.setattr(
-        agent_module.DirectVLAAgent, "_stop_worker", staticmethod(fail_cleanup)
-    )
+    monkeypatch.setattr(agent_module, "run_native", fail_cleanup)
     with pytest.raises(RuntimeError, match="no valid scored results"):
         execute(tmp_path, "liberopro", "success")
     artifacts = Artifacts(tmp_path / "results" / "synthetic-liberopro-success.jsonl")
     record = artifacts.records(latest=False)[0]
     assert record["score_status"] == "runtime_error"
     assert record["score"] is None
-    assert "worker cleanup failed" in record["error"]["error"]
+    assert "synthetic cleanup failure" in record["error"]["error"]
     assert read_native_files(artifacts, record)["success"] is True
     assert record["response_json"]["completed"] is False

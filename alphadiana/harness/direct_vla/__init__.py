@@ -1,9 +1,9 @@
 """Direct policy execution through an isolated simulator interpreter.
 
-``agent`` binds Runner tasks to a worker process and retains native artifacts.
-``worker`` owns one episode's execution, evidence recording, and cleanup.
+``agent`` runs one worker process per task and returns its evidence to Runner.
+``worker`` executes the episode, records its trace, and closes what it opened.
 ``native`` adapts simulator observations/actions and the OpenPI policy client.
 
-The worker also runs as a standalone script in a separate environment. Keep
-its startup imports independent of Diana and optional simulator dependencies.
+The worker also runs as a plain script in simulator environments without Diana
+installed, so ``worker`` and ``native`` must not import ``alphadiana``.
 """
