@@ -11,6 +11,7 @@ interpreter has only its own benchmark stack installed.
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import re
 from collections.abc import Callable
@@ -157,6 +158,16 @@ def _native_success(value: Any) -> bool:
     return bool(value)
 
 
+def _quat2axisangle(quat: Any) -> np.ndarray:
+    """Official OpenPI LIBERO client conversion (from robosuite), kept in float64."""
+    quat = np.array(quat, dtype=np.float64)
+    quat[3] = np.clip(quat[3], -1.0, 1.0)
+    denominator = np.sqrt(1.0 - quat[3] * quat[3])
+    if math.isclose(denominator, 0.0):
+        return np.zeros(3)
+    return (quat[:3] * 2.0 * math.acos(quat[3])) / denominator
+
+
 def _published_instruction(task_object: Any) -> str:
     """Read the instruction from the task's BDDL file.
 
@@ -240,7 +251,18 @@ class LiberoEpisode:
                 )
 
     def observe(self) -> dict[str, Any]:
-        return self.benchmark.make_obs(self._raw_observation, self.task)
+        observation = self.benchmark.make_obs(self._raw_observation, self.task)
+        # vla_eval rounds the axis-angle to float32; the official OpenPI client
+        # and Apollo send it in float64.
+        raw = self._raw_observation
+        observation["states"] = np.concatenate(
+            (
+                raw["robot0_eef_pos"],
+                _quat2axisangle(raw["robot0_eef_quat"]),
+                raw["robot0_gripper_qpos"],
+            )
+        )
+        return observation
 
     def step(self, action: np.ndarray) -> bool:
         """Execute one policy action and return native task success."""

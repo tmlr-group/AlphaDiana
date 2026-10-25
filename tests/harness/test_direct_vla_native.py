@@ -166,6 +166,28 @@ def test_executable_actions_check_whole_chunk_and_discretize_libero_gripper():
         native.executable_actions(np.zeros((5, 7)), "liberopro", limit=1)
 
 
+def test_libero_state_uses_the_official_float64_axis_angle():
+    quat = np.array([0.0, 0.70710678, 0.0, 0.70710678])
+    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
+    episode.task = {}
+    episode._raw_observation = {
+        "robot0_eef_pos": np.array([0.1, -0.2, 0.3]),
+        "robot0_eef_quat": quat.copy(),
+        "robot0_gripper_qpos": np.array([0.04, -0.04]),
+    }
+    # The harness's own state rounds the axis-angle to float32.
+    episode.benchmark = SimpleNamespace(
+        make_obs=lambda raw, task: {"states": np.zeros(8, dtype=np.float32)}
+    )
+    state = episode.observe()["states"]
+    expected_angle = 2.0 * np.arccos(0.70710678) / np.sqrt(1.0 - 0.70710678**2)
+    assert state.dtype == np.float64
+    assert state.tolist()[:3] == [0.1, -0.2, 0.3]
+    assert state.tolist()[6:] == [0.04, -0.04]
+    assert np.isclose(state[4], 0.70710678 * expected_angle, rtol=0, atol=1e-12)
+    assert episode._raw_observation["robot0_eef_quat"].tolist() == quat.tolist()
+
+
 def test_libero_preserves_apollo_neutral_gripper():
     submitted = []
     environment = SimpleNamespace(
