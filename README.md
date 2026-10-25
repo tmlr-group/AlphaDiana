@@ -1,4 +1,4 @@
-# AlphaDiana: Measure LLM agents
+# AlphaDiana: A Measurement System for Agents in Verifiable Reasoning Tasks
 
 Compare scores and traces on verifiable reasoning tasks. Test tools, skills and memory.
 
