@@ -128,7 +128,7 @@ Run `python` from the repository root in the same terminal, then execute the exa
 
 ![AlphaDiana functional interface: agent, dataset, environment, scorer, runner, and analysis composition.](docs/assets/alphadiana-interface.png)
 
-*Functional interface: experiment components and analysis outputs. [Figure sources](docs/assets/README.md).*
+*Functional interface: experiment components and analysis outputs.*
 
 ```python
 import alphadiana as ad
