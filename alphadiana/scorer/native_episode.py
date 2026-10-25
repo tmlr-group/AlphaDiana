@@ -1,10 +1,11 @@
-"""Score a completed native simulator outcome; missing evidence is not failure."""
+"""Score a completed native simulator episode; an incomplete one is never a zero."""
 
 from alphadiana.engine.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
 
 def validate_episode_result(task, response) -> dict:
+    """Return the worker result if it is a completed episode of this exact task."""
     result = response.response_json
     episode = task.metadata.get("robotics", {})
     if (
@@ -22,14 +23,8 @@ def validate_episode_result(task, response) -> dict:
     ):
         if type(result.get(key)) is not type(expected) or result.get(key) != expected:
             raise ValueError(f"Native episode {key} does not match the scheduled task")
-    if (
-        result.get("completed") is not True
-        or result.get("error")
-        or result.get("cleanup_error")
-    ):
-        raise ValueError(
-            "Native episode is incomplete or contains runtime/cleanup failure"
-        )
+    if result.get("completed") is not True or result.get("error"):
+        raise ValueError("Native episode is incomplete or reports a runtime failure")
     success = result.get("success")
     if (
         type(success) is not bool

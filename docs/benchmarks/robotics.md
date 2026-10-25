@@ -1,83 +1,58 @@
 # LIBERO-PRO and RoboCasa Direct VLA
 
-The `liberopro` and `robocasa` benchmarks load task catalogs on CPU and execute
-a planner-free policy through the `direct_vla` harness. Results use Diana's
-existing Runner, `native_episode` scorer, ResultStore, and `Artifacts` reader.
-The execution adapter implements the `Agent` interface without an LLM planner,
-conversation, tool calls, or token measurements.
+The `liberopro` and `robocasa` benchmarks load task catalogs on CPU. The
+`direct_vla` harness runs each task as one policy episode in a separate
+simulator interpreter, with no LLM planner, conversation, tool calls, or token
+usage. Results go through Diana's existing Runner, `native_episode` scorer,
+ResultStore, and `Artifacts` reader.
 
-This first implementation supports **episode index 0 in a fresh simulator per
-task**. It does not implement a complete sequential rollout stream, resume,
-parallel sampling, arbitrary VLA profiles, or agent-planner integration. Catalog
-availability is not a claim that every task has passed real-runtime validation.
-Real simulator/model validation and the paired Apollo comparison are pending.
+**Scope.** Each task runs episode 0 of a fresh simulator. Multi-episode task
+streams, resume, parallel samples, other VLA profiles, and planner integration
+are not implemented, and a catalog entry is not a claim that the task has been
+validated on a real runtime.
 
-## Components and prerequisites
+## Components
 
-| Component | LIBERO-PRO | RoboCasa365 |
+| | LIBERO-PRO | RoboCasa365 |
 | --- | --- | --- |
-| Catalog | 160 tasks, 16 published cells | target50: 18 atomic, 16 seen composite, 16 unseen composite |
-| Simulator | LIBERO-PRO source and published BDDL/initial-state assets | RoboCasa365, matching robosuite and kitchen assets |
+| Catalog | 160 tasks in 16 published cells | target50: 18 atomic, 16 seen composite, 16 unseen composite |
+| Simulator | LIBERO-PRO source with its published BDDL and initial-state files | RoboCasa365 with matching robosuite and kitchen assets |
 | Benchmark API | `vla_eval.benchmarks.libero.benchmark.LIBEROBenchmark` | `vla_eval.benchmarks.robocasa365.benchmark.RoboCasa365Benchmark` |
-| Initial policy | OpenPI `pi05_libero` | RoboCasa OpenPI fork `pi05_pretrain_human300` |
-| Policy result | 10 × 7 action chunk | 50 × 12 action chunk |
-| Execution | Up to 5 actions before observing again | Up to 5 actions before observing again |
+| Reference policy | OpenPI `pi05_libero` | RoboCasa OpenPI fork, `pi05_pretrain_human300` |
+| Action chunk | 10 × 7 | 50 × 12 |
 
-Use separate simulator Python environments with the `vla_eval`, NumPy and
-compatible `openpi_client` packages installed. Match the upstream runtime and
-assets used by the chosen Apollo baseline; installing Diana does not install
-simulators or download model weights. The two benchmarks require different
-simulator/model stacks, even though both policy clients use a websocket.
-The worker runs its packaged source directly in the selected interpreter, so
-the simulator interpreter does not need Diana's analysis dependencies.
+Both execute at most 5 actions from each chunk before observing again.
 
-The initial adapter uses OpenPI's wire and policy contracts. OpenPI is not an
-additional planner or a mandatory dependency in the host Diana environment.
-Other inference implementations need an explicit compatible adapter.
+## Environments
 
-Start each external model service independently with the appropriate checkpoint,
-normalization assets and version. The worker closes its connection, not the
-operator-owned model server. `policy.checkpoint` and `runtime_version` are
-operator declarations; they do not verify the loaded weights. An optional
-`policy.expected_server_metadata` mapping checks the expected fields against
-the service handshake. A mismatch stops before environment actions.
+Each simulator interpreter needs `vla_eval`, NumPy, and `openpi_client`, plus
+its own simulator stack; the two benchmarks need different stacks. Diana itself
+is not installed there: the worker runs as a plain script. Match the runtime
+and assets of the Apollo baseline you compare against.
 
-## Select tasks and run
+The policy is an external OpenPI server, started and stopped by the operator.
+The worker opens one connection and closes it after the episode.
+`policy.checkpoint` and `policy.runtime_version` are recorded as declarations;
+they do not prove which weights were loaded. The optional
+`policy.expected_server_metadata` mapping must match the server handshake, or
+the episode stops before any action.
 
-Set `LIBEROPRO_PYTHON` or `ROBOCASA_PYTHON` to the simulator interpreter's absolute
-path and the corresponding `*_POLICY_VERSION` to the deployed model-runtime
-version. Configure device visibility in the launch environment after checking
-available resources. The example ports assume independently started services.
+LIBERO reads its asset paths from `$LIBERO_CONFIG_PATH/config.yaml` (default
+`~/.libero`). Point `LIBERO_CONFIG_PATH` at the LIBERO-PRO checkout's config
+through `agent.config.environment` when the machine has another LIBERO install.
+
+## Run
+
+Set `LIBEROPRO_PYTHON` or `ROBOCASA_PYTHON` to the simulator interpreter and
+`*_POLICY_VERSION` to the deployed model runtime, then:
 
 ```bash
 python -m alphadiana.cli validate configs/robotics/liberopro_direct.yaml
 python -m alphadiana.cli run configs/robotics/liberopro_direct.yaml
-
-python -m alphadiana.cli validate configs/robotics/robocasa_direct.yaml
-python -m alphadiana.cli run configs/robotics/robocasa_direct.yaml
 ```
 
-Validation checks the host configuration and executable path; simulator imports,
-assets and the policy connection are checked by the isolated worker at startup.
-
-LIBERO-PRO selection uses `suites` and `task_indices`. RoboCasa uses either
-`task_names` or `task_groups` (`target50`, `atomic_seen`, `composite_seen`,
-`composite_unseen`), plus `split: pretrain` or `target`. Catalog order is stable.
-Unknown tasks, duplicate selections and `episode_index` values other than zero
-are rejected. The live runtime must agree with the catalog's task identity and
-horizon. LIBERO policy instructions come from the actual task BDDL language;
-RoboCasa instructions come from the reset observation.
-
-All examples require `num_samples: 1`, `max_concurrent: 1`, `task_retries: 0`,
-and `redo_all: true`. Both datasets require `direct_vla` with `native_episode`;
-CLI and Python API validation reject other agent/scorer combinations before
-starting a runtime or creating results. Each invocation reruns its selected first
-episodes and
-preserves earlier attempt records. It must not be described as partial-stream
-continuation. A fresh simulator does not reset an external model service's random
-state; establish matching policy initialization and request order for comparisons.
-
-The same components work through the current Python API:
+The RoboCasa example (`configs/robotics/robocasa_direct.yaml`) works the same
+way. The same components through the Python API:
 
 ```python
 import os
@@ -100,35 +75,45 @@ artifacts = ad.runner(
 
 for record in artifacts.records():
     print(record["score_status"], record["score"])
-    print(artifacts.file(record, "native_episode.json"))
 ```
 
-## Results and failure behavior
+`validate` checks the configuration and the interpreter path. Simulator
+imports, assets, and the policy connection are checked when the worker starts.
 
-Native success produces score 1; a healthy run exhausting its policy horizon
-produces score 0. Initialization, inference, simulator, deadline and cleanup
-failures remain unscored runtime failures, with retained partial evidence.
-The worker stops immediately on success within a predicted action chunk.
-LIBERO's ten settling actions are separate from its policy-action budget.
-An already-successful initial state, or success/termination during settling,
-invalidates the episode before policy inference. Completed settling steps remain
-in the partial trace. The host reclaims the worker process group on every exit,
-including descendants left behind by a completed leader; cleanup errors also
-remain unscored.
+**Task selection.** LIBERO-PRO takes `suites` and `task_indices` (0–9).
+RoboCasa takes `task_names` or `task_groups` (`target50`, `atomic_seen`,
+`composite_seen`, `composite_unseen`) and `split` (`pretrain` or `target`).
+Both take `seed` (default 7). Tasks keep catalog order; unknown or duplicate
+selections are rejected. The live runtime must agree with the catalog's task
+identity and horizon. LIBERO instructions come from the task's BDDL file and
+RoboCasa instructions from the reset observation.
 
-`artifact_manifest.files` names the native summary, action trace, policy input
-arrays, full predicted chunks and worker log. These files live under the run's
-artifact directory and are retained by the existing attempt archive. No native
-files are deleted at completion. `Artifacts.file()` reopens them offline.
+**Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
+`task_retries: 0`, and `redo_all: true`, and both benchmarks need the
+`direct_vla` agent with the `native_episode` scorer. Other combinations are
+rejected before any worker starts. Rerunning a task starts a new first episode
+and keeps earlier attempts in the attempt archive.
 
-For Apollo comparison, first confirm its current runnable Direct configuration.
-Use identical selected first episodes, checkpoint/runtime, assets, instructions,
-observation/action conversion, seeding, settling and horizon. Run both routes
-as fresh one-task invocations with matched service initialization; do not take
-the Apollo reference from the middle of a multi-task random stream. Record every outcome, including invalid
-or missing cases. Compare fixed-input boundaries as well as complete episode
-results; similar success rates alone do not establish correct integration.
-Historical full benchmark scores are contextual references, not acceptance targets.
+## Results
+
+Native success scores 1; reaching the policy horizon scores 0. LIBERO's ten
+settling actions do not count toward the horizon, and success or termination
+during settling invalidates the episode. Initialization, inference, simulator,
+timeout, and cleanup failures are unscored runtime errors that keep their
+partial evidence.
+
+`artifact_manifest.files` lists the worker's request, result, action trace,
+per-inference policy inputs and predicted chunks, server metadata, and log.
+`Artifacts.file()` reopens them offline; nothing is deleted after the run.
+
+## Comparing with Apollo
+
+Use identical first episodes, checkpoint and runtime, assets, instructions,
+observation/action conversion, seeding, settling, and horizon. Start a fresh
+policy server for every episode on both sides: OpenPI's sampling state advances
+with each inference and is not reset between connections. Compare per-step
+inputs and actions as well as outcomes, and record invalid or missing cases.
+Historical benchmark totals are context, not acceptance targets.
 
 References: Diana [#127](https://github.com/tmlr-group/AlphaDiana/issues/127)
 and [#82](https://github.com/tmlr-group/AlphaDiana/pull/82), Apollo

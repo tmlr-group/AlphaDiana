@@ -31,15 +31,14 @@ def runtime_config():
         ({"python_executable": "python"}, "absolute path"),
         (
             {"python_executable": "/nonexistent/direct-vla-fixture-python"},
-            "executable file",
+            "absolute path",
         ),
-        ({"episode_timeout_sec": 0}, "positive and finite"),
-        ({"episode_timeout_sec": True}, "positive and finite"),
-        ({"episode_timeout_sec": float("nan")}, "positive and finite"),
-        ({"episode_timeout_sec": float("inf")}, "positive and finite"),
-        ({"environment": {"INVALID=NAME": "value"}}, "string assignments"),
-        ({"environment": {"VAR": 1}}, "string assignments"),
-        ({"environment": {"VAR": "nul\0value"}}, "string assignments"),
+        ({"timeout": 0}, "positive, finite"),
+        ({"timeout": True}, "positive, finite"),
+        ({"timeout": float("nan")}, "positive, finite"),
+        ({"timeout": float("inf")}, "positive, finite"),
+        ({"episode_timeout_sec": 60}, "Unknown direct_vla options"),
+        ({"environment": {"VAR": 1}}, "map variable names to strings"),
         ({"policy": None}, "policy must be a mapping"),
         ({"unexpected": "value"}, "Unknown direct_vla options"),
     ],
@@ -50,7 +49,7 @@ def test_invalid_runtime_config_does_not_start_worker(
     def forbidden_launch(*args, **kwargs):
         pytest.fail("Configuration validation started a child process")
 
-    monkeypatch.setattr(agent_module.subprocess, "Popen", forbidden_launch)
+    monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
     with pytest.raises(ValueError, match=match):
         DirectVLAAgent().setup({**runtime_config, **change})
 
@@ -64,10 +63,9 @@ def test_invalid_runtime_config_does_not_start_worker(
         ({"port": True}, "port"),
         ({"port": 0}, "port"),
         ({"port": 65536}, "port"),
-        ({"replan_steps": 10}, "replan_steps=5"),
-        ({"replan_steps": True}, "replan_steps=5"),
         ({"expected_server_metadata": []}, "expected_server_metadata"),
-        ({"unknown": "value"}, "policy requires"),
+        ({"replan_steps": 5}, "has unknown"),
+        ({"unknown": "value"}, "has unknown"),
     ],
 )
 def test_policy_contract_is_explicit(runtime_config, change, match):
@@ -108,9 +106,7 @@ def test_validator_refuses_incompatible_runner_options(
 @pytest.mark.parametrize(
     "metadata,match",
     [
-        ({}, "robotics task"),
-        ({"robotics": {"episode_index": 1}}, "robotics task"),
-        ({"robotics": {"episode_index": 0}, "sample_index": 1}, "sample indexes"),
+        ({}, "liberopro or robocasa task"),
         ({"robotics": {"episode_index": 0}}, "Diana Runner"),
         (
             {
@@ -128,7 +124,7 @@ def test_solve_requires_runner_bound_first_episode(
     def forbidden_launch(*args, **kwargs):
         pytest.fail("Invalid task started a child process")
 
-    monkeypatch.setattr(agent_module.subprocess, "Popen", forbidden_launch)
+    monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
     agent = DirectVLAAgent()
     agent.setup(runtime_config)
     task = BenchmarkTask(

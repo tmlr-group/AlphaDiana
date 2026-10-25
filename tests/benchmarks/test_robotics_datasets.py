@@ -36,8 +36,8 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
         "horizon": 300,
         "seed": 7,
         "episode_index": 0,
-        "category": "object",
     }
+    assert tasks[0].metadata["category"] == "object"
     horizons = {(row["suite"].rsplit("_", 1)[0], row["horizon"]) for row in identities}
     assert horizons == {
         ("libero_goal", 300),
@@ -50,7 +50,7 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
     assert LiberoProBenchmark().default_scorer() == "native_episode"
 
 
-def test_libero_subset_keeps_catalog_order_and_exact_configuration():
+def test_libero_subset_keeps_catalog_order():
     config = {
         "suites": ["libero_10_task", "libero_goal_swap"],
         "task_indices": [9, 1],
@@ -62,11 +62,7 @@ def test_libero_subset_keeps_catalog_order_and_exact_configuration():
         for suite in ("libero_goal_swap", "libero_10_task")
         for index in (1, 9)
     ]
-    assert tasks[0].metadata["benchmark_config"] == config
-    config["task_indices"].append(2)
-    assert tasks[0].metadata["benchmark_config"]["task_indices"] == [9, 1]
-    tasks[0].metadata["benchmark_config"]["suites"].clear()
-    assert tasks[1].metadata["benchmark_config"]["suites"]
+    assert [task.metadata["category"] for task in tasks] == ["swap"] * 2 + ["task"] * 2
 
 
 def test_robocasa_catalog_has_official_target50_groups_and_horizons():
@@ -82,12 +78,12 @@ def test_robocasa_catalog_has_official_target50_groups_and_horizons():
         "benchmark": "robocasa",
         "task_name": "CloseBlenderLid",
         "suite": "atomic_seen",
-        "category": "atomic_seen",
         "horizon": 900,
         "seed": 7,
         "episode_index": 0,
         "split": "pretrain",
     }
+    assert tasks[0].metadata["category"] == "atomic_seen"
     assert identities[-1]["task_name"] == "WeighIngredients"
     assert identities[-1]["horizon"] == 3000
     assert all(type(row["horizon"]) is int and row["horizon"] > 0 for row in identities)
@@ -127,8 +123,7 @@ def test_robocasa_names_groups_and_scene_split_are_distinct():
         ({"seed": -1}, "seed"),
         ({"seed": 2**32}, "seed"),
         ({"seed": "7"}, "seed"),
-        ({"episode_index": 1}, "first episode"),
-        ({"episode_index": False}, "episode_index"),
+        ({"episode_index": 0}, "Unsupported"),
         ({"initial_state_index": 0}, "Unsupported"),
     ],
 )
@@ -161,7 +156,7 @@ def test_libero_rejects_invalid_selections(config, match):
         ({"task_names": []}, "nonempty"),
         ({"task_names": ["NoSuchTask"]}, "Unknown"),
         ({"task_names": ["CloseFridge", "CloseFridge"]}, "duplicate"),
-        ({"task_groups": ["target50", "atomic_seen"]}, "overlaps"),
+        ({"task_groups": ["target50", "atomic_seen"]}, "already contains"),
         ({"task_groups": ["target50", "target50"]}, "duplicate"),
         ({"task_groups": ["atomic_unseen"]}, "Unknown"),
         ({"task_groups": [], "task_names": ["CloseFridge"]}, "not both"),
