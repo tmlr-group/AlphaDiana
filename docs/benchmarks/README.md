@@ -45,8 +45,8 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `custom` | `numeric` | Inline `problems` defined in YAML. |
 | `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
-| `liberopro` | `native_episode` | Published 16-cell catalog; initial Direct VLA episode support. |
-| `robocasa` | `native_episode` | RoboCasa365 target50 catalog; initial Direct VLA episode support. |
+| `liberopro` | `native_episode` | Published 16-cell catalog; Direct VLA task streams. |
+| `robocasa` | `native_episode` | RoboCasa365 target50 catalog; Direct VLA task streams. |
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
 

@@ -20,7 +20,9 @@ The tables below reflect the registrations imported by `engine/components.py` in
 | `gpqa_diamond` | GPQA Diamond |
 | `hle` | Humanity's Last Exam |
 | `imo_answerbench` | IMO AnswerBench |
+| `liberopro` | LIBERO-Pro perturbation cells for Direct VLA |
 | `mmmu_pro` | MMMU-Pro multimodal tasks |
+| `robocasa` | RoboCasa365 target50 tasks for Direct VLA |
 | `swe_bench` | SWE-bench |
 | `terminal_bench2` | TerminalBench 2 |
 
@@ -38,6 +40,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `deepseek_harness` | Generic DeepSeek native harness in rootless Podman |
 | `sweagent` | Native SWE-Agent executor for SWE tasks |
 | `terminus2` | Native Terminus2 executor in Harbor-owned TB2 trials |
+| `direct_vla` | Native VLA policy executor for LIBERO-Pro and RoboCasa task streams |
 | `swebench_docker` | SWE-bench task-container adapter |
 | `terminal_bench2_docker` | TerminalBench 2 baseline adapter |
 | `terminal_bench2_openclaw` | TerminalBench 2 OpenClaw adapter |
@@ -65,6 +68,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `imo_verify` | Required verifier for `imo_answerbench` |
 | `swe_bench` | Official SWE-bench evaluation adapter |
 | `terminal_bench2` | Verifier reward scorer |
+| `native_episode` | Native simulator success for robotics episodes |
 
 ### Observational metrics
 

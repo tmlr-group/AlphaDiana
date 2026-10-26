@@ -98,6 +98,7 @@ class _StreamRun:
     artifact_root: Path
     result: dict
     failure: str
+    next_index: int = 0  # The episode that solve() accepts next.
 
 
 def _stream_identity(episode: dict) -> dict:
@@ -149,14 +150,22 @@ class DirectVLAAgent(Agent):
         episode = task.metadata.get("robotics")
         if not isinstance(episode, dict):
             raise ValueError("direct_vla requires a liberopro or robocasa task")
-        identity = _stream_identity(episode)
-        if episode["episode_index"] == 0:
+        # Runner validation enforces one in-order sample; refuse paths that skip it.
+        if task.metadata.get("sample_index", 0) != 0:
+            raise ValueError("direct_vla runs one sample of each episode")
+        identity, index = _stream_identity(episode), episode["episode_index"]
+        if index == 0:
             self._stream = self._run_stream(task, identity)
-        if self._stream is None or self._stream.identity != identity:
+        elif (
+            self._stream is None
+            or self._stream.identity != identity
+            or self._stream.next_index != index
+        ):
             raise ValueError(
                 "direct_vla must receive each task stream's episodes in order from episode 0"
             )
-        return self._episode_response(task, self._stream, episode["episode_index"])
+        self._stream.next_index = index + 1
+        return self._episode_response(task, self._stream, index)
 
     def _run_stream(self, task: BenchmarkTask, identity: dict) -> _StreamRun:
         record_dir, artifact_root = self._record_dir(task)
@@ -228,7 +237,8 @@ class DirectVLAAgent(Agent):
         """Project one episode; every episode of an incomplete stream stays unscored.
 
         Streams cannot resume mid-way, so a partial stream has no scoring value:
-        it must be rerun from episode 0. Its evidence is still retained.
+        it must be rerun from episode 0. Its evidence is still retained. In a
+        complete stream, an invalid episode stays unscored on its own.
         """
         episodes = stream.result.get("episodes")
         if (
@@ -260,6 +270,8 @@ class DirectVLAAgent(Agent):
                 validate_episode_result(task, response)
             except (TypeError, ValueError) as exc:
                 failure = f"Invalid native episode result: {exc}"
+                if result.get("error"):
+                    failure += f"; {result['error']}"
         if failure:
             # The worker's own claims are untrusted once the host saw a failure.
             response.answer = None

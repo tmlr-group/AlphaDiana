@@ -26,3 +26,4 @@ num_samples: 1
 task_retries: 0
 redo_all: true
 output_dir: results
+strict_report: true

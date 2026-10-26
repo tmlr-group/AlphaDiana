@@ -1,4 +1,4 @@
-"""Score a completed native simulator episode; an incomplete one is never a zero."""
+"""Score a completed native episode; an incomplete one is never a measured zero."""
 
 from alphadiana.engine.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
@@ -52,6 +52,22 @@ def validate_episode_result(task, response) -> dict:
 @register_scorer("native_episode")
 class NativeEpisodeScorer(Scorer):
     name = "native_episode"
+
+    def rescore(self, task, response, *, artifacts) -> ScoreResult:
+        """Give no credit to an episode that never completed.
+
+        Its record keeps the runtime error, so it stays unscored; only a
+        record that claims an outcome is validated again.
+        """
+        if response.answer is None:
+            return ScoreResult(
+                correct=False,
+                score=0.0,
+                expected=True,
+                predicted=None,
+                rationale="Native episode did not complete; its runtime error is kept.",
+            )
+        return self.score(task, response)
 
     def score(self, task, response) -> ScoreResult:
         result = validate_episode_result(task, response)

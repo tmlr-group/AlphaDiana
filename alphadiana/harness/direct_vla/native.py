@@ -14,6 +14,8 @@ import asyncio
 import math
 import os
 import re
+import socket
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -46,9 +48,16 @@ _ROBOCASA_STATE_FIELDS = (
 )
 _LIBERO_SETTLING_STEPS = 10
 _LIBERO_SETTLING_ACTION = [0.0] * 6 + [-1.0]
+# The operator starts the policy server before the run; a server that does not
+# accept a connection within this many seconds fails the stream.
+POLICY_CONNECT_TIMEOUT = 60.0
 
 # Receives the phase ("attempt" or "completed"), 1-based step index, and action.
 SettlingRecorder = Callable[[str, int, list[float]], None]
+
+
+class InvalidEpisode(ValueError):
+    """The episode cannot be measured, but its environment can run the next one."""
 
 
 def _numeric_array(value: Any, shape: tuple[int, ...], label: str) -> np.ndarray:
@@ -124,12 +133,32 @@ def require_metadata_subset(actual: Any, expected: Any, path: str = "metadata") 
         raise ValueError(f"{path} does not match the configured policy server metadata")
 
 
+def wait_for_policy_server(host: str, port: int, timeout: float) -> None:
+    """Return once the server accepts a TCP connection, or raise ConnectionError."""
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        try:
+            socket.create_connection((host, port), timeout=max(remaining, 0.1)).close()
+            return
+        except OSError as exc:
+            if remaining <= 0:
+                raise ConnectionError(
+                    f"policy server {host}:{port} accepted no connection "
+                    f"within {timeout:g} s: {exc}"
+                ) from exc
+            time.sleep(min(1.0, remaining))
+
+
 class OpenPIPolicy:
     """One connection to an operator-owned OpenPI server."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
+        # The client retries a refused connection forever, so check reachability
+        # first: an absent server must fail the stream, not wait out its deadline.
+        wait_for_policy_server(config["host"], config["port"], POLICY_CONNECT_TIMEOUT)
         self._client = WebsocketClientPolicy(host=config["host"], port=config["port"])
         try:
             self.metadata = self._client.get_server_metadata()
@@ -194,7 +223,7 @@ class LiberoTaskStream:
     """One LIBERO-Pro task stream: contiguous episodes on one seeded environment.
 
     As in the official OpenPI evaluator, the environment is created and seeded
-    once; each episode resets it, loads the next initial state, and settles.
+    once; each episode resets it, loads its initial state, and settles.
     """
 
     def __init__(self, stream: dict[str, Any]) -> None:
@@ -212,19 +241,19 @@ class LiberoTaskStream:
             quat_no_antipodal=True,
         )
         self.task: dict[str, Any] | None = None
-        self._next_episode = 0
         self._raw_observation: Any = None
 
     def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
-        """Reset to initial state ``index`` on the same environment, then settle."""
-        if index != self._next_episode:
-            raise ValueError("LIBERO-Pro episodes must run in order from episode 0")
+        """Reset to initial state ``index`` on the same environment, then settle.
+
+        A state that is already successful, or a settling step that terminates
+        or succeeds, invalidates only this episode: the next one resets anyway.
+        """
         task = self._resolve_task() if self.task is None else self.task
         self.task = {**task, "episode_idx": index}
         asyncio.run(self.benchmark.start_episode(self.task))
-        self._next_episode += 1
         if self._success():
-            raise ValueError("LIBERO-Pro initial state is already successful")
+            raise InvalidEpisode("LIBERO-Pro initial state is already successful")
         for step in range(1, _LIBERO_SETTLING_STEPS + 1):
             record_settling("attempt", step, _LIBERO_SETTLING_ACTION)
             done = self._execute(_LIBERO_SETTLING_ACTION)
@@ -233,7 +262,7 @@ class LiberoTaskStream:
             # The executed step stays in the trace, but a terminal settling
             # transition must never become a policy success.
             if done or success:
-                raise ValueError(
+                raise InvalidEpisode(
                     f"LIBERO-Pro settling step {step} must not terminate "
                     "or reach task success"
                 )
@@ -255,8 +284,7 @@ class LiberoTaskStream:
     def step(self, action: np.ndarray) -> bool:
         """Execute one policy action and return native task success."""
         self._execute(action)
-        # The success oracle is independent of the simulator time limit;
-        # upstream get_result() would equate done with success.
+        # Ask the native success oracle, not upstream's done-based get_result().
         return self._success()
 
     def close(self) -> None:
@@ -311,10 +339,6 @@ def _robocasa_benchmark_class() -> type:
     )
 
     class _OpenPIRoboCasaBenchmark(RoboCasa365Benchmark):
-        def __init__(self, **kwargs: Any) -> None:
-            super().__init__(**kwargs)
-            self._next_episode = 0
-
         def _make_env(self, task_name: str) -> Any:
             os.environ.setdefault("MUJOCO_GL", "egl")
             import gymnasium as gym
@@ -331,37 +355,25 @@ def _robocasa_benchmark_class() -> type:
             )
 
         def reset(self, task: dict[str, Any]) -> dict[str, Any]:
-            if task.get("episode_idx") != self._next_episode:
-                raise ValueError("RoboCasa episodes must run in order from episode 0")
             if self._env is None:
                 self._env = self._make_env(task["name"])
-                self._current_task = task["name"]
             # Seeded once at construction, as in the official evaluator and
             # Apollo; each episode resets without reseeding.
             observation, _ = self._env.reset()
-            self._next_episode += 1
-            self._steps = 0
-            self._success = False
             self._recorder.record_video(self._extract_frame(observation))
             return observation
 
         def step(self, action: dict[str, Any]) -> Any:
             observation, _, _, _, info = self._env.step(decode_action(action))
-            self._steps += 1
             if "success" not in info:
                 raise ValueError("RoboCasa native step omitted its success result")
-            self._success = _native_success(info["success"])
+            success = _native_success(info["success"])
             self._recorder.record_video(self._extract_frame(observation))
             self._recorder.record_step(
-                reward=float(self._success),
-                done=self._success,
-                success=self._success,
+                reward=float(success), done=success, success=success
             )
             return StepResult(
-                obs=observation,
-                reward=float(self._success),
-                done=self._success,
-                info=info,
+                obs=observation, reward=float(success), done=success, info=info
             )
 
         def cleanup(self) -> None:
@@ -432,7 +444,8 @@ class RoboCasaTaskStream:
 
 def create_stream(stream: dict[str, Any]) -> LiberoTaskStream | RoboCasaTaskStream:
     """Seed this worker's global NumPy stream once and build the task-stream adapter."""
+    adapters = {"liberopro": LiberoTaskStream, "robocasa": RoboCasaTaskStream}
+    if stream["benchmark"] not in adapters:
+        raise ValueError(f"no Direct VLA task stream for {stream['benchmark']!r}")
     np.random.seed(stream["seed"])
-    if stream["benchmark"] == "liberopro":
-        return LiberoTaskStream(stream)
-    return RoboCasaTaskStream(stream)
+    return adapters[stream["benchmark"]](stream)
