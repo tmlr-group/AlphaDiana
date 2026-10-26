@@ -111,6 +111,11 @@ class LiberoProBenchmark(Benchmark):
         )
         suites = _selection(config, "suites", LIBEROPRO_SUITES)
         indices = _selection(config, "task_indices", tuple(range(10)))
+        # The worker refuses a runtime whose task files differ from these.
+        assets = {
+            (row["suite"], row["task_index"]): row["asset_sha256"]
+            for row in _catalog("liberopro_assets.jsonl")
+        }
         tasks = []
         for row in _catalog("liberopro_task_catalog.jsonl"):
             if row["suite"] not in suites or row["task_index"] not in indices:
@@ -121,6 +126,7 @@ class LiberoProBenchmark(Benchmark):
                 **row,
                 "horizon": LIBEROPRO_HORIZONS[base],
                 "seed": seed,
+                "asset_sha256": assets[row["suite"], row["task_index"]],
             }
             stream_id = (
                 f"liberopro-{row['suite']}-task-{row['task_index']:03d}-seed-{seed}"

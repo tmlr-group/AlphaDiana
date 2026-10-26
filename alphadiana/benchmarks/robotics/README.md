@@ -25,6 +25,11 @@ Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
 tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
 18 atomic seen, 16 composite seen, and 16 composite unseen tasks.
 
+`liberopro_assets.jsonl` gives each LIBERO-Pro catalog task the SHA-256 of the
+BDDL and initial-state file that LIBERO-Pro `13613f0c` loads from the published
+assets (Hugging Face `zhouxueyang/LIBERO-Pro` at `c86fc3b8`). The Direct VLA
+worker refuses a runtime whose task files differ.
+
 AlphaApollo is distributed under Apache-2.0, also provided in this repository's
 root `LICENSE`. Relevant source attribution: Copyright 2025–2026 Hong Kong
 Baptist University (cluster), Hong Kong and TMLR Group. These catalogs contain

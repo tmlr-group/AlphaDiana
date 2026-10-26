@@ -6,7 +6,7 @@ A stream is the official evaluator's sequence of episodes for one task: one
 environment and one policy connection, reset between episodes. The agent writes
 the request from validated configuration and reads the result. Diana is not
 installed in simulator interpreters, so this script imports only its sibling
-``native`` module, NumPy, and the standard library.
+``native`` and ``provenance`` modules, NumPy, and the standard library.
 """
 
 from __future__ import annotations
@@ -22,10 +22,11 @@ from typing import Any
 import numpy as np
 
 if __package__:
-    from . import native
+    from . import native, provenance
 else:
     # Run as a script: Python puts this directory, not Diana, on sys.path.
     import native
+    import provenance
 
 # Validated by alphadiana.scorer.native_episode; bump both on any shape change.
 RESULT_SCHEMA_VERSION = 2
@@ -205,12 +206,27 @@ def _run_episode(
     return result
 
 
+def _verify_runtime(environment, stream: dict, record_dir: Path) -> None:
+    """Record the runtime the stream uses; refuse any but the supported one."""
+    measured = provenance.measure(stream["benchmark"], environment.asset_files())
+    with (record_dir / "runtime.json").open("x", encoding="utf-8") as file:
+        json.dump(measured, file, indent=2, allow_nan=False)
+    problems = provenance.mismatches(
+        stream["benchmark"], measured, stream.get("asset_sha256", {})
+    )
+    if problems:
+        raise provenance.RuntimeMismatch(
+            "unsupported simulator runtime: " + "; ".join(problems)
+        )
+
+
 def run_request(request: dict) -> dict:
     """Run the stream's episodes in order; owned resources close on every path.
 
-    The stream stops at the first episode that fails at runtime. An invalid
-    episode stays unscored and the next one runs. The stream is complete only
-    if it reached its last episode and cleanup succeeded.
+    A runtime that differs from the supported one fails the stream before the
+    policy connection. The stream stops at the first episode that fails at runtime;
+    an invalid episode stays unscored and the next one runs. The stream is
+    complete only if it reached its last episode and cleanup succeeded.
     """
     stream = request.get("stream", {})
     result = _stream_result(stream)
@@ -228,11 +244,13 @@ def run_request(request: dict) -> dict:
                 policy_config.get("expected_server_metadata")
             ),
         }
+        # Check the local runtime before touching the shared policy server.
+        environment = native.create_stream(stream)
+        _verify_runtime(environment, stream, record_dir)
         policy = native.OpenPIPolicy(policy_config)
         metadata_path = record_dir / "server-metadata.json"
         with metadata_path.open("x", encoding="utf-8") as file:
             json.dump(policy.metadata, file, indent=2, allow_nan=False)
-        environment = native.create_stream(stream)
         for index in range(stream["episode_count"]):
             directory = record_dir / f"episode-{index:03d}"
             episode = _run_episode(environment, policy, stream, index, directory)

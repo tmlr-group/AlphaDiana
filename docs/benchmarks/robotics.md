@@ -31,8 +31,8 @@ Both execute at most 5 actions from each chunk before observing again.
 
 Each simulator interpreter needs `vla_eval`, NumPy, and `openpi_client`, plus
 its own simulator stack; the two benchmarks need different stacks. Diana itself
-is not installed there: the worker runs as a plain script. Match the runtime
-and assets of the Apollo baseline you compare against.
+is not installed there: the worker runs as a plain script. The supported stacks
+are pinned; see [Runtime provenance](#runtime-provenance).
 
 The policy is an external OpenPI server, started and stopped by the operator.
 The worker opens one connection per task stream and closes it at the end; a
@@ -45,6 +45,25 @@ the stream stops before any action.
 LIBERO reads its asset paths from `$LIBERO_CONFIG_PATH/config.yaml` (default
 `~/.libero`). Point `LIBERO_CONFIG_PATH` at the LIBERO-PRO checkout's config
 through `agent.config.environment` when the machine has another LIBERO install.
+
+## Runtime provenance
+
+Before it connects to the policy server, the worker checks the simulator
+runtime against `alphadiana/harness/direct_vla/runtime_reference.json`:
+
+- Packages installed from source (`vla_eval`, LIBERO-PRO's `libero`,
+  `robocasa`, and RoboCasa's `robosuite`) must be imported from a Git checkout
+  at the pinned revision with no modified tracked files.
+- Wheel installs (LIBERO's `robosuite`, and `mujoco` and `openpi_client` in
+  both stacks) must have the pinned distribution version.
+- A LIBERO-PRO task's BDDL and initial-state files must have the SHA-256
+  digests that `alphadiana/benchmarks/robotics/liberopro_assets.jsonl` lists
+  for it.
+
+Any difference fails the stream, so all of its episodes stay unscored. The
+measured runtime, including where each package was imported from, is kept as
+the stream's `runtime.json`. RoboCasa's separately downloaded kitchen assets
+are not digested. Supporting another runtime means changing these files.
 
 ## Run
 
@@ -125,8 +144,8 @@ its episodes unscored, with their evidence kept, and must be rerun from episode
 0. Rescoring a run keeps these episodes unscored.
 
 An episode's `artifact_manifest.files` lists the stream's request, result,
-server metadata, and worker log, plus the episode's own action trace,
-per-inference policy inputs, and predicted chunks.
+server metadata, measured runtime, and worker log, plus the episode's own
+action trace, per-inference policy inputs, and predicted chunks.
 `Artifacts.file()` reopens them offline; nothing is deleted after the run.
 
 ## Comparing with Apollo
