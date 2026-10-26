@@ -1,6 +1,8 @@
 """Constructed CPU adapter contracts; these do not establish simulator/model parity."""
 
+import socket
 import sys
+import time
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
@@ -142,8 +144,6 @@ def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch
     assert calls["reset"] == {}
     result = benchmark.step({"actions": np.zeros(12)})
     assert result.done is False and result.info["success"] is False
-    with pytest.raises(ValueError, match="in order from episode 0"):
-        benchmark.reset({"name": "CloseFridge", "episode_idx": 0})
     # Later episodes reset the same seeded environment, as the official evaluator does.
     benchmark.reset({"name": "CloseFridge", "episode_idx": 1})
     assert (calls["makes"], calls["resets"], calls["reset"]) == (1, 2, {})
@@ -226,9 +226,9 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
     stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     stream.benchmark = benchmark
     stream.stream = {"task_index": 0, "suite": "libero_10_task", "task_name": "example"}
-    stream.task, stream._next_episode = None, 0
+    stream.task = None
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
-    with pytest.raises(ValueError, match="already successful"):
+    with pytest.raises(native.InvalidEpisode, match="already successful"):
         stream.start_episode(0, lambda phase, index, action: None)
 
 
@@ -257,7 +257,7 @@ def libero_settling_episode(monkeypatch):
             "suite": "libero_10_task",
             "task_name": "example",
         }
-        episode.task, episode._next_episode, episode._raw_observation = None, 0, None
+        episode.task, episode._raw_observation = None, None
         episode.benchmark = SimpleNamespace(
             get_tasks=lambda: [
                 {
@@ -286,7 +286,9 @@ def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
     episode, calls, record = libero_settling_episode(
         success_steps=success_steps, terminal_steps=terminal_steps
     )
-    with pytest.raises(ValueError, match="settling step 2 must not terminate"):
+    with pytest.raises(
+        native.InvalidEpisode, match="settling step 2 must not terminate"
+    ):
         episode.start_episode(0, record)
 
     assert calls.steps == 2
@@ -313,12 +315,170 @@ def test_libero_normal_settling_executes_and_records_ten_steps(libero_settling_e
     ]
 
 
-def test_libero_episodes_reuse_the_environment_in_order(libero_settling_episode):
+def test_libero_episodes_reuse_the_environment(libero_settling_episode):
     episode, calls, record = libero_settling_episode()
     episode.start_episode(0, record)
     episode.start_episode(1, record)
     # vla_eval keeps one environment per task and loads initial state episode_idx.
     assert calls.episodes == [0, 1]
     assert calls.steps == 20
-    with pytest.raises(ValueError, match="in order from episode 0"):
-        episode.start_episode(3, record)
+
+
+def test_policy_server_wait_fails_fast_without_a_listener():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        native.wait_for_policy_server("127.0.0.1", listener.getsockname()[1], 1.0)
+        closed_port = listener.getsockname()[1]
+    started = time.monotonic()
+    with pytest.raises(ConnectionError, match=f"127.0.0.1:{closed_port}"):
+        native.wait_for_policy_server("127.0.0.1", closed_port, 0.3)
+    assert time.monotonic() - started < 5
+
+
+def test_policy_checks_the_server_before_the_retrying_client(monkeypatch):
+    clients = []
+    module = ModuleType("openpi_client.websocket_client_policy")
+    module.WebsocketClientPolicy = lambda **kwargs: clients.append(kwargs)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+    def unreachable(host, port, timeout):
+        raise ConnectionError(f"policy server {host}:{port} accepted no connection")
+
+    monkeypatch.setattr(native, "wait_for_policy_server", unreachable)
+    with pytest.raises(ConnectionError, match="127.0.0.1:8000"):
+        native.OpenPIPolicy({"host": "127.0.0.1", "port": 8000})
+    # openpi_client would otherwise retry a refused connection forever.
+    assert clients == []
+
+
+@pytest.fixture
+def libero_runtime(monkeypatch):
+    """Constructed vla_eval LIBERO module that records the adapter's arguments."""
+    created = []
+
+    class LIBEROBenchmark:
+        def __init__(self, **kwargs):
+            created.append(kwargs)
+
+    module = ModuleType("vla_eval.benchmarks.libero.benchmark")
+    module.LIBEROBenchmark = LIBEROBenchmark
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    return created
+
+
+@pytest.fixture
+def robocasa_runtime(monkeypatch):
+    """Constructed vla_eval/RoboCasa modules for the RoboCasa stream adapter."""
+    created = []
+
+    class Harness:
+        def __init__(self, **kwargs):
+            created.append(kwargs)
+
+        def get_tasks(self):
+            return [{"name": "CloseFridge", "suite": "atomic_seen"}]
+
+        def make_obs(self, raw, task):
+            return {"images": {}, "state": {}}
+
+    base = ModuleType("vla_eval.benchmarks.base")
+    base.StepResult = SimpleNamespace
+    benchmark_module = ModuleType("vla_eval.benchmarks.robocasa365.benchmark")
+    benchmark_module.RoboCasa365Benchmark = Harness
+    benchmark_module.decode_action = lambda action: action
+    registry = ModuleType("robocasa.utils.dataset_registry_utils")
+    registry.get_task_horizon = lambda name: 900
+    for module in (base, benchmark_module, registry):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    return created
+
+
+LIBERO_STREAM = {
+    "benchmark": "liberopro",
+    "suite": "libero_10_task",
+    "task_index": 0,
+    "task_name": "example",
+    "horizon": 520,
+    "seed": 8,
+    "episode_count": 2,
+}
+ROBOCASA_STREAM = {
+    "benchmark": "robocasa",
+    "suite": "atomic_seen",
+    "task_name": "CloseFridge",
+    "horizon": 900,
+    "seed": 8,
+    "split": "target",
+    "episode_count": 2,
+}
+
+
+def test_libero_stream_owns_settling_and_seeds_once(libero_runtime):
+    stream = native.create_stream(LIBERO_STREAM)
+    assert isinstance(stream, native.LiberoTaskStream)
+    # Upstream would run 10 unrecorded settling steps by default.
+    assert libero_runtime == [
+        {
+            "suite": "libero_10_task",
+            "seed": 8,
+            "env_seed": 8,
+            "num_steps_wait": 0,
+            "send_wrist_image": True,
+            "send_state": True,
+            "max_steps": 520,
+            "quat_no_antipodal": True,
+        }
+    ]
+    assert np.random.rand() == np.random.RandomState(8).rand()
+
+
+def test_robocasa_stream_forwards_split_and_seed(robocasa_runtime):
+    stream = native.create_stream(ROBOCASA_STREAM)
+    assert isinstance(stream, native.RoboCasaTaskStream)
+    assert robocasa_runtime == [
+        {
+            "tasks": ["CloseFridge"],
+            "camera_size": 256,
+            "split": "target",
+            "seed": 8,
+            "success_check_interval": 1,
+        }
+    ]
+
+
+def test_create_stream_rejects_an_unknown_benchmark():
+    with pytest.raises(ValueError, match="no Direct VLA task stream"):
+        native.create_stream({**LIBERO_STREAM, "benchmark": "aime"})
+
+
+def test_libero_runtime_task_must_match_the_catalog_entry(libero_runtime):
+    stream = native.create_stream(LIBERO_STREAM)
+    stream.benchmark = SimpleNamespace(
+        get_tasks=lambda: [
+            {
+                "task_id": 0,
+                "suite": "libero_10_task",
+                "task_obj": SimpleNamespace(name="renamed"),
+            }
+        ]
+    )
+    with pytest.raises(ValueError, match="differs from the requested catalog"):
+        stream.start_episode(0, lambda phase, index, action: None)
+
+
+@pytest.mark.parametrize(
+    "change,match",
+    [({"horizon": 450}, "horizon differs"), ({"suite": "composite_seen"}, "group")],
+)
+def test_robocasa_runtime_must_match_the_catalog(robocasa_runtime, change, match):
+    stream = native.create_stream({**ROBOCASA_STREAM, **change})
+    with pytest.raises(ValueError, match=match):
+        stream.start_episode(0, lambda phase, index, action: None)
+
+
+def test_robocasa_observation_requires_the_live_instruction(robocasa_runtime):
+    stream = native.create_stream(ROBOCASA_STREAM)
+    stream.task, stream._raw_observation = {"name": "CloseFridge"}, {}
+    with pytest.raises(ValueError, match="no live task instruction"):
+        stream.observe()

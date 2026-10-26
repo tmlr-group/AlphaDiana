@@ -35,7 +35,8 @@ is not installed there: the worker runs as a plain script. Match the runtime
 and assets of the Apollo baseline you compare against.
 
 The policy is an external OpenPI server, started and stopped by the operator.
-The worker opens one connection per task stream and closes it at the end.
+The worker opens one connection per task stream and closes it at the end; a
+server that accepts no connection within 60 seconds fails the stream.
 `policy.checkpoint` and `policy.runtime_version` are recorded as declarations;
 they do not prove which weights were loaded. The optional
 `policy.expected_server_metadata` mapping must match the server handshake, or
@@ -56,7 +57,7 @@ python -m alphadiana.cli run configs/robotics/liberopro_direct.yaml
 ```
 
 The RoboCasa example (`configs/robotics/robocasa_direct.yaml`) works the same
-way. The same components through the Python API:
+way. The LIBERO-PRO example through the Python API:
 
 ```python
 import os
@@ -69,6 +70,7 @@ artifacts = ad.runner(
     agent=ad.agent(
         "direct_vla", version="0.1",
         python_executable=os.environ["LIBEROPRO_PYTHON"],
+        timeout=1800, environment={"MUJOCO_GL": "egl"},
         policy={"host": "127.0.0.1", "port": 8000,
                 "checkpoint": "pi05_libero",
                 "runtime_version": os.environ["LIBEROPRO_POLICY_VERSION"]},
@@ -81,18 +83,20 @@ for record in artifacts.records():
     print(record["score_status"], record["score"])
 ```
 
-`validate` checks the configuration and the interpreter path. Simulator
-imports, assets, and the policy connection are checked when the worker starts.
+`validate` checks the Runner options, the agent configuration, and the
+interpreter path. `run` checks the task selection when it loads the tasks, and
+the worker checks simulator imports, assets, and the policy connection when it
+starts; all of these fail before any episode runs.
 
 **Task selection.** LIBERO-PRO takes `suites` and `task_indices` (0–9).
 RoboCasa takes `task_names` or `task_groups` (`target50`, `atomic_seen`,
 `composite_seen`, `composite_unseen`) and `split` (`pretrain` or `target`).
 Both take `seed` (default 7) and `episodes` (default 1; at most 50 for
 LIBERO-PRO, its number of initial states). Tasks keep catalog order, each
-followed by its episodes; unknown or duplicate
-selections are rejected. The live runtime must agree with the catalog's task
-identity and horizon. LIBERO instructions come from the task's BDDL file and
-RoboCasa instructions from the reset observation.
+followed by its episodes; unknown or duplicate selections are rejected. The
+live runtime must agree with the catalog's task identity and horizon. LIBERO
+instructions come from the task's BDDL file and RoboCasa instructions from the
+reset observation.
 
 **Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
 `task_retries: 0`, and `redo_all: true`, and both benchmarks need the
@@ -106,15 +110,19 @@ keeps earlier attempts in the attempt archive.
 ## Results
 
 Native success scores 1; reaching the policy horizon scores 0. LIBERO's ten
-settling actions do not count toward the horizon, and success or termination
-during settling invalidates the episode. Initialization, inference, simulator,
-timeout, and cleanup failures are unscored runtime errors that keep their
-partial evidence.
+settling actions do not count toward the horizon. An initial state that is
+already successful, or a settling action that terminates or succeeds, makes
+that episode invalid: it stays unscored and the stream continues with the next
+episode, as AlphaApollo does after settling. The official OpenPI evaluator
+instead ignores success during settling and counts it at the first policy
+action.
 
-A stream cannot resume from the middle, so an episode is scored only if its
-whole stream completed. A stream that stops early, times out, or fails cleanup
-leaves all of its episodes unscored, with their evidence kept, and must be rerun
-from episode 0.
+Initialization, inference, simulator, timeout, and cleanup failures are runtime
+errors: they stop the stream and keep their partial evidence. A stream cannot
+resume from the middle, so an episode is scored only if its whole stream
+completed. A stream that stops early, times out, or fails cleanup leaves all of
+its episodes unscored, with their evidence kept, and must be rerun from episode
+0. Rescoring a run keeps these episodes unscored.
 
 An episode's `artifact_manifest.files` lists the stream's request, result,
 server metadata, and worker log, plus the episode's own action trace,
@@ -125,10 +133,12 @@ per-inference policy inputs, and predicted chunks.
 
 Use identical episodes, checkpoint and runtime, assets, instructions,
 observation/action conversion, seeding, settling, and horizon. Start a fresh
-policy server for every episode on both sides: OpenPI's sampling state advances
-with each inference and is not reset between connections. Compare per-step
-inputs and actions as well as outcomes, and record invalid or missing cases.
-Historical benchmark totals are context, not acceptance targets.
+policy server for every task stream on both sides and run the streams in the
+same order: OpenPI's sampling state advances with each inference and is not
+reset between connections, so streams that share a server depend on the
+inferences before them. Compare per-step inputs and actions as well as
+outcomes, and record invalid or missing cases. Historical benchmark totals are
+context, not acceptance targets.
 
 References: Diana [#127](https://github.com/tmlr-group/AlphaDiana/issues/127)
 and [#82](https://github.com/tmlr-group/AlphaDiana/pull/82), Apollo

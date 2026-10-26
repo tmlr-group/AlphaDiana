@@ -57,7 +57,9 @@ def synthetic_worker(tmp_path, monkeypatch):
                 time.sleep(0.01)
         identity = {key: stream[key] for key in ("benchmark", "suite", "task_name", "seed")}
         episodes = []
-        for index in range(stream["episode_count"]):
+        # A mid-stream failure ends the real worker's loop after episode 1.
+        count = min(stream["episode_count"], 2) if mode == "midstream" else stream["episode_count"]
+        for index in range(count):
             success = mode != "failure" and not (mode == "alternate" and index % 2)
             episodes.append({
                 "schema_version": 2, **identity, "episode_index": index,
@@ -74,15 +76,26 @@ def synthetic_worker(tmp_path, monkeypatch):
             episodes[0]["suite"] = "wrong-suite"
         if mode == "deadline":
             episodes[0].update(completed=False, success=None, stop_reason="running")
+        failed = {"completed": False, "success": None}
+        if mode == "midstream":
+            episodes[1].update(failed, stop_reason="error", error="RuntimeError: constructed")
+        if mode == "invalid":
+            episodes[1].update(
+                failed, stop_reason="invalid", error="InvalidEpisode: constructed settling"
+            )
         result = {
             "schema_version": 2, **identity, "episode_count": stream["episode_count"],
-            "completed": mode != "deadline", "episodes": episodes,
+            "completed": mode not in ("deadline", "midstream"), "episodes": episodes,
             "fixture": "synthetic subprocess, not a simulator capture",
         }
+        if mode == "midstream":
+            result["error"] = "episode 1: RuntimeError: constructed"
         Path(args.output).write_text(json.dumps(result, indent=2) + "\\n")
         print("synthetic worker evidence written", flush=True)
         if mode == "nonzero":
             sys.exit(9)
+        if mode == "midstream":
+            sys.exit(1)
         if mode == "deadline":
             time.sleep(30)
     """),
@@ -250,6 +263,47 @@ def test_failed_stream_leaves_every_episode_unscored(synthetic_worker, tmp_path)
     assert [read_native_files(artifacts, record)["success"] for record in records] == [
         True,
         True,
+    ]
+    # Rescoring keeps every failed episode unscored instead of aborting.
+    rescored = artifacts.rescore(ad.scorer.create("native_episode"))
+    assert [record["score_status"] for record in rescored.records()] == [
+        "runtime_error"
+    ] * 2
+
+
+def test_mid_stream_failure_leaves_completed_episodes_unscored(
+    synthetic_worker, tmp_path
+):
+    with pytest.raises(RuntimeError, match="no valid scored results"):
+        execute(tmp_path, "liberopro", "midstream", episodes=3)
+    artifacts = Artifacts(tmp_path / "results" / "synthetic-liberopro-midstream.jsonl")
+    records = artifacts.records(latest=False)
+    assert [record["score_status"] for record in records] == ["runtime_error"] * 3
+    assert read_native_files(artifacts, records[0])["completed"] is True
+    assert records[0]["response_json"]["success"] is None
+    assert records[2]["response_json"]["error"] == "episode did not run"
+    assert not any(
+        name.startswith("native_episode-002/")
+        for name in records[2]["artifact_manifest"]["files"]
+    )
+
+
+def test_invalid_episode_is_unscored_while_its_stream_is_scored(
+    synthetic_worker, tmp_path
+):
+    artifacts = execute(tmp_path, "liberopro", "invalid", episodes=3)
+    records = artifacts.records()
+    assert [record["score_status"] for record in records] == [
+        "valid_scored",
+        "runtime_error",
+        "valid_scored",
+    ]
+    assert "constructed settling" in records[1]["error"]["error"]
+    rescored = artifacts.rescore(ad.scorer.create("native_episode"))
+    assert [record["score_status"] for record in rescored.records()] == [
+        "valid_scored",
+        "runtime_error",
+        "valid_scored",
     ]
 
 

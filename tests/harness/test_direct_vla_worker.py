@@ -41,6 +41,7 @@ def install_runtime(
     actions=None,
     cleanup_error=False,
     infer_error_episode=None,
+    invalid_episode=None,
 ):
     """Constructed environment; ``succeed_at[k]`` is episode k's success step (None: never)."""
 
@@ -53,6 +54,8 @@ def install_runtime(
         def start_episode(self, index, record_settling):
             self.episodes.append(index)
             self.count = 0
+            if index == invalid_episode:
+                raise native.InvalidEpisode("constructed settling success")
 
         def observe(self):
             return {"fixture": True}
@@ -183,6 +186,52 @@ def test_stream_stops_at_the_first_runtime_failure(monkeypatch, request_payload)
     assert environment.closed and policy.closed
 
 
+def test_invalid_episode_stays_unscored_and_the_stream_continues(
+    monkeypatch, request_payload
+):
+    request_payload["stream"]["episode_count"] = 3
+    environment, policy, _ = install_runtime(
+        monkeypatch, succeed_at=(2, 2, 2), invalid_episode=1
+    )
+    result = worker.run_request(request_payload)
+    assert result["completed"] is True and "error" not in result
+    assert [episode["stop_reason"] for episode in result["episodes"]] == [
+        "native_success",
+        "invalid",
+        "native_success",
+    ]
+    assert result["episodes"][1]["success"] is None
+    assert environment.episodes == [0, 1, 2]
+    events = [
+        item["event"]
+        for item in read_trace(Path(request_payload["record_dir"]) / "episode-001")
+    ]
+    assert events[-2:] == ["episode_invalid", "episode_finished"]
+    assert environment.closed and policy.closed
+
+
+def test_successful_worker_episode_is_accepted_by_the_scorer(
+    monkeypatch, request_payload
+):
+    from alphadiana.benchmarks.robotics.benchmark import LiberoProBenchmark
+    from alphadiana.harness.base import AgentResponse
+    from alphadiana.scorer.native_episode import NativeEpisodeScorer
+
+    [task] = LiberoProBenchmark().load_tasks(
+        {"suites": ["libero_spatial_lan"], "task_indices": [0]}
+    )
+    episode = task.metadata["robotics"]
+    request_payload["stream"] = {
+        key: value for key, value in episode.items() if key != "episode_index"
+    }
+    install_runtime(monkeypatch)
+    [result] = worker.run_request(request_payload)["episodes"]
+    judgment = NativeEpisodeScorer().score(
+        task, AgentResponse(answer=result["success"], response_json=result)
+    )
+    assert (judgment.correct, judgment.score) == (True, 1.0)
+
+
 def test_settling_success_is_unscored_and_preserves_executed_steps(
     monkeypatch, request_payload
 ):
@@ -202,7 +251,7 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
 
     config = request_payload["stream"]
     stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
-    stream.stream, stream.task, stream._next_episode = config, None, 0
+    stream.stream, stream.task = config, None
     stream.benchmark = SimpleNamespace(
         get_tasks=lambda: [
             {
@@ -227,8 +276,10 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
     monkeypatch.setattr(policy, "infer", forbidden_inference)
     result = worker.run_request(request_payload)
     [episode] = result["episodes"]
-    assert result["completed"] is False
+    # The episode is invalid, not a runtime failure: the stream still completes.
+    assert result["completed"] is True
     assert episode["completed"] is False and episode["success"] is None
+    assert episode["stop_reason"] == "invalid"
     assert "settling step 2" in episode["error"]
     assert episode["settling_action_count"] == 2
     assert episode["action_count"] == episode["inference_count"] == 0

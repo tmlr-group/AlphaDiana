@@ -6,9 +6,10 @@ policy package. Configuration and execution are described in
 [docs/benchmarks/robotics.md](../../../docs/benchmarks/robotics.md).
 
 Task IDs include the seed, the episode number, and for RoboCasa the scene split.
-A task's episodes form one task stream that a single worker runs in order. A catalog task name is not a policy prompt: the worker reads the
-LIBERO-Pro instruction from the task's BDDL file and the RoboCasa instruction
-from the reset observation.
+A task's episodes form one task stream that a single worker runs in order. A
+catalog task name is not a policy prompt: the worker reads the LIBERO-Pro
+instruction from the task's BDDL file and the RoboCasa instruction from the
+reset observation.
 
 ## Sources and licensing
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -83,12 +84,16 @@ def _join_error(result: dict, error: str) -> str:
     return "; ".join(filter(None, (result.get("error"), error)))
 
 
-def _fail_episode(result: dict, error: str) -> None:
-    """Invalidate a provisional episode outcome, keeping earlier error messages."""
+def _fail_episode(result: dict, error: str, stop_reason: str = "error") -> None:
+    """Invalidate a provisional episode outcome, keeping earlier error messages.
+
+    ``error`` stops the stream; ``invalid`` (an unmeasurable episode on a
+    working environment) leaves the stream running.
+    """
     result.update(
         success=None,
         completed=False,
-        stop_reason="error",
+        stop_reason=stop_reason,
         error=_join_error(result, error),
     )
 
@@ -178,6 +183,9 @@ def _run_episode(
             completed=True,
             stop_reason="native_success" if success else "horizon",
         )
+    except native.InvalidEpisode as exc:
+        _fail_episode(result, f"{type(exc).__name__}: {exc}", stop_reason="invalid")
+        _note(record, "episode_invalid", error=result["error"])
     except BaseException as exc:
         _fail_episode(result, f"{type(exc).__name__}: {exc}")
         _note(record, "episode_error", error=result["error"])
@@ -200,8 +208,9 @@ def _run_episode(
 def run_request(request: dict) -> dict:
     """Run the stream's episodes in order; owned resources close on every path.
 
-    The stream stops at the first episode that fails to complete, and it is
-    complete only if every episode completed and cleanup succeeded.
+    The stream stops at the first episode that fails at runtime. An invalid
+    episode stays unscored and the next one runs. The stream is complete only
+    if it reached its last episode and cleanup succeeded.
     """
     stream = request.get("stream", {})
     result = _stream_result(stream)
@@ -228,7 +237,7 @@ def run_request(request: dict) -> dict:
             directory = record_dir / f"episode-{index:03d}"
             episode = _run_episode(environment, policy, stream, index, directory)
             result["episodes"].append(episode)
-            if not episode["completed"]:
+            if episode["stop_reason"] == "error":
                 _fail_stream(result, f"episode {index}: {episode['error']}")
                 break
         else:
@@ -254,6 +263,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
+    # The OpenPI client reports connection waits at INFO; keep them in worker.log.
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     try:
         result = run_request(json.loads(args.request.read_text(encoding="utf-8")))
     except Exception as exc:

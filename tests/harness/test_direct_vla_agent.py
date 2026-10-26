@@ -136,3 +136,32 @@ def test_solve_requires_runner_bound_ordered_stream(
     )
     with pytest.raises(ValueError, match=match):
         agent.solve(task)
+
+
+@pytest.mark.parametrize(
+    "change,extra,match",
+    [
+        ({}, {"sample_index": 1}, "one sample"),
+        ({"episode_index": 2}, {}, "in order"),  # Skips episode 1.
+        ({"task_name": "other"}, {}, "in order"),  # Another stream's episode 1.
+    ],
+)
+def test_solve_accepts_only_the_next_episode_of_the_open_stream(
+    runtime_config, monkeypatch, tmp_path, change, extra, match
+):
+    def forbidden_launch(*args, **kwargs):
+        pytest.fail("A later episode started a child process")
+
+    monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
+    agent = DirectVLAAgent()
+    agent.setup(runtime_config)
+    identity = {"benchmark": "liberopro", "task_name": "fixture", "episode_count": 3}
+    agent._stream = agent_module._StreamRun(
+        identity, tmp_path, tmp_path, {}, "", next_index=1
+    )
+    episode = {**identity, "episode_index": 1, **change}
+    task = BenchmarkTask(
+        "synthetic-task", "Synthetic fixture", True, {"robotics": episode, **extra}
+    )
+    with pytest.raises(ValueError, match=match):
+        agent.solve(task)
