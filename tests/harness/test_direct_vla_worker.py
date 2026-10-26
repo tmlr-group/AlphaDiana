@@ -15,15 +15,14 @@ from alphadiana.harness.direct_vla import native, worker
 @pytest.fixture
 def request_payload(tmp_path):
     return {
-        "task_id": "liberopro:libero_spatial_lan:0",
-        "episode": {
+        "stream": {
             "benchmark": "liberopro",
             "suite": "libero_spatial_lan",
             "task_name": "pick_up_the_bowl",
             "task_index": 0,
             "horizon": 220,
             "seed": 7,
-            "episode_index": 0,
+            "episode_count": 1,
         },
         "policy": {
             "host": "localhost",
@@ -31,27 +30,36 @@ def request_payload(tmp_path):
             "checkpoint": "fixture-checkpoint",
             "runtime_version": "fixture-runtime",
         },
-        "record_dir": str(tmp_path / "episode"),
+        "record_dir": str(tmp_path / "stream"),
     }
 
 
 def install_runtime(
-    monkeypatch, *, succeed_at=2, actions=None, cleanup_error=False, infer_error=False
+    monkeypatch,
+    *,
+    succeed_at=(2,),
+    actions=None,
+    cleanup_error=False,
+    infer_error_episode=None,
 ):
+    """Constructed environment; ``succeed_at[k]`` is episode k's success step (None: never)."""
+
     class Environment:
         def __init__(self):
+            self.episodes = []
             self.count = 0
             self.closed = False
 
-        def start(self, record_settling):
-            pass
+        def start_episode(self, index, record_settling):
+            self.episodes.append(index)
+            self.count = 0
 
         def observe(self):
             return {"fixture": True}
 
         def step(self, action):
             self.count += 1
-            return self.count == succeed_at
+            return self.count == succeed_at[self.episodes[-1]]
 
         def close(self):
             self.closed = True
@@ -65,7 +73,7 @@ def install_runtime(
             self.closed = False
 
         def infer(self, inputs):
-            if infer_error:
+            if environment.episodes[-1] == infer_error_episode:
                 raise RuntimeError("service disconnected")
             return {"actions": np.zeros((10, 7)) if actions is None else actions}
 
@@ -73,7 +81,13 @@ def install_runtime(
             self.closed = True
 
     environment, policy = Environment(), Policy()
-    monkeypatch.setattr(native, "create_episode", lambda episode: environment)
+    streams = []
+
+    def create_stream(stream):
+        streams.append(stream)
+        return environment
+
+    monkeypatch.setattr(native, "create_stream", create_stream)
     monkeypatch.setattr(native, "OpenPIPolicy", lambda config: policy)
     monkeypatch.setattr(
         native,
@@ -83,36 +97,37 @@ def install_runtime(
             "prompt": "fixture instruction",
         },
     )
-    return environment, policy
+    return environment, policy, streams
 
 
-def read_trace(request_payload):
-    path = Path(request_payload["record_dir"]) / "trace.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()]
+def read_trace(directory):
+    return [
+        json.loads(line)
+        for line in (directory / "trace.jsonl").read_text().splitlines()
+    ]
 
 
 def test_success_stops_inside_chunk_and_retains_inputs_predictions_actions(
     monkeypatch, request_payload
 ):
-    environment, policy = install_runtime(monkeypatch)
+    environment, policy, _ = install_runtime(monkeypatch)
     result = worker.run_request(request_payload)
     assert result["completed"] is True
-    assert result["success"] is True
-    assert result["stop_reason"] == "native_success"
-    assert (result["action_count"], result["inference_count"]) == (2, 1)
+    [episode] = result["episodes"]
+    assert episode["success"] is True and episode["stop_reason"] == "native_success"
+    assert (episode["action_count"], episode["inference_count"]) == (2, 1)
     assert environment.closed and policy.closed
     assert result["policy"]["checkpoint_verified"] is False
+    record_dir = Path(request_payload["record_dir"])
+    episode_dir = record_dir / "episode-000"
     attempts = [
-        item
-        for item in read_trace(request_payload)
-        if item["event"] == "action_attempt"
+        item for item in read_trace(episode_dir) if item["event"] == "action_attempt"
     ]
     assert [item["action_index"] for item in attempts] == [1, 2]
     assert attempts[0]["action"] == [0.0] * 7
-    record_dir = Path(request_payload["record_dir"])
-    with np.load(record_dir / "input-0001.npz", allow_pickle=False) as inputs:
+    with np.load(episode_dir / "input-0001.npz", allow_pickle=False) as inputs:
         assert inputs["prompt"].item() == "fixture instruction"
-    assert np.load(record_dir / "prediction-0001.npy", allow_pickle=False).shape == (
+    assert np.load(episode_dir / "prediction-0001.npy", allow_pickle=False).shape == (
         10,
         7,
     )
@@ -122,14 +137,50 @@ def test_success_stops_inside_chunk_and_retains_inputs_predictions_actions(
 
 
 def test_horizon_is_valid_failure_and_never_success(monkeypatch, request_payload):
-    environment, policy = install_runtime(monkeypatch, succeed_at=None)
+    environment, policy, _ = install_runtime(monkeypatch, succeed_at=(None,))
     result = worker.run_request(request_payload)
-    assert result["completed"] is True and result["success"] is False
-    assert result["stop_reason"] == "horizon"
-    assert result["action_count"] == 220
-    assert result["inference_count"] == 44
+    [episode] = result["episodes"]
+    assert result["completed"] is True
+    assert episode["completed"] is True and episode["success"] is False
+    assert episode["stop_reason"] == "horizon"
+    assert (episode["action_count"], episode["inference_count"]) == (220, 44)
     assert environment.closed and policy.closed
-    assert read_trace(request_payload)[-1]["event"] == "episode_finished"
+
+
+def test_stream_runs_episodes_in_order_on_one_environment(monkeypatch, request_payload):
+    request_payload["stream"]["episode_count"] = 3
+    environment, policy, streams = install_runtime(monkeypatch, succeed_at=(2, None, 4))
+    result = worker.run_request(request_payload)
+    assert result["completed"] is True
+    assert len(streams) == 1 and environment.episodes == [0, 1, 2]
+    assert [episode["episode_index"] for episode in result["episodes"]] == [0, 1, 2]
+    assert [episode["success"] for episode in result["episodes"]] == [True, False, True]
+    record_dir = Path(request_payload["record_dir"])
+    assert sorted(path.name for path in record_dir.glob("episode-*")) == [
+        "episode-000",
+        "episode-001",
+        "episode-002",
+    ]
+    assert environment.closed and policy.closed
+
+
+def test_stream_stops_at_the_first_runtime_failure(monkeypatch, request_payload):
+    request_payload["stream"]["episode_count"] = 3
+    environment, policy, _ = install_runtime(
+        monkeypatch, succeed_at=(2, 2, 2), infer_error_episode=1
+    )
+    result = worker.run_request(request_payload)
+    assert result["completed"] is False
+    assert "episode 1" in result["error"] and "service disconnected" in result["error"]
+    assert [episode["completed"] for episode in result["episodes"]] == [True, False]
+    assert environment.episodes == [0, 1]
+    assert not (Path(request_payload["record_dir"]) / "episode-002").exists()
+    events = [
+        item["event"]
+        for item in read_trace(Path(request_payload["record_dir"]) / "episode-001")
+    ]
+    assert events[-2:] == ["episode_error", "episode_finished"]
+    assert environment.closed and policy.closed
 
 
 def test_settling_success_is_unscored_and_preserves_executed_steps(
@@ -139,7 +190,7 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
     from alphadiana.harness.base import AgentResponse
     from alphadiana.scorer.native_episode import NativeEpisodeScorer
 
-    _, policy = install_runtime(monkeypatch)
+    _, policy, _ = install_runtime(monkeypatch)
     state = {"steps": 0, "closed": False}
 
     async def start(task):
@@ -149,10 +200,10 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
         state["steps"] += 1
         return {"step": state["steps"]}, 0.0, False, {}
 
-    config = request_payload["episode"]
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
-    episode.episode = config
-    episode.benchmark = SimpleNamespace(
+    config = request_payload["stream"]
+    stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
+    stream.stream, stream.task, stream._next_episode = config, None, 0
+    stream.benchmark = SimpleNamespace(
         get_tasks=lambda: [
             {
                 "task_id": config["task_index"],
@@ -167,7 +218,7 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
             close=lambda: state.update(closed=True),
         ),
     )
-    monkeypatch.setattr(native, "create_episode", lambda config: episode)
+    monkeypatch.setattr(native, "create_stream", lambda config: stream)
     monkeypatch.setattr(native, "_published_instruction", lambda task: "fixture")
 
     def forbidden_inference(inputs):
@@ -175,58 +226,46 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
 
     monkeypatch.setattr(policy, "infer", forbidden_inference)
     result = worker.run_request(request_payload)
-    assert result["completed"] is False and result["success"] is None
-    assert "settling step 2" in result["error"]
-    assert result["settling_action_count"] == 2
-    assert result["action_count"] == result["inference_count"] == 0
+    [episode] = result["episodes"]
+    assert result["completed"] is False
+    assert episode["completed"] is False and episode["success"] is None
+    assert "settling step 2" in episode["error"]
+    assert episode["settling_action_count"] == 2
+    assert episode["action_count"] == episode["inference_count"] == 0
     assert state["closed"] and policy.closed
-    assert [
+    trace = read_trace(Path(request_payload["record_dir"]) / "episode-000")
+    completed = [
         item["action_index"]
-        for item in read_trace(request_payload)
+        for item in trace
         if item["event"] == "settling_action_completed"
-    ] == [1, 2]
+    ]
+    assert completed == [1, 2]
     task = BenchmarkTask(
-        request_payload["task_id"], "fixture", True, {"robotics": config}
+        "fixture-task", "fixture", True, {"robotics": {**config, "episode_index": 0}}
     )
     with pytest.raises(ValueError, match="incomplete"):
         NativeEpisodeScorer().score(
-            task, AgentResponse(answer=None, response_json=result)
+            task, AgentResponse(answer=None, response_json=episode)
         )
 
 
 @pytest.mark.parametrize("actions", [np.zeros((5, 7)), np.full((10, 7), np.nan)])
 def test_malformed_chunk_executes_no_action(monkeypatch, request_payload, actions):
-    environment, policy = install_runtime(monkeypatch, actions=actions)
+    environment, policy, _ = install_runtime(monkeypatch, actions=actions)
     result = worker.run_request(request_payload)
-    assert result["completed"] is False and result["success"] is None
-    assert result["stop_reason"] == "error"
-    assert result["action_count"] == 0
-    assert result["inference_count"] == 1
+    [episode] = result["episodes"]
+    assert result["completed"] is False
+    assert episode["stop_reason"] == "error" and episode["success"] is None
+    assert (episode["action_count"], episode["inference_count"]) == (0, 1)
     assert environment.closed and policy.closed
-    assert (Path(request_payload["record_dir"]) / "prediction-0001.npy").is_file()
+    episode_dir = Path(request_payload["record_dir"]) / "episode-000"
+    assert (episode_dir / "prediction-0001.npy").is_file()
 
 
-def test_inference_exception_keeps_partial_evidence_and_closes(
-    monkeypatch, request_payload
-):
-    environment, policy = install_runtime(monkeypatch, infer_error=True)
+def test_cleanup_failure_leaves_the_stream_incomplete(monkeypatch, request_payload):
+    environment, policy, _ = install_runtime(monkeypatch, cleanup_error=True)
     result = worker.run_request(request_payload)
     assert result["completed"] is False
-    assert result["success"] is None
-    assert result["inference_count"] == 1
-    assert "service disconnected" in result["error"]
-    assert (Path(request_payload["record_dir"]) / "input-0001.npz").is_file()
-    assert environment.closed and policy.closed
-    events = [item["event"] for item in read_trace(request_payload)]
-    assert events[-2:] == ["episode_error", "episode_finished"]
-
-
-def test_cleanup_failure_invalidates_success_and_still_closes_policy(
-    monkeypatch, request_payload
-):
-    environment, policy = install_runtime(monkeypatch, cleanup_error=True)
-    result = worker.run_request(request_payload)
-    assert result["completed"] is False and result["success"] is None
     assert "environment cleanup failed" in result["error"]
     assert environment.closed and policy.closed
 
@@ -258,11 +297,11 @@ def test_actual_agent_to_real_worker_reports_missing_dependency(
     )
     lifecycle = tmp_path / "run" / "lifecycle" / "execution.json"
     task = BenchmarkTask(
-        request_payload["task_id"],
+        "fixture-task",
         "fixture",
         True,
         {
-            "robotics": request_payload["episode"],
+            "robotics": {**request_payload["stream"], "episode_index": 0},
             "execution_id": "fixture123",
             "_lifecycle_path": str(lifecycle),
         },
@@ -270,7 +309,7 @@ def test_actual_agent_to_real_worker_reports_missing_dependency(
     with pytest.raises(DirectVLAExecutionError) as caught:
         agent.solve(task)
     result = caught.value.partial_response.response_json
-    assert "OpenPI client missing" in result["error"]
+    assert "OpenPI client missing" in result["host_error"]
     assert result["completed"] is False and result["success"] is None
 
 
@@ -286,15 +325,16 @@ def test_standalone_worker_runs_without_diana_and_reports_bad_requests(
     del request_payload["policy"]
     request_path, output_path = tmp_path / "request.json", tmp_path / "output.json"
     request_path.write_text(json.dumps(request_payload))
+    command = [
+        sys.executable,
+        worker.__file__,
+        "--request",
+        str(request_path),
+        "--output",
+        str(output_path),
+    ]
     completed = subprocess.run(
-        [
-            sys.executable,
-            worker.__file__,
-            "--request",
-            str(request_path),
-            "--output",
-            str(output_path),
-        ],
+        command,
         capture_output=True,
         text=True,
         cwd=tmp_path,
@@ -303,6 +343,6 @@ def test_standalone_worker_runs_without_diana_and_reports_bad_requests(
     assert completed.returncode == 1, completed.stderr
     result = json.loads(output_path.read_text())
     assert result["schema_version"] == worker.RESULT_SCHEMA_VERSION
-    assert result["task_id"] == request_payload["task_id"]
-    assert result["completed"] is False
+    assert result["task_name"] == request_payload["stream"]["task_name"]
+    assert result["completed"] is False and result["episodes"] == []
     assert "KeyError" in result["error"]

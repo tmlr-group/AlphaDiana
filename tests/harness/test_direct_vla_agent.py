@@ -107,10 +107,14 @@ def test_validator_refuses_incompatible_runner_options(
     "metadata,match",
     [
         ({}, "liberopro or robocasa task"),
-        ({"robotics": {"episode_index": 0}}, "Diana Runner"),
+        (
+            {"robotics": {"episode_index": 1, "episode_count": 2}},
+            "in order from episode 0",
+        ),
+        ({"robotics": {"episode_index": 0, "episode_count": 1}}, "Diana Runner"),
         (
             {
-                "robotics": {"episode_index": 0},
+                "robotics": {"episode_index": 0, "episode_count": 1},
                 "_lifecycle_path": "/tmp/lifecycle",
                 "execution_id": "../escape",
             },
@@ -118,7 +122,7 @@ def test_validator_refuses_incompatible_runner_options(
         ),
     ],
 )
-def test_solve_requires_runner_bound_first_episode(
+def test_solve_requires_runner_bound_ordered_stream(
     runtime_config, monkeypatch, metadata, match
 ):
     def forbidden_launch(*args, **kwargs):

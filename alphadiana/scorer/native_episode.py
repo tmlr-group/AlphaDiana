@@ -3,6 +3,9 @@
 from alphadiana.engine.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
+# Written by alphadiana.harness.direct_vla.worker (RESULT_SCHEMA_VERSION).
+NATIVE_EPISODE_SCHEMA_VERSION = 2
+
 
 def validate_episode_result(task, response) -> dict:
     """Return the worker result if it is a completed episode of this exact task."""
@@ -11,16 +14,12 @@ def validate_episode_result(task, response) -> dict:
     if (
         not isinstance(result, dict)
         or type(result.get("schema_version")) is not int
-        or result.get("schema_version") != 1
+        or result.get("schema_version") != NATIVE_EPISODE_SCHEMA_VERSION
     ):
         raise ValueError("Missing supported native episode result")
-    for key, expected in (
-        ("task_id", task.task_id),
-        ("benchmark", episode.get("benchmark")),
-        ("task_name", episode.get("task_name")),
-        ("episode_index", 0),
-        ("seed", episode.get("seed")),
-    ):
+    # LIBERO-Pro reuses task names across cells, so the suite is part of identity.
+    for key in ("benchmark", "suite", "task_name", "seed", "episode_index"):
+        expected = episode.get(key)
         if type(result.get(key)) is not type(expected) or result.get(key) != expected:
             raise ValueError(f"Native episode {key} does not match the scheduled task")
     if result.get("completed") is not True or result.get("error"):

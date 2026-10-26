@@ -1,4 +1,4 @@
-run_id: robocasa_direct_first_episode
+run_id: robocasa_direct
 agent:
   name: direct_vla
   version: "0.1"
@@ -18,6 +18,7 @@ benchmark:
     task_names: [OpenDrawer]
     split: pretrain
     seed: 7
+    episodes: 1
 scorer:
   name: native_episode
 max_concurrent: 1

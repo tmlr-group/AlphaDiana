@@ -20,19 +20,53 @@ LIBEROPRO_SUITES = tuple(
     for perturbation in ("object", "swap", "lan", "task")
 )
 ROBOCASA_TASK_GROUPS = ("atomic_seen", "composite_seen", "composite_unseen")
+# Each LIBERO-Pro task ships 50 initial states, one per official episode.
+LIBEROPRO_EPISODES_PER_TASK = 50
 
 
-def _seed(config: dict, selection_fields: set[str]) -> int:
-    """Reject unknown fields and return the simulator seed."""
+def _stream_settings(
+    config: dict, selection_fields: set[str], max_episodes: int | None = None
+) -> tuple[int, int]:
+    """Reject unknown fields and return the simulator seed and episodes per task."""
     if not isinstance(config, dict):
         raise ValueError("benchmark.config must be a mapping")
-    unknown = set(config) - selection_fields - {"seed"}
+    unknown = set(config) - selection_fields - {"seed", "episodes"}
     if unknown:
         raise ValueError(f"Unsupported benchmark.config fields: {sorted(unknown)}")
     seed = config.get("seed", 7)
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ValueError("benchmark.config.seed must be an integer in [0, 2**32)")
-    return seed
+    episodes = config.get("episodes", 1)
+    if (
+        type(episodes) is not int
+        or episodes < 1
+        or (max_episodes and episodes > max_episodes)
+    ):
+        limit = f" in 1..{max_episodes}" if max_episodes else " >= 1"
+        raise ValueError(f"benchmark.config.episodes must be an integer{limit}")
+    return seed, episodes
+
+
+def _episode_tasks(
+    stream: dict, stream_id: str, problem: str, category: str, episodes: int
+) -> list[BenchmarkTask]:
+    """One task per episode of a stream, in the order the worker runs them."""
+    return [
+        BenchmarkTask(
+            task_id=f"{stream_id}-episode-{index:03d}",
+            problem=problem,
+            ground_truth=True,
+            metadata={
+                "category": category,
+                "robotics": {
+                    **stream,
+                    "episode_count": episodes,
+                    "episode_index": index,
+                },
+            },
+        )
+        for index in range(episodes)
+    ]
 
 
 def _selection(
@@ -65,13 +99,16 @@ class LiberoProBenchmark(Benchmark):
     Config keys:
         suites: cells to run, e.g. ``libero_10_task`` (default: all 16)
         task_indices: upstream task indices 0-9 within each cell (default: all)
+        episodes: episodes per task, run in order from 0 (default: 1, at most 50)
         seed: simulator seed (default: 7)
     """
 
     name = "liberopro"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
-        seed = _seed(config, {"suites", "task_indices"})
+        seed, episodes = _stream_settings(
+            config, {"suites", "task_indices"}, LIBEROPRO_EPISODES_PER_TASK
+        )
         suites = _selection(config, "suites", LIBEROPRO_SUITES)
         indices = _selection(config, "task_indices", tuple(range(10)))
         tasks = []
@@ -79,26 +116,21 @@ class LiberoProBenchmark(Benchmark):
             if row["suite"] not in suites or row["task_index"] not in indices:
                 continue
             base, perturbation = row["suite"].rsplit("_", 1)
-            episode = {
+            stream = {
                 "benchmark": self.name,
                 **row,
                 "horizon": LIBEROPRO_HORIZONS[base],
                 "seed": seed,
-                "episode_index": 0,
             }
-            tasks.append(
-                BenchmarkTask(
-                    task_id=(
-                        f"liberopro-{row['suite']}-task-{row['task_index']:03d}"
-                        f"-seed-{seed}-episode-000"
-                    ),
-                    # Not the policy prompt: perturbed BDDL language can differ
-                    # from the task name, so the worker reads it at reset.
-                    problem=f"Execute LIBERO-Pro task {row['task_name']} in suite {row['suite']}.",
-                    ground_truth=True,
-                    metadata={"category": perturbation, "robotics": episode},
-                )
+            stream_id = (
+                f"liberopro-{row['suite']}-task-{row['task_index']:03d}-seed-{seed}"
             )
+            # Not the policy prompt: perturbed BDDL language can differ from the
+            # task name, so the worker reads it at reset.
+            problem = (
+                f"Execute LIBERO-Pro task {row['task_name']} in suite {row['suite']}."
+            )
+            tasks += _episode_tasks(stream, stream_id, problem, perturbation, episodes)
         return tasks
 
     def default_scorer(self) -> str:
@@ -114,13 +146,16 @@ class RoboCasaBenchmark(Benchmark):
             composite_seen, composite_unseen
         split: scene split, ``pretrain`` (default, as in the OpenPI evaluator)
             or ``target``
+        episodes: episodes per task, run in order from 0 (default: 1)
         seed: simulator seed (default: 7)
     """
 
     name = "robocasa"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
-        seed = _seed(config, {"task_names", "task_groups", "split"})
+        seed, episodes = _stream_settings(
+            config, {"task_names", "task_groups", "split"}
+        )
         split = config.get("split", "pretrain")
         if split not in ("pretrain", "target"):
             raise ValueError("benchmark.config.split must be pretrain or target")
@@ -148,23 +183,17 @@ class RoboCasaBenchmark(Benchmark):
             rows = [row for row in catalog if row["suite"] in groups]
         tasks = []
         for row in rows:
-            episode = {
+            stream = {
                 "benchmark": self.name,
                 "suite": row["suite"],
                 "task_name": row["task_name"],
                 "horizon": row["horizon"],
                 "seed": seed,
-                "episode_index": 0,
                 "split": split,
             }
-            tasks.append(
-                BenchmarkTask(
-                    task_id=f"robocasa-{row['task_name']}-{split}-seed-{seed}-episode-000",
-                    problem=f"Execute RoboCasa task {row['task_name']} with split={split}.",
-                    ground_truth=True,
-                    metadata={"category": row["suite"], "robotics": episode},
-                )
-            )
+            stream_id = f"robocasa-{row['task_name']}-{split}-seed-{seed}"
+            problem = f"Execute RoboCasa task {row['task_name']} with split={split}."
+            tasks += _episode_tasks(stream, stream_id, problem, row["suite"], episodes)
         return tasks
 
     def default_scorer(self) -> str:

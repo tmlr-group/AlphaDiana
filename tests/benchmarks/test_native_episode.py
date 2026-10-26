@@ -16,6 +16,7 @@ def native_case():
         {
             "robotics": {
                 "benchmark": "liberopro",
+                "suite": "libero_10_task",
                 "task_name": "synthetic_task",
                 "seed": 7,
                 "episode_index": 0,
@@ -24,9 +25,9 @@ def native_case():
         },
     )
     result = {
-        "schema_version": 1,
-        "task_id": task.task_id,
+        "schema_version": 2,
         "benchmark": "liberopro",
+        "suite": "libero_10_task",
         "task_name": "synthetic_task",
         "episode_index": 0,
         "seed": 7,
@@ -58,10 +59,10 @@ def test_completed_native_success_and_failure_are_both_scored(native_case, succe
 @pytest.mark.parametrize(
     "change,match",
     [
-        ({"schema_version": 2}, "supported"),
+        ({"schema_version": 1}, "supported"),
         ({"schema_version": True}, "supported"),
-        ({"schema_version": 1.0}, "supported"),
-        ({"task_id": "another-task"}, "task_id"),
+        ({"schema_version": 2.0}, "supported"),
+        ({"suite": "libero_10_swap"}, "suite"),
         ({"benchmark": "robocasa"}, "benchmark"),
         ({"task_name": "another_task"}, "task_name"),
         ({"episode_index": 1}, "episode_index"),

@@ -38,7 +38,7 @@ def synthetic_worker(tmp_path, monkeypatch):
         parser.add_argument("--output", required=True)
         args = parser.parse_args()
         request = json.loads(Path(args.request).read_text())
-        episode = request["episode"]
+        stream = request["stream"]
         mode = os.environ["DIANA_SYNTHETIC_WORKER_MODE"]
         child_info_path = os.environ.get("DIANA_SYNTHETIC_CHILD_INFO")
         if child_info_path:
@@ -55,23 +55,30 @@ def synthetic_worker(tmp_path, monkeypatch):
                 if time.monotonic() > deadline:
                     raise RuntimeError("synthetic child did not start")
                 time.sleep(0.01)
-        success = mode != "failure"
+        identity = {key: stream[key] for key in ("benchmark", "suite", "task_name", "seed")}
+        episodes = []
+        for index in range(stream["episode_count"]):
+            success = mode != "failure" and not (mode == "alternate" and index % 2)
+            episodes.append({
+                "schema_version": 2, **identity, "episode_index": index,
+                "completed": True, "success": success,
+                "stop_reason": "native_success" if success else "horizon",
+                "action_count": 2 if success else stream["horizon"],
+                "settling_action_count": 0, "inference_count": 1, "elapsed_seconds": 0.5,
+            })
+            directory = Path(request["record_dir"]) / f"episode-{index:03d}"
+            directory.mkdir()
+            trace = {"fixture": "synthetic", "episode": index, "action": [0.0] * 7}
+            (directory / "trace.jsonl").write_text(json.dumps(trace) + "\\n")
+        if mode == "malformed":
+            episodes[0]["suite"] = "wrong-suite"
+        if mode == "deadline":
+            episodes[0].update(completed=False, success=None, stop_reason="running")
         result = {
-            "schema_version": 1, "task_id": request["task_id"],
-            "benchmark": episode["benchmark"], "task_name": episode["task_name"],
-            "episode_index": episode["episode_index"], "seed": episode["seed"],
-            "completed": True, "success": success,
-            "stop_reason": "native_success" if success else "horizon",
-            "action_count": 2 if success else episode["horizon"],
-            "inference_count": 1,
+            "schema_version": 2, **identity, "episode_count": stream["episode_count"],
+            "completed": mode != "deadline", "episodes": episodes,
             "fixture": "synthetic subprocess, not a simulator capture",
         }
-        trace = {"fixture": "synthetic", "step": 1, "action": [0.0] * 7}
-        (Path(request["record_dir"]) / "trace.jsonl").write_text(json.dumps(trace) + "\\n")
-        if mode == "malformed":
-            result["task_id"] = "wrong-task-identity"
-        if mode == "deadline":
-            result.update(completed=False, success=None, stop_reason="running")
         Path(args.output).write_text(json.dumps(result, indent=2) + "\\n")
         print("synthetic worker evidence written", flush=True)
         if mode == "nonzero":
@@ -85,7 +92,9 @@ def synthetic_worker(tmp_path, monkeypatch):
     return directory
 
 
-def execute(tmp_path, benchmark, mode, *, worker_environment=None, **runner_options):
+def execute(
+    tmp_path, benchmark, mode, *, episodes=1, worker_environment=None, **runner_options
+):
     selection = (
         {"suites": ["libero_10_task"], "task_indices": [0]}
         if benchmark == "liberopro"
@@ -98,7 +107,7 @@ def execute(tmp_path, benchmark, mode, *, worker_environment=None, **runner_opti
         task_retries=0,
         **runner_options,
     ).compute(
-        data=ad.dataset(benchmark, seed=7, **selection),
+        data=ad.dataset(benchmark, seed=7, episodes=episodes, **selection),
         agent=ad.agent(
             "direct_vla",
             version="0.1",
@@ -120,24 +129,28 @@ def execute(tmp_path, benchmark, mode, *, worker_environment=None, **runner_opti
 
 
 def read_native_files(artifacts, record):
-    episode_path = artifacts.file(record, "native_episode.json")
-    trace_path = artifacts.file(record, "native_trace.jsonl")
+    """Return the worker's result for this record's episode after checking its sidecars."""
+    episode = record["task_metadata"]["robotics"]
+    index = episode["episode_index"]
+    stream_path = artifacts.file(record, "native_stream.json")
+    trace_path = artifacts.file(record, f"native_episode-{index:03d}/trace.jsonl")
     request_path = artifacts.file(record, "native_request.json")
     assert (
-        episode_path is not None and trace_path is not None and request_path is not None
+        stream_path is not None and trace_path is not None and request_path is not None
     )
-    episode = json.loads(episode_path.read_text())
+    stream = json.loads(stream_path.read_text())
     trace = [json.loads(line) for line in trace_path.read_text().splitlines()]
     request = json.loads(request_path.read_text())
-    assert episode["fixture"] == "synthetic subprocess, not a simulator capture"
-    assert trace == [{"fixture": "synthetic", "step": 1, "action": [0.0] * 7}]
-    assert request["task_id"] == record["task_id"]
-    assert request["episode"] == record["task_metadata"]["robotics"]
+    assert stream["fixture"] == "synthetic subprocess, not a simulator capture"
+    assert trace == [{"fixture": "synthetic", "episode": index, "action": [0.0] * 7}]
+    assert request["stream"] == {
+        k: v for k, v in episode.items() if k != "episode_index"
+    }
     assert (
         "synthetic worker evidence written"
         in artifacts.file(record, "native_worker.log").read_text()
     )
-    return episode
+    return stream["episodes"][index]
 
 
 @pytest.mark.parametrize("benchmark", ["liberopro", "robocasa"])
@@ -202,7 +215,42 @@ def test_worker_failures_preserve_evidence_without_false_measured_zero(
     elif mode == "deadline":
         assert native["completed"] is False
     else:
-        assert native["task_id"] == "wrong-task-identity"
+        assert native["suite"] == "wrong-suite"
+
+
+def test_stream_records_each_episode_with_only_its_own_evidence(
+    synthetic_worker, tmp_path
+):
+    artifacts = execute(tmp_path, "liberopro", "alternate", episodes=3)
+    records = artifacts.records()
+    assert [record["task_id"][-11:] for record in records] == [
+        "episode-000",
+        "episode-001",
+        "episode-002",
+    ]
+    assert [record["score_status"] for record in records] == ["valid_scored"] * 3
+    assert [record["score"] for record in records] == [1.0, 0.0, 1.0]
+    for index, record in enumerate(records):
+        assert read_native_files(artifacts, record)["episode_index"] == index
+        traces = [
+            name
+            for name in record["artifact_manifest"]["files"]
+            if name.endswith("trace.jsonl")
+        ]
+        assert traces == [f"native_episode-{index:03d}/trace.jsonl"]
+
+
+def test_failed_stream_leaves_every_episode_unscored(synthetic_worker, tmp_path):
+    with pytest.raises(RuntimeError, match="no valid scored results"):
+        execute(tmp_path, "liberopro", "nonzero", episodes=2)
+    artifacts = Artifacts(tmp_path / "results" / "synthetic-liberopro-nonzero.jsonl")
+    records = artifacts.records(latest=False)
+    assert [record["score_status"] for record in records] == ["runtime_error"] * 2
+    assert all("exited 9" in record["error"]["error"] for record in records)
+    assert [read_native_files(artifacts, record)["success"] for record in records] == [
+        True,
+        True,
+    ]
 
 
 def test_invalid_runner_recipe_rejected_before_subprocess_or_output(
