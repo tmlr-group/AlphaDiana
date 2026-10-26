@@ -134,7 +134,7 @@ Compose an agent, dataset and scorer, run the experiment, then analyze the saved
 
 ![AlphaDiana functional interface: agent, dataset, environment, scorer, runner, and analysis composition.](docs/assets/alphadiana-interface.png)
 
-*Component composition and analysis workflow. Use the runnable example below for current API calls.*
+*Component composition and analysis workflow. Use the example below.*
 
 Run `python` from the repository root in the same terminal, then execute:
 
