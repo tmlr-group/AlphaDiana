@@ -1,4 +1,4 @@
-"""Simulator and OpenPI adapters for one fresh Direct VLA episode.
+"""Simulator and OpenPI adapters for one Direct VLA task stream.
 
 The RoboCasa reset/termination adaptation follows AlphaApollo's Apache-2.0
 ``alphaapollo/common/execution/robotics/backends/robocasa/protocol.py``.
@@ -190,63 +190,51 @@ def _published_instruction(task_object: Any) -> str:
     return " ".join((match.group(1) or match.group(2) or "").lower().split())
 
 
-class LiberoEpisode:
-    """One LIBERO-Pro rollout whose settling actions are recorded explicitly."""
+class LiberoTaskStream:
+    """One LIBERO-Pro task stream: contiguous episodes on one seeded environment.
 
-    def __init__(self, episode: dict[str, Any]) -> None:
+    As in the official OpenPI evaluator, the environment is created and seeded
+    once; each episode resets it, loads the next initial state, and settles.
+    """
+
+    def __init__(self, stream: dict[str, Any]) -> None:
         from vla_eval.benchmarks.libero.benchmark import LIBEROBenchmark
 
-        self.episode = episode
+        self.stream = stream
         self.benchmark = LIBEROBenchmark(
-            suite=episode["suite"],
-            seed=episode["seed"],
-            env_seed=episode["seed"],
-            num_steps_wait=0,  # start() runs and records the settling actions.
+            suite=stream["suite"],
+            seed=stream["seed"],
+            env_seed=stream["seed"],
+            num_steps_wait=0,  # start_episode() runs and records the settling actions.
             send_wrist_image=True,
             send_state=True,
-            max_steps=episode["horizon"],
+            max_steps=stream["horizon"],
             quat_no_antipodal=True,
         )
         self.task: dict[str, Any] | None = None
+        self._next_episode = 0
         self._raw_observation: Any = None
 
-    def start(self, record_settling: SettlingRecorder) -> None:
-        """Reset the requested task, then execute the settling actions."""
-        matches = [
-            task
-            for task in self.benchmark.get_tasks()
-            if task["task_id"] == self.episode["task_index"]
-        ]
-        if len(matches) != 1:
-            raise ValueError(
-                "LIBERO-Pro task index is absent or ambiguous in the runtime"
-            )
-        task = matches[0]
-        if (task["suite"], task["task_obj"].name) != (
-            self.episode["suite"],
-            self.episode["task_name"],
-        ):
-            raise ValueError(
-                "LIBERO-Pro runtime task differs from the requested catalog entry"
-            )
-        self.task = {
-            **task,
-            "name": _published_instruction(task["task_obj"]),
-            "episode_idx": 0,
-        }
+    def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
+        """Reset to initial state ``index`` on the same environment, then settle."""
+        if index != self._next_episode:
+            raise ValueError("LIBERO-Pro episodes must run in order from episode 0")
+        task = self._resolve_task() if self.task is None else self.task
+        self.task = {**task, "episode_idx": index}
         asyncio.run(self.benchmark.start_episode(self.task))
+        self._next_episode += 1
         if self._success():
             raise ValueError("LIBERO-Pro initial state is already successful")
-        for index in range(1, _LIBERO_SETTLING_STEPS + 1):
-            record_settling("attempt", index, _LIBERO_SETTLING_ACTION)
+        for step in range(1, _LIBERO_SETTLING_STEPS + 1):
+            record_settling("attempt", step, _LIBERO_SETTLING_ACTION)
             done = self._execute(_LIBERO_SETTLING_ACTION)
-            record_settling("completed", index, _LIBERO_SETTLING_ACTION)
+            record_settling("completed", step, _LIBERO_SETTLING_ACTION)
             success = self._success()
             # The executed step stays in the trace, but a terminal settling
             # transition must never become a policy success.
             if done or success:
                 raise ValueError(
-                    f"LIBERO-Pro settling step {index} must not terminate "
+                    f"LIBERO-Pro settling step {step} must not terminate "
                     "or reach task success"
                 )
 
@@ -276,6 +264,26 @@ class LiberoEpisode:
         if environment is not None:
             environment.close()  # Upstream cleanup() would hide close errors.
 
+    def _resolve_task(self) -> dict[str, Any]:
+        matches = [
+            task
+            for task in self.benchmark.get_tasks()
+            if task["task_id"] == self.stream["task_index"]
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                "LIBERO-Pro task index is absent or ambiguous in the runtime"
+            )
+        task = matches[0]
+        if (task["suite"], task["task_obj"].name) != (
+            self.stream["suite"],
+            self.stream["task_name"],
+        ):
+            raise ValueError(
+                "LIBERO-Pro runtime task differs from the requested catalog entry"
+            )
+        return {**task, "name": _published_instruction(task["task_obj"])}
+
     def _execute(self, action: Any) -> bool:
         # Step the environment directly: the action is already converted, and
         # upstream step() would turn a neutral 0 gripper into +1.
@@ -303,6 +311,10 @@ def _robocasa_benchmark_class() -> type:
     )
 
     class _OpenPIRoboCasaBenchmark(RoboCasa365Benchmark):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self._next_episode = 0
+
         def _make_env(self, task_name: str) -> Any:
             os.environ.setdefault("MUJOCO_GL", "egl")
             import gymnasium as gym
@@ -319,12 +331,15 @@ def _robocasa_benchmark_class() -> type:
             )
 
         def reset(self, task: dict[str, Any]) -> dict[str, Any]:
-            if self._env is not None or task.get("episode_idx") != 0:
-                raise ValueError("this worker supports one fresh rollout zero per task")
-            self._env = self._make_env(task["name"])
-            self._current_task = task["name"]
-            # Seed once at construction, as Apollo does; no reset(seed=...).
+            if task.get("episode_idx") != self._next_episode:
+                raise ValueError("RoboCasa episodes must run in order from episode 0")
+            if self._env is None:
+                self._env = self._make_env(task["name"])
+                self._current_task = task["name"]
+            # Seeded once at construction, as in the official evaluator and
+            # Apollo; each episode resets without reseeding.
             observation, _ = self._env.reset()
+            self._next_episode += 1
             self._steps = 0
             self._success = False
             self._recorder.record_video(self._extract_frame(observation))
@@ -357,37 +372,25 @@ def _robocasa_benchmark_class() -> type:
     return _OpenPIRoboCasaBenchmark
 
 
-class RoboCasaEpisode:
-    """One RoboCasa365 rollout using the OpenPI task-reset protocol."""
+class RoboCasaTaskStream:
+    """One RoboCasa365 task stream: contiguous resets of one seeded environment."""
 
-    def __init__(self, episode: dict[str, Any]) -> None:
-        self.episode = episode
+    def __init__(self, stream: dict[str, Any]) -> None:
+        self.stream = stream
         self.benchmark = _robocasa_benchmark_class()(
-            tasks=[episode["task_name"]],
+            tasks=[stream["task_name"]],
             camera_size=_SOURCE_IMAGE_SIZE,
-            split=episode["split"],
-            seed=episode["seed"],
+            split=stream["split"],
+            seed=stream["seed"],
             success_check_interval=1,
         )
         self.task: dict[str, Any] | None = None
         self._raw_observation: Any = None
 
-    def start(self, record_settling: SettlingRecorder) -> None:
-        """Reset the requested task; RoboCasa has no settling actions."""
-        from robocasa.utils.dataset_registry_utils import get_task_horizon
-
-        tasks = self.benchmark.get_tasks()
-        if len(tasks) != 1 or tasks[0]["name"] != self.episode["task_name"]:
-            raise ValueError(
-                "RoboCasa task is absent from the target50 runtime registry"
-            )
-        if tasks[0]["suite"] != self.episode["suite"]:
-            raise ValueError("RoboCasa task group differs from the requested catalog")
-        if int(get_task_horizon(self.episode["task_name"])) != self.episode["horizon"]:
-            raise ValueError(
-                "RoboCasa runtime horizon differs from the requested catalog"
-            )
-        self.task = {**tasks[0], "episode_idx": 0}
+    def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
+        """Reset to the next scene of the stream; RoboCasa has no settling actions."""
+        task = self._resolve_task() if self.task is None else self.task
+        self.task = {**task, "episode_idx": index}
         asyncio.run(self.benchmark.start_episode(self.task))
         self._raw_observation = self.benchmark._last_result.obs
 
@@ -410,10 +413,26 @@ class RoboCasaEpisode:
     def close(self) -> None:
         self.benchmark.cleanup()
 
+    def _resolve_task(self) -> dict[str, Any]:
+        from robocasa.utils.dataset_registry_utils import get_task_horizon
 
-def create_episode(episode: dict[str, Any]) -> LiberoEpisode | RoboCasaEpisode:
-    """Seed this fresh worker's global NumPy stream and build the episode adapter."""
-    np.random.seed(episode["seed"])
-    if episode["benchmark"] == "liberopro":
-        return LiberoEpisode(episode)
-    return RoboCasaEpisode(episode)
+        tasks = self.benchmark.get_tasks()
+        if len(tasks) != 1 or tasks[0]["name"] != self.stream["task_name"]:
+            raise ValueError(
+                "RoboCasa task is absent from the target50 runtime registry"
+            )
+        if tasks[0]["suite"] != self.stream["suite"]:
+            raise ValueError("RoboCasa task group differs from the requested catalog")
+        if int(get_task_horizon(self.stream["task_name"])) != self.stream["horizon"]:
+            raise ValueError(
+                "RoboCasa runtime horizon differs from the requested catalog"
+            )
+        return tasks[0]
+
+
+def create_stream(stream: dict[str, Any]) -> LiberoTaskStream | RoboCasaTaskStream:
+    """Seed this worker's global NumPy stream once and build the task-stream adapter."""
+    np.random.seed(stream["seed"])
+    if stream["benchmark"] == "liberopro":
+        return LiberoTaskStream(stream)
+    return RoboCasaTaskStream(stream)

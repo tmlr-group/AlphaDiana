@@ -94,6 +94,7 @@ def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch
     class Environment:
         def reset(self, **kwargs):
             calls["reset"] = kwargs
+            calls["resets"] += 1
             return {}, {}
 
         def step(self, action):
@@ -104,6 +105,7 @@ def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch
             calls["closed"] = True
 
     environment = Environment()
+    calls["resets"] = 0
 
     class Harness:
         def __init__(self, **kwargs):
@@ -129,6 +131,7 @@ def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch
 
     def make(name, **kwargs):
         calls["make"] = {"name": name, **kwargs}
+        calls["makes"] = calls.get("makes", 0) + 1
         return environment
 
     gym.make = make
@@ -139,8 +142,11 @@ def test_robocasa_adapter_seeds_construction_and_uses_native_success(monkeypatch
     assert calls["reset"] == {}
     result = benchmark.step({"actions": np.zeros(12)})
     assert result.done is False and result.info["success"] is False
-    with pytest.raises(ValueError, match="fresh rollout zero"):
+    with pytest.raises(ValueError, match="in order from episode 0"):
         benchmark.reset({"name": "CloseFridge", "episode_idx": 0})
+    # Later episodes reset the same seeded environment, as the official evaluator does.
+    benchmark.reset({"name": "CloseFridge", "episode_idx": 1})
+    assert (calls["makes"], calls["resets"], calls["reset"]) == (1, 2, {})
     benchmark.cleanup()
     assert calls["closed"] is True
 
@@ -168,7 +174,7 @@ def test_executable_actions_check_whole_chunk_and_discretize_libero_gripper():
 
 def test_libero_state_uses_the_official_float64_axis_angle():
     quat = np.array([0.0, 0.70710678, 0.0, 0.70710678])
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
+    episode = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     episode.task = {}
     episode._raw_observation = {
         "robot0_eef_pos": np.array([0.1, -0.2, 0.3]),
@@ -194,7 +200,7 @@ def test_libero_preserves_apollo_neutral_gripper():
         step=lambda action: (submitted.append(action) or {"fresh": True}, 0, False, {}),
         check_success=lambda: False,
     )
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
+    episode = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     episode.benchmark = SimpleNamespace(_env=environment)
     [action] = native.executable_actions(np.zeros((10, 7)), "liberopro", limit=1)
     assert episode.step(action) is False
@@ -217,25 +223,22 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
         start_episode=start,
         _env=SimpleNamespace(check_success=lambda: True),
     )
-    episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
-    episode.benchmark = benchmark
-    episode.episode = {
-        "task_index": 0,
-        "suite": "libero_10_task",
-        "task_name": "example",
-    }
+    stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
+    stream.benchmark = benchmark
+    stream.stream = {"task_index": 0, "suite": "libero_10_task", "task_name": "example"}
+    stream.task, stream._next_episode = None, 0
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
     with pytest.raises(ValueError, match="already successful"):
-        episode.start(record_settling=lambda phase, index, action: None)
+        stream.start_episode(0, lambda phase, index, action: None)
 
 
 @pytest.fixture
 def libero_settling_episode(monkeypatch):
     def make_episode(*, success_steps=(), terminal_steps=()):
-        calls = SimpleNamespace(steps=0, oracle_checks=[], recordings=[])
+        calls = SimpleNamespace(steps=0, oracle_checks=[], recordings=[], episodes=[])
 
         async def start(task):
-            return None
+            calls.episodes.append(task["episode_idx"])
 
         def step(action):
             calls.steps += 1
@@ -248,13 +251,13 @@ def libero_settling_episode(monkeypatch):
         def record(phase, index, action):
             calls.recordings.append((phase, index, list(action)))
 
-        episode = native.LiberoEpisode.__new__(native.LiberoEpisode)
-        episode.episode = {
+        episode = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
+        episode.stream = {
             "task_index": 0,
             "suite": "libero_10_task",
             "task_name": "example",
         }
-        episode._raw_observation = None
+        episode.task, episode._next_episode, episode._raw_observation = None, 0, None
         episode.benchmark = SimpleNamespace(
             get_tasks=lambda: [
                 {
@@ -284,7 +287,7 @@ def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
         success_steps=success_steps, terminal_steps=terminal_steps
     )
     with pytest.raises(ValueError, match="settling step 2 must not terminate"):
-        episode.start(record_settling=record)
+        episode.start_episode(0, record)
 
     assert calls.steps == 2
     assert calls.oracle_checks == [0, 1, 2]
@@ -298,7 +301,7 @@ def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
 
 def test_libero_normal_settling_executes_and_records_ten_steps(libero_settling_episode):
     episode, calls, record = libero_settling_episode()
-    episode.start(record_settling=record)
+    episode.start_episode(0, record)
 
     assert calls.steps == 10
     assert calls.oracle_checks == list(range(11))
@@ -308,3 +311,14 @@ def test_libero_normal_settling_executes_and_records_ten_steps(libero_settling_e
         for index in range(1, 11)
         for phase in ("attempt", "completed")
     ]
+
+
+def test_libero_episodes_reuse_the_environment_in_order(libero_settling_episode):
+    episode, calls, record = libero_settling_episode()
+    episode.start_episode(0, record)
+    episode.start_episode(1, record)
+    # vla_eval keeps one environment per task and loads initial state episode_idx.
+    assert calls.episodes == [0, 1]
+    assert calls.steps == 20
+    with pytest.raises(ValueError, match="in order from episode 0"):
+        episode.start_episode(3, record)

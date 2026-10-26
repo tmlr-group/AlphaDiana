@@ -1,8 +1,9 @@
-"""Run a planner-free robotics episode through Diana's existing Agent contract.
+"""Run planner-free robotics episodes through Diana's existing Agent contract.
 
-Each task runs one fresh worker process in the configured simulator interpreter.
-Runner owns scheduling and records; this process imports no simulator, policy
-client, or numerical package.
+Each Diana task is one episode. The episodes of one benchmark task form a task
+stream that runs in one worker process in the configured simulator interpreter,
+as the official evaluator runs them. Runner owns scheduling and records; this
+process imports no simulator, policy client, or numerical package.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import json
 import math
 import os
 import subprocess
-import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 _OPTIONS = {"python_executable", "policy", "timeout", "environment"}
 _REQUIRED_POLICY_OPTIONS = {"host", "port", "checkpoint", "runtime_version"}
 _POLICY_OPTIONS = _REQUIRED_POLICY_OPTIONS | {"expected_server_metadata"}
-_DEFAULT_TIMEOUT = 3600
+_DEFAULT_TIMEOUT = 3600  # seconds per episode
 
 
 class DirectVLAExecutionError(RuntimeError):
@@ -58,7 +59,7 @@ def validate_runtime_config(config: dict) -> None:
     timeout = config.get("timeout", _DEFAULT_TIMEOUT)
     if type(timeout) not in (int, float) or not 0 < timeout < math.inf:
         raise ValueError(
-            "direct_vla.timeout must be a positive, finite number of seconds"
+            "direct_vla.timeout must be a positive, finite number of seconds per episode"
         )
     environment = config.get("environment", {})
     if not isinstance(environment, dict) or not all(
@@ -88,9 +89,24 @@ def validate_runtime_config(config: dict) -> None:
         raise ValueError("direct_vla.policy must contain only JSON values") from exc
 
 
+@dataclass
+class _StreamRun:
+    """One worker run covering every episode of a task stream."""
+
+    identity: dict
+    record_dir: Path
+    artifact_root: Path
+    result: dict
+    failure: str
+
+
+def _stream_identity(episode: dict) -> dict:
+    return {key: value for key, value in episode.items() if key != "episode_index"}
+
+
 @register_agent("direct_vla")
 class DirectVLAAgent(Agent):
-    """Run one isolated simulator worker and project its evidence into a response."""
+    """Run each task stream in an isolated worker and project each episode's evidence."""
 
     name = "direct_vla"
     version = "0.1"
@@ -106,8 +122,8 @@ class DirectVLAAgent(Agent):
             errors.append(str(exc))
         if config.benchmark_name not in {"liberopro", "robocasa"}:
             errors.append("direct_vla requires benchmark liberopro or robocasa")
-        # One fresh first episode per task: these Runner options would either
-        # duplicate that episode or resume it mid-stream.
+        # A stream's episodes run in order in one worker: these Runner options
+        # would duplicate, reorder, retry, or resume episodes mid-stream.
         for name, expected in (
             ("num_samples", 1),
             ("max_concurrent", 1),
@@ -115,25 +131,38 @@ class DirectVLAAgent(Agent):
             ("redo_all", True),
         ):
             if getattr(config, name) != expected:
-                errors.append(
-                    f"direct_vla first-episode runs require {name}={expected}"
-                )
+                errors.append(f"direct_vla task streams require {name}={expected}")
         return errors
 
     def setup(self, config: dict) -> None:
         validate_runtime_config(config)
         self.config = dict(config)
+        self._stream: _StreamRun | None = None
+
+    def teardown(self) -> None:
+        self._stream = None
 
     def solve(self, task: BenchmarkTask, sandbox: Any = None) -> AgentResponse:
+        """Run the stream at its first episode; later episodes read its records."""
         if sandbox is not None:
             raise ValueError("direct_vla owns its simulator process; omit sandbox")
-        if not isinstance(task.metadata.get("robotics"), dict):
+        episode = task.metadata.get("robotics")
+        if not isinstance(episode, dict):
             raise ValueError("direct_vla requires a liberopro or robocasa task")
+        identity = _stream_identity(episode)
+        if episode["episode_index"] == 0:
+            self._stream = self._run_stream(task, identity)
+        if self._stream is None or self._stream.identity != identity:
+            raise ValueError(
+                "direct_vla must receive each task stream's episodes in order from episode 0"
+            )
+        return self._episode_response(task, self._stream, episode["episode_index"])
+
+    def _run_stream(self, task: BenchmarkTask, identity: dict) -> _StreamRun:
         record_dir, artifact_root = self._record_dir(task)
         request_path = record_dir / "request.json"
         request = {
-            "task_id": task.task_id,
-            "episode": task.metadata["robotics"],
+            "stream": identity,
             "policy": self.config["policy"],
             "record_dir": str(record_dir),
         }
@@ -144,39 +173,34 @@ class DirectVLAAgent(Agent):
             "--request",
             str(request_path),
             "--output",
-            str(record_dir / "episode.json"),
+            str(record_dir / "stream.json"),
         ]
-        started = time.monotonic()
-        failure = None
+        process_error = None
         try:
             run_native(
                 command,
                 cwd=record_dir,
                 env={**os.environ, **self.config.get("environment", {})},
                 log=record_dir / "worker.log",
-                timeout=self.config.get("timeout", _DEFAULT_TIMEOUT),
+                timeout=self.config.get("timeout", _DEFAULT_TIMEOUT)
+                * identity["episode_count"],
             )
         except subprocess.TimeoutExpired:
-            failure = "Direct VLA episode deadline exceeded; outcome is incomplete"
+            process_error = "Direct VLA stream deadline exceeded"
         except (OSError, RuntimeError) as exc:
-            failure = f"Direct VLA worker failed: {exc}"
-        response = self._read_response(
-            task, record_dir, artifact_root, time.monotonic() - started
-        )
-        if failure is None:
-            try:
-                validate_episode_result(task, response)
-            except (TypeError, ValueError) as exc:
-                failure = f"Invalid native episode result: {exc}"
-        if failure is not None:
-            # The worker's own claims are untrusted once the host saw a failure.
-            response.answer = None
-            response.finish_reason = "runtime_error"
-            response.response_json.update(
-                completed=False, success=None, host_error=failure
+            process_error = f"Direct VLA worker failed: {exc}"
+        try:
+            result = json.loads(
+                (record_dir / "stream.json").read_text(encoding="utf-8")
             )
-            raise DirectVLAExecutionError(failure, response)
-        return response
+            if not isinstance(result, dict):
+                raise ValueError("stream result must be an object")
+        except (OSError, ValueError) as exc:
+            result = {"error": f"cannot read the stream result: {exc}"}
+        failure = "; ".join(filter(None, (process_error, result.get("error"))))
+        if not failure and result.get("completed") is not True:
+            failure = "Direct VLA stream did not complete"
+        return _StreamRun(identity, record_dir, artifact_root, result, failure)
 
     @staticmethod
     def _record_dir(task: BenchmarkTask) -> tuple[Path, Path]:
@@ -198,35 +222,67 @@ class DirectVLAAgent(Agent):
         return record_dir, artifact_root
 
     @staticmethod
-    def _read_response(
-        task: BenchmarkTask, record_dir: Path, artifact_root: Path, elapsed: float
+    def _episode_response(
+        task: BenchmarkTask, stream: _StreamRun, index: int
     ) -> AgentResponse:
-        """Read the worker result and list every file it left as evidence."""
-        try:
-            result = json.loads(
-                (record_dir / "episode.json").read_text(encoding="utf-8")
-            )
-            if not isinstance(result, dict):
-                raise ValueError("episode result must be an object")
-        except (OSError, ValueError) as exc:
-            result = {"completed": False, "success": None, "error": str(exc)}
-        files: dict[str, str] = {}
-        for path in sorted(record_dir.rglob("*")):
-            if path.is_file():
-                if path.is_symlink() or not path.resolve().is_relative_to(
-                    record_dir.resolve()
-                ):
-                    raise ValueError("Native evidence escapes its episode directory")
-                name = "native_" + path.relative_to(record_dir).as_posix()
-                files[name] = path.relative_to(artifact_root).as_posix()
-        return AgentResponse(
+        """Project one episode; every episode of an incomplete stream stays unscored.
+
+        Streams cannot resume mid-way, so a partial stream has no scoring value:
+        it must be rerun from episode 0. Its evidence is still retained.
+        """
+        episodes = stream.result.get("episodes")
+        if (
+            isinstance(episodes, list)
+            and index < len(episodes)
+            and isinstance(episodes[index], dict)
+        ):
+            result = dict(episodes[index])
+        else:
+            result = {
+                "completed": False,
+                "success": None,
+                "error": "episode did not run",
+            }
+        response = AgentResponse(
             answer=result.get("success"),
             response_json=result,
-            wall_time_sec=elapsed,
+            wall_time_sec=result.get("elapsed_seconds", 0.0),
             finish_reason=result.get("stop_reason", "runtime_error"),
             metadata={
                 "execution_mode": "direct_vla",
                 "benchmark": task.metadata["robotics"]["benchmark"],
             },
-            artifact_manifest={"files": files},
+            artifact_manifest={"files": _evidence_files(stream, index)},
         )
+        failure = stream.failure
+        if not failure:
+            try:
+                validate_episode_result(task, response)
+            except (TypeError, ValueError) as exc:
+                failure = f"Invalid native episode result: {exc}"
+        if failure:
+            # The worker's own claims are untrusted once the host saw a failure.
+            response.answer = None
+            response.finish_reason = "runtime_error"
+            response.response_json.update(
+                completed=False, success=None, host_error=failure
+            )
+            raise DirectVLAExecutionError(failure, response)
+        return response
+
+
+def _evidence_files(stream: _StreamRun, index: int) -> dict[str, str]:
+    """Stream-level files plus this episode's own directory, relative to the run."""
+    paths = [path for path in stream.record_dir.iterdir() if path.is_file()]
+    episode_dir = stream.record_dir / f"episode-{index:03d}"
+    if episode_dir.is_dir():
+        paths += [path for path in episode_dir.rglob("*") if path.is_file()]
+    files: dict[str, str] = {}
+    for path in sorted(paths):
+        if path.is_symlink() or not path.resolve().is_relative_to(
+            stream.record_dir.resolve()
+        ):
+            raise ValueError("Native evidence escapes its stream directory")
+        name = "native_" + path.relative_to(stream.record_dir).as_posix()
+        files[name] = path.relative_to(stream.artifact_root).as_posix()
+    return files

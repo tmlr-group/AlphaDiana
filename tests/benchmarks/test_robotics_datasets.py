@@ -35,6 +35,7 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
         "task_name": "open_the_middle_drawer_of_the_cabinet",
         "horizon": 300,
         "seed": 7,
+        "episode_count": 1,
         "episode_index": 0,
     }
     assert tasks[0].metadata["category"] == "object"
@@ -65,6 +66,30 @@ def test_libero_subset_keeps_catalog_order():
     assert [task.metadata["category"] for task in tasks] == ["swap"] * 2 + ["task"] * 2
 
 
+def test_episodes_expand_each_task_into_an_ordered_stream():
+    tasks = LiberoProBenchmark().load_tasks(
+        {"suites": ["libero_10_task"], "task_indices": [0, 1], "episodes": 3}
+    )
+    assert [task.task_id for task in tasks] == [
+        f"liberopro-libero_10_task-task-{index:03d}-seed-7-episode-{episode:03d}"
+        for index in (0, 1)
+        for episode in range(3)
+    ]
+    assert [task.metadata["robotics"]["episode_index"] for task in tasks] == [
+        0,
+        1,
+        2,
+    ] * 2
+    assert {task.metadata["robotics"]["episode_count"] for task in tasks} == {3}
+    robocasa = RoboCasaBenchmark().load_tasks(
+        {"task_names": ["CloseFridge"], "episodes": 2}
+    )
+    assert [task.task_id for task in robocasa] == [
+        "robocasa-CloseFridge-pretrain-seed-7-episode-000",
+        "robocasa-CloseFridge-pretrain-seed-7-episode-001",
+    ]
+
+
 def test_robocasa_catalog_has_official_target50_groups_and_horizons():
     tasks = RoboCasaBenchmark().load_tasks({})
     assert len(tasks) == len({task.task_id for task in tasks}) == 50
@@ -80,8 +105,9 @@ def test_robocasa_catalog_has_official_target50_groups_and_horizons():
         "suite": "atomic_seen",
         "horizon": 900,
         "seed": 7,
-        "episode_index": 0,
         "split": "pretrain",
+        "episode_count": 1,
+        "episode_index": 0,
     }
     assert tasks[0].metadata["category"] == "atomic_seen"
     assert identities[-1]["task_name"] == "WeighIngredients"
@@ -124,6 +150,9 @@ def test_robocasa_names_groups_and_scene_split_are_distinct():
         ({"seed": 2**32}, "seed"),
         ({"seed": "7"}, "seed"),
         ({"episode_index": 0}, "Unsupported"),
+        ({"episodes": 0}, "episodes"),
+        ({"episodes": True}, "episodes"),
+        ({"episodes": "3"}, "episodes"),
         ({"initial_state_index": 0}, "Unsupported"),
     ],
 )
@@ -143,6 +172,7 @@ def test_common_execution_contract_rejects_unsupported_values(benchmark, config,
         ({"task_indices": [10]}, "Unknown"),
         ({"task_indices": [True]}, "int"),
         ({"task_indices": []}, "nonempty"),
+        ({"episodes": 51}, "1..50"),
     ],
 )
 def test_libero_rejects_invalid_selections(config, match):
