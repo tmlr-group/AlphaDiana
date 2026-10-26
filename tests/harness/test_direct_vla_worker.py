@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from alphadiana.harness.direct_vla import native, worker
+from alphadiana.harness.direct_vla import native, provenance, worker
 
 
 @pytest.fixture
@@ -50,6 +50,9 @@ def install_runtime(
             self.episodes = []
             self.count = 0
             self.closed = False
+
+        def asset_files(self):
+            return {}
 
         def start_episode(self, index, record_settling):
             self.episodes.append(index)
@@ -92,6 +95,8 @@ def install_runtime(
 
     monkeypatch.setattr(native, "create_stream", create_stream)
     monkeypatch.setattr(native, "OpenPIPolicy", lambda config: policy)
+    # A constructed runtime has no packages to pin; provenance has its own tests.
+    monkeypatch.setitem(provenance.REFERENCE, "liberopro", {})
     monkeypatch.setattr(
         native,
         "prepare_policy_inputs",
@@ -137,6 +142,29 @@ def test_success_stops_inside_chunk_and_retains_inputs_predictions_actions(
     assert (
         json.loads((record_dir / "server-metadata.json").read_text()) == policy.metadata
     )
+    runtime = json.loads((record_dir / "runtime.json").read_text())
+    assert runtime == {"packages": {}, "files": {}}
+
+
+def test_unsupported_runtime_fails_the_stream_before_any_episode(
+    monkeypatch, request_payload
+):
+    environment, _, _ = install_runtime(monkeypatch)
+    absent = {"provenance_fixture_absent": {"version": "1"}}
+    monkeypatch.setitem(provenance.REFERENCE, "liberopro", absent)
+
+    def forbidden_connection(config):
+        pytest.fail("A refused runtime connected to the policy server")
+
+    monkeypatch.setattr(native, "OpenPIPolicy", forbidden_connection)
+    result = worker.run_request(request_payload)
+    assert result["completed"] is False and result["episodes"] == []
+    assert "unsupported simulator runtime" in result["error"]
+    assert environment.episodes == [] and environment.closed
+    record_dir = Path(request_payload["record_dir"])
+    runtime = json.loads((record_dir / "runtime.json").read_text())
+    package = runtime["packages"]["provenance_fixture_absent"]
+    assert "ModuleNotFoundError" in package["error"]
 
 
 def test_horizon_is_valid_failure_and_never_success(monkeypatch, request_payload):
@@ -221,8 +249,11 @@ def test_successful_worker_episode_is_accepted_by_the_scorer(
         {"suites": ["libero_spatial_lan"], "task_indices": [0]}
     )
     episode = task.metadata["robotics"]
+    # The constructed runtime loads no task files, so its stream pins none.
     request_payload["stream"] = {
-        key: value for key, value in episode.items() if key != "episode_index"
+        key: value
+        for key, value in episode.items()
+        if key not in ("episode_index", "asset_sha256")
     }
     install_runtime(monkeypatch)
     [result] = worker.run_request(request_payload)["episodes"]
@@ -252,6 +283,7 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
     config = request_payload["stream"]
     stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     stream.stream, stream.task = config, None
+    stream.asset_files = lambda: {}  # No LIBERO installation to locate files in.
     stream.benchmark = SimpleNamespace(
         get_tasks=lambda: [
             {
@@ -330,12 +362,12 @@ def test_actual_agent_to_real_worker_reports_missing_dependency(
         DirectVLAExecutionError,
     )
 
-    # Keep NumPy available, but make the absent optional client deterministic
-    # even on a developer machine that happens to have OpenPI installed.
+    # Keep NumPy available, but make the absent simulator harness deterministic
+    # even on a developer machine that happens to have vla_eval installed.
     modules = tmp_path / "optional-modules"
-    modules.mkdir()
-    (modules / "openpi_client.py").write_text(
-        'raise ModuleNotFoundError("constructed fixture: OpenPI client missing")\n'
+    (modules / "vla_eval").mkdir(parents=True)
+    (modules / "vla_eval" / "__init__.py").write_text(
+        'raise ModuleNotFoundError("constructed fixture: vla_eval missing")\n'
     )
     agent = DirectVLAAgent()
     agent.setup(
@@ -360,7 +392,7 @@ def test_actual_agent_to_real_worker_reports_missing_dependency(
     with pytest.raises(DirectVLAExecutionError) as caught:
         agent.solve(task)
     result = caught.value.partial_response.response_json
-    assert "OpenPI client missing" in result["host_error"]
+    assert "vla_eval missing" in result["host_error"]
     assert result["completed"] is False and result["success"] is None
 
 

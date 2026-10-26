@@ -1,9 +1,11 @@
 """Catalog identities and configuration boundaries; no simulator is required."""
 
 import json
+import re
 import subprocess
 import sys
 from collections import Counter
+from importlib.resources import files
 
 import pytest
 
@@ -28,7 +30,9 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
         assert [
             row["task_index"] for row in identities if row["suite"] == suite
         ] == list(range(10))
-    assert identities[0] == {
+    first = dict(identities[0])
+    assert set(first.pop("asset_sha256")) == {"bddl", "init_states"}
+    assert first == {
         "benchmark": "liberopro",
         "suite": "libero_goal_object",
         "task_index": 0,
@@ -49,6 +53,29 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
     assert all(task.ground_truth is True for task in tasks)
     assert all("instruction" not in row for row in identities)
     assert LiberoProBenchmark().default_scorer() == "native_episode"
+
+
+def test_every_libero_task_pins_its_bddl_and_initial_states():
+    package = files("alphadiana.benchmarks.robotics")
+
+    def rows(name):
+        text = package.joinpath(name).read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines()]
+
+    assets, catalog = (
+        rows("liberopro_assets.jsonl"),
+        rows("liberopro_task_catalog.jsonl"),
+    )
+    # Exactly one digest pair per catalog task, in catalog order.
+    assert [(row["suite"], row["task_index"]) for row in assets] == [
+        (row["suite"], row["task_index"]) for row in catalog
+    ]
+    for row in assets:
+        assert set(row["asset_sha256"]) == {"bddl", "init_states"}
+        assert all(
+            re.fullmatch(r"[0-9a-f]{64}", digest)
+            for digest in row["asset_sha256"].values()
+        )
 
 
 def test_libero_subset_keeps_catalog_order():

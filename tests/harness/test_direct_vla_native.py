@@ -3,6 +3,7 @@
 import socket
 import sys
 import time
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
@@ -86,7 +87,9 @@ def test_pro_instruction_comes_from_bddl_not_registry(monkeypatch, tmp_path):
     (tmp_path / "task.bddl").write_text(
         '(define (problem name) (:language "Move  The BOWL"))'
     )
-    task = SimpleNamespace(problem_folder="", bddl_file="task.bddl")
+    task = SimpleNamespace(
+        problem_folder="", bddl_file="task.bddl", init_states_file="task.init"
+    )
     assert native._published_instruction(task) == "move the bowl"
 
 
@@ -445,6 +448,30 @@ def test_robocasa_stream_forwards_split_and_seed(robocasa_runtime):
             "success_check_interval": 1,
         }
     ]
+
+
+def test_libero_stream_reports_the_task_files_it_loads(libero_runtime, monkeypatch):
+    package, module = ModuleType("libero"), ModuleType("libero.libero")
+    module.get_libero_path = lambda name: f"/assets/{name}"
+    package.libero = module
+    monkeypatch.setitem(sys.modules, "libero", package)
+    monkeypatch.setitem(sys.modules, "libero.libero", module)
+    stream = native.create_stream(LIBERO_STREAM)
+    stream.task = {
+        "task_obj": SimpleNamespace(
+            problem_folder="libero_10_task",
+            bddl_file="example.bddl",
+            init_states_file="example.pruned_init",
+        )
+    }
+    assert stream.asset_files() == {
+        "bddl": Path("/assets/bddl_files/libero_10_task/example.bddl"),
+        "init_states": Path("/assets/init_states/libero_10_task/example.pruned_init"),
+    }
+
+
+def test_robocasa_stream_pins_no_task_files(robocasa_runtime):
+    assert native.create_stream(ROBOCASA_STREAM).asset_files() == {}
 
 
 def test_create_stream_rejects_an_unknown_benchmark():

@@ -197,19 +197,26 @@ def _quat2axisangle(quat: Any) -> np.ndarray:
     return (quat[:3] * 2.0 * math.acos(quat[3])) / denominator
 
 
+def _libero_task_files(task_object: Any) -> dict[str, Path]:
+    """The BDDL and initial-state files the LIBERO runtime loads for a task."""
+    from libero.libero import get_libero_path
+
+    folder = task_object.problem_folder
+    return {
+        "bddl": Path(get_libero_path("bddl_files")) / folder / task_object.bddl_file,
+        "init_states": Path(get_libero_path("init_states"))
+        / folder
+        / task_object.init_states_file,
+    }
+
+
 def _published_instruction(task_object: Any) -> str:
     """Read the instruction from the task's BDDL file.
 
     LIBERO-Pro's language perturbations rewrite the BDDL text but keep the
     file name, so the registry's file-name language would be wrong.
     """
-    from libero.libero import get_libero_path
-
-    path = (
-        Path(get_libero_path("bddl_files"))
-        / task_object.problem_folder
-        / task_object.bddl_file
-    )
+    path = _libero_task_files(task_object)["bddl"]
     content = path.read_text(encoding="utf-8")
     match = re.search(r'\(:language\s+(?:"([^"]+)"|([^\)]+))\)', content, re.IGNORECASE)
     if match is None:
@@ -242,6 +249,12 @@ class LiberoTaskStream:
         )
         self.task: dict[str, Any] | None = None
         self._raw_observation: Any = None
+
+    def asset_files(self) -> dict[str, Path]:
+        """The task's BDDL and initial-state files, digested for provenance."""
+        if self.task is None:
+            self.task = self._resolve_task()
+        return _libero_task_files(self.task["task_obj"])
 
     def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
         """Reset to initial state ``index`` on the same environment, then settle.
@@ -398,6 +411,13 @@ class RoboCasaTaskStream:
         )
         self.task: dict[str, Any] | None = None
         self._raw_observation: Any = None
+
+    def asset_files(self) -> dict[str, Path]:
+        """None: tasks are code in the verified RoboCasa checkout.
+
+        The separately downloaded kitchen assets are not digested.
+        """
+        return {}
 
     def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
         """Reset to the next scene of the stream; RoboCasa has no settling actions."""
