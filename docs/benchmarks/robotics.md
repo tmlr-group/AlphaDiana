@@ -55,7 +55,12 @@ runtime against `alphadiana/harness/direct_vla/runtime_reference.json`:
   `robocasa`, and RoboCasa's `robosuite`) must be imported from a Git checkout
   at the pinned revision with no modified tracked files.
 - Wheel installs (LIBERO's `robosuite`, and `mujoco` and `openpi_client` in
-  both stacks) must have the pinned distribution version.
+  both stacks) must have the pinned distribution version, non-editable wheel
+  metadata, and an import origin listed in that distribution's `RECORD`.
+  Editable/source installs and same-name packages shadowing the installed wheel
+  are rejected, even when their distribution version matches. Install these
+  dependencies without `pip install -e`; source installs need a revision pin
+  instead. This verifies installation identity, not every wheel file's contents.
 - A LIBERO-PRO task's BDDL and initial-state files must have the SHA-256
   digests that `alphadiana/benchmarks/robotics/liberopro_assets.jsonl` lists
   for it.

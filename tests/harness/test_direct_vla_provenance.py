@@ -1,6 +1,7 @@
 """Runtime provenance against constructed packages, checkouts, and task files."""
 
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -52,6 +53,19 @@ def checkout(package):
     return git("rev-parse", "HEAD")
 
 
+@pytest.fixture
+def wheel(package):
+    """Construct wheel metadata without installing a package or using the network."""
+    metadata = package / "provenance_fixture-1.0.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: provenance-fixture\nVersion: 1.0\n"
+    )
+    (metadata / "WHEEL").write_text("Wheel-Version: 1.0\n")
+    (metadata / "RECORD").write_text("provenance_fixture/__init__.py,,\n")
+    return metadata
+
+
 def check(monkeypatch, packages, files=None, expected_files=None):
     """Measure and compare against a constructed reference."""
     monkeypatch.setitem(provenance.REFERENCE, "fixture", packages)
@@ -90,6 +104,61 @@ def test_wheel_install_is_pinned_by_distribution_version(monkeypatch):
     assert problems == []
     _, [problem] = check(monkeypatch, {"numpy": {"version": "0.0.0"}})
     assert f"expected version 0.0.0, found {np.__version__}" in problem
+
+
+def test_version_pin_accepts_the_wheel_that_owns_the_import(monkeypatch, wheel):
+    # Non-editable wheels built from a local source directory are still supported.
+    (wheel / "direct_url.json").write_text(
+        json.dumps({"url": "file:///fixture-source", "dir_info": {}})
+    )
+    measured, problems = check(monkeypatch, {"provenance_fixture": {"version": "1.0"}})
+    assert problems == []
+    assert measured["packages"]["provenance_fixture"]["wheel_error"] is None
+
+
+@requires_git
+@pytest.mark.parametrize("dirty", [False, True])
+def test_version_pin_refuses_editable_source_even_at_the_expected_version(
+    monkeypatch, package, wheel, checkout, dirty
+):
+    (wheel / "direct_url.json").write_text(
+        json.dumps({"url": package.as_uri(), "dir_info": {"editable": True}})
+    )
+    if dirty:
+        (package / "provenance_fixture" / "__init__.py").write_text("VALUE = 2\n")
+    measured, [problem] = check(monkeypatch, {"provenance_fixture": {"version": "1.0"}})
+    assert measured["packages"]["provenance_fixture"]["version"] == "1.0"
+    assert "editable installation" in problem
+    if dirty:
+        assert measured["packages"]["provenance_fixture"]["modified"]
+
+
+def test_version_pin_refuses_an_import_shadowing_the_installed_wheel(
+    monkeypatch, tmp_path, wheel
+):
+    shadow = tmp_path / "shadow"
+    (shadow / "provenance_fixture").mkdir(parents=True)
+    (shadow / "provenance_fixture" / "__init__.py").write_text("VALUE = 99\n")
+    monkeypatch.syspath_prepend(str(shadow))
+    measured, [problem] = check(monkeypatch, {"provenance_fixture": {"version": "1.0"}})
+    assert measured["packages"]["provenance_fixture"]["version"] == "1.0"
+    assert "import origin is not owned" in problem
+
+
+@pytest.mark.parametrize("missing", ["WHEEL", "RECORD"])
+def test_version_pin_refuses_missing_wheel_evidence(monkeypatch, wheel, missing):
+    (wheel / missing).unlink()
+    _, [problem] = check(monkeypatch, {"provenance_fixture": {"version": "1.0"}})
+    assert "wheel" in problem
+
+
+@pytest.mark.parametrize("content", ["not-json", "[]", '{"dir_info": null}'])
+def test_version_pin_refuses_malformed_installation_metadata(
+    monkeypatch, wheel, content
+):
+    (wheel / "direct_url.json").write_text(content)
+    _, [problem] = check(monkeypatch, {"provenance_fixture": {"version": "1.0"}})
+    assert "unreadable wheel provenance" in problem
 
 
 def test_unimportable_package_is_refused(monkeypatch):

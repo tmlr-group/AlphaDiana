@@ -54,9 +54,15 @@ def _package(name: str) -> dict[str, Any]:
     if origin is None:
         return {"error": "the imported module has no origin"}
     origin = Path(origin).resolve()
-    measured: dict[str, Any] = {"origin": str(origin), "version": None}
+    measured: dict[str, Any] = {
+        "origin": str(origin),
+        "version": None,
+        "wheel_error": "no installed distribution metadata",
+    }
     try:
-        measured["version"] = importlib.metadata.version(name)
+        distribution = importlib.metadata.distribution(name)
+        measured["version"] = distribution.version
+        measured["wheel_error"] = _wheel_error(distribution, origin)
     except importlib.metadata.PackageNotFoundError:
         pass
     checkout = _git(
@@ -70,6 +76,31 @@ def _package(name: str) -> dict[str, Any]:
             modified=None if status is None else status.splitlines(),
         )
     return measured
+
+
+def _wheel_error(
+    distribution: importlib.metadata.Distribution, origin: Path
+) -> str | None:
+    """Bind a version to a non-editable wheel that owns the actual import.
+
+    Distribution metadata alone also describes editable installs and unrelated
+    wheels shadowed on sys.path. Neither identifies the code being executed.
+    Source-revision pins use the checkout evidence instead of this check.
+    """
+    try:
+        if not distribution.read_text("WHEEL"):
+            return "not a wheel installation"
+        direct_url = json.loads(distribution.read_text("direct_url.json") or "{}")
+        if direct_url.get("dir_info", {}).get("editable", False):
+            return "editable installation; install the pinned non-editable wheel"
+        if not any(
+            Path(distribution.locate_file(file)).resolve() == origin
+            for file in distribution.files or ()
+        ):
+            return "import origin is not owned by the installed wheel's RECORD"
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        return f"unreadable wheel provenance: {type(exc).__name__}: {exc}"
+    return None
 
 
 def _file(path: Path) -> dict[str, str]:
@@ -115,6 +146,11 @@ def mismatches(
             problems.append(
                 f"{name} from {found['origin']}: expected version "
                 f"{expected['version']}, found {found['version']}"
+            )
+        elif found.get("wheel_error", "wheel provenance was not measured") is not None:
+            problems.append(
+                f"{name} from {found['origin']}: "
+                f"{found.get('wheel_error', 'wheel provenance was not measured')}"
             )
     for role in sorted(set(expected_files) | set(measured["files"])):
         found = measured["files"].get(role, {})
