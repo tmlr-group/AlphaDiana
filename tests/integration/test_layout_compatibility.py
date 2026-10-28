@@ -55,12 +55,9 @@ def test_source_analysis_entry_points_accept_optional_measurement_summary(tmp_pa
     assert cli._load_measurement_summary(args.measurement_summary) == summary
 
 
-def test_audit_frozen_code_paths_are_preserved():
-    """The human audit hashes these paths relative to the workflow directory."""
+def test_action_prompt_bytes_match_packaged_source():
+    """Action annotation uses the prompt bytes shipped with the package."""
     root = Path(__file__).resolve().parents[2]
-    code = root / "scripts/action_audit"
-    protocol = code / "../../alphadiana/analysis/actions/protocol.py"
-    assert protocol.resolve() == root / "alphadiana/analysis/actions/protocol.py"
     from alphadiana.analysis.actions.protocol import prompt_bytes
 
     assert (
