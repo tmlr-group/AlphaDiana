@@ -33,9 +33,15 @@ class _SingleTaskBenchmark:
     """Small runner-facing view that exposes only one already-loaded task."""
 
     task: BenchmarkTask
+    source: Any = None
 
     def load_tasks(self, _config: dict[str, Any]) -> list[BenchmarkTask]:
         return [self.task]
+
+    def public_task(self, task: BenchmarkTask) -> BenchmarkTask:
+        """Selecting one task must not discard its benchmark's privacy boundary."""
+        project = getattr(self.source, "public_task", None)
+        return project(task) if callable(project) else task
 
 
 def _select_task(tasks: list[BenchmarkTask], task_id: str | None) -> BenchmarkTask:
@@ -156,7 +162,7 @@ def run_single(
         assert runner.benchmark is not None
         tasks = runner.benchmark.load_tasks(config.benchmark_config)
         selected = _select_task(tasks, task_id)
-        runner.benchmark = _SingleTaskBenchmark(selected)
+        runner.benchmark = _SingleTaskBenchmark(selected, source=runner.benchmark)
         runner.run()
 
         records = [
