@@ -315,7 +315,6 @@ scripts/
   setup/         # environment and dependency setup
   validation/    # preflight, smoke tests, and evaluator audits
   action_audit/  # human action annotation and agreement
-  paper_analysis/ # archived paper inputs and plotting workflows
 tests/           # grouped by analysis, API, engine, harness, and benchmark
 configs/         # experiment configurations
 docs/            # guides, contracts, and documentation assets
