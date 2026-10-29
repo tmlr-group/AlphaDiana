@@ -77,6 +77,12 @@ class EvoXNativeBenchmark(Benchmark):
             + "\n\nPublic execution contract: "
             + json.dumps(public, sort_keys=True),
             ground_truth=None,
+            # Training capture needs dispatch identity, not private scorer bindings.
+            metadata={
+                key: task.metadata[key]
+                for key in ("sample_index", "execution_id")
+                if key in task.metadata
+            },
         )
 
     def default_scorer(self):
