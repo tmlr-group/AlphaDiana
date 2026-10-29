@@ -147,6 +147,60 @@ def test_missing_report_is_not_a_measured_failure():
         MathOptimizationScorer().score(None, SimpleNamespace(answer=None))
 
 
+@pytest.mark.parametrize("as_string", [False, True])
+def test_returned_task_ids_can_select_exported_tasks(tmp_path, as_string):
+    pytest.importorskip("scipy")
+    from alphadiana.benchmarks.math_optimization.benchmark import (
+        MathOptimizationBenchmark,
+    )
+    from alphadiana.benchmarks.math_optimization.pack import materialize
+
+    root = tmp_path / "tasks"
+    materialize(root)
+    benchmark = MathOptimizationBenchmark()
+    tasks = benchmark.load_tasks({"tasks_dir": str(root)})
+    assert {task.task_id for task in tasks} == {
+        "math_non_obtuse_mesh",
+        "math_robot_routing",
+    }
+    for task in tasks:
+        task_ids = task.task_id if as_string else [task.task_id]
+        config = {"tasks_dir": str(root), "task_ids": task_ids}
+        selected = benchmark.load_tasks(config)
+        assert [item.task_id for item in selected] == [task.task_id]
+        assert config["task_ids"] == task_ids
+
+
+@pytest.mark.parametrize(
+    "task_ids, expected",
+    [
+        (["non_obtuse_mesh"], {"math_non_obtuse_mesh"}),
+        (["tb2_robot_routing"], {"math_robot_routing"}),
+        (
+            ["math_non_obtuse_mesh", "robot_routing"],
+            {"math_non_obtuse_mesh", "math_robot_routing"},
+        ),
+        ([], {"math_non_obtuse_mesh", "math_robot_routing"}),
+    ],
+)
+def test_task_id_filter_preserves_existing_aliases(tmp_path, task_ids, expected):
+    pytest.importorskip("scipy")
+    from alphadiana.benchmarks.math_optimization.benchmark import (
+        MathOptimizationBenchmark,
+    )
+    from alphadiana.benchmarks.math_optimization.pack import materialize
+
+    root = tmp_path / "tasks"
+    materialize(root)
+    benchmark = MathOptimizationBenchmark()
+    selected = benchmark.load_tasks({"tasks_dir": str(root), "task_ids": task_ids})
+    assert {task.task_id for task in selected} == expected
+    with pytest.raises(ValueError, match="no loadable tasks matching task_ids"):
+        benchmark.load_tasks(
+            {"tasks_dir": str(root), "task_ids": ["math_unknown_task"]}
+        )
+
+
 def test_pack_independent_of_diana_and_apollo(tmp_path):
     pytest.importorskip("scipy")
     from alphadiana.benchmarks.math_optimization.pack import materialize, mesh_case

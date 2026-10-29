@@ -14,6 +14,13 @@ from .evaluate import VERSION
 class MathOptimizationBenchmark(TerminalBench2Benchmark):
     name = "math_optimization"
 
+    @staticmethod
+    def _normalize_task_ids(raw_task_ids):
+        task_ids = TerminalBench2Benchmark._normalize_task_ids(raw_task_ids)
+        if task_ids is None:
+            return None
+        return {task_id.removeprefix("math_") for task_id in task_ids}
+
     def load_tasks(self, config):
         if config.get("harbor_task_index"):
             raise ValueError(
