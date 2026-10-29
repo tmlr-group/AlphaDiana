@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+math-optimization = ["numpy==2.2.6", "scipy==1.14.1"]
 analysis = ["matplotlib>=3.7,<4", "scipy>=1.10"]
 judges = ["openai>=1.0", "requests>=2.28"]
 benchmarks = ["datasets>=2.0", "tomli>=2.0; python_version<'3.11'"]
@@ -66,3 +67,5 @@ include = ["alphadiana*"]
 "alphadiana.harness.opencode" = ["deploy/Containerfile*", "deploy/Dockerfile*"]
 "alphadiana.harness.zeroclaw" = ["deploy/Dockerfile*"]
 "alphadiana.harness.container_patch" = ["assets/*.sh", "assets/*.json", "assets/*.template"]
+
+"alphadiana.benchmarks.math_optimization" = ["NOTICE.md", "LICENSE"]

@@ -236,6 +236,15 @@ class ConfigValidator:
             )
 
         num_samples = self._validate_int_field(errors, "num_samples", getattr(config, "num_samples", 1))
+        if config.benchmark_name == "math_optimization":
+            if config.scorer_name != "math_optimization":
+                errors.append("math_optimization requires its raw-metric scorer")
+            if config.agent_name not in {
+                "terminal_bench2_opencode", "terminal_bench2_openclaw", "terminal_bench2_zeroclaw"
+            }:
+                errors.append("math_optimization requires a supported TB2 container agent")
+            if not self._has_nonempty_value(config.benchmark_config.get("tasks_dir")):
+                errors.append("math_optimization requires an exported tasks_dir")
         if config.benchmark_name == "terminal_bench2":
             self._validate_terminal_bench2_tasks_dir(errors, config)
 

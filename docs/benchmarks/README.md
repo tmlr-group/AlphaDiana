@@ -150,3 +150,6 @@ For most macro configs, switching backends only requires changing the three stan
 ## Where results land
 
 Scored results are written by `ResultStore` (`alphadiana/results/store.py`): one redacted JSON record per `(task_id, sample_index)` appended to `{run_id}.jsonl`, plus per-task JSON sample lists (even when `num_samples=1`), artifacts, and logprob sidecars under `{run_id}/`. See [Scoring & Results](../architecture/scoring-and-results.md) and the per-benchmark pages for reading and reporting on a run.
+
+For the fixed mesh-repair and warehouse-routing task packs with raw metric feedback,
+see [Math optimization](math-optimization.md).
