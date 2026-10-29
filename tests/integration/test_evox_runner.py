@@ -230,6 +230,70 @@ assert ScorerRegistry.get('evox_native')
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("single_task", [False, True])
+def test_public_task_preserves_training_identity_without_private_metadata(
+    fixture_recipe, single_task
+):
+    from alphadiana.cli.single_rollout import _SingleTaskBenchmark
+    from alphadiana.engine.components import load_builtin_benchmarks
+    from alphadiana.engine.runner import _bind_runtime_task
+    from alphadiana.harness._internal.training import capture_config_from_dict
+
+    load_builtin_benchmarks()
+    benchmark = BenchmarkRegistry.get("evox_native")()
+    task = benchmark.load_tasks(fixture_recipe["benchmark"]["config"])[0]
+    task.metadata["private_canary"] = "PRIVATE_GOLD_CANARY"
+    task.attachments["private.json"] = b"PRIVATE_GOLD_CANARY"
+    source = _SingleTaskBenchmark(task, source=benchmark) if single_task else benchmark
+    digest = "a" * 64
+    training = {
+        "round_id": "round-1",
+        "task_ids": [task.task_id],
+        "group_size": 2,
+        "max_new_tokens": 3,
+        "temperature": 1.0,
+        "seed": 17,
+        "policy_publication": "published-1",
+        "policy": {
+            "weights_digest": digest,
+            "tokenizer_digest": digest,
+            "chat_template_digest": digest,
+        },
+        "model_identity": {
+            "model_name": "fixture-v1",
+            "model_revision": "revision-1",
+            "tokenizer_digest": digest,
+            "chat_template_digest": digest,
+        },
+    }
+    attempts = set()
+    for sample_index in range(2):
+        runtime_task = _bind_runtime_task(task, sample_index)
+        projected = source.public_task(runtime_task)
+        assert projected.metadata == {
+            "sample_index": sample_index,
+            "execution_id": runtime_task.metadata["execution_id"],
+        }
+        assert projected.ground_truth is None and projected.attachments == {}
+        public = json.dumps(asdict(projected))
+        assert "PRIVATE_GOLD_CANARY" not in public and "native_task" not in public
+        capture = capture_config_from_dict(
+            {**training, "sample_index": sample_index},
+            task_id=projected.task_id,
+            sample_index=projected.metadata.get("sample_index", 0),
+            model_name="fixture-v1",
+            attempt_id=projected.metadata.get("execution_id", "agent-fallback"),
+        )
+        assert capture.sample_index == sample_index
+        assert capture.attempt_id == runtime_task.metadata["execution_id"]
+        attempts.add(capture.attempt_id)
+        projected.metadata["sample_index"] = 99
+        assert runtime_task.metadata["sample_index"] == sample_index
+    assert len(attempts) == 2
+    assert "sample_index" not in task.metadata and "execution_id" not in task.metadata
+    assert "native_task" in task.metadata and task.attachments
+
+
 def test_single_task_view_keeps_benchmark_projection(fixture_recipe):
     from alphadiana.cli.single_rollout import _SingleTaskBenchmark
     from alphadiana.engine.components import load_builtin_benchmarks

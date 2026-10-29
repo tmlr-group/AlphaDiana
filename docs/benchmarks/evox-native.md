@@ -136,8 +136,10 @@ container image). The Hebe Codex/Pi orchestration is not migrated by this task P
 
 ## Public inputs, valid scores and cleanup
 
-Only public prompt, seed, interface/dependency declarations and helper basenames
-reach the agent. `Benchmark.public_task` removes private scorer metadata/gold;
+Only public prompt, seed, interface/dependency declarations, helper basenames and
+runner-assigned `sample_index`/`execution_id` reach the agent. The two identity
+fields keep multi-sample training capture aligned with runner dispatch.
+`Benchmark.public_task` removes all other metadata, attachments and gold;
 single-rollout task selection preserves that projection. The full original task
 remains scorer-side. Native candidate processes receive neither the verifier
 files/data nor real credentials/network authority.
