@@ -11,6 +11,8 @@ import os
 import shutil
 import subprocess
 import sys
+import uuid
+from types import SimpleNamespace
 from pathlib import Path
 
 PHASE = "initialization"
@@ -126,18 +128,50 @@ def pi_run(request):
             "--extension",
             config.get("candidate_path", "/candidate/" + config["candidate_entry"]),
         ]
+    # Each solve gets its own marker so concurrent or repeated calls cannot
+    # mistake an earlier turn-limit termination for the current one.
+    run_id = uuid.uuid4().hex
+    budget_file = home / f"turn-budget-{run_id}.json"
+    extension = None
+    if "max_turns" in config:
+        extension = home / f"turn-budget-{run_id}.mjs"
+        extension.write_text(
+            "import { writeFileSync } from 'node:fs';\n"
+            "export default function(pi) {\n"
+            "  let turns = 0;\n"
+            "  pi.on('turn_end', (event, ctx) => {\n"
+            "    turns += 1;\n"
+            "    if (turns >= " + str(config["max_turns"]) + " && "
+            "event.message?.stopReason === 'toolUse') {\n"
+            "      writeFileSync(" + json.dumps(str(budget_file)) + ", "
+            "JSON.stringify({max_turns: " + str(config["max_turns"]) + ", "
+            "completed_turns: turns, termination_reason: 'max_turns'}));\n"
+            "      ctx.abort();\n"
+            "    }\n"
+            "  });\n"
+            "}\n"
+        )
+        command += ["--extension", str(extension)]
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
-    process = subprocess.run(
-        command,
-        input=request["problem"],
-        env=environment,
-        text=True,
-        capture_output=True,
-        cwd=request.get("work_dir"),
-        check=True,
-        timeout=config.get("timeout", 120),
-    )
+    budget = None
+    try:
+        process = subprocess.run(
+            command,
+            input=request["problem"],
+            env=environment,
+            text=True,
+            capture_output=True,
+            cwd=request.get("work_dir"),
+            check=True,
+            timeout=config.get("timeout", 120),
+        )
+        if budget_file.exists():
+            budget = json.loads(budget_file.read_text())
+    finally:
+        if extension is not None:
+            extension.unlink(missing_ok=True)
+        budget_file.unlink(missing_ok=True)
     if any(
         marker in process.stderr.lower()
         for marker in (
@@ -158,8 +192,11 @@ def pi_run(request):
     assistants = [m for m in messages if m.get("role") == "assistant"]
     if not assistants:
         raise ValueError("Pi returned no assistant message")
-    final = assistants[-1]
-    if final.get("stopReason") in {"error", "aborted"}:
+    completed_assistants = [
+        message for message in assistants if message.get("stopReason") != "aborted"
+    ]
+    final = completed_assistants[-1] if budget and completed_assistants else assistants[-1]
+    if final.get("stopReason") in {"error", "aborted"} and budget is None:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
     usage = {}
@@ -177,19 +214,28 @@ def pi_run(request):
             )
     return {
         "answer": text_blocks(final.get("content", [])),
-        "trajectory": pi_messages(messages),
-        "response_json": {"native_events": events},
+        "trajectory": pi_messages(
+            [
+                message
+                for message in messages
+                if not (budget and message.get("role") == "assistant" and message.get("stopReason") == "aborted")
+            ]
+        ),
+        "response_json": {
+            "native_events": events,
+            **({"turn_budget": budget} if budget else {}),
+        },
         "reasoning_trajectory": [
             {
                 "role": "assistant",
                 "type": "reasoning",
                 "content": text_blocks(m.get("content", []), "thinking"),
             }
-            for m in assistants
+            for m in (completed_assistants if budget else assistants)
             if text_blocks(m.get("content", []), "thinking")
         ],
         "token_usage": usage,
-        "finish_reason": final.get("stopReason"),
+        "finish_reason": "length" if budget else final.get("stopReason"),
     }
 
 
@@ -356,11 +402,55 @@ def deepseek_run(request):
     PHASE = "initialization"
     with DeepSeekHarness(**options) as harness:
         PHASE = "execution"
-        result = harness.run(request["problem"], session_id="task")
+        captured_events = []
+        turn_budget = None
+        started_steps = 0
+
+        def on_notification(notification):
+            nonlocal started_steps, turn_budget
+            if notification.method != "session.event":
+                return
+            if notification.payload.get("sessionId") != "task":
+                return
+            event = notification.payload.get("event")
+            if not isinstance(event, dict):
+                return
+            captured_events.append(event)
+            if event.get("type") != "step/start" or "max_turns" not in config:
+                return
+            started_steps += 1
+            if started_steps <= config["max_turns"]:
+                return
+            completed = sum(item.get("type") == "step/end" for item in captured_events)
+            turn_budget = {
+                "max_turns": config["max_turns"],
+                "completed_turns": completed,
+                "termination_reason": "max_turns",
+            }
+            # The pinned SDK has no public session-cancel method. The extra
+            # step/start is the first observable sign that the agent would
+            # exceed the budget, so stop only this bridge-owned runtime while
+            # retaining all events already delivered to this callback.
+            process = getattr(harness.client, "_proc", None)
+            if process is not None and process.poll() is None:
+                process.terminate()
+
+        try:
+            result = harness.run(
+                request["problem"], session_id="task", on_notification=on_notification
+            )
+        except Exception:
+            if turn_budget is None:
+                raise
+            result = SimpleNamespace(
+                events=captured_events,
+                final_response="",
+                finish_reason="length",
+            )
     trajectory, usage = deepseek_events(result.events)
     return {
         "answer": result.final_response,
-        "finish_reason": result.finish_reason,
+        "finish_reason": "length" if turn_budget else result.finish_reason,
         "trajectory": trajectory,
         "reasoning_trajectory": [
             {"role": "assistant", "type": "reasoning", "content": step["thinking"]}
@@ -368,7 +458,10 @@ def deepseek_run(request):
             if step.get("thinking")
         ],
         "token_usage": usage,
-        "response_json": {"native_events": result.events},
+        "response_json": {
+            "native_events": result.events,
+            **({"turn_budget": turn_budget} if turn_budget else {}),
+        },
     }
 
 
