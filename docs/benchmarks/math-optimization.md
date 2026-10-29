@@ -80,6 +80,25 @@ For self-evolution consume `ScoreResult.metadata.math_optimization.cases` (or
 is ONLY 0/1 for all-case completion, with `score_semantics: completion_only`;
 it is not an optimization reward. The PR does not implement an evolution loop.
 
+## Container regression smoke
+
+After installing the math extra and pytest, run the opt-in Linux container test:
+
+```bash
+ALPHADIANA_TEST_MATH_CONTAINER=1 ALPHADIANA_TEST_MATH_ENGINE=podman \
+  python -m pytest tests/integration/test_math_optimization_container.py -q
+```
+
+Use `ALPHADIANA_TEST_MATH_ENGINE=docker` for Docker. The selected engine must be
+on `PATH`. The test builds the exported Dockerfiles, verifies all three full-size
+cases per task, scores the raw reports, destroys the original containers and
+replays their retained snapshots. It also checks that candidate crashes retain
+absent metrics. Test-owned containers and images are removed.
+
+The solvers are constructed software fixtures: no mesh repairs and independent
+shortest paths for the robots. Both are valid but incomplete. This is an execution
+and scoring regression, not an OpenCode/model quality or optimization benchmark.
+
 ## Evaluation boundaries and current validation limits
 
 These are the largest existing Apollo scales, not empirically proven "hardest"
