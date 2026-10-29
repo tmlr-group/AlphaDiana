@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def _configured_agent(
     agent = TerminalBench2PiHarborAgent()
     agent.setup(
         {
-            "harbor_bin": "/bin/true",
+            "harbor_bin": shutil.which("true"),
             "pi_install_path": str(pi_install),
             "node_bin_path": str(node),
             "candidate_path": str(candidate),
@@ -442,7 +443,7 @@ agent:
   name: terminal_bench2_pi_harbor
   version: '1.0'
   config:
-    harbor_bin: /bin/true
+    harbor_bin: {shutil.which('true')}
     pi_install_path: {pi_install}
     node_bin_path: {node}
     models_path: {models}

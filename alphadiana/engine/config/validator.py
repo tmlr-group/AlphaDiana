@@ -79,6 +79,17 @@ class ConfigValidator:
                 errors.append("max_concurrent must be >= 1")
             if max_concurrent > 64:
                 errors.append("max_concurrent should be <= 64 to avoid resource exhaustion")
+        from alphadiana.engine.components import BenchmarkRegistry, load_builtin_benchmarks
+
+        load_builtin_benchmarks()
+        try:
+            benchmark_cls = BenchmarkRegistry.get(config.benchmark_name)
+        except KeyError:
+            pass
+        else:
+            validate = getattr(benchmark_cls, "validate_experiment_config", None)
+            if callable(validate):
+                errors.extend(validate(config))
         if config.benchmark_name == "imo_answerbench" and config.scorer_name != "imo_verify":
             errors.append(
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "

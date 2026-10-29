@@ -6,7 +6,7 @@ native harness control loops.
 
 ## Run OpenCode on three AIME tasks
 
-Install with `pip install -e '.[analysis,benchmarks,agents]'` in the environment
+Install with `uv pip install -e '.[analysis,benchmarks,agents]'` in the environment
 described in [Installation](installation.md). Set `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`, and `OPENAI_MODEL_NAME` for your existing model service.
 This is the same example as the repository README. It uses one sample per task,
@@ -68,8 +68,8 @@ PNG is a review preview. All formats retain the same measured data.
 
 For the sandbox-free baseline, replace the agent with
 `ad.agent("direct_llm", version="1.0")` and choose a separate run ID.
-To reproduce the README's Qwen preset, use its checked-in YAML through the CLI;
-the preset specifies sampling, thinking, and logprob options beyond API defaults.
+Use checked-in YAML presets through the CLI when reproducing sampling, thinking,
+and logprob settings beyond the API defaults.
 
 The [API acceptance configurations](../../configs/acceptance/api/README.md) provide
 28 explicit benchmark/harness combinations. Execute a configuration through the
@@ -87,6 +87,24 @@ scripted answers. It checks execution, persistence, reopening, rescoring without
 another solver call, rerunning without replacing earlier evidence, and PDF/SVG/PNG
 exports. Answers, usage and probabilities are synthetic; this does not validate a
 real model, the seven-benchmark matrix, native containers or semantic annotations.
+
+## CLI equivalents
+
+The CLI uses the same `compute` and `analyzer` names:
+
+```bash
+alphadiana compute configs/examples/aime2026_opencode.yaml
+alphadiana analyzer results/aime_opencode_cli.jsonl --output-dir figures/aime_opencode_cli
+```
+
+The YAML component sections are `agent`, `data`, `scorer` and optional `env`,
+matching `compute(agent=..., data=..., scorer=...)` and `runner(env=...)`.
+Run controls stay at the YAML top level or on `ad.runner(...)`.
+Legacy `run`, `benchmark` and `sandbox` spellings remain supported.
+
+For structured measurements only, omit `--output-dir`, equivalent to `ad.analyzer(...).compute()`.
+For comparisons, pass multiple JSONL paths, equivalent to a list of sources in Python.
+Use `--judge` for `judge=True` and `--formats svg` for `formats=("svg",)`.
 
 ## Explicit composition
 
@@ -162,28 +180,6 @@ pre-verification callback captures the Docker task state; Harbor still owns the
 solver, verifier and container lifecycle. Other Harbor environment backends are
 rejected for snapshot capture. The existing replay path restores the retained
 image and invokes only the verifier.
-
-## Optional historical data adapter
-
-This optional operator requires a source checkout; it is not installed in the
-`alphadiana` wheel. The paper-table loader reads frozen numerical inputs without running
-legacy scripts, changing archived files, or embedding result constants in code:
-
-```python
-from scripts.paper_analysis.load_figure_tables import PaperFigureTables
-
-archive = PaperFigureTables("/path/to/paper-figures")
-paper = ad.analyzer([], plugins=[archive])
-paper.export("figures/archive")
-```
-
-It renders macro/interactive accuracy; overlapping error incidence; action
-composition/transitions; entropy/length and archived trajectory-position entropy; macro efficiency;
-matched tool/skill/memory interventions; library access; memory accumulation;
-solution cost and unsuccessful-token allocation. Historical input hashes and its
-status as historical evidence are retained. These plots do not certify new runs.
-Architecture diagrams, screenshots, and exact manuscript typography are outside
-empirical analysis. Labels, units, and measured values—not pixels—are preserved.
 
 ## Extend analysis
 
