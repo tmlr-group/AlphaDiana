@@ -42,6 +42,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `mmmu_pro` | `exact_match` | `MMMU/MMMU_Pro`; multimodal MCQ. |
 | `imo_answerbench` | `imo_verify` | `Hwilner/imo-answerbench`; math-answer verify. |
 | `custom` | `numeric` | Inline `problems` defined in YAML. |
+| `evox_native` | `evox_native` | Pinned original verifier/catalog; isolated Python submission. |
 | `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
 
@@ -144,6 +145,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified](./swebench-verified.md)
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
+- [EvoX native tasks](./evox-native.md)
 
 ## Where results land
 
