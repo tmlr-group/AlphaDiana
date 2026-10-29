@@ -21,6 +21,11 @@ Task inputs are identical across exports with the pinned numerical dependencies.
 Mesh export checks an internal completion certificate, but never writes that
 certificate to the task pack. Evaluation inputs contain no generation seeds.
 
+The loader returns `math_non_obtuse_mesh` and `math_robot_routing` task IDs.
+Use these IDs in `benchmark.config.task_ids` to select individual tasks; raw
+directory names and the inherited `tb2_` aliases remain accepted. Omitting
+`task_ids` or passing an empty list loads both tasks.
+
 Set `AD_MATH_TASKS_DIR`, `AD_MATH_LOGS_DIR`, `AD_MATH_RESULTS_DIR`,
 `AD_OPENCODE_IMAGE`, and the usual `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`. Use `configs/macro_runs/math_optimization_opencode.yaml` with
