@@ -142,6 +142,7 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.math_optimization.benchmark  # noqa: F401
     import alphadiana.benchmarks.aime.benchmark  # noqa: F401
     import alphadiana.benchmarks.custom.benchmark  # noqa: F401
+    import alphadiana.benchmarks.evox.benchmark  # noqa: F401
     import alphadiana.benchmarks.gpqa.benchmark  # noqa: F401
     import alphadiana.benchmarks.hle.benchmark  # noqa: F401
     import alphadiana.benchmarks.imo.benchmark  # noqa: F401
@@ -182,6 +183,7 @@ def load_builtin_sandboxes() -> None:
 def load_builtin_scorers() -> None:
     import alphadiana.benchmarks.math_optimization.scorer  # noqa: F401
     import alphadiana.benchmarks.imo.verify  # noqa: F401
+    import alphadiana.benchmarks.evox.scorer  # noqa: F401
     import alphadiana.benchmarks.swe_bench.scorer  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.scorer  # noqa: F401
     import alphadiana.scorer.exact_match  # noqa: F401
