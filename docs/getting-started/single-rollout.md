@@ -77,6 +77,12 @@ by the official judge, can still be a valid measured low score. ALE
 
 ## Harness x benchmark templates
 
+Prepared native EvoX tasks are now also a Diana built-in: use benchmark/scorer
+`evox_native` without a Hebe plugin import. See [EvoX native tasks](../benchmarks/evox-native.md)
+for the catalog, exact source-output contract, model-free saved-program entry and
+Python/YAML configuration. The `evox_problems` templates below remain the distinct
+legacy SkyDiscover plugin path; their configs are not reinterpreted.
+
 `configs/examples/single_rollout/` has one entry per combination:
 
 | Harness | HLE-Verified | ALE-Bench | EvoX problems |
@@ -206,5 +212,4 @@ python scripts/validation/validate_ale_evaluator.py /path/to/ALE-Bench /path/to/
 The script verifies the clean source commit and dataset digest and reports the
 judge image ID, candidate digest, seed-set digest, and official score. The DFS
 fixture is derived from the earlier model-generated DFS candidate and is not
-a model-quality baseline. See the
-[validation record](../validation/issue14-evaluators.md) for exact provenance.
+a model-quality baseline.

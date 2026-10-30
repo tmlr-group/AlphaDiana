@@ -79,6 +79,17 @@ class ConfigValidator:
                 errors.append("max_concurrent must be >= 1")
             if max_concurrent > 64:
                 errors.append("max_concurrent should be <= 64 to avoid resource exhaustion")
+        from alphadiana.engine.components import BenchmarkRegistry, load_builtin_benchmarks
+
+        load_builtin_benchmarks()
+        try:
+            benchmark_cls = BenchmarkRegistry.get(config.benchmark_name)
+        except KeyError:
+            pass
+        else:
+            validate = getattr(benchmark_cls, "validate_experiment_config", None)
+            if callable(validate):
+                errors.extend(validate(config))
         if config.benchmark_name == "imo_answerbench" and config.scorer_name != "imo_verify":
             errors.append(
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "
@@ -236,6 +247,15 @@ class ConfigValidator:
             )
 
         num_samples = self._validate_int_field(errors, "num_samples", getattr(config, "num_samples", 1))
+        if config.benchmark_name == "math_optimization":
+            if config.scorer_name != "math_optimization":
+                errors.append("math_optimization requires its raw-metric scorer")
+            if config.agent_name not in {
+                "terminal_bench2_opencode", "terminal_bench2_openclaw", "terminal_bench2_zeroclaw"
+            }:
+                errors.append("math_optimization requires a supported TB2 container agent")
+            if not self._has_nonempty_value(config.benchmark_config.get("tasks_dir")):
+                errors.append("math_optimization requires an exported tasks_dir")
         if config.benchmark_name == "terminal_bench2":
             self._validate_terminal_bench2_tasks_dir(errors, config)
 

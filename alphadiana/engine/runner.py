@@ -417,6 +417,11 @@ class Runner:
             # Resolve and instantiate benchmark.
             benchmark_cls = BenchmarkRegistry.get(self.config.benchmark_name)
             self.benchmark = benchmark_cls()
+            validate = getattr(benchmark_cls, "validate_experiment_config", None)
+            if callable(validate):
+                errors = validate(self.config)
+                if errors:
+                    raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
@@ -481,6 +486,10 @@ class Runner:
         # Load tasks from benchmark.
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
+        validate_task = getattr(self.scorer, "validate_task", None)
+        if callable(validate_task):
+            for task in tasks:
+                validate_task(task)
 
         num_samples = getattr(self.config, "num_samples", 1)
         memory_scope = _configured_memory_scope(self.config)
@@ -912,7 +921,11 @@ class Runner:
                 )
             try:
                 # Run the agent.
-                response = self.agent.solve(runtime_task, sandbox_session)
+                project = getattr(self.benchmark, "public_task", None)
+                agent_task = project(runtime_task) if callable(project) else runtime_task
+                if not isinstance(agent_task, BenchmarkTask) or agent_task.task_id != task.task_id:
+                    raise ValueError("Benchmark public task must preserve the canonical task ID")
+                response = self.agent.solve(agent_task, sandbox_session)
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -1236,12 +1249,18 @@ class Runner:
         return summary
 
     def teardown(self) -> None:
-        """Cleanup agent and sandbox resources."""
+        """Cleanup agent, scorer and sandbox resources."""
         if self.agent is not None:
             try:
                 self.agent.teardown()
             except Exception as exc:
                 logger.warning("Agent teardown error: %s", exc)
+        teardown_scorer = getattr(self.scorer, "teardown", None)
+        if callable(teardown_scorer):
+            try:
+                teardown_scorer()
+            except Exception as exc:
+                logger.warning("Scorer teardown error: %s", exc)
         if self.sandbox is not None:
             try:
                 self.sandbox.teardown()
