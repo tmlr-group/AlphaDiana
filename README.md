@@ -1,8 +1,14 @@
-# AlphaDiana: A Measurement System for Agents in Verifiable Reasoning Tasks
+<h1 align="center">
+  <img src="docs/assets/alphadiana-logo.png" alt="AlphaDiana" width="128"><br>
+  <b>AlphaDiana: A Measurement System for Agents <br> in Verifiable Reasoning Tasks</b>
+</h1>
 
-[**Paper**](https://arxiv.org/abs/2610.20675) — More experiments and analysis of agent behavior, components and resource use.
+<p align="center">
+  <a href="https://alphadiana.org/"><img src="https://img.shields.io/badge/Project%20Website-AlphaDiana"></a>
+  <a href="https://arxiv.org/pdf/2610.20675"><img src="https://img.shields.io/badge/arXiv-2610.20675-b31b1b"></a>
+</p>
 
-Compare scores and traces on verifiable reasoning tasks. Test tools, skills and memory.
+Compare scores and traces on verifiable reasoning tasks. Test tools, skills and memory. More experiments and analysis of agent behavior, components and resource use can be found in [**Paper**](https://arxiv.org/abs/2610.20675).
 
 AlphaDiana runs agents on benchmarks, scores their answers and saves execution evidence for later analysis.
 
@@ -124,29 +130,38 @@ Check the score, `score_status` and evidence coverage when reading the results.
 
 #### Python API
 
-The Python API composes the same components and passes them to `compute()`.
-Run `python` from the repository root in the same terminal, then execute the example below.
+Compose an agent, dataset and scorer, run the experiment, then analyze the saved results.
 
 ![AlphaDiana functional interface: agent, dataset, environment, scorer, runner, and analysis composition.](docs/assets/alphadiana-interface.png)
 
-*Functional interface: experiment components and analysis outputs.*
+*Component composition and analysis workflow. Use the example below.*
+
+Run `python` from the repository root in the same terminal, then execute:
 
 ```python
 import alphadiana as ad
 
 agent = ad.agent(
-    "opencode", version="1.3.2", controller_mode="podman",
+    "opencode",
+    version="1.3.2",
+    controller_mode="podman",
     controller_image="localhost/alphadiana-opencode-podman:latest",
 )
 data = ad.dataset("MathArena/aime_2026", benchmark="aime", max_tasks=3)
 scorer = ad.scorer.create("numeric")
+runner = ad.runner(
+    run_id="aime_opencode_api",
+    num_samples=1,
+    task_retries=0,
+    strict_report=True,
+)
 
-artifacts = ad.runner(
-    run_id="aime_opencode_api", num_samples=1, task_retries=0, strict_report=True,
-).compute(agent=agent, data=data, scorer=scorer)
+artifacts = runner.compute(agent=agent, data=data, scorer=scorer)
 
 ad.analyzer(artifacts).export("figures/aime_opencode_api")
 ```
+
+OpenCode manages its own Podman controller, configured through `ad.agent(...)`.
 
 `compute()` saves scored attempts in `results/aime_opencode_api.jsonl` and returns artifact references. The export in `figures/aime_opencode_api/` contains the matching tables&nbsp;and&nbsp;figures.
 
@@ -156,7 +171,6 @@ ad.analyzer(artifacts).export("figures/aime_opencode_api")
 Set run controls such as `run_id`, `num_samples` and `task_retries` at the YAML top level or on `ad.runner(...)`. Use `agent`, `data`, `scorer` and optional `env` for components. Legacy `run`, `benchmark` and `sandbox` remain supported. Give each section one name: `data` or `benchmark`; `env`&nbsp;or&nbsp;`sandbox`.
 
 - Use `ad.scorer.create(...)`, an explicit harness `version=`, and `benchmark=` for hub datasets.
-- OpenCode manages its own Podman controller.
 - For supported harnesses, pass a separate `ad.environment(...)` to `ad.runner(env=...)`.
 
 [Full API guide: compose, reopen, rescore and extend →](docs/getting-started/python-api.md)
@@ -253,8 +267,8 @@ cd alphadiana/dashboard
 Open the frontend URL printed by the launcher. See [Dashboard](docs/dashboard.md) for production mode, data directories, and supported ROCK sandbox controls.
 
 <p align="center">
-  <img src="./docs/assets/dashboard_0.png" width="50%" alt="Dashboard: New Evaluation">
-  <img src="./docs/assets/dashboard_2.png" width="47%" alt="Dashboard: Results view">
+  <img src="./docs/assets/dashboard-create.png" width="50%" alt="Dashboard: New Evaluation">
+  <img src="./docs/assets/dashboard-results.png" width="47%" alt="Dashboard: Results view">
 </p>
 
 *Configure a run in New Evaluation (left) and inspect saved runs in the Results view (right). The dashboard connects run setup, monitoring, and result inspection.*
@@ -264,7 +278,7 @@ Open the frontend URL printed by the launcher. See [Dashboard](docs/dashboard.md
 |---|---|
 | **Run** an experiment | [Getting Started](docs/getting-started/README.md), [Configuration](docs/configuration/README.md), [Presets](configs/README.md) |
 | **Choose** a harness or benchmark | [Harnesses](docs/harnesses/README.md), [Benchmarks](docs/benchmarks/README.md) |
-| **Analyze** saved runs | [Python API](docs/getting-started/python-api.md), [Paper results](docs/results.md) |
+| **Analyze** saved runs | [Python API](docs/getting-started/python-api.md), [Analysis modules](alphadiana/analysis/README.md) |
 | **Extend** the system | [Architecture](docs/architecture/README.md), [Analysis modules](alphadiana/analysis/README.md), [Scripts](scripts/README.md) |
 
 <details>
@@ -300,8 +314,6 @@ alphadiana/
 scripts/
   setup/         # environment and dependency setup
   validation/    # preflight, smoke tests, and evaluator audits
-  action_audit/  # human action annotation and agreement
-  paper_analysis/ # archived paper inputs and plotting workflows
 tests/           # grouped by analysis, API, engine, harness, and benchmark
 configs/         # experiment configurations
 docs/            # guides, contracts, and documentation assets

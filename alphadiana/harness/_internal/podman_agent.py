@@ -35,6 +35,7 @@ FIELDS = frozenset(
         "context_window",
         "presence_penalty",
         "bash_timeout",
+        "max_turns",
         "reasoning",
         "candidate_root",
         "candidate_entry",
@@ -135,6 +136,10 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             raise ValueError("bash_timeout must be a positive integer below timeout")
         if runtime != "podman":
             raise ValueError("bash_timeout requires the Pi Podman image")
+    if "max_turns" in config and (
+        type(config["max_turns"]) is not int or config["max_turns"] < 1
+    ):
+        raise ValueError("max_turns must be a positive integer")
     if "system_prompt" in config and not isinstance(config["system_prompt"], str):
         raise ValueError("system_prompt must be a string")
     if "reasoning" in config and (

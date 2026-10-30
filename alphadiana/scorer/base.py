@@ -41,6 +41,14 @@ class Scorer(ABC):
         """
         pass
 
+    def teardown(self) -> None:
+        """Release resources owned by this scorer; safe to call more than once."""
+        pass
+
+    def validate_task(self, task) -> None:
+        """Check task-bound requirements before dispatching paid agent work."""
+        pass
+
     @abstractmethod
     def score(self, task, response) -> ScoreResult:
         """Score *response* against *task* and return a ScoreResult.
