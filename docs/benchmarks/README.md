@@ -25,6 +25,7 @@ Every loader emits `BenchmarkTask` instances defined in `alphadiana/benchmarks/b
 
 - **String** for text, multiple-choice, and patch benchmarks: `aime`, `gpqa_diamond`, `hle`, `mmmu_pro`, `imo_answerbench`, `custom`, and the SWE-bench patch.
 - **The literal string `"1"`** for `terminal_bench2`: the scorer compares `response.answer.strip() == "1"` against the reward observed by the verifier.
+- **Boolean `True`** for `liberopro` and `robocasa`: `native_episode` validates the simulator's completed outcome, rather than matching a planner's answer.
 
 ### Robust dataset loading
 
@@ -45,6 +46,8 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `evox_native` | `evox_native` | Pinned original verifier/catalog; isolated Python submission. |
 | `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
+| `liberopro` | `native_episode` | Published 16-cell catalog; Direct VLA task streams. |
+| `robocasa` | `native_episode` | RoboCasa365 target50 catalog; Direct VLA task streams. |
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
 
@@ -146,6 +149,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
+- [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
 
 ## Where results land
 

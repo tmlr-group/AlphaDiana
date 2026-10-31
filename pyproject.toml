@@ -56,6 +56,8 @@ where = ["."]
 include = ["alphadiana*"]
 
 [tool.setuptools.package-data]
+"alphadiana.benchmarks.robotics" = ["*.jsonl", "README.md"]
+"alphadiana.harness.direct_vla" = ["runtime_reference.json"]
 "alphadiana.harness" = ["skills/**/*", "skills/**/.claude-plugin/*.json"]
 "alphadiana.engine.native_runtime" = ["_linux_restrict.c", "README.md"]
 "alphadiana.benchmarks.evox" = ["README.md", "NOTICE.md"]

@@ -95,6 +95,17 @@ class ConfigValidator:
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "
                 f"got '{config.scorer_name}'"
             )
+        if config.benchmark_name in {"liberopro", "robocasa"}:
+            if config.scorer_name != "native_episode":
+                errors.append(
+                    f"benchmark '{config.benchmark_name}' must use scorer 'native_episode'; "
+                    f"got '{config.scorer_name}'"
+                )
+            if config.agent_name != "direct_vla":
+                errors.append(
+                    f"benchmark '{config.benchmark_name}' must use agent 'direct_vla'; "
+                    f"got '{config.agent_name}'"
+                )
         if config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS and not config.sandbox_name:
             errors.append(
                 f"benchmark '{config.benchmark_name}' requires a sandbox "
