@@ -1,0 +1,29 @@
+run_id: liberopro_direct
+agent:
+  name: direct_vla
+  version: "0.1"
+  config:
+    python_executable: "${LIBEROPRO_PYTHON}"
+    timeout: 1800
+    environment:
+      MUJOCO_GL: egl
+    policy:
+      host: 127.0.0.1
+      port: 8000
+      checkpoint: pi05_libero
+      runtime_version: "${LIBEROPRO_POLICY_VERSION}"
+benchmark:
+  name: liberopro
+  config:
+    suites: [libero_10_task]
+    task_indices: [0]
+    seed: 7
+    episodes: 1
+scorer:
+  name: native_episode
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+redo_all: true
+output_dir: results
+strict_report: true

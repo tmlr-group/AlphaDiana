@@ -55,7 +55,7 @@ These are the values the validator and registries accept. Unknown keys inside an
 | Block | Accepted `name` values |
 | --- | --- |
 | `agent.name` | See the complete [agent registry](../architecture/registries.md#agents), including native executors and task adapters |
-| `scorer.name` | `numeric`, `math_verify`, `exact_match`, `llm_judge`, `swe_bench`, `terminal_bench2`, `imo_verify` |
+| `scorer.name` | `numeric`, `math_verify`, `exact_match`, `llm_judge`, `swe_bench`, `terminal_bench2`, `imo_verify`, `native_episode` |
 | `env.name` | `null`, `local`, `rock`, `podman`, `swebench_container` |
 
 `env: null` is correct for `direct_llm` and for OpenCode controller modes that self-manage their runtime. ZeroClaw requires a live sandbox or its configured Podman runtime. ROCK-backed runs add a preflight that checks admin/proxy/redis reachability and port ownership before the run starts; non-ROCK runs skip it.

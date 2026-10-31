@@ -147,6 +147,7 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.hle.benchmark  # noqa: F401
     import alphadiana.benchmarks.imo.benchmark  # noqa: F401
     import alphadiana.benchmarks.mmmu_pro.benchmark  # noqa: F401
+    import alphadiana.benchmarks.robotics.benchmark  # noqa: F401
     import alphadiana.benchmarks.swe_bench.benchmark  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.benchmark  # noqa: F401
 
@@ -161,6 +162,7 @@ def load_builtin_agents() -> None:
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.harness.zeroclaw.terminal  # noqa: F401
     import alphadiana.harness.direct_llm.agent  # noqa: F401
+    import alphadiana.harness.direct_vla.agent  # noqa: F401
     import alphadiana.harness.pi.agent  # noqa: F401
     import alphadiana.harness.deepseek_harness.agent  # noqa: F401
     import alphadiana.harness.openclaw.agent  # noqa: F401
@@ -171,6 +173,7 @@ def load_builtin_agents() -> None:
 def load_builtin_agent_validators() -> None:
     """Load only adapters that expose config hooks without optional runtimes."""
     import alphadiana.harness.pi.harbor  # noqa: F401
+    import alphadiana.harness.direct_vla.agent  # noqa: F401
 
 
 def load_builtin_sandboxes() -> None:
@@ -189,6 +192,7 @@ def load_builtin_scorers() -> None:
     import alphadiana.scorer.exact_match  # noqa: F401
     import alphadiana.scorer.llm_judge  # noqa: F401
     import alphadiana.scorer.math_verify_scorer  # noqa: F401
+    import alphadiana.scorer.native_episode  # noqa: F401
     import alphadiana.scorer.numeric  # noqa: F401
 
 
