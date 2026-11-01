@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from types import SimpleNamespace
 from pathlib import Path
@@ -135,21 +136,46 @@ def pi_run(request):
     extension = None
     if "max_turns" in config:
         extension = home / f"turn-budget-{run_id}.mjs"
+        deadline_ms = min(
+            request.get("deadline_unix_ms", float("inf")),
+            (time.time() + config.get("timeout", 120)) * 1000,
+        )
+        training = config.get("training")
+        # Ephemeral context messages would violate native training capture's
+        # exact-prefix and tool-result contracts. Keep that path unchanged.
+        remind = training is None or not training.get("enabled", True)
         extension.write_text(
-            "import { writeFileSync } from 'node:fs';\n"
-            "export default function(pi) {\n"
-            "  let turns = 0;\n"
-            "  pi.on('turn_end', (event, ctx) => {\n"
-            "    turns += 1;\n"
-            "    if (turns >= " + str(config["max_turns"]) + " && "
-            "event.message?.stopReason === 'toolUse') {\n"
-            "      writeFileSync(" + json.dumps(str(budget_file)) + ", "
-            "JSON.stringify({max_turns: " + str(config["max_turns"]) + ", "
-            "completed_turns: turns, termination_reason: 'max_turns'}));\n"
-            "      ctx.abort();\n"
-            "    }\n"
-            "  });\n"
-            "}\n"
+            f"""import {{ writeFileSync }} from 'node:fs';
+export default function(pi) {{
+  const maxTurns = {config["max_turns"]};
+  const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
+  let turns = 0;
+  if ({json.dumps(remind)}) {{
+    pi.on('context', (event) => {{
+      const remaining = Math.max(0, maxTurns - turns);
+      const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+      const content = '[Diana runtime budget] Remaining assistant turns: ' + remaining +
+        ' (including this response). Remaining task time: ' + seconds +
+        ' seconds at request start. A turn includes the response and its tools. ' +
+        'Complete necessary tool work before the last turn. ' +
+        (remaining <= 1 ? 'This is your last turn: do not call tools. ' : '') +
+        'Deliver the final answer in the format required by the task, not plans ' +
+        'for future work. Files alone are not a final answer unless the task ' +
+        'explicitly requires file delivery. The hard turn limit and deadline remain unchanged.';
+      return {{messages: [...event.messages, {{role: 'user', content, timestamp: Date.now()}}]}};
+    }});
+  }}
+  pi.on('turn_end', (event, ctx) => {{
+    turns += 1;
+    if (turns >= maxTurns && event.message?.stopReason === 'toolUse') {{
+      writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{
+        max_turns: maxTurns, completed_turns: turns, termination_reason: 'max_turns'
+      }}));
+      ctx.abort();
+    }}
+  }});
+}}
+"""
         )
         command += ["--extension", str(extension)]
     # stdin prevents a task string from becoming a CLI option or @file argument.

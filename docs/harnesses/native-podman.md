@@ -49,7 +49,7 @@ scorer:
 ```
 
 Shared fields are image, model, api_base, api_key, system_prompt, timeout,
-max_tokens, reasoning, runtime (`podman` or `process`), training,
+max_tokens, max_turns, reasoning, runtime (`podman` or `process`), training,
 and the candidate fields below. Process mode adds the local paths documented below. `_execution_id` is reserved for the evaluator. Unsupported
 model reasoning settings fail in the native harness. DeepSeek uses its official
 `sdk-minimal` profile and `deepseek-official` adapter; an endpoint must implement
@@ -69,6 +69,24 @@ DeepSeek rejects these Pi-only settings.
   call gets this budget; a timed-out shell returns exit 124 to Pi, allowing the
   model to continue. GNU timeout sends TERM to the shell group, then KILL after
   five seconds if needed. The overall task deadline still applies.
+- `max_turns` is an optional positive integer; Hebe's bounded Pi presets use 20.
+  In Pi evaluation/Meta-Harness episodes, each model request receives one transient
+  reminder with remaining assistant turns (including the next response) and
+  remaining task seconds. Time includes runtime startup, generation and tools;
+  it is a snapshot, not a new per-request allowance. The last-turn reminder asks
+  for the required final deliverable without further tools. Reminders do not
+  accumulate in the session or create assistant turns. Keep the same budget
+  policy for baseline and candidates.
+  The existing hard cutoff is unchanged: after the last permitted tool-use turn,
+  Pi is aborted and reports `finish_reason=length`; no extra finalization call is
+  granted. A normal final answer on that turn still completes normally. A turn
+  limit cannot interrupt a long generation or tool call; the task deadline still
+  applies. Enabled native training retains its existing hard cutoff but receives
+  no transient reminders, preserving exact-prefix/token-capture validation.
+  `training.enabled: false` uses the evaluation behavior. DeepSeek retains its
+  existing step limit; these dynamic reminders are Pi-specific.
+  Podman users must rebuild/select an immutable image containing the updated
+  bridge; updating the host checkout or Hebe pin does not patch an existing image.
 
 No host credentials/configuration are discovered by the solvers.
 
@@ -173,7 +191,8 @@ To exercise an installed Pi executable in process mode:
 ```bash
 ALPHADIANA_PI_BIN=/absolute/path/to/pi \
   python -m pytest tests/harness/test_native_process.py \
-    tests/harness/test_pi_context_window.py tests/harness/test_pi_bash_timeout.py -q
+    tests/harness/test_pi_context_window.py tests/harness/test_pi_bash_timeout.py \
+    tests/harness/test_pi_turn_budget.py -q
 ```
 
 Put the executable's Node runtime on `PATH`. These process tests run the actual

@@ -257,6 +257,7 @@ class NativePodmanAgent(Agent):
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         started = time.monotonic()
         timeout = float(self.config.get("timeout", 120))
+        deadline_unix_ms = (time.time() + timeout) * 1000
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
@@ -366,6 +367,7 @@ class NativePodmanAgent(Agent):
                 "harness": self.name,
                 "problem": task.problem,
                 "config": request_config,
+                "deadline_unix_ms": deadline_unix_ms,
             }
             if capture is not None:
                 request.update(
