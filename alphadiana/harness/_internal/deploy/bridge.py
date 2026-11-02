@@ -52,7 +52,7 @@ def pi_run(request):
     global PHASE
     config = request["config"]
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
-    home.mkdir(parents=True)
+    home.mkdir(parents=True, exist_ok=True)
     model = {
         "id": config["model"],
         "name": config["model"],
@@ -64,11 +64,26 @@ def pi_run(request):
     }
     if "presence_penalty" in config:
         model["samplingParams"] = {"presence_penalty": config["presence_penalty"]}
-    settings = {}
+    if "model_compat" in config:
+        model["compat"] = config["model_compat"]
+    if "thinking_level_map" in config:
+        model["thinkingLevelMap"] = config["thinking_level_map"]
+    settings_path = home / "settings.json"
+    settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+    if not isinstance(settings, dict):
+        raise ValueError("Pi settings.json must contain an object")
     if "context_window" in config:
-        settings["compaction"] = pi_compaction_settings(
-            model["contextWindow"], model["maxTokens"]
+        settings.setdefault(
+            "compaction",
+            pi_compaction_settings(model["contextWindow"], model["maxTokens"]),
         )
+    if "thinking_budget" in config:
+        budgets = settings.setdefault("thinkingBudgets", {})
+        if not isinstance(budgets, dict):
+            raise ValueError("Pi settings.thinkingBudgets must contain an object")
+        # Pi reads xhigh's numeric budget from the high key, independently of effort.
+        level = "high" if config["reasoning"] == "xhigh" else config["reasoning"]
+        budgets[level] = config["thinking_budget"]
     if "bash_timeout" in config:
         if not Path("/usr/bin/timeout").is_file() or not Path("/bin/bash").is_file():
             raise ValueError("bash_timeout requires GNU timeout and bash in the image")
@@ -82,7 +97,7 @@ def pi_run(request):
         shell.chmod(0o700)
         settings["shellPath"] = str(shell)
     if settings:
-        (home / "settings.json").write_text(json.dumps(settings))
+        settings_path.write_text(json.dumps(settings))
     (home / "models.json").write_text(
         json.dumps(
             {
@@ -211,7 +226,8 @@ export default function(pi) {{
         PHASE = "plugin"
         raise ValueError("Pi extension failed to load")
     PHASE = "protocol"
-    events = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
+    # JSONL uses LF; splitlines() also splits legal Unicode inside JSON strings.
+    events = [json.loads(line) for line in process.stdout.split("\n") if line.strip()]
     messages = [
         event["message"] for event in events if event.get("type") == "message_end"
     ]
