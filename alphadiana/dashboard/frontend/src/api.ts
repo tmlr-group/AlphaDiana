@@ -1,4 +1,5 @@
 import type { RunSummary, RunDetail, TaskResult, CompareRunEntry, CreateJobRequest, JobStatus, SandboxInfo, DeployJob, DeployAndRunRequest } from './types';
+import type { AnalysisJob, AnalysisOutputs, CreateAnalysisRequest } from './types';
 
 const BASE = '/api';
 
@@ -8,13 +9,43 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     const body = await res.text();
     let msg = `API error ${res.status}`;
     try {
-      msg = JSON.parse(body).detail ?? msg;
+      const detail: unknown = JSON.parse(body).detail;
+      if (typeof detail === 'string') msg = detail;
+      else if (Array.isArray(detail)) msg = detail.map((item) => item.msg ?? JSON.stringify(item)).join('; ');
     } catch {
       if (body) msg = body;
     }
     throw new Error(msg);
   }
   return res.json();
+}
+
+export function listAnalyses(): Promise<AnalysisJob[]> {
+  return fetchJson(`${BASE}/analyses`);
+}
+
+export function createAnalysis(request: CreateAnalysisRequest): Promise<AnalysisJob> {
+  return fetchJson(`${BASE}/analyses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+}
+
+export function getAnalysis(jobId: string): Promise<AnalysisJob> {
+  return fetchJson(`${BASE}/analyses/${encodeURIComponent(jobId)}`);
+}
+
+export function getAnalysisOutputs(jobId: string): Promise<AnalysisOutputs> {
+  return fetchJson(`${BASE}/analyses/${encodeURIComponent(jobId)}/outputs`);
+}
+
+export function analysisFileUrl(jobId: string, name: string, download = false): string {
+  return `${BASE}/analyses/${encodeURIComponent(jobId)}/files/${encodeURIComponent(name)}${download ? '?download=true' : ''}`;
+}
+
+export function analysisDownloadUrl(jobId: string): string {
+  return `${BASE}/analyses/${encodeURIComponent(jobId)}/download`;
 }
 
 export function listRuns(): Promise<RunSummary[]> {

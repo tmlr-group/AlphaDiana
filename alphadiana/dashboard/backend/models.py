@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RunSummaryResponse(BaseModel):
@@ -71,6 +71,48 @@ class CompareRunEntry(BaseModel):
     run_id: str
     summary: RunSummaryResponse
     results_by_task: dict[str, TaskResult]
+
+
+class CreateAnalysisRequest(BaseModel):
+    """Saved inputs and export options; annotations require explicit consent."""
+
+    model_config = ConfigDict(extra="forbid")
+    run_ids: list[str] = Field(min_length=1, max_length=50)
+    formats: list[Literal["png", "svg", "pdf"]] = Field(
+        default_factory=lambda: ["png", "svg"], min_length=1
+    )
+    judge: bool = False
+    model: str | None = None
+    base_url: str | None = None
+
+    @model_validator(mode="after")
+    def validate_options(self):
+        if len(set(self.run_ids)) != len(self.run_ids):
+            raise ValueError("Select each run only once")
+        if any(
+            not run or run in {".", ".."} or "/" in run or "\\" in run
+            for run in self.run_ids
+        ):
+            raise ValueError("Run IDs must be saved-run names, not paths")
+        if len(set(self.formats)) != len(self.formats):
+            raise ValueError("Select each format only once")
+        if not self.judge and (self.model is not None or self.base_url is not None):
+            raise ValueError("Model settings require judge=true")
+        return self
+
+
+class AnalysisJobStatus(BaseModel):
+    job_id: str
+    request: CreateAnalysisRequest
+    status: Literal["pending", "running", "completed", "failed", "interrupted"]
+    phase: str
+    created_at: str
+    error: str | None = None
+
+
+class AnalysisOutputFile(BaseModel):
+    name: str
+    size_bytes: int
 
 
 # --- Job management models ---
