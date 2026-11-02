@@ -72,6 +72,12 @@ def pi_run(request):
     settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
     if not isinstance(settings, dict):
         raise ValueError("Pi settings.json must contain an object")
+    # Buffered tool arguments can leave an otherwise healthy local model stream
+    # silent longer than Pi's default idle timeout. The owner task deadline still
+    # bounds execution; do not introduce a shorter hidden transport deadline.
+    settings.setdefault(
+        "httpIdleTimeoutMs", max(1, int(config.get("timeout", 120) * 1000))
+    )
     if "context_window" in config:
         settings.setdefault(
             "compaction",

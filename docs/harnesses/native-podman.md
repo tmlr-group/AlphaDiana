@@ -142,6 +142,12 @@ reminder does not replace the configured thinking budget, completion ceiling or
 hard turn cutoff. Verify the provider request and rebuilt image when combining
 these controls; separate configuration tests do not establish deployment parity.
 
+In a fresh runtime the bridge also sets Pi's HTTP idle timeout from the task
+`timeout`, retaining any explicit existing Pi setting. This avoids an unrelated
+five-minute idle cutoff while a provider buffers tool arguments. The owner task
+deadline and subprocess timeout remain in force; this grants no extra turns,
+tokens or task time.
+
 Both process and Podman runtimes use this configuration path. For Podman, rebuild
 and explicitly select an immutable image containing the updated bridge; changing
 the host package does not update an existing image. No model, GPU, or endpoint
