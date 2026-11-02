@@ -250,13 +250,12 @@ AlphaDiana connects experiment setup, execution and analysis through four stages
 
 [Architecture →](docs/architecture/README.md)
 
-<!-- Temporarily hidden until the dashboard includes analyze content and interactions.
 ## Dashboard
 
-The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and compare saved runs. From the repository root, with your Python environment active:
+The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. From the repository root, with your Python environment active:
 
 ```bash
-pip install -e '.[dashboard]'
+pip install -e '.[dashboard,analysis]'
 cd alphadiana/dashboard/frontend
 npm install
 cd ../../..
@@ -272,7 +271,6 @@ Open the frontend URL printed by the launcher. See [Dashboard](docs/dashboard.md
 </p>
 
 *Configure a run in New Evaluation (left) and inspect saved runs in the Results view (right). The dashboard connects run setup, monitoring, and result inspection.*
--->
 
 | I want to… | Start here |
 |---|---|

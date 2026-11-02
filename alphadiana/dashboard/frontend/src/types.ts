@@ -147,3 +147,34 @@ export interface DeployAndRunRequest {
   num_samples?: number;
   metadata?: Record<string, unknown>;
 }
+
+export interface CreateAnalysisRequest {
+  run_ids: string[];
+  formats: ('png' | 'svg' | 'pdf')[];
+  judge: boolean;
+  model?: string;
+  base_url?: string;
+}
+
+export interface AnalysisJob {
+  job_id: string;
+  request: CreateAnalysisRequest;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'interrupted';
+  phase: string;
+  created_at: string;
+  error: string | null;
+}
+
+export interface AnalysisOutputs {
+  report: {
+    schema_version: number;
+    sources: { path: string; sha256: string }[];
+    analyses: Record<string, {
+      tables: Record<string, Record<string, unknown>[]>;
+      figures: { name: string; title: string }[];
+      coverage: Record<string, unknown>;
+    }>;
+  };
+  files: { name: string; size_bytes: number }[];
+  skipped: { figure: string; reason: string }[];
+}
