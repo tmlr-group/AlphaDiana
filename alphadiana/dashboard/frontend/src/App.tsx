@@ -4,12 +4,14 @@ import {
   DashboardOutlined,
   ExperimentOutlined,
   PlusCircleOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons';
 import RunsListPage from './pages/RunsListPage';
 import RunDetailPage from './pages/RunDetailPage';
 import ComparePage from './pages/ComparePage';
 import JobsPage from './pages/JobsPage';
 import NewJobPage from './pages/NewJobPage';
+import AnalysisPage from './pages/AnalysisPage';
 
 const { Header, Content } = Layout;
 
@@ -21,6 +23,8 @@ function NavHeader() {
     ? '/jobs/new'
     : location.pathname.startsWith('/jobs')
     ? '/jobs'
+    : location.pathname.startsWith('/analysis')
+    ? '/analysis'
     : '/';
 
   return (
@@ -61,6 +65,7 @@ function NavHeader() {
         }}
         items={[
           { key: '/', icon: <DashboardOutlined />, label: 'Results' },
+          { key: '/analysis', icon: <BarChartOutlined />, label: 'Analyze' },
           { key: '/jobs', icon: <ExperimentOutlined />, label: 'Jobs' },
           { key: '/jobs/new', icon: <PlusCircleOutlined />, label: 'New Eval' },
         ]}
@@ -97,6 +102,7 @@ export default function App() {
               <Route path="/" element={<RunsListPage />} />
               <Route path="/runs/:runId" element={<RunDetailPage />} />
               <Route path="/compare" element={<ComparePage />} />
+              <Route path="/analysis" element={<AnalysisPage />} />
               <Route path="/jobs" element={<JobsPage />} />
               <Route path="/jobs/new" element={<NewJobPage />} />
             </Routes>
