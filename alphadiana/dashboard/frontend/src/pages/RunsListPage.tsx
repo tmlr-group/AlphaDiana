@@ -334,6 +334,16 @@ export default function RunsListPage() {
               </Button>
             </Popconfirm>
             <Button
+              disabled={selectedKeys.length === 0}
+              onClick={() => {
+                const params = new URLSearchParams();
+                selectedKeys.forEach((id) => params.append('run', id));
+                navigate(`/analysis?${params}`);
+              }}
+            >
+              Analyze ({selectedKeys.length})
+            </Button>
+            <Button
               type="primary"
               disabled={selectedKeys.length < 2}
               onClick={() =>
