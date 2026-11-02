@@ -23,6 +23,9 @@ from alphadiana.harness._internal.native_process import (
 
 IMAGE = re.compile(r"(?:sha256:|[^\s]+@sha256:)[0-9a-f]{64}$")
 AGENTS = frozenset({"pi", "deepseek_harness"})
+PI_THINKING_LEVELS = frozenset(
+    {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+)
 FIELDS = frozenset(
     {
         "image",
@@ -33,6 +36,9 @@ FIELDS = frozenset(
         "timeout",
         "max_tokens",
         "context_window",
+        "model_compat",
+        "thinking_budget",
+        "thinking_level_map",
         "presence_penalty",
         "bash_timeout",
         "max_turns",
@@ -114,7 +120,14 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
         type(config["max_tokens"]) is not int or config["max_tokens"] < 1
     ):
         raise ValueError("max_tokens must be a positive integer")
-    for field in ("context_window", "presence_penalty", "bash_timeout"):
+    for field in (
+        "context_window",
+        "presence_penalty",
+        "bash_timeout",
+        "model_compat",
+        "thinking_budget",
+        "thinking_level_map",
+    ):
         if harness != "pi" and field in config:
             raise ValueError(f"{field} is supported only by Pi")
     if harness == "pi":
@@ -129,7 +142,9 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             or not math.isfinite(penalty)
             or not -2 <= penalty <= 2
         ):
-            raise ValueError("presence_penalty must be a finite number between -2 and 2")
+            raise ValueError(
+                "presence_penalty must be a finite number between -2 and 2"
+            )
     if "bash_timeout" in config:
         budget = config["bash_timeout"]
         if type(budget) is not int or not 0 < budget < timeout:
@@ -148,6 +163,8 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
         raise ValueError("reasoning must be a nonempty string")
     if "reasoning" in config and "training" in config:
         raise ValueError("reasoning and training cannot be enabled together")
+    if harness == "pi":
+        _validate_pi_thinking(config)
     if "training" in config:
         # Keep the optional HTTP client and training contract out of ordinary
         # native imports.  Native SFT/GRPO runs opt in explicitly and require
@@ -181,6 +198,117 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             or tree_digest(root) != config["candidate_digest"]
         ):
             raise ValueError("Candidate content identity differs")
+
+
+def _validate_pi_thinking(config: dict) -> None:
+    """Validate Pi-native model mappings before starting a process or container."""
+    level = config.get("reasoning")
+    if level is not None and level not in PI_THINKING_LEVELS:
+        raise ValueError("Unknown Pi reasoning level")
+    mapping = config.get("thinking_level_map", {})
+    if (
+        not isinstance(mapping, dict)
+        or set(mapping) - PI_THINKING_LEVELS
+        or any(
+            v is not None and (not isinstance(v, str) or not v)
+            for v in mapping.values()
+        )
+    ):
+        raise ValueError("thinking_level_map must map known levels to strings or null")
+    if level in mapping and mapping[level] is None:
+        raise ValueError("Requested reasoning level is disabled by thinking_level_map")
+
+    compat = config.get("model_compat", {})
+    if not isinstance(compat, dict) or set(compat) - {
+        "supportsDeveloperRole",
+        "supportsReasoningEffort",
+        "thinkingFormat",
+        "chatTemplateKwargs",
+        "thinkingTokenBudgetField",
+    }:
+        raise ValueError("Unsupported model_compat settings")
+    for key in ("supportsDeveloperRole", "supportsReasoningEffort"):
+        if key in compat and type(compat[key]) is not bool:
+            raise ValueError(f"model_compat.{key} must be boolean")
+    if "thinkingFormat" in compat and (
+        not isinstance(compat["thinkingFormat"], str)
+        or compat["thinkingFormat"] not in {"qwen-chat-template", "chat-template"}
+    ):
+        raise ValueError("Unsupported model_compat.thinkingFormat")
+    if "chatTemplateKwargs" in compat:
+        kwargs = compat["chatTemplateKwargs"]
+        if compat.get("thinkingFormat") != "chat-template" or not isinstance(
+            kwargs, dict
+        ):
+            raise ValueError(
+                "chatTemplateKwargs requires a mapping and thinkingFormat=chat-template"
+            )
+        for key, value in kwargs.items():
+            if not isinstance(key, str):
+                raise ValueError("chatTemplateKwargs keys must be strings")
+            if isinstance(value, dict):
+                if (
+                    set(value) - {"$var", "omitWhenOff"}
+                    or not isinstance(value.get("$var"), str)
+                    or value["$var"] not in {"thinking.enabled", "thinking.effort"}
+                    or (
+                        "omitWhenOff" in value
+                        and type(value["omitWhenOff"]) is not bool
+                    )
+                ):
+                    raise ValueError("Unsupported chatTemplateKwargs variable")
+            elif not isinstance(value, (str, bool, int, float, type(None))) or (
+                isinstance(value, float) and not math.isfinite(value)
+            ):
+                raise ValueError(
+                    "chatTemplateKwargs values must be finite scalars or variables"
+                )
+    if "thinkingTokenBudgetField" in compat:
+        field = compat["thinkingTokenBudgetField"]
+        if (
+            not isinstance(field, str)
+            or not field.isidentifier()
+            or field
+            in {
+                "model",
+                "messages",
+                "max_tokens",
+                "max_completion_tokens",
+                "reasoning_effort",
+                "chat_template_kwargs",
+                "tools",
+                "tool_choice",
+                "stream",
+                "stream_options",
+                "temperature",
+                "top_p",
+                "top_k",
+                "min_p",
+                "presence_penalty",
+                "frequency_penalty",
+                "stop",
+                "seed",
+                "n",
+                "logprobs",
+                "top_logprobs",
+                "response_format",
+            }
+        ):
+            raise ValueError(
+                "thinkingTokenBudgetField must name a non-conflicting request field"
+            )
+    if "thinking_budget" in config:
+        budget = config["thinking_budget"]
+        if type(budget) is not int or not 0 < budget < config.get("max_tokens", 4096):
+            raise ValueError(
+                "thinking_budget must be positive and leave final-output token space"
+            )
+        if level is None or level == "off":
+            raise ValueError("thinking_budget requires an enabled reasoning level")
+        if not compat.get("thinkingTokenBudgetField"):
+            raise ValueError(
+                "thinking_budget requires an explicit model_compat budget mapping"
+            )
 
 
 def remove_container(cli: PodmanCLI, container: str) -> None:
@@ -257,6 +385,7 @@ class NativePodmanAgent(Agent):
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         started = time.monotonic()
         timeout = float(self.config.get("timeout", 120))
+        deadline_unix_ms = (time.time() + timeout) * 1000
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
@@ -366,6 +495,7 @@ class NativePodmanAgent(Agent):
                 "harness": self.name,
                 "problem": task.problem,
                 "config": request_config,
+                "deadline_unix_ms": deadline_unix_ms,
             }
             if capture is not None:
                 request.update(

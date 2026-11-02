@@ -192,8 +192,9 @@ class Harness:
         assert options["dsh_home"] == str(Path(os.environ["HOME"]) / "dsh-home")
     def __enter__(self): return self
     def __exit__(self, *args): pass
-    def run(self, problem, session_id):
+    def run(self, problem, session_id, on_notification):
         assert problem == "task"
+        assert callable(on_notification)
         return SimpleNamespace(final_response="answer", finish_reason="stop", events=[])
 module=types.ModuleType("deepseek_harness")
 module.DeepSeekHarness=Harness
