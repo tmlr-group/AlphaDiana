@@ -8,6 +8,8 @@ import io
 import json
 import os
 import signal
+import subprocess
+import sys
 import time
 import zipfile
 
@@ -226,6 +228,91 @@ def test_worker_crash_and_shutdown_are_visible(dashboard, tmp_path, monkeypatch)
     jobs.close()
     assert jobs.get(second.job_id).status == "interrupted"
     assert AnalysisJobs(tmp_path).get(second.job_id).status == "interrupted"
+
+
+@pytest.mark.parametrize("stage", ["startup", "computing"])
+def test_abrupt_backend_exit_stops_worker_before_resubmission(tmp_path, stage):
+    """Exercise the real worker entry point, inherited lock and parent pipe."""
+    saved_run(tmp_path)
+    ready = tmp_path / "ready"
+    release = tmp_path / "release"
+    identity = tmp_path / "owner.json"
+    # Block locally before entry or inside computation; no judge or GPU runs.
+    worker_code = f"""
+import runpy, time
+from pathlib import Path
+import alphadiana.analysis.pipeline as pipeline
+ready, release = Path({str(ready)!r}), Path({str(release)!r})
+def compute(self):
+    ready.touch()
+    time.sleep(120)
+pipeline.Analyzer.compute = compute
+if {stage!r} == 'startup':
+    ready.touch()
+    while not release.exists():
+        time.sleep(0.01)
+runpy.run_module('alphadiana.dashboard.backend.analysis_jobs', run_name='__main__')
+"""
+    owner_code = f"""
+import json, subprocess, time
+from pathlib import Path
+from alphadiana.dashboard.backend.analysis_jobs import AnalysisJobs
+from alphadiana.dashboard.backend.models import CreateAnalysisRequest
+popen = subprocess.Popen
+def worker(args, **kwargs):
+    return popen([args[0], '-c', {worker_code!r}, *args[3:]], **kwargs)
+subprocess.Popen = worker
+jobs = AnalysisJobs({str(tmp_path)!r})
+job = jobs.create(CreateAnalysisRequest(run_ids=['run']))
+Path({str(identity)!r}).write_text(json.dumps({{'job_id': job.job_id, 'pid': jobs._processes[job.job_id].pid}}))
+time.sleep(120)
+"""
+    owner = subprocess.Popen([sys.executable, "-c", owner_code])
+    restarted = None
+    worker_pid = None
+    try:
+        deadline = time.monotonic() + 15
+        while not (identity.exists() and ready.exists()):
+            assert owner.poll() is None, "Backend fixture exited before worker startup"
+            assert time.monotonic() < deadline, "Worker did not reach its checkpoint"
+            time.sleep(0.02)
+        info = json.loads(identity.read_text())
+        worker_pid = info["pid"]
+        restarted = AnalysisJobs(tmp_path)
+        assert restarted.get(info["job_id"]).status in {"pending", "running"}
+        with pytest.raises(RuntimeError, match="already running"):
+            restarted.create(CreateAnalysisRequest(run_ids=["run"]))
+
+        owner.kill()  # No graceful shutdown or jobs.close().
+        owner.wait(timeout=5)
+        if stage == "startup":
+            # The old worker still holds the slot before its parent watcher starts.
+            with pytest.raises(RuntimeError, match="already running"):
+                restarted.create(CreateAnalysisRequest(run_ids=["run"]))
+            release.touch()
+        deadline = time.monotonic() + 10
+        while restarted.get(info["job_id"]).status != "interrupted":
+            assert time.monotonic() < deadline, "Orphan worker did not release its slot"
+            time.sleep(0.02)
+        # Recovery means the inherited lock was released by worker termination.
+        new = restarted.create(CreateAnalysisRequest(run_ids=["run"], formats=["svg"]))
+        deadline = time.monotonic() + 30
+        while restarted.get(new.job_id).status in {"pending", "running"}:
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        assert restarted.get(new.job_id).status == "completed"
+        assert restarted.get(info["job_id"]).status == "interrupted"
+    finally:
+        if owner.poll() is None:
+            owner.kill()
+        owner.wait(timeout=5)
+        if worker_pid is not None:
+            try:
+                os.killpg(worker_pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if restarted is not None:
+            restarted.close()
 
 
 @pytest.mark.parametrize("valid_response", [True, False])

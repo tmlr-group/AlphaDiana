@@ -157,9 +157,12 @@ unfinished outputs returns HTTP 409. Invalid judge configuration returns HTTP
 
 Analysis metadata and exports live under `results/.analyses/{job_id}/`. Each
 analysis runs in its own subprocess; one job runs at a time. Server shutdown
-stops its worker, and interrupted jobs remain visible for resubmission. Use one
-backend process per results directory. On restart, unfinished jobs become
-`interrupted`; completed reports and downloads remain available.
+stops its worker. If the backend exits abruptly, closing its parent pipe also
+stops the worker. An inherited file lock prevents another analysis from starting
+until the old worker exits. Interrupted jobs remain visible for resubmission.
+Use one backend process per results directory. On restart, unfinished jobs become
+`interrupted` after the old worker releases its slot; completed reports and
+downloads remain available. The dashboard extra requires Pydantic 2.
 
 ### Implementation ownership
 
