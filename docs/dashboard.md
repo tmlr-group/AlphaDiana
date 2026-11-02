@@ -100,7 +100,14 @@ recompute measurements in the browser or modify saved evidence.
 
 Missing logprobs, absent usage, suppressed entropy bins, and missing annotation
 traces remain visible in coverage. Unavailable table values read **Unavailable**.
-Figures without applicable observations show a reason. Empty inputs, malformed
+Figures without applicable observations are grouped in **Unavailable figures**
+with reasons and next steps. Runs without saved token probabilities show a
+neutral explanation that entropy needs logprob capture. Available performance
+and resource figures remain visible. Existing trajectories cannot recover token
+probabilities; use a provider and harness that support logprob capture for a new
+run. See [Logprob capture setup](./architecture/observability.md).
+
+Empty inputs, malformed
 records, missing declared sidecars, worker exits, and annotation errors produce
 a failed job with an error message. Partial exports are unavailable. A measured
 zero remains a numeric zero.
