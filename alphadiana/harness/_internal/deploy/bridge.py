@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from types import SimpleNamespace
 from pathlib import Path
@@ -51,7 +52,7 @@ def pi_run(request):
     global PHASE
     config = request["config"]
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
-    home.mkdir(parents=True)
+    home.mkdir(parents=True, exist_ok=True)
     model = {
         "id": config["model"],
         "name": config["model"],
@@ -63,11 +64,32 @@ def pi_run(request):
     }
     if "presence_penalty" in config:
         model["samplingParams"] = {"presence_penalty": config["presence_penalty"]}
-    settings = {}
+    if "model_compat" in config:
+        model["compat"] = config["model_compat"]
+    if "thinking_level_map" in config:
+        model["thinkingLevelMap"] = config["thinking_level_map"]
+    settings_path = home / "settings.json"
+    settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+    if not isinstance(settings, dict):
+        raise ValueError("Pi settings.json must contain an object")
+    # Buffered tool arguments can leave an otherwise healthy local model stream
+    # silent longer than Pi's default idle timeout. The owner task deadline still
+    # bounds execution; do not introduce a shorter hidden transport deadline.
+    settings.setdefault(
+        "httpIdleTimeoutMs", max(1, int(config.get("timeout", 120) * 1000))
+    )
     if "context_window" in config:
-        settings["compaction"] = pi_compaction_settings(
-            model["contextWindow"], model["maxTokens"]
+        settings.setdefault(
+            "compaction",
+            pi_compaction_settings(model["contextWindow"], model["maxTokens"]),
         )
+    if "thinking_budget" in config:
+        budgets = settings.setdefault("thinkingBudgets", {})
+        if not isinstance(budgets, dict):
+            raise ValueError("Pi settings.thinkingBudgets must contain an object")
+        # Pi reads xhigh's numeric budget from the high key, independently of effort.
+        level = "high" if config["reasoning"] == "xhigh" else config["reasoning"]
+        budgets[level] = config["thinking_budget"]
     if "bash_timeout" in config:
         if not Path("/usr/bin/timeout").is_file() or not Path("/bin/bash").is_file():
             raise ValueError("bash_timeout requires GNU timeout and bash in the image")
@@ -81,7 +103,7 @@ def pi_run(request):
         shell.chmod(0o700)
         settings["shellPath"] = str(shell)
     if settings:
-        (home / "settings.json").write_text(json.dumps(settings))
+        settings_path.write_text(json.dumps(settings))
     (home / "models.json").write_text(
         json.dumps(
             {
@@ -135,21 +157,46 @@ def pi_run(request):
     extension = None
     if "max_turns" in config:
         extension = home / f"turn-budget-{run_id}.mjs"
+        deadline_ms = min(
+            request.get("deadline_unix_ms", float("inf")),
+            (time.time() + config.get("timeout", 120)) * 1000,
+        )
+        training = config.get("training")
+        # Ephemeral context messages would violate native training capture's
+        # exact-prefix and tool-result contracts. Keep that path unchanged.
+        remind = training is None or not training.get("enabled", True)
         extension.write_text(
-            "import { writeFileSync } from 'node:fs';\n"
-            "export default function(pi) {\n"
-            "  let turns = 0;\n"
-            "  pi.on('turn_end', (event, ctx) => {\n"
-            "    turns += 1;\n"
-            "    if (turns >= " + str(config["max_turns"]) + " && "
-            "event.message?.stopReason === 'toolUse') {\n"
-            "      writeFileSync(" + json.dumps(str(budget_file)) + ", "
-            "JSON.stringify({max_turns: " + str(config["max_turns"]) + ", "
-            "completed_turns: turns, termination_reason: 'max_turns'}));\n"
-            "      ctx.abort();\n"
-            "    }\n"
-            "  });\n"
-            "}\n"
+            f"""import {{ writeFileSync }} from 'node:fs';
+export default function(pi) {{
+  const maxTurns = {config["max_turns"]};
+  const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
+  let turns = 0;
+  if ({json.dumps(remind)}) {{
+    pi.on('context', (event) => {{
+      const remaining = Math.max(0, maxTurns - turns);
+      const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+      const content = '[Diana runtime budget] Remaining assistant turns: ' + remaining +
+        ' (including this response). Remaining task time: ' + seconds +
+        ' seconds at request start. A turn includes the response and its tools. ' +
+        'Complete necessary tool work before the last turn. ' +
+        (remaining <= 1 ? 'This is your last turn: do not call tools. ' : '') +
+        'Deliver the final answer in the format required by the task, not plans ' +
+        'for future work. Files alone are not a final answer unless the task ' +
+        'explicitly requires file delivery. The hard turn limit and deadline remain unchanged.';
+      return {{messages: [...event.messages, {{role: 'user', content, timestamp: Date.now()}}]}};
+    }});
+  }}
+  pi.on('turn_end', (event, ctx) => {{
+    turns += 1;
+    if (turns >= maxTurns && event.message?.stopReason === 'toolUse') {{
+      writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{
+        max_turns: maxTurns, completed_turns: turns, termination_reason: 'max_turns'
+      }}));
+      ctx.abort();
+    }}
+  }});
+}}
+"""
         )
         command += ["--extension", str(extension)]
     # stdin prevents a task string from becoming a CLI option or @file argument.
@@ -185,7 +232,8 @@ def pi_run(request):
         PHASE = "plugin"
         raise ValueError("Pi extension failed to load")
     PHASE = "protocol"
-    events = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
+    # JSONL uses LF; splitlines() also splits legal Unicode inside JSON strings.
+    events = [json.loads(line) for line in process.stdout.split("\n") if line.strip()]
     messages = [
         event["message"] for event in events if event.get("type") == "message_end"
     ]
