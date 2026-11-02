@@ -166,6 +166,43 @@ def test_bridge_merges_settings_without_changing_config(tmp_path, monkeypatch, l
     assert config == before
 
 
+@pytest.mark.parametrize("timeout", [0.0001, 120, 3600])
+@pytest.mark.parametrize("existing_idle", [None, 500])
+def test_pi_transport_respects_existing_settings_or_task_timeout(
+    tmp_path, monkeypatch, timeout, existing_idle
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    home = tmp_path / ".pi/agent"
+    home.mkdir(parents=True)
+    if existing_idle is not None:
+        (home / "settings.json").write_text(json.dumps({"httpIdleTimeoutMs": existing_idle}))
+
+    def native(command, **kwargs):
+        settings = json.loads((home / "settings.json").read_text())
+        expected = existing_idle if existing_idle is not None else max(1, int(timeout * 1000))
+        assert settings["httpIdleTimeoutMs"] == expected
+        assert kwargs["timeout"] == timeout
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "4"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    assert (
+        bridge.pi_run({"config": configuration(timeout=timeout), "problem": "fixture"})["answer"]
+        == "4"
+    )
+
+
 @pytest.mark.parametrize("settings", [[], {"thinkingBudgets": []}])
 def test_malformed_existing_settings_fail_before_launch(tmp_path, monkeypatch, settings):
     monkeypatch.setenv("HOME", str(tmp_path))
