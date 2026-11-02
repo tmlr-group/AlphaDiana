@@ -8,6 +8,7 @@ atomic so polling cannot observe partially written JSON.
 from __future__ import annotations
 
 import json
+import fcntl
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import threading
 from datetime import datetime, timezone
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -67,15 +69,18 @@ class AnalysisJobs:
         self.root = self.results / ".analyses"
         self._processes: dict[str, subprocess.Popen] = {}
         self._lock = threading.RLock()
-        # A previous server's worker cannot be resumed by a new server.
+        # Recover only after the previous worker has released its slot.
         for path in self.root.glob("*/status.json"):
-            job = _read(path.parent)
-            if job.status in _ACTIVE:
-                job.status, job.phase = "interrupted", "interrupted"
-                job.error = (
-                    "Dashboard restarted during analysis. Submit a new analysis."
-                )
-                _save(path.parent, job)
+            self.get(path.parent.name)
+
+    @contextmanager
+    def _worker_slot(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        with (self.root / "worker.lock").open("a") as slot:
+            fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Close our descriptor without LOCK_UN: the worker inherits this
+            # open file description and must retain the lock until it exits.
+            yield slot
 
     def _directory(self, job_id: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{32}", job_id):
@@ -93,12 +98,26 @@ class AnalysisJobs:
             job = _read(directory)
             if process is not None and exit_code is not None:
                 del self._processes[job_id]
+                if process.stdin is not None:
+                    process.stdin.close()
                 if job.status in _ACTIVE:
                     job.status, job.phase = "failed", "failed"
                     job.error = (
                         f"Analysis worker exited without outputs (exit {exit_code})."
                     )
                     _save(directory, job)
+            elif process is None and job.status in _ACTIVE:
+                try:
+                    with self._worker_slot():
+                        job = _read(directory)
+                        if job.status in _ACTIVE:
+                            job.status, job.phase = "interrupted", "interrupted"
+                            job.error = "Dashboard restarted during analysis. Submit a new analysis."
+                            _save(directory, job)
+                except BlockingIOError:
+                    # A surviving worker still owns the slot. Its parent pipe
+                    # will close on backend exit; until then keep it active.
+                    pass
             return job
 
     def list(self) -> list[AnalysisJobStatus]:
@@ -124,29 +143,40 @@ class AnalysisJobs:
                 raise ValueError(
                     "Install analysis dependencies: pip install -e '.[dashboard,analysis]'"
                 )
-            job = AnalysisJobStatus(
-                job_id=uuid4().hex,
-                request=request,
-                status="pending",
-                phase="pending",
-                created_at=datetime.now(timezone.utc).isoformat(),
-            )
-            directory = self.root / job.job_id
-            directory.mkdir(parents=True)
-            _save(directory, job)
             try:
-                with (directory / "worker.log").open("w") as log:
-                    self._processes[job.job_id] = subprocess.Popen(
-                        [sys.executable, "-m", __name__, str(self.results), job.job_id],
-                        cwd=Path(__file__).resolve().parents[3],
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        start_new_session=True,
-                    )
-            except OSError as exc:
-                job.status, job.phase, job.error = "failed", "failed", str(exc)
-                _save(directory, job)
-            return job
+                with self._worker_slot() as slot:
+                    return self._start(request, slot.fileno())
+            except BlockingIOError as exc:
+                raise RuntimeError(
+                    "An analysis is already running. Wait for it to finish."
+                ) from exc
+
+    def _start(self, request: CreateAnalysisRequest, slot_fd: int) -> AnalysisJobStatus:
+        job = AnalysisJobStatus(
+            job_id=uuid4().hex,
+            request=request,
+            status="pending",
+            phase="pending",
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        directory = self.root / job.job_id
+        directory.mkdir(parents=True)
+        _save(directory, job)
+        try:
+            with (directory / "worker.log").open("w") as log:
+                self._processes[job.job_id] = subprocess.Popen(
+                    [sys.executable, "-m", __name__, str(self.results), job.job_id],
+                    cwd=Path(__file__).resolve().parents[3],
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.PIPE,
+                    pass_fds=(slot_fd,),
+                    start_new_session=True,
+                )
+        except OSError as exc:
+            job.status, job.phase, job.error = "failed", "failed", str(exc)
+            _save(directory, job)
+        return job
 
     def _completed_directory(self, job_id: str) -> Path:
         if self.get(job_id).status != "completed":
@@ -178,13 +208,17 @@ class AnalysisJobs:
         with self._lock:
             for job_id, process in list(self._processes.items()):
                 if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGTERM)
                     try:
                         process.wait(timeout=5)
                     except subprocess.TimeoutExpired:
-                        os.killpg(process.pid, signal.SIGKILL)
+                        with suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGKILL)
                         process.wait()
                 directory = self._directory(job_id)
+                if process.stdin is not None:
+                    process.stdin.close()
                 job = _read(directory)
                 if job.status in _ACTIVE:
                     job.status, job.phase = "interrupted", "interrupted"
@@ -231,5 +265,16 @@ def _run(results: Path, job_id: str) -> int:
         return 1
 
 
+def _watch_parent() -> None:
+    def stop_on_disconnect():
+        # The backend holds the write end and never sends input. EOF also
+        # detects SIGKILL/OOM, when its lifespan cleanup cannot run.
+        os.read(sys.stdin.fileno(), 1)
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+
+    threading.Thread(target=stop_on_disconnect, daemon=True).start()
+
+
 if __name__ == "__main__":
+    _watch_parent()
     raise SystemExit(_run(Path(sys.argv[1]).resolve(), sys.argv[2]))
