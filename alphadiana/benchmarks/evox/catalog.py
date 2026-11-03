@@ -6,7 +6,6 @@ are relative to the catalog file, never the caller's current directory.
 
 from __future__ import annotations
 
-import argparse
 import ast
 import hashlib
 import json
@@ -526,36 +525,15 @@ def prepare_catalog(repository: Path, revision: str, task: str, output: Path) ->
     return catalog
 
 
+def supported_catalog_tasks() -> tuple[str, ...]:
+    return (_TASK,)
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--repository",
-        required=True,
-        type=Path,
-        help="Existing clean SkyDiscover Git checkout",
-    )
-    parser.add_argument(
-        "--revision", required=True, help="Exact lowercase 40-character checkout commit"
-    )
-    parser.add_argument("--task", required=True, choices=[_TASK])
-    parser.add_argument(
-        "--output",
-        required=True,
-        type=Path,
-        help="New catalog JSON outside that checkout",
-    )
-    args = parser.parse_args(argv)
-    try:
-        prepare_catalog(args.repository, args.revision, args.task, args.output)
-    except ModuleNotFoundError as exc:
-        parser.exit(
-            1,
-            f"Preparation dependency missing ({exc.name}). Install the pinned AlphaDiana "
-            "checkout with [evox-native] extras; see the EvoX package README.\n",
-        )
-    except (OSError, ValueError, SyntaxError) as exc:
-        parser.exit(1, f"Catalog preparation failed: {exc}\n")
-    print(f"Prepared {args.task}: {args.output.expanduser().absolute()}")
+    """Compatibility catalog command for the Core evaluation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module("evox_catalog").main(argv)
 
 
 if __name__ == "__main__":

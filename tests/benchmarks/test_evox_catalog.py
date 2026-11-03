@@ -209,12 +209,12 @@ def test_cli_help_and_missing_dependency_diagnostic_without_optional_packages(
 import importlib.abc,runpy,sys
 class WithoutDependencies(importlib.abc.MetaPathFinder):
  def find_spec(self,fullname,path=None,target=None):
-  if fullname.split('.')[0] in {'packaging','alphadiana'}:
+  if fullname.split('.')[0] in ({'packaging','alphadiana'} if '--help' in sys.argv else {'packaging'}):
    raise ModuleNotFoundError('Constructed missing optional dependency',name=fullname)
 sys.meta_path.insert(0,WithoutDependencies())
-source=sys.argv[1]
-sys.argv=[source,*sys.argv[2:]]
-runpy.run_path(source,run_name='__main__')
+module=sys.argv[1]
+sys.argv=[module,*sys.argv[2:]]
+runpy.run_module(module,run_name='__main__')
 """
     args = (
         ["--help"]
@@ -231,7 +231,7 @@ runpy.run_path(source,run_name='__main__')
         ]
     )
     result = subprocess.run(
-        [sys.executable, "-c", script, str(EXAMPLE), *args],
+        [sys.executable, "-c", script, "alphacore_cli.evaluation.evox_catalog", *args],
         capture_output=True,
         text=True,
         timeout=10,

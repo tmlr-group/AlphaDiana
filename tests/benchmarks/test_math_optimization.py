@@ -227,8 +227,16 @@ def test_pack_independent_of_diana_and_apollo(tmp_path):
     subprocess.run(
         [
             sys.executable,
-            "-m",
-            "math_task.evaluate",
+            "-I",
+            "-c",
+            "import importlib.abc, os, runpy, sys\n"
+            "class RejectAlpha(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, fullname, path=None, target=None):\n"
+            "        if fullname.startswith(('alphadiana', 'alphaapollo', 'alphahebe', 'alphacore')):\n"
+            "            raise AssertionError('exported worker imported ' + fullname)\n"
+            "sys.meta_path.insert(0, RejectAlpha())\n"
+            "sys.path.insert(0, os.getcwd())\n"
+            "runpy.run_module('math_task.evaluate', run_name='__main__')\n",
             "--task",
             "robot_routing",
             "--cases",

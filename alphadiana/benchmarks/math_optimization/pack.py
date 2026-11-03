@@ -1,7 +1,6 @@
 """Export two fixed 1000-scale tasks to Diana's existing TB2 container format."""
 
 from __future__ import annotations
-import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -161,8 +160,10 @@ timeout_sec = 780
         package = tests / "math_task"
         package.mkdir()
         (package / "__init__.py").write_text("")
-        for name in ("evaluate.py", "mesh.py", "routing.py"):
+        for name in ("mesh.py", "routing.py"):
             shutil.copy2(SOURCE / name, package / name)
+        shutil.copy2(SOURCE / "evaluate.py", package / "_evaluation.py")
+        shutil.copy2(SOURCE / "_worker_cli.py", package / "evaluate.py")
         shutil.copy2(SOURCE / "NOTICE.md", tests / "NOTICE.md")
         shutil.copy2(SOURCE / "LICENSE", tests / "LICENSE")
         # JSON travels through the existing reward transport, interpreted by the
@@ -197,11 +198,11 @@ cp /logs/verifier/metrics.json /logs/verifier/reward.txt
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    materialize(args.output)
+def main(argv=None):
+    """Compatibility command for the Core math pack exporter."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module("math_pack").main(argv)
 
 
 if __name__ == "__main__":

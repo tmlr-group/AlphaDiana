@@ -5,7 +5,6 @@ Use grade() to score a saved JSON submission without executing candidate code.
 """
 
 from __future__ import annotations
-import argparse
 import json
 import math
 import os
@@ -152,22 +151,22 @@ def evaluate(task: str, cases: list[dict], program: Path) -> dict:
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--task", required=True, choices=["non_obtuse_mesh", "robot_routing"]
-    )
-    parser.add_argument("--cases", type=Path, required=True)
-    parser.add_argument("--program", type=Path, required=True)
-    parser.add_argument("--report", type=Path, required=True)
-    args = parser.parse_args()
-    cases = loads(args.cases.read_text())
+def evaluate_files(task: str, cases_path: Path, program: Path, report_path: Path) -> dict:
+    """Evaluate a saved case set and persist the bounded execution report."""
+    cases = loads(cases_path.read_text())
     if not isinstance(cases, list) or not cases:
         raise ValueError("case set must be non-empty")
-    report = evaluate(args.task, cases, args.program)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
-    print(json.dumps(report, allow_nan=False))
+    report = evaluate(task, cases, program)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
+    return report
+
+
+def main(argv=None):
+    """Compatibility operator entrypoint; exported packs use their fixed worker."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module("math_evaluate").main(argv)
 
 
 if __name__ == "__main__":

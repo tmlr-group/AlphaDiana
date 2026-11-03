@@ -6,7 +6,8 @@ from .io import default_root
 
 PREPARATION_API_VERSION = 1
 
-_BUILDERS = {'prepare_aime': 'alphadiana.data_preprocess.prepare_aime',
+_BUILDERS = {"math.prepare": "alphadiana.data_preprocess.math.prepare",
+'prepare_aime': 'alphadiana.data_preprocess.prepare_aime',
  'prepare_custom_data': 'alphadiana.data_preprocess.prepare_custom_data',
  'prepare_deep_research': 'alphadiana.data_preprocess.prepare_deep_research',
  'prepare_deep_research_datasets': 'alphadiana.data_preprocess.prepare_deep_research_datasets',
