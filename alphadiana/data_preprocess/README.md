@@ -29,3 +29,18 @@ integer equality, including unscoreable `None` verdicts. For example, raw
 does not select a bare four-digit line. Explicit `{"answer":"0204"}` is selected.
 These policies are preserved, not silently unified with the tolerant `numeric`
 scorer. Constructed golden cases live in `tests/benchmarks/test_aime_protocols.py`.
+
+## Additional migrated data families
+
+`prepare_deep_search` owns BrowseComp, BrowseComp-ZH, GAIA, and xbench-ds public/
+private preparation. `prepare_deep_research` and `prepare_deep_research_datasets`
+own DeepResearch-Bench, DeepResearchGym, and DeepConsult preparation. Their
+`grader_not_integrated` status remains unchanged; successful preparation does not
+claim an official evaluator exists.
+
+`math` owns independent public `MathTask` records, ALE-Bench archives/public
+assets, AlgoTune catalog projection, and the HorizonMath public catalog and
+reviewed qualification index. Catalog preparation never imports official task
+implementations or online verifiers. Apollo still owns online solver/verifier
+execution and Workflow recipe composition. Existing source revisions, content
+digests, catalog ordering, and private-field exclusions remain unchanged.

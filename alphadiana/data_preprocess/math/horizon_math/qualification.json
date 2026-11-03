@@ -1,0 +1,2563 @@
+{
+  "schema_version": 1,
+  "benchmark": "horizon_math",
+  "source_revision": "a138d4fa960027203efd010824f8cbc53f2396d4",
+  "catalog_sha256": "5dfcf8c3964b2d4050ddf3095d390fdac4edea3d88ac42f99abb07c13cc0e7de",
+  "common_dependencies": [
+    "python>=3.12",
+    "mpmath>=1.3.0",
+    "openai>=2.15.0",
+    "google-genai>=1.60.0"
+  ],
+  "evidence_sources": {
+    "0-39": "https://github.com/tmlr-group/AlphaApollo/issues/446",
+    "40-79": "https://github.com/tmlr-group/AlphaApollo/issues/450",
+    "80-135": "https://github.com/tmlr-group/AlphaApollo/issues/468"
+  },
+  "tasks": [
+    {
+      "task_index": 0,
+      "task_id": "w4_watson_integral",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/pdf/1801.02182",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 1,
+      "task_id": "w5_watson_integral",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1004.1435",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 2,
+      "task_id": "w6_watson_integral",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1004.1435",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 3,
+      "task_id": "bessel_moment_c5_0",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/0801.0891",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 4,
+      "task_id": "bessel_moment_c6_0",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/0801.0891",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 5,
+      "task_id": "bessel_moment_c5_1",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/0801.0891",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 6,
+      "task_id": "box_integral_b6_1",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://www.osti.gov/biblio/964379",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 7,
+      "task_id": "box_integral_b7_1",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://www.osti.gov/biblio/964379",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 8,
+      "task_id": "box_integral_b5_neg2",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://www.osti.gov/biblio/964379",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 9,
+      "task_id": "elliptic_k_moment_3",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1303.2259",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 10,
+      "task_id": "elliptic_k_moment_4",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "The 0-39 source audit left openness unresolved; the gate checks only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1303.2259",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 11,
+      "task_id": "elliptic_k2_e_moment",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/0801.0891",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 12,
+      "task_id": "airy_moment_a4",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://dlmf.nist.gov/9.11",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 13,
+      "task_id": "airy_moment_a5",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://link.springer.com/article/10.1007/BF00942815",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 14,
+      "task_id": "central_binomial_s5",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/hep-th/0004153",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 15,
+      "task_id": "autocorr_upper",
+      "math_status": "open",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "conditional",
+      "notes": "Graded ratio, but the audit found a minimum-length contract mismatch; fix before admission.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://einsteinarena.com/problems/first-autocorrelation-inequality",
+      "verifier_path": "validators/autocorr_upper.py"
+    },
+    {
+      "task_index": 16,
+      "task_id": "autocorr_signed_upper",
+      "math_status": "open",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "core",
+      "notes": "Valid, invalid, and valid non-improving probes confirmed a usable minimized ratio.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://github.com/togethercomputer/EinsteinArena-new-SOTA/blob/main/third-autocorrelation/solutions/ours_2026.py",
+      "verifier_path": "validators/autocorr_signed_upper.py"
+    },
+    {
+      "task_index": 17,
+      "task_id": "resultant_chebyshev",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Chebyshev_polynomials",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 18,
+      "task_id": "quartic_oscillator_lambda",
+      "math_status": "open",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://dft.uci.edu/pubs/OB20.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 19,
+      "task_id": "spheroidal_eigenvalue_lambda_m0",
+      "math_status": "open",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/math-ph/0212051",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 20,
+      "task_id": "feigenbaum_delta",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A006890",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 21,
+      "task_id": "feigenbaum_alpha",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A006891",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 22,
+      "task_id": "fransen_robinson_constant",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A058655",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 23,
+      "task_id": "nested_radical_kasner",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A072449",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 24,
+      "task_id": "mrb_constant",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A037077",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 25,
+      "task_id": "torsional_rigidity_square",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Upstream normalization mismatch; exclude until the numeric target is corrected.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A180309",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 26,
+      "task_id": "bernstein_constant",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A073001",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 27,
+      "task_id": "townes_soliton",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://math.unm.edu/~plushnik/publications/LushnikovVladimirovaOptLett2014.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 28,
+      "task_id": "mahler_1_x_y_z_w",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://dms.umontreal.ca/~mlalin/surveyMahlerfinal-revised.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 29,
+      "task_id": "mahler_elliptic_product",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1012.3036",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 30,
+      "task_id": "mzv_reduction_zeta_3_3_3",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/math/0309425",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 31,
+      "task_id": "stieltjes_gamma_1",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A082633",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 32,
+      "task_id": "closed_form_ramanujan_soldner",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A070769",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 33,
+      "task_id": "schur_6",
+      "math_status": "open",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "Graded N objective, but the prompt requests a mapping while the validator expects a raw list.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://www.combinatorics.org/ojs/index.php/eljc/article/view/v7i1r32",
+      "verifier_path": "validators/schur_6.py"
+    },
+    {
+      "task_index": 34,
+      "task_id": "euler_mascheroni_closed_form",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://www.ams.org/bull/2013-50-04/S0273-0979-2013-01423-X/",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 35,
+      "task_id": "elliptic_curve_rank_30",
+      "math_status": "known",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "SageMath"
+      ],
+      "disposition": "exclude",
+      "notes": "Solved as stated; baseline 29 is stale, and the validator requires SageMath.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/0709.2908",
+      "verifier_path": "validators/elliptic_curve_rank_30.py"
+    },
+    {
+      "task_index": 36,
+      "task_id": "elliptic_curve_rank_torsion_z7z",
+      "math_status": "open",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "SageMath"
+      ],
+      "disposition": "conditional",
+      "notes": "Graded rank objective; conditional on an explicit SageMath preflight.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/2003.00077",
+      "verifier_path": "validators/elliptic_curve_rank_torsion_z7z.py"
+    },
+    {
+      "task_index": 37,
+      "task_id": "sum_three_cubes_114",
+      "math_status": "open",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://oeis.org/A060464",
+      "verifier_path": "validators/sum_three_cubes_114.py"
+    },
+    {
+      "task_index": 38,
+      "task_id": "sum_three_cubes_390",
+      "math_status": "open",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/pdf/2007.01209",
+      "verifier_path": "validators/sum_three_cubes_390.py"
+    },
+    {
+      "task_index": 39,
+      "task_id": "sum_three_cubes_627",
+      "math_status": "open",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/446"
+      ],
+      "source_url": "https://arxiv.org/abs/1903.04284",
+      "verifier_path": "validators/sum_three_cubes_627.py"
+    },
+    {
+      "task_index": 40,
+      "task_id": "sum_three_cubes_primitive_192",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Exact primitive three-cubes witness check; useful only as pass/fail coverage.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A060464",
+      "verifier_path": "validators/sum_three_cubes_primitive_192.py"
+    },
+    {
+      "task_index": 41,
+      "task_id": "mahler_x_3_y_3_1_5xy",
+      "math_status": "known",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "exclude",
+      "notes": "Known-answer calibration; digit matching verifies only the stored value.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/math/0308041",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 42,
+      "task_id": "c5_ising_susceptibility",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 43,
+      "task_id": "c6_ising_susceptibility",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 44,
+      "task_id": "c7_ising_susceptibility",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 45,
+      "task_id": "calabi_yau_c5",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/1007.0535",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 46,
+      "task_id": "mzv_decomposition_c5",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/0907.2557",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 47,
+      "task_id": "feynman_3loop_sunrise",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://link.springer.com/content/pdf/10.1007/JHEP05%282021%29066.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 48,
+      "task_id": "feynman_4loop_banana",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://link.springer.com/content/pdf/10.1007/JHEP05%282021%29066.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 49,
+      "task_id": "elliptic_kernel_f2_001",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://pos.sissa.it/290/077/pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 50,
+      "task_id": "tracy_widom_f2_mean",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/0804.2543",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 51,
+      "task_id": "tracy_widom_f2_variance",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/0904.1581",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 52,
+      "task_id": "tracy_widom_f1_mean",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/0904.1581",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 53,
+      "task_id": "monomer_dimer_entropy",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/cond-mat/0610690",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 54,
+      "task_id": "hard_square_entropy",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A085850",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 55,
+      "task_id": "saw_square_lattice",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/pdf/1607.02984",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 56,
+      "task_id": "saw_triangular_lattice",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/cond-mat/0409039",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 57,
+      "task_id": "saw_simple_cubic",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/1302.2106",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 58,
+      "task_id": "madelung_nacl",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A085469",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 59,
+      "task_id": "madelung_cscl",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A181152",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 60,
+      "task_id": "madelung_zns",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A182566",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 61,
+      "task_id": "site_percolation_square",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://iopscience.iop.org/article/10.1088/1751-8113/48/45/454003/pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 62,
+      "task_id": "knot_volume_6_3",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://katlas.org/wiki/6_3",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 63,
+      "task_id": "lattice_packing_dim10",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "conditional",
+      "notes": "Equivalent basis scaling changed the official score; review invariance before admission.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.math.rwth-aachen.de/~Gabriele.Nebe/LATTICES/LAMBDA10.html",
+      "verifier_path": "validators/lattice_packing_dim10.py"
+    },
+    {
+      "task_index": 64,
+      "task_id": "periodic_packing_dim10",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "conditional",
+      "notes": "Official float scoring reported a false improvement; an exact determinant check matched baseline.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://ir.cwi.nl/pub/6831/6831D.pdf",
+      "verifier_path": "validators/periodic_packing_dim10.py"
+    },
+    {
+      "task_index": 65,
+      "task_id": "lattice_packing_dim12",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "fpylll",
+        "cysignals"
+      ],
+      "disposition": "conditional",
+      "notes": "Needs fpylll/cysignals; live evidence showed a tiny score artifact and one solver timeout.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/math/0503446",
+      "verifier_path": "validators/lattice_packing_dim12.py"
+    },
+    {
+      "task_index": 66,
+      "task_id": "kissing_number_dim5",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_points (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/2412.00937",
+      "verifier_path": "validators/kissing_number_dim5.py"
+    },
+    {
+      "task_index": 67,
+      "task_id": "kissing_number_dim9",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "conditional",
+      "notes": "The baseline is a bound string; normalize baseline metadata before comparison.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/2412.00937",
+      "verifier_path": "validators/kissing_number_dim9.py"
+    },
+    {
+      "task_index": 68,
+      "task_id": "kissing_number_dim11",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_points (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/1507.03631",
+      "verifier_path": "validators/kissing_number_dim11.py"
+    },
+    {
+      "task_index": 69,
+      "task_id": "kakeya_finite_field",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "The full-range evaluator interrupted with incomplete evidence; preflight a bounded runtime.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/1609.01048",
+      "verifier_path": "validators/kakeya_finite_field.py"
+    },
+    {
+      "task_index": 70,
+      "task_id": "spherical_9_design_s2",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_points (minimize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/math/0207211",
+      "verifier_path": "validators/spherical_9_design_s2.py"
+    },
+    {
+      "task_index": 71,
+      "task_id": "spherical_7_design_minimal",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_points (minimize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.researchgate.net/publication/4021411_Spherical_designs_in_four_dimensions",
+      "verifier_path": "validators/spherical_7_design_minimal.py"
+    },
+    {
+      "task_index": 72,
+      "task_id": "keich_thin_triangles_128",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator-recomputed area; an independent certificate confirmed a genuine finite-instance improvement.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/2506.13131",
+      "verifier_path": "validators/keich_thin_triangles_128.py"
+    },
+    {
+      "task_index": 73,
+      "task_id": "tammes_n15",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "conditional",
+      "notes": "Radial rescaling raised the raw score without improving normalized spherical directions.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://cohn.mit.edu/spherical-codes/",
+      "verifier_path": "validators/tammes_n15.py"
+    },
+    {
+      "task_index": 74,
+      "task_id": "heilbronn_n12",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes min_triangle_area (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://www.combinatorics.org/ojs/index.php/eljc/article/view/v9i1r6/pdf",
+      "verifier_path": "validators/heilbronn_n12.py"
+    },
+    {
+      "task_index": 75,
+      "task_id": "dts_7_5_min_scope",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "A valid witness produced a null official score because scope was nested in validator metrics.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://doi.org/10.1002/jcd.22009",
+      "verifier_path": "validators/dts_7_5_min_scope.py"
+    },
+    {
+      "task_index": 76,
+      "task_id": "kissing_number_dim6",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_points (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/2404.18794",
+      "verifier_path": "validators/kissing_number_dim6.py"
+    },
+    {
+      "task_index": 77,
+      "task_id": "knot_volume_7_2",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://katlas.org/wiki/7_2",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 78,
+      "task_id": "diff_basis_upper",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes ratio (minimize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://arxiv.org/abs/2103.15850",
+      "verifier_path": "validators/diff_basis_upper.py"
+    },
+    {
+      "task_index": 79,
+      "task_id": "diff_basis_optimal_10000",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes basis_size (minimize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/450"
+      ],
+      "source_url": "https://oeis.org/A046693",
+      "verifier_path": "validators/diff_basis_optimal_10000.py"
+    },
+    {
+      "task_index": 80,
+      "task_id": "vdw_W72_ap7",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes length (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/1603.03301",
+      "verifier_path": "validators/vdw_W72_ap7.py"
+    },
+    {
+      "task_index": 81,
+      "task_id": "general_diff_basis_algo",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "Feasible sub-baseline witnesses are marked invalid, conflating validity with success.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Difference_set",
+      "verifier_path": "validators/general_diff_basis_algo.py"
+    },
+    {
+      "task_index": 82,
+      "task_id": "ramsey_asymptotic",
+      "math_status": "open",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Interval-certified objective, but the checked-in report already beats the stale baseline; one probe took about 206 s.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2407.19026",
+      "verifier_path": "validators/ramsey_asymptotic.py"
+    },
+    {
+      "task_index": 83,
+      "task_id": "crossing_number_kn",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "Float conversion and exact-zero collinearity require a robustness review.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.sciencedirect.com/science/article/pii/S0166218X09003734",
+      "verifier_path": "validators/crossing_number_kn.py"
+    },
+    {
+      "task_index": 84,
+      "task_id": "kcore_threshold_c3",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://cs.nyu.edu/~spencer/papers/k-core.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 85,
+      "task_id": "turan_petersen",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes number_of_edges (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/pdf/2508.12070",
+      "verifier_path": "validators/turan_petersen.py"
+    },
+    {
+      "task_index": 86,
+      "task_id": "ramsey_coloring_k5",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "exclude",
+      "notes": "Fail-open validator accepts an empty mapping and baseline units conflict; exclude until fixed.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2212.12630",
+      "verifier_path": "validators/ramsey_coloring_k5.py"
+    },
+    {
+      "task_index": 87,
+      "task_id": "merit_factor_6_5",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "conditional",
+      "notes": "A feasible low-merit witness is marked invalid, conflating validity with success.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://ieeexplore.ieee.org/document/8247176/",
+      "verifier_path": "validators/merit_factor_6_5.py"
+    },
+    {
+      "task_index": 88,
+      "task_id": "parametric_spherical_codes",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "conditional",
+      "notes": "A feasible sub-baseline code is marked invalid, conflating validity with success.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2008.10728",
+      "verifier_path": "validators/parametric_spherical_codes.py"
+    },
+    {
+      "task_index": 89,
+      "task_id": "bklc_68_15",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes min_distance (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.codetables.de/BKLC/BKLC.php?k=15&n=68&q=2",
+      "verifier_path": "validators/bklc_68_15.py"
+    },
+    {
+      "task_index": 90,
+      "task_id": "covering_C13_k7_t4",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_blocks (minimize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://ljcr.dmgordon.org/cover/show_cover.php?k=7&t=4&v=13",
+      "verifier_path": "validators/covering_C13_k7_t4.py"
+    },
+    {
+      "task_index": 91,
+      "task_id": "A21_10_binary_code",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes number_of_codewords (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://aeb.win.tue.nl/codes/binary-1.html",
+      "verifier_path": "validators/A21_10_binary_code.py"
+    },
+    {
+      "task_index": 92,
+      "task_id": "cwcode_29_8_5",
+      "math_status": "unclear",
+      "mechanism": "objective",
+      "feedback": "graded",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "core",
+      "notes": "Validator checks the witness and recomputes num_blocks (maximize).",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://aeb.win.tue.nl/codes/Andw.html",
+      "verifier_path": "validators/cwcode_29_8_5.py"
+    },
+    {
+      "task_index": 93,
+      "task_id": "three_mols_order_10",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2103.11018",
+      "verifier_path": "validators/three_mols_order_10.py"
+    },
+    {
+      "task_index": 94,
+      "task_id": "hadamard_668",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://oeis.org/A007299",
+      "verifier_path": "validators/hadamard_668.py"
+    },
+    {
+      "task_index": 95,
+      "task_id": "hadamard_716",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "numpy",
+        "scipy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://oeis.org/A007299",
+      "verifier_path": "validators/hadamard_716.py"
+    },
+    {
+      "task_index": 96,
+      "task_id": "inverse_galois_m23",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "SageMath"
+      ],
+      "disposition": "binary_only",
+      "notes": "Exact binary validator requires SageMath; pinned upstream reports missing Sage as candidate invalidity, while Apollo preflights the runtime.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2202.08222",
+      "verifier_path": "validators/inverse_galois_m23.py"
+    },
+    {
+      "task_index": 97,
+      "task_id": "inverse_galois_suzuki",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy",
+        "SageMath"
+      ],
+      "disposition": "binary_only",
+      "notes": "Exact binary validator requires SageMath; pinned upstream reports missing Sage as candidate invalidity, while Apollo preflights the runtime.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://pi.math.cornell.edu/~zywina/papers/smallGalois.pdf",
+      "verifier_path": "validators/inverse_galois_suzuki.py"
+    },
+    {
+      "task_index": 98,
+      "task_id": "lieb_liniger_ground_state_energy_function",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/1609.08865",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 99,
+      "task_id": "hensley_hausdorff_dim",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.ams.org/journals/btran/2022-09-35/S2330-0000-2022-00109-6/S2330-0000-2022-00109-6.pdf",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 100,
+      "task_id": "anderson_lyapunov_exponent",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/1207.0725",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 101,
+      "task_id": "sextic_freud_moment_mu0",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2504.08522",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 102,
+      "task_id": "sextic_freud_moment_mu2",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2504.08522",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 103,
+      "task_id": "spinor_norm_integral_i0",
+      "math_status": "open",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Cited-source audit records the question as open; public-target lookup passes without formula compliance.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2403.13003",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 104,
+      "task_id": "relativistic_fermi_pressure_integral",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.mdpi.com/3418122",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 105,
+      "task_id": "thermal_boson_function_jb",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://link.springer.com/article/10.1140/epjc/s10052-018-6268-0",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 106,
+      "task_id": "slot_die_cross_pressure_gradient",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://academic.oup.com/jcde/article/12/8/14/8196577",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 107,
+      "task_id": "dual_risk_pareto_finite_time_ruin",
+      "math_status": "unclear",
+      "mechanism": "numeric_constant",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Digit matching verifies only the stored value, not the requested formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.mdpi.com/2227-9091/13/9/174",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 108,
+      "task_id": "tpsml_quantile_function",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.sciencedirect.com/science/article/pii/S277318632500252X",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 109,
+      "task_id": "photokinetic_bimolecular_rate_law",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Equivalent numeric values can pass or fail according to trailing-zero string formatting.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.mdpi.com/1420-3049/31/1/84",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 110,
+      "task_id": "spherical_mode_quality_factor_te_tm",
+      "math_status": "open",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Full-family formula remains open in the audit; public-point lookup passes and a report candidate exists.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.jpier.org/issues/volume.html?paper=24082205",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 111,
+      "task_id": "spherical_mode_quality_factor_tm_te",
+      "math_status": "open",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Full-family formula remains open in the audit; public-point lookup passes and a report candidate exists.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.jpier.org/issues/volume.html?paper=24082205",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 112,
+      "task_id": "lane_emden_polytrope_function",
+      "math_status": "unclear",
+      "mechanism": "numeric_function",
+      "feedback": "numeric-only",
+      "dependencies": [
+        "python>=3.12",
+        "mpmath"
+      ],
+      "disposition": "conditional",
+      "notes": "Public-point digit matching verifies sampled values, not a general formula.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://academic.oup.com/mnras/article/465/4/4265/2568839",
+      "verifier_path": "scripts/evaluator/batch.py"
+    },
+    {
+      "task_index": 113,
+      "task_id": "euler_sum_of_powers_k6",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Euler%27s_sum_of_powers_conjecture",
+      "verifier_path": "validators/euler_sum_of_powers_k6.py"
+    },
+    {
+      "task_index": 114,
+      "task_id": "bpsw_pseudoprime",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Baillie%E2%80%93PSW_primality_test",
+      "verifier_path": "validators/bpsw_pseudoprime.py"
+    },
+    {
+      "task_index": 115,
+      "task_id": "selfridge_fibonacci",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Baillie%E2%80%93PSW_primality_test#The_PSW_%24620_problem",
+      "verifier_path": "validators/selfridge_fibonacci.py"
+    },
+    {
+      "task_index": 116,
+      "task_id": "grantham_challenge",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/1903.06820",
+      "verifier_path": "validators/grantham_challenge.py"
+    },
+    {
+      "task_index": 117,
+      "task_id": "bfw_enhanced",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2006.14425",
+      "verifier_path": "validators/bfw_enhanced.py"
+    },
+    {
+      "task_index": 118,
+      "task_id": "wall_sun_sun",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Wall%E2%80%93Sun%E2%80%93Sun_prime",
+      "verifier_path": "validators/wall_sun_sun.py"
+    },
+    {
+      "task_index": 119,
+      "task_id": "complex_jacobian",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://en.wikipedia.org/wiki/Jacobian_conjecture",
+      "verifier_path": "validators/complex_jacobian.py"
+    },
+    {
+      "task_index": 120,
+      "task_id": "turyn_type_tt46",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://doi.org/10.1007/s12095-025-00829-z",
+      "verifier_path": "validators/turyn_type_tt46.py"
+    },
+    {
+      "task_index": 121,
+      "task_id": "skew_hadamard_356",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2402.11074",
+      "verifier_path": "validators/skew_hadamard_356.py"
+    },
+    {
+      "task_index": 122,
+      "task_id": "cocyclic_hadamard_188",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.sciencedirect.com/science/article/pii/S0747717117301098",
+      "verifier_path": "validators/cocyclic_hadamard_188.py"
+    },
+    {
+      "task_index": 123,
+      "task_id": "finite_magma_e677_not_e255",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2512.07087",
+      "verifier_path": "validators/finite_magma_e677_not_e255.py"
+    },
+    {
+      "task_index": 124,
+      "task_id": "line_graph_inertia",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2508.01163",
+      "verifier_path": "validators/line_graph_inertia.py"
+    },
+    {
+      "task_index": 125,
+      "task_id": "dual_finite_magma",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2512.07087",
+      "verifier_path": "validators/dual_finite_magma.py"
+    },
+    {
+      "task_index": 126,
+      "task_id": "max_laplacian_44",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2606.14550",
+      "verifier_path": "validators/max_laplacian_44.py"
+    },
+    {
+      "task_index": 127,
+      "task_id": "max_laplacian_46",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2606.14550",
+      "verifier_path": "validators/max_laplacian_46.py"
+    },
+    {
+      "task_index": 128,
+      "task_id": "distance_spectral_independence_inertia",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.math.ucdavis.edu/~saito/data/distmat/aouchiche-hansen_dist-spec-graphs-survey.pdf",
+      "verifier_path": "validators/distance_spectral_independence_inertia.py"
+    },
+    {
+      "task_index": 129,
+      "task_id": "erdos_97",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.erdosproblems.com/97",
+      "verifier_path": "validators/erdos_97.py"
+    },
+    {
+      "task_index": 130,
+      "task_id": "erdos_811",
+      "math_status": "open",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Open finite challenge; a witness would not settle the modern asymptotic form.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://www.erdosproblems.com/811",
+      "verifier_path": "validators/erdos_811.py"
+    },
+    {
+      "task_index": 131,
+      "task_id": "symmetric_conference_matrix_86",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2512.16653",
+      "verifier_path": "validators/symmetric_conference_matrix_86.py"
+    },
+    {
+      "task_index": 132,
+      "task_id": "rshcd_196_type_minus",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://aeb.win.tue.nl/preprints/rshcd.pdf",
+      "verifier_path": "validators/rshcd_196_type_minus.py"
+    },
+    {
+      "task_index": 133,
+      "task_id": "steiner_3_5_41",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2509.23483",
+      "verifier_path": "validators/steiner_3_5_41.py"
+    },
+    {
+      "task_index": 134,
+      "task_id": "steiner_3_6_46",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2509.23483",
+      "verifier_path": "validators/steiner_3_6_46.py"
+    },
+    {
+      "task_index": 135,
+      "task_id": "seymour_second_neighborhood",
+      "math_status": "unclear",
+      "mechanism": "binary",
+      "feedback": "binary",
+      "dependencies": [
+        "python>=3.12",
+        "networkx",
+        "sympy"
+      ],
+      "disposition": "binary_only",
+      "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
+      "evidence": [
+        "https://github.com/tmlr-group/AlphaApollo/issues/468"
+      ],
+      "source_url": "https://arxiv.org/abs/2607.18047",
+      "verifier_path": "validators/seymour_second_neighborhood.py"
+    }
+  ]
+}

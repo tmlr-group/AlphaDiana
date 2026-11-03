@@ -156,3 +156,22 @@ measurement loopback/direct-worker behavior and actual macOS native isolation;
 optional Pi/container/science and Linux-specific skips remain explicit gates.
 The dedicated `-I` wheel-only Apollo/Diana integration also passed all six checks
 using the frozen `b69d4af6` Diana wheel without source-import overrides.
+
+## P7 first data-family batch
+
+Diana now owns CSV parsing; BrowseComp/BrowseComp-ZH/GAIA/xbench-ds preparation;
+DeepResearch-Bench/DeepResearchGym/DeepConsult preparation; and public MathTask,
+ALE-Bench, AlgoTune, and HorizonMath catalog/qualification data. The implementations
+retain source revisions, manifests, private-field exclusions, official catalog
+order, archive validation, and `grader_not_integrated` states. Online verifiers
+and solver recipe composition remain Apollo-owned. Robotics and Bio preparation
+require further shared-contract and formal-evaluator migration and are not
+claimed complete in this batch.
+
+The migrated data suite passed 151 tests with two existing optional upstream /
+network skips (`p7-catalog-public-projection`). Eight original provider-only Math
+checks were relocated from the mixed online-verifier suites together with their
+constructed fixtures. An additional import probe passed for all new data modules
+without loading Apollo, Hebe, Diana engine/scorers/harnesses, datasets, or Arrow.
+Apollo compatibility callers are coordinated separately; provider success alone
+is not acceptance of the combined installation.
