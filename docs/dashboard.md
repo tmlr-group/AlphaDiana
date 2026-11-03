@@ -1,6 +1,6 @@
 # Dashboard
 
-AlphaDiana includes a local React and FastAPI application for launching and
+AlphaCore GUI provides a local React and FastAPI application over Diana dashboard API version 1 for launching and
 monitoring evaluations without editing YAML by hand. It can browse saved runs,
 inspect task trajectories, compare runs, analyze saved evidence, follow job logs,
 and manage supported ROCK sandbox workflows.
@@ -14,42 +14,36 @@ or the runner's `status/dashboard.txt` terminal-status artifact.
 
 ## Install
 
-From the repository root, activate the AlphaDiana environment and install the
-dashboard dependencies:
+Install Core, Diana and `alphacore-gui[evaluation]` from a validated system
+combination. From the Diana checkout, install the domain and analysis extras:
 
 ```bash
-# Activate the virtual environment used for the README quick start.
 source .venv/bin/activate
 pip install -e '.[dashboard,analysis]'
-
-cd alphadiana/dashboard/frontend
-npm install
-cd ../../..
+alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
-Development mode starts Vite and FastAPI separately and reloads source changes.
-Production mode builds the frontend before serving it from FastAPI.
+Open `http://127.0.0.1:8000`. The GUI wheel includes built assets and does not need
+Node at runtime. `--port`, `--dotenv`, `--results-dir` and `--configs-dir` provide
+explicit startup settings. Help works without importing a business provider.
 
-## Start
+## Development and compatibility
 
-```bash
-cd alphadiana/dashboard
-./run.sh
-```
+The canonical frontend now lives in `AlphaCore/apps/gui/evaluation-frontend`.
+Use its preserved npm lockfile with `npm ci`; `npm run build` writes packaged
+assets under `apps/gui/src/alphacore_gui/evaluation/web`. The independent GUI
+package owns FastAPI routes; `alphadiana.dashboard.api` owns state, credentials,
+resume rules, result loading and analysis operations.
 
-The launcher prints the selected URLs. It prefers ports `5173` (frontend) and
-`8000` (backend), then chooses the next available local port if either is busy.
+The checkout launcher `alphadiana/dashboard/run.sh` forwards to the Core launcher.
+Its default development mode needs an editable Core GUI checkout (or explicit
+`ALPHACORE_GUI_FRONTEND_DIR`); `--prod` serves packaged assets without rebuilding.
+It preserves checkout result/config paths, ROCK settings, Python selection and
+next-available-port behavior. The legacy ASGI path
+`alphadiana.dashboard.backend.main:app` also forwards to Core.
 
-To build and serve the frontend and API together:
-
-```bash
-cd alphadiana/dashboard
-./run.sh --prod
-```
-
-Both modes bind the backend to `127.0.0.1`. The application has no authentication
-layer, so do not expose it on a public interface or through an unauthenticated
-reverse proxy.
+Both launchers bind the backend to `127.0.0.1`. The application has no
+authentication layer; do not expose it through an unauthenticated public proxy.
 
 ## Data and runtime configuration
 

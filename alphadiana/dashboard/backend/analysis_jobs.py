@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 from datetime import datetime, timezone
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,6 +40,26 @@ def _read(directory: Path) -> AnalysisJobStatus:
     return AnalysisJobStatus.model_validate_json(
         (directory / "status.json").read_text(encoding="utf-8")
     )
+
+
+def _signal_owned_group(process: subprocess.Popen, signum: int) -> None:
+    """Handle Darwin's exiting-group EPERM only after proving it disappeared."""
+    try:
+        os.killpg(process.pid, signum)
+    except ProcessLookupError:
+        return
+    except PermissionError as error:
+        try:
+            process.wait(timeout=0.1)
+        except subprocess.TimeoutExpired:
+            raise error
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            raise error
+        raise error
 
 
 def _sources(results: Path, request: CreateAnalysisRequest) -> list[Path]:
@@ -204,17 +224,24 @@ class AnalysisJobs:
     def archive(self, job_id: str) -> Path:
         return self._completed_directory(job_id) / "outputs.zip"
 
+    def outputs(self, job_id: str) -> dict:
+        """Describe completed canonical exports without exposing worker internals."""
+        receipt = json.loads(self.file(job_id, "export.json").read_text(encoding="utf-8"))
+        return {
+            "report": self.report(job_id),
+            "files": self.files(job_id),
+            "skipped": receipt["skipped"],
+        }
+
     def close(self) -> None:
         with self._lock:
             for job_id, process in list(self._processes.items()):
                 if process.poll() is None:
-                    with suppress(ProcessLookupError):
-                        os.killpg(process.pid, signal.SIGTERM)
+                    _signal_owned_group(process, signal.SIGTERM)
                     try:
                         process.wait(timeout=5)
                     except subprocess.TimeoutExpired:
-                        with suppress(ProcessLookupError):
-                            os.killpg(process.pid, signal.SIGKILL)
+                        _signal_owned_group(process, signal.SIGKILL)
                         process.wait()
                 directory = self._directory(job_id)
                 if process.stdin is not None:

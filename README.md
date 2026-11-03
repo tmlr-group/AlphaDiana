@@ -255,15 +255,12 @@ AlphaDiana connects experiment setup, execution and analysis through four stages
 The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. From the repository root, with your Python environment active:
 
 ```bash
+# First install the alphacore-gui wheel from the validated system combination.
 pip install -e '.[dashboard,analysis]'
-cd alphadiana/dashboard/frontend
-npm install
-cd ../../..
-cd alphadiana/dashboard
-./run.sh
+alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
-Open the frontend URL printed by the launcher. See [Dashboard](docs/dashboard.md) for production mode, data directories, and supported ROCK sandbox controls.
+Open `http://127.0.0.1:8000`. Core owns the UI; Diana owns evaluations and saved evidence. See [Dashboard](docs/dashboard.md) for production mode, data directories, and supported ROCK sandbox controls.
 
 <p align="center">
   <img src="./docs/assets/dashboard-create.png" width="50%" alt="Dashboard: New Evaluation">

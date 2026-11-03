@@ -65,10 +65,6 @@ def _load_rock_ports_env() -> None:
             os.environ[key] = value
 
 
-# Load ROCK port config on module import
-_load_rock_ports_env()
-
-
 def _probe_url(url: str, timeout: float = 3.0, check_body: bool = False) -> bool:
     """Synchronously check if a URL is reachable and returns a successful response.
 
@@ -223,6 +219,7 @@ class SandboxManager:
     """Manages ROCK sandbox lifecycle for OpenClaw."""
 
     def __init__(self) -> None:
+        _load_rock_ports_env()
         self._deploy_jobs: dict[str, DeployJob] = {}
         self._lock = threading.Lock()
 
