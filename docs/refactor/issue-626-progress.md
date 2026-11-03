@@ -1,7 +1,8 @@
 # Issue 626 execution evidence
 
-This log covers AlphaDiana's part of the four-repository refactor. Commands use
-an isolated Python 3.12 environment and the shared heavy-check lock. Full logs,
+This chronological log covers AlphaDiana's part of the four-repository refactor.
+Initial commands used an isolated Python 3.12 environment; later entries identify
+the separate Python/platform profiles and shared heavy/light check slots. Full logs,
 dependency freezes, source identities, and command results are retained in the
 workspace's `.refactor/evidence/diana/`; they are not published because they
 contain machine-specific paths.
@@ -436,3 +437,42 @@ candidate-failure, and checked image-cleanup paths. Runtime package bytes and
 the existing wheel remain unchanged. The complete dependency differences, skip
 classification, exact evidence references, and limitations are recorded in
 [the installed Python matrix](../validation/issue-626-python-matrix.md).
+
+### Final v2 installed combination and Dashboard acceptance
+
+The current frozen combination is Core `5017f632`, Apollo `708854d7`, CLI
+`6597211f`, GUI `678b8894`, Diana `2d41e330` and Hebe `e727c2f1`. It passed all
+51 independent-installation/order/identity/consumer commands in 18.731 seconds.
+Six isolated base environments and both installation orders passed; each order
+also passed all six Diana Apollo-adapter cases, for twelve executions with zero
+skips. Hebe's exact Diana trust anchor and actual shared-hash consumers passed.
+These constructed-provider adapter checks do not change the live AIME outcomes.
+
+The first v2 attempt stopped when the inherited execution sandbox refused the
+localhost HTTP fixture after commands 0–35 had passed. Its evidence is retained
+in `final-six-wheel-audit-v2`; the unchanged host-permitted retry uses new
+environments and is sealed in `final-six-wheel-audit-v2-host/`. The historical
+v1 combination (Core `f05c1dea`, Apollo `e7ed1d85`) and its 51-command, 16.47-second
+result remain separately recorded in `final-six-wheel-audit/`.
+
+The current installed evaluation Dashboard passed create/export/restart/reopen
+and narrow-browser checks in 20.933 seconds with Core `5017f632`, Diana `2d41e330`
+and GUI `678b8894`. Input report digests remained unchanged; owned services exited,
+and the release owner inspected the saved screenshots. Evidence is
+`gui-final/20261103T223751566421Z-v2-installed-dashboard-browser-restart` and
+`gui-final/installed-final-dashboard-v2/{report.json,browser/}`. The earlier
+10.705-second v1 Dashboard result remains historical evidence.
+
+After only Core was reinstalled in the idle Hebe wheel environment, dependency
+and identity checks passed and the protected Diana evaluation/promotion and
+real-interpreter probe passed two cases with zero skips in 8.65 seconds. Apollo
+and Torch remained absent. Evidence is
+`hebe/20261103T224020777297Z-v2-installed-protected-promotion` and
+`hebe-protected-v2/`.
+
+These paths are relative to the shared workspace `.refactor/evidence/`. The
+[final phase audit](../validation/issue-626-final-phase-audit.md) records full
+runtime revisions and qualifications. Diana's runtime and package metadata remain
+at the byte content of `2d41e330`; documentation-only delivery commits do not
+advance Hebe's trusted source pin. The original Python matrix failures, native
+platform gates and scientific M3 limits remain unchanged.
