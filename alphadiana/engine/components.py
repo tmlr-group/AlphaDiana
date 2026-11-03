@@ -194,6 +194,7 @@ def load_builtin_scorers() -> None:
     import alphadiana.scorer.math_verify_scorer  # noqa: F401
     import alphadiana.scorer.native_episode  # noqa: F401
     import alphadiana.scorer.numeric  # noqa: F401
+    import alphadiana.scorer.integer  # noqa: F401
 
 
 def load_builtin_metrics() -> None:

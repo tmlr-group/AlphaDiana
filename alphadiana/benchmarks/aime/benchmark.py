@@ -149,5 +149,60 @@ class AIMEBenchmark(Benchmark):
     def default_scorer(self) -> str:
         return "numeric"
 
+    def public_task(self, task: BenchmarkTask) -> BenchmarkTask:
+        return BenchmarkTask(
+            task_id=task.task_id,
+            problem=task.problem,
+            ground_truth=None,
+            metadata={
+                key: task.metadata[key]
+                for key in ("sample_index", "execution_id")
+                if key in task.metadata
+            },
+            attachments=dict(task.attachments),
+        )
+
+
+class PreparedAIMEBenchmark(AIMEBenchmark):
+    """Load the pinned public/private AIME preparation protocol from disk."""
+
+    name = "aime_prepared"
+
+    def load_tasks(self, config: dict) -> list[BenchmarkTask]:
+        from alphadiana.data_preprocess import read_prepared
+
+        unknown = set(config) - {"dataset_name", "dataset_version", "root", "split"}
+        if unknown or not config.get("dataset_name"):
+            raise ValueError(
+                "aime_prepared requires dataset_name and declared prepared-data settings"
+            )
+        examples = read_prepared(**config)
+        tasks = []
+        for example in examples:
+            if (
+                example.grader_id != "integer_answer"
+                or not example.answer.isdigit()
+                or not 0 <= int(example.answer) <= 999
+            ):
+                raise ValueError("aime_prepared requires integer_answer gold in [0, 999]")
+            tasks.append(BenchmarkTask(
+                task_id=example.task_uid,
+                problem=example.statement,
+                ground_truth=example.answer,
+                metadata={
+                    "source_id": example.source_id,
+                    "source_record_id": example.source_record_id,
+                    "source_revision": example.source_revision,
+                    "raw_digest": example.raw_digest,
+                    "protocol": "apollo.integer_answer.v1",
+                    "prepared_example": example.model_dump(mode="json"),
+                },
+            ))
+        return tasks
+
+    def default_scorer(self) -> str:
+        return "integer_answer"
+
 
 BenchmarkRegistry.register("aime", AIMEBenchmark)
+BenchmarkRegistry.register("aime_prepared", PreparedAIMEBenchmark)

@@ -11,8 +11,8 @@ from typing import Any
 class ScoreResult:
     """Result of scoring an agent response against the expected answer."""
 
-    correct: bool
-    score: float
+    correct: bool | None
+    score: float | None
     expected: Any
     predicted: Any
     rationale: str = ""
