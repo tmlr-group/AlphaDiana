@@ -365,3 +365,9 @@ CLI test's assumption that parser and provider shared a file. After installing
 the frozen GUI wheel, the updated test exercises the actual Core CLI with Diana
 blocked for help and packaging blocked for execution; its original diagnostic
 assertion and the separate legacy source-path execution test remain in place.
+
+The installed domain-only probe also caught an eager single-rollout Runner import:
+HTTPX attempted to load its optional Click support before any execution. Runner
+loading now occurs only when `run_single` executes. The canonical and historical
+Python adapters import without the Core UI packages or Click, and all 49 command
+and single-rollout regression checks passed after this narrow correction.

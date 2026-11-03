@@ -32,7 +32,10 @@ def test_command_import_does_not_load_presentation_or_start_workers(tmp_path):
 import sys
 import alphadiana.command_api
 import alphadiana.measurement.commands
-assert not any(name.startswith(('alphadiana.cli', 'alphacore_cli', 'click', 'fastapi',
+from alphadiana.engine.single_rollout import run_single
+from alphadiana.cli.single_rollout import run_single as legacy_run_single
+assert run_single is legacy_run_single
+assert not any(name.startswith(('alphadiana.cli.commands', 'alphacore_cli', 'click', 'fastapi',
     'alphadiana.engine.runner', 'alphadiana.measurement.runtime')) for name in sys.modules)
 """
     subprocess.run([sys.executable, "-c", script], check=True, cwd=tmp_path)
