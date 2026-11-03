@@ -366,6 +366,40 @@ class NativeHarnessError(RuntimeError):
     error_type = "native_harness_failure"
 
 
+def _partial_response(payload, *, runtime_metadata, isolation, elapsed, credentials):
+    """Retain observed protocol evidence without turning failure into an answer."""
+    from alphadiana.results.store import _redact_for_persistence
+
+    def redact(value):
+        if isinstance(value, str):
+            for credential in credentials:
+                if isinstance(credential, str) and credential:
+                    value = value.replace(credential, "<redacted>")
+            return value
+        if isinstance(value, list):
+            return [redact(item) for item in value]
+        if isinstance(value, dict):
+            return {key: redact(item) for key, item in value.items()}
+        return value
+
+    retained = redact(_redact_for_persistence(payload))
+    fields = retained if isinstance(retained, dict) else {}
+    trajectory = fields.get("trajectory")
+    usage = fields.get("token_usage")
+    return AgentResponse(
+        answer=None,
+        trajectory=trajectory
+        if isinstance(trajectory, list) and all(isinstance(step, dict) for step in trajectory)
+        else [],
+        token_usage=usage if isinstance(usage, dict) else {},
+        response_json={"native_partial_response": retained},
+        finish_reason="native_protocol_failure",
+        wall_time_sec=elapsed,
+        metadata={**runtime_metadata, "native_partial": True},
+        sandbox_metadata={"isolation_mode": isolation},
+    )
+
+
 class NativePodmanAgent(Agent):
     """One owned workspace per solve, with an explicit container or process runtime."""
 
@@ -524,6 +558,7 @@ class NativePodmanAgent(Agent):
                     sample_index=task.metadata.get("sample_index", 0),
                     execution_id=task.metadata.get("execution_id", self.execution_id),
                 )
+            response = None
             try:
                 if local:
                     remaining = (
@@ -703,6 +738,17 @@ class NativePodmanAgent(Agent):
                     stage = "timeout"
                 error = NativeHarnessError(f"Native harness failed during {stage}")
                 error.error_type = f"native_harness_{stage}"
+                if response is not None:
+                    error.partial_response = _partial_response(
+                        response,
+                        runtime_metadata=runtime_metadata,
+                        isolation=isolation,
+                        elapsed=time.monotonic() - started,
+                        credentials=(
+                            self.config.get("api_key"),
+                            getattr(capture_endpoint, "key", None),
+                        ),
+                    )
                 raise error from None
             finally:
                 if capture_endpoint is not None:

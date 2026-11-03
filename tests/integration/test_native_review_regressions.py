@@ -251,3 +251,62 @@ def test_token_limit_is_scored_instead_of_protocol_error(tmp_path, monkeypatch, 
     assert row["score"] == (1.0 if answer else 0.0)
     assert row["score_status"] == "valid_scored" and row["finish_reason"] == "length"
     assert store.completed_task_ids() == {"length"}
+
+
+def test_deepseek_cached_prompt_usage_matches_observed_sdk_accounting():
+    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    spec = importlib.util.spec_from_file_location("bridge_cached_usage", path)
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    # Captured from the pinned SDK's real local Qwen3 run: inputTokens excludes
+    # cache hits, while totalTokens includes them. Chunks repeat message usage.
+    values = {"inputTokens": 85, "outputTokens": 147, "totalTokens": 1366, "cacheReadTokens": 1134}
+    events = [
+        {"type": "assistant/chunk", "data": {"usage": values}},
+        {"type": "assistant/message", "data": {"message": {"content": []}, "usage": values}},
+        {"type": "assistant/message", "data": {"message": {"content": []}, "usage": {
+            "inputTokens": 3, "cacheReadTokens": 2, "cacheWriteTokens": 1,
+            "outputTokens": 7, "totalTokens": 13,
+        }}},
+    ]
+    _, usage = bridge.deepseek_events(events)
+    assert usage == {
+        "prompt_tokens": 1225, "completion_tokens": 154, "total_tokens": 1379,
+        "cache_read_tokens": 1136, "cache_write_tokens": 1,
+    }
+    assert usage["prompt_tokens"] + usage["completion_tokens"] == usage["total_tokens"]
+
+
+def test_native_protocol_failure_keeps_redacted_partial_evidence(tmp_path, monkeypatch):
+    payload = {
+        "answer": "",
+        "finish_reason": "incomplete",
+        "trajectory": [{"role": "assistant", "content": "partial with fixture-secret"}],
+        "token_usage": {"prompt_tokens": 1219, "completion_tokens": 147, "total_tokens": 1366},
+        "response_json": {"native_events": [{"api_key": "other-secret", "text": "fixture-secret"}]},
+    }
+
+    class Partial(Runtime):
+        def start_attached(self, *args, **kwargs):
+            return SimpleNamespace(stdout=json.dumps(payload))
+
+    monkeypatch.setattr(native, "PodmanCLI", Partial)
+    agent = PiAgent()
+    agent.setup({**CONFIG, "api_key": "fixture-secret"})
+    task = BenchmarkTask("partial", "public", "private")
+    with pytest.raises(native.NativeHarnessError) as failure:
+        agent.solve(task)
+    response = failure.value.partial_response
+    assert response.answer is None
+    assert response.token_usage == payload["token_usage"]
+    assert response.trajectory == [{"role": "assistant", "content": "partial with <redacted>"}]
+    retained = json.dumps(response.response_json)
+    assert "fixture-secret" not in retained and "other-secret" not in retained
+    assert response.response_json["native_partial_response"]["finish_reason"] == "incomplete"
+    assert not agent._containers
+    store = ResultStore(str(tmp_path), "partial")
+    store.append_error(task, error={"error_type": failure.value.error_type}, response=response)
+    record = store.load()[0]
+    assert record["score"] is None and record["correct"] is None
+    assert record["token_usage"] == payload["token_usage"]
+    assert record["response_json"] == response.response_json
