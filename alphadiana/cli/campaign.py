@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from typing import Sequence
 
-from alphadiana.engine.rollout_campaign import (
+from alphadiana.engine.campaign_api import (
+    WAVE_ORDER as _WAVE_ORDER, RISK_ORDER as _RISK_ORDER,
+    select_runs, materialize_runs, sort_runs as _sort_runs,
     DEFAULT_MANIFEST_PATH,
     collect_preflight_failures,
     expand_campaign,
@@ -16,20 +18,6 @@ from alphadiana.engine.rollout_campaign import (
     render_validate_command,
     summarize_runs,
 )
-
-_WAVE_ORDER = {
-    "wave_a_mainline": 0,
-    "wave_b_official": 1,
-    "wave_c_high_risk": 2,
-    "wave_d_blocked": 3,
-}
-_RISK_ORDER = {
-    "mainline": 0,
-    "official_checkout": 1,
-    "high_risk": 2,
-    "blocked_but_requested": 3,
-}
-
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
@@ -119,30 +107,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _selected_runs(args: argparse.Namespace):
-    runs = expand_campaign(args.manifest)
-    return _sort_runs(
-        filter_runs(
-            runs,
-            model=args.model,
-            benchmark=args.benchmark,
-            harness=args.harness,
-            wave=args.wave,
-            risk=args.risk,
-        )
-    )
-
-
-def _sort_runs(runs):
-    return sorted(
-        runs,
-        key=lambda run: (
-            _WAVE_ORDER.get(run.wave, 999),
-            _RISK_ORDER.get(run.risk, 999),
-            run.path.benchmark,
-            run.path.harness,
-            run.model.id,
-        ),
-    )
+    return select_runs(args.manifest, model=args.model, benchmark=args.benchmark,
+        harness=args.harness, wave=args.wave, risk=args.risk)
 
 
 def _cmd_summary(args: argparse.Namespace) -> int:
@@ -242,52 +208,11 @@ def _cmd_materialize(args: argparse.Namespace) -> int:
         print("No runs matched the requested filters.")
         return 1
 
-    campaign_id = runs[0].campaign_id
-    output_dir = args.output_dir or Path("generated") / "rollout_campaigns" / campaign_id
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    created_paths: list[Path] = []
-    for run in runs:
-        created_paths.extend(_write_scripts_for_run(output_dir, run, kind=args.kind))
+    created_paths = materialize_runs(runs, output_dir=args.output_dir, kind=args.kind)
 
     for path in created_paths:
         print(path)
     return 0
-
-
-def _write_scripts_for_run(output_dir: Path, run, *, kind: str) -> list[Path]:
-    created: list[Path] = []
-
-    if kind in {"validate", "both"}:
-        validate_command = render_validate_command(run)
-        if validate_command:
-            validate_path = output_dir / f"validate__{run.run_id}.sh"
-            validate_path.write_text(_script_body(run, validate_command, label="validate"), encoding="utf-8")
-            validate_path.chmod(0o755)
-            created.append(validate_path)
-
-    if kind in {"run", "both"}:
-        run_path = output_dir / f"run__{run.run_id}.sh"
-        run_path.write_text(_script_body(run, render_run_command(run), label="run"), encoding="utf-8")
-        run_path.chmod(0o755)
-        created.append(run_path)
-
-    return created
-
-
-def _script_body(run, command: str, *, label: str) -> str:
-    return (
-        "#!/usr/bin/env bash\n"
-        "set -euo pipefail\n\n"
-        f"# run_id: {run.run_id}\n"
-        f"# label: {label}\n"
-        f"# benchmark: {run.path.benchmark}\n"
-        f"# harness: {run.path.harness}\n"
-        f"# model: {run.model.id}\n"
-        f"# wave: {run.wave}\n"
-        f"# risk: {run.risk}\n\n"
-        f"{command}\n"
-    )
 
 
 if __name__ == "__main__":

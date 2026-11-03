@@ -414,3 +414,8 @@ class EvoXProblemsScorer(Scorer):
 
 BenchmarkRegistry.register("evox_problems", EvoXProblemsBenchmark)
 ScorerRegistry.register("evox_problems", EvoXProblemsScorer)
+
+
+# Public preparation APIs preserve the exact evaluator checkout/digest contract.
+source_tree_digest = _tree_digest
+verify_source_checkout = _verify_checkout

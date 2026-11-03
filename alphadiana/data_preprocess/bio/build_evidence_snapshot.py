@@ -229,6 +229,23 @@ def build_snapshot(
     }
 
 
+def build_snapshot_files(
+    candidate_ids: Sequence[str], output: Path, *,
+    records_per_candidate: int = 5, timeout: float = 30.0,
+) -> dict[str, str]:
+    """Capture evidence and persist the exact payload with its provenance."""
+    payload, provenance = build_snapshot(
+        SnapshotRequest(candidate_ids=tuple(candidate_ids),
+            records_per_candidate=records_per_candidate),
+        timeout=timeout,
+    )
+    output.write_bytes(payload)
+    output.with_suffix(".provenance.json").write_text(
+        json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return provenance
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", action="append", required=True, dest="candidates")
@@ -238,20 +255,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        payload, provenance = build_snapshot(
-            SnapshotRequest(
-                candidate_ids=tuple(args.candidates),
-                records_per_candidate=args.records_per_candidate,
-            ),
-            timeout=args.timeout,
-        )
+        provenance = build_snapshot_files(args.candidates, args.out,
+            records_per_candidate=args.records_per_candidate, timeout=args.timeout)
     except EmptyCaptureUnsupported as exc:
         print(json.dumps({"status": "unsupported", "error": {"code": exc.code}}), file=sys.stderr)
         return 2
-    args.out.write_bytes(payload)
-    args.out.with_suffix(".provenance.json").write_text(
-        json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
     print(json.dumps(provenance, indent=2, sort_keys=True))
     return 0
 

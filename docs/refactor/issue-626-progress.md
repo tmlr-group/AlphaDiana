@@ -300,3 +300,25 @@ and all 14 Circle Packing checks passed against the frozen Core wheel. Core's
 own separately recorded live Docker acceptance covers resource and owned cleanup
 mechanisms; the Diana scorer tests use constructed evaluator data and do not
 claim official ALE assets or live SkyDiscover scientific evaluation.
+
+### P8 public command operations
+
+The public command API now owns config loading, validation, Terminal-Bench
+preflight, ROCK service ownership gates, unconditional runner teardown, batch
+validation, saved reports, and environment diagnostics. Single-rollout execution
+and campaign materialization moved out of parser modules. Measurement file
+operations now accept explicit paths, source labels, and credentials. The lazy
+Bio facade exposes existing scientific operations and evidence-file persistence.
+The historical parsers currently consume these providers pending the separate
+Core CLI presentation cut. Public EvoX checkout/digest aliases are available to
+Hebe preparation consumers without private helper imports.
+
+The prior command baseline passed 142 tests. The extracted provider/legacy
+command suite passed 150 tests, including invalid-config refusal before setup,
+service ownership failures, runner setup/run cleanup, batch atomic validation,
+secret-free proxy diagnostics, and campaign file behavior. An additional 49 Bio
+facade and command tests passed. The first new campaign test used an unsupported
+fixture backend; correcting it to the existing `alphadiana` backend preserved
+provider behavior. One attempted Bio test command had a misspelled test path and
+collected nothing; the corrected explicit paths passed. No model or external
+scientific workload was executed by these command tests.
