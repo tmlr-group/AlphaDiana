@@ -10,7 +10,7 @@ from alphadiana.scorer.math.equivalence import answers_equivalent, math_equal
     ("grader_id", "protocol"),
     [
         ("integer_answer", "apollo.integer_answer.v1"),
-        ("math_expression", "apollo.math_expression.v1"),
+        ("math_expression", "apollo.math_expression.v2"),
         ("exact_match", "apollo.exact_match.v1"),
         ("environment_success", "apollo.environment_success.v1"),
     ],

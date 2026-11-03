@@ -5,13 +5,13 @@ rational equality, tolerant numeric equality, and unordered tuple/``\\pm``
 comparison are all tried first in :mod:`.equivalence`, and only a pair that
 survives all of them reaches ``sympy.simplify`` here.
 
-**LaTeX is translated locally rather than by ``latex2sympy2``.** That package
-pins ``antlr4-python3-runtime==4.7.2`` while Hydra -- a base dependency of this
-project since config composition landed -- requires ``4.9.*``. Installing it
-makes every Hydra compose emit "ANTLR runtime and generated code versions
-disagree". The subset translated below (fractions, roots, powers, common
-functions, Greek letters, implicit multiplication) covers the answer forms these
-benchmarks actually produce.
+LaTeX is translated locally using the inherited benchmark subset: fractions,
+roots, powers, common functions, Greek letters, and implicit multiplication.
+Protocol ``apollo.math_expression.v2`` constructs SymPy expressions from a
+restricted mathematical AST. It never evaluates answer text as Python. Numeric
+literals, symbols, arithmetic, and direct mathematical calls are supported;
+programming constructs and string arguments are unscoreable. Unknown functions
+remain symbolic, so expressions such as ``f(x) + f(x)`` still compare normally.
 
 **Timeouts run in a subprocess, never via ``signal``.** ``signal.setitimer`` can
 only be armed on the main thread, and evaluation drives cells from a thread pool,
@@ -35,6 +35,7 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, ClassVar
 
 from alphadiana.scorer.formal.base import Verdict
@@ -150,24 +151,14 @@ def _require_sympy() -> Any:
 
 # Self-contained: the child reads one JSON pair on stdin and prints one JSON
 # verdict, so it needs nothing from this process beyond the interpreter.
-_WORKER = """
-import json, sys
-try:
-    import sympy
-    from sympy.parsing.sympy_parser import parse_expr
-    left, right = json.load(sys.stdin)
-    equal = bool(sympy.simplify(parse_expr(left) - parse_expr(right)) == 0)
-except Exception:
-    equal = False
-print(json.dumps(equal))
-"""
+_WORKER = Path(__file__).with_name("_symbolic_worker.py").read_text(encoding="utf-8")
 
 
 def _symbolically_equal(left: str, right: str, *, timeout_s: float) -> bool | None:
     """Ask a disposable interpreter whether the difference simplifies to zero.
 
-    Returns None only when the worker could not answer in time or died, which is
-    unscoreable rather than unequal.
+    Returns None when syntax is unsupported or the worker could not answer in
+    time or died. These are unscoreable rather than unequal.
     """
 
     try:
@@ -184,7 +175,8 @@ def _symbolically_equal(left: str, right: str, *, timeout_s: float) -> bool | No
     if completed.returncode != 0:
         return None
     try:
-        return bool(json.loads(completed.stdout))
+        verdict = json.loads(completed.stdout)
+        return verdict if verdict is None or type(verdict) is bool else None
     except (ValueError, TypeError):
         return None
 
@@ -222,7 +214,7 @@ class MathExpressionGrader:
     """Registry-facing grader for expression-valued answers."""
 
     grader_id: ClassVar[str] = "math_expression"
-    protocol: ClassVar[str] = "apollo.math_expression.v1"
+    protocol: ClassVar[str] = "apollo.math_expression.v2"
 
     def extract(self, text: str | None) -> str | None:
         return extract_final_answer(text)
