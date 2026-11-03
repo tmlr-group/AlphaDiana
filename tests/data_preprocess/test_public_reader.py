@@ -41,3 +41,19 @@ assert not any(name.startswith((
 """
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_public_bio_contracts_do_not_import_execution_or_evaluation():
+    code = """
+import sys
+from alphadiana.data_preprocess.bio import CandidateKey, TaskPackage, SnapshotRequest
+from alphadiana.data_preprocess.bio.perturbhd import PerturbHDTaskContract
+assert CandidateKey.__module__ == 'alphadiana.scorer.bio.models'
+assert not any(name.startswith((
+    'alphaapollo', 'alphahebe', 'alphadiana.engine', 'alphadiana.harness',
+    'alphadiana.scorer.bio.metrics', 'alphadiana.scorer.bio.bundle',
+    'alphadiana.scorer.bio.sandbox', 'numpy', 'datasets', 'pyarrow',
+)) for name in sys.modules), sorted(sys.modules)
+"""
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr

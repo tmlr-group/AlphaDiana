@@ -1,0 +1,134 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "base_image_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Base Image Digest",
+      "type": "string"
+    },
+    "base_image_license_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Base Image License Id",
+      "type": "string"
+    },
+    "base_image_reference": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Base Image Reference",
+      "type": "string"
+    },
+    "base_image_verified": {
+      "title": "Base Image Verified",
+      "type": "boolean"
+    },
+    "evaluator_binding_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evaluator Binding Digest"
+    },
+    "evaluator_build_manifest_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Build Manifest Digest",
+      "type": "string"
+    },
+    "evaluator_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Contract Digest",
+      "type": "string"
+    },
+    "expected_image_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Image Digest"
+    },
+    "grader_bundle_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Grader Bundle Digest",
+      "type": "string"
+    },
+    "labels_verified": {
+      "title": "Labels Verified",
+      "type": "boolean"
+    },
+    "observed_image_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observed Image Digest"
+    },
+    "reason_code": {
+      "anyOf": [
+        {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason Code"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "smoke_test_passed": {
+      "title": "Smoke Test Passed",
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "unit_id",
+    "evaluator_contract_digest",
+    "evaluator_build_manifest_digest",
+    "grader_bundle_digest",
+    "base_image_reference",
+    "base_image_digest",
+    "base_image_license_id",
+    "base_image_verified",
+    "labels_verified",
+    "smoke_test_passed"
+  ],
+  "title": "PerturbHDEvaluatorImageReport",
+  "type": "object"
+}

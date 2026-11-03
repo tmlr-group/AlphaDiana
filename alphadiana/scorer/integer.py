@@ -70,6 +70,7 @@ class IntegerAnswerGrader:
     """Registry-facing grader for whole-number answers."""
 
     grader_id: ClassVar[str] = "integer_answer"
+    protocol: ClassVar[str] = "apollo.integer_answer.v1"
 
     def extract(self, text: str | None) -> str | None:
         return extract_final_answer(text)
