@@ -9,8 +9,6 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
-
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -113,6 +111,7 @@ class PodmanCLI:
         timeout: float | None = None,
         check: bool = True,
         input_text: str | None = None,
+        use_default_timeout: bool = True,
     ) -> PodmanResult:
         argv = (self.binary, *[str(part) for part in args])
         try:
@@ -121,7 +120,9 @@ class PodmanCLI:
                 shell=False,
                 capture_output=True,
                 text=True,
-                timeout=self.default_timeout if timeout is None else timeout,
+                timeout=self.default_timeout
+                if timeout is None and use_default_timeout
+                else timeout,
                 input=input_text,
             )
         except subprocess.TimeoutExpired as exc:
@@ -258,12 +259,17 @@ class PodmanCLI:
         return self._run(args, timeout=timeout)
 
     def start_attached(
-        self, container_id: str, *, input_text: str, timeout: float,
+        self, container_id: str, *, input_text: str, timeout: float | None,
     ) -> PodmanResult:
-        """Attach stdin only after creation has durably established ownership."""
+        """Attach after owned creation; explicit None means no execution deadline.
+
+        Lifecycle operations keep their existing bounded default. Only this
+        caller-owned execution wait may opt out of a timeout.
+        """
         return self._run(
             ["start", "--attach", "--interactive", container_id],
             input_text=input_text, timeout=timeout,
+            use_default_timeout=False,
         )
 
     def start(self, container_id: str, *, timeout: float | None = None) -> PodmanResult:

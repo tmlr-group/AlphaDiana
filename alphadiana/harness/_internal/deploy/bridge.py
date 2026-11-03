@@ -13,8 +13,8 @@ import subprocess
 import sys
 import time
 import uuid
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 
 PHASE = "initialization"
 
@@ -45,6 +45,7 @@ def text_blocks(content, kind="text"):
 def pi_run(request):
     global PHASE
     config = request["config"]
+    timeout = config.get("timeout", 120)
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
     home.mkdir(parents=True, exist_ok=True)
     model = {
@@ -67,10 +68,10 @@ def pi_run(request):
     if not isinstance(settings, dict):
         raise ValueError("Pi settings.json must contain an object")
     # Buffered tool arguments can leave an otherwise healthy local model stream
-    # silent longer than Pi's default idle timeout. The owner task deadline still
-    # bounds execution; do not introduce a shorter hidden transport deadline.
+    # silent longer than Pi's default idle timeout. Honor a configured task
+    # deadline, or use Pi's supported disabled idle setting for an unbounded run.
     settings.setdefault(
-        "httpIdleTimeoutMs", max(1, int(config.get("timeout", 120) * 1000))
+        "httpIdleTimeoutMs", 0 if timeout is None else max(1, int(timeout * 1000))
     )
     if "context_window" in config:
         settings.setdefault(
@@ -151,10 +152,14 @@ def pi_run(request):
     extension = None
     if "max_turns" in config:
         extension = home / f"turn-budget-{run_id}.mjs"
-        deadline_ms = min(
-            request.get("deadline_unix_ms", float("inf")),
-            (time.time() + config.get("timeout", 120)) * 1000,
-        )
+        deadline_ms = request.get("deadline_unix_ms")
+        if timeout is not None:
+            local_deadline = (time.time() + timeout) * 1000
+            deadline_ms = (
+                local_deadline
+                if deadline_ms is None
+                else min(deadline_ms, local_deadline)
+            )
         training = config.get("training")
         # Ephemeral context messages would violate native training capture's
         # exact-prefix and tool-result contracts. Keep that path unchanged.
@@ -168,15 +173,17 @@ export default function(pi) {{
   if ({json.dumps(remind)}) {{
     pi.on('context', (event) => {{
       const remaining = Math.max(0, maxTurns - turns);
-      const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
+      const remainingTime = deadlineMs === null ? 'unlimited (no task-time limit)' :
+        Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)) + ' seconds at request start';
       const content = '[Diana runtime budget] Remaining assistant turns: ' + remaining +
-        ' (including this response). Remaining task time: ' + seconds +
-        ' seconds at request start. A turn includes the response and its tools. ' +
+        ' (including this response). Remaining task time: ' + remainingTime +
+        '. A turn includes the response and its tools. ' +
         'Complete necessary tool work before the last turn. ' +
         (remaining <= 1 ? 'This is your last turn: do not call tools. ' : '') +
         'Deliver the final answer in the format required by the task, not plans ' +
         'for future work. Files alone are not a final answer unless the task ' +
-        'explicitly requires file delivery. The hard turn limit and deadline remain unchanged.';
+        'explicitly requires file delivery. The hard turn limit and configured ' +
+        'time policy remain unchanged.';
       return {{messages: [...event.messages, {{role: 'user', content, timestamp: Date.now()}}]}};
     }});
   }}
@@ -205,7 +212,7 @@ export default function(pi) {{
             capture_output=True,
             cwd=request.get("work_dir"),
             check=True,
-            timeout=config.get("timeout", 120),
+            timeout=timeout,
         )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
@@ -260,7 +267,11 @@ export default function(pi) {{
             [
                 message
                 for message in messages
-                if not (budget and message.get("role") == "assistant" and message.get("stopReason") == "aborted")
+                if not (
+                    budget
+                    and message.get("role") == "assistant"
+                    and message.get("stopReason") == "aborted"
+                )
             ]
         ),
         "response_json": {

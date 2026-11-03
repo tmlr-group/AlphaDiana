@@ -11,14 +11,15 @@ import subprocess
 import tempfile
 import time
 import uuid
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
-from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness._internal.native_process import (
     run_bridge,
     validate_process_settings,
 )
+from alphadiana.harness.base import Agent, AgentResponse
 
 IMAGE = re.compile(r"(?:sha256:|[^\s]+@sha256:)[0-9a-f]{64}$")
 AGENTS = frozenset({"pi", "deepseek_harness"})
@@ -108,7 +109,20 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
         if not isinstance(config.get(field), str) or not config[field].strip():
             raise ValueError(f"{field} is required")
     timeout = config.get("timeout", 120)
-    if (
+    if timeout is None:
+        training = config.get("training")
+        if harness != "pi" or (
+            training is not None
+            and (
+                not isinstance(training, Mapping)
+                or training.get("enabled") is not False
+            )
+        ):
+            raise ValueError(
+                "timeout=None is supported only by Pi evaluation without "
+                "enabled native training capture"
+            )
+    elif (
         isinstance(timeout, bool)
         or not isinstance(timeout, (int, float))
         or not math.isfinite(timeout)
@@ -146,7 +160,11 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             )
     if "bash_timeout" in config:
         budget = config["bash_timeout"]
-        if type(budget) is not int or not 0 < budget < timeout:
+        if (
+            type(budget) is not int
+            or budget <= 0
+            or (timeout is not None and budget >= timeout)
+        ):
             raise ValueError("bash_timeout must be a positive integer below timeout")
         if runtime != "podman":
             raise ValueError("bash_timeout requires the Pi Podman image")
@@ -383,8 +401,9 @@ class NativePodmanAgent(Agent):
         validate_config(self.config, harness=self.name)
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         started = time.monotonic()
-        timeout = float(self.config.get("timeout", 120))
-        deadline_unix_ms = (time.time() + timeout) * 1000
+        configured_timeout = self.config.get("timeout", 120)
+        timeout = None if configured_timeout is None else float(configured_timeout)
+        deadline_unix_ms = None if timeout is None else (time.time() + timeout) * 1000
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
@@ -504,8 +523,12 @@ class NativePodmanAgent(Agent):
                 )
             try:
                 if local:
-                    remaining = timeout - (time.monotonic() - started)
-                    if remaining <= 0:
+                    remaining = (
+                        None
+                        if timeout is None
+                        else timeout - (time.monotonic() - started)
+                    )
+                    if remaining is not None and remaining <= 0:
                         raise _TaskBudgetExpired(
                             "Task deadline exhausted before native launch"
                         )
@@ -519,7 +542,9 @@ class NativePodmanAgent(Agent):
                             self.execution_id,
                         )
                     except subprocess.TimeoutExpired:
-                        raise _TaskBudgetExpired() from None
+                        if remaining is not None:
+                            raise _TaskBudgetExpired() from None
+                        raise
                 else:
                     volumes = [f"{public}:/input:ro"]
                     if "candidate_root" in self.config:
@@ -552,8 +577,12 @@ class NativePodmanAgent(Agent):
                         ],
                         timeout=30,
                     )
-                    remaining = timeout - (time.monotonic() - started)
-                    if remaining <= 0:
+                    remaining = (
+                        None
+                        if timeout is None
+                        else timeout - (time.monotonic() - started)
+                    )
+                    if remaining is not None and remaining <= 0:
                         raise _TaskBudgetExpired(
                             "Task deadline exhausted after container creation"
                         )
@@ -564,7 +593,7 @@ class NativePodmanAgent(Agent):
                     except PodmanError as exc:
                         # Only start/attach uses the remaining task budget. A timeout
                         # from create/cleanup is infrastructure failure, not a score.
-                        if exc.result.returncode == 124:
+                        if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
                 response = json.loads(result.stdout)
@@ -667,7 +696,7 @@ class NativePodmanAgent(Agent):
                             stage = diagnostic["stage"]
                     except (ValueError, IndexError, AttributeError):
                         pass
-                elif isinstance(exc, TimeoutError):
+                elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
                     stage = "timeout"
                 error = NativeHarnessError(f"Native harness failed during {stage}")
                 error.error_type = f"native_harness_{stage}"
