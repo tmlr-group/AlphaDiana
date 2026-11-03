@@ -382,3 +382,32 @@ compatibility failure: the new command facade bypassed the existing public
 analysis-command and command-provider tests. A mistyped focused test path in the
 first retry collected nothing; the corrected command passed. The complete final
 regression is tracked separately in the shared acceptance evidence.
+
+### P3 real local model acceptance and observed native corrections
+
+The final P8 source regression passed 2,076 tests with 83 explicitly recorded
+optional/platform skips. The installed Apollo/Core/Diana adapter suite passed
+all six cases. Real local acceptance then used the checksum-verified cached
+Qwen3 4B model, three fixed AIME source IDs (60, 61, 62), one attempt per system,
+and no evaluation retries. Apollo, DirectLLM, Pi, and DeepSeek all exercised their
+actual adapters; Pi and DeepSeek ran inside independently owned Linux amd64
+containers under Docker Desktop emulation, with only public task input copied
+inside. Native Darwin process mode remains refused.
+
+All twelve original outcomes remain in evidence, including wrong answers, token
+limit truncation, unscoreable responses, and two DeepSeek protocol failures.
+These small bounded runs are wiring evidence, not a system ranking. Actual
+Apollo Python tool execution produced stdout `55`, exit status 0, and a confirmed
+container-removal receipt after the model requested `print(sum(range(1,11)))`.
+Only this exact authorized program could receive a TaskControl approval. The
+model server and all six native task containers were confirmed stopped/removed.
+A final acceptance-script stdout serializer failed after durable evidence and
+cleanup; the report-printer correction does not rerun or replace any attempt.
+
+The observed DeepSeek SDK event reported 85 uncached input tokens, 1,134 cached
+input tokens, and 147 output tokens, totaling 1,366. The bridge now includes cache
+reads/writes in prompt totals and retains their individual counts. Protocol
+failures retain the already observed bridge payload, usage, and trajectory via
+the existing partial-response path, with credential redaction and no fabricated
+answer or score. All 47 focused native/bridge/persistence checks passed, including
+the captured usage shape and a failed partial response through ResultStore.

@@ -350,10 +350,21 @@ def deepseek_events(events):
             # The pinned runtime publishes the aggregate for each completed
             # model request here, as well as duplicate streaming usage chunks.
             values = data.get("usage") or {}
+            # The pinned SDK reports uncached input separately from cache hits
+            # and writes. All three consume prompt tokens; streaming chunks
+            # repeat this message-level evidence and must not be counted again.
+            if "inputTokens" in values:
+                prompt_tokens = (
+                    values["inputTokens"]
+                    + values.get("cacheReadTokens", 0)
+                    + values.get("cacheWriteTokens", 0)
+                )
+                usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + prompt_tokens
             for source, target in (
-                ("inputTokens", "prompt_tokens"),
                 ("outputTokens", "completion_tokens"),
                 ("totalTokens", "total_tokens"),
+                ("cacheReadTokens", "cache_read_tokens"),
+                ("cacheWriteTokens", "cache_write_tokens"),
             ):
                 if source in values:
                     usage[target] = usage.get(target, 0) + values[source]
