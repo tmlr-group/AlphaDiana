@@ -371,3 +371,14 @@ HTTPX attempted to load its optional Click support before any execution. Runner
 loading now occurs only when `run_single` executes. The canonical and historical
 Python adapters import without the Core UI packages or Click, and all 49 command
 and single-rollout regression checks passed after this narrow correction.
+
+The installed Core CLI end-to-end probe built a protected prepared dataset and
+ran the real Diana runner through the command facade. The deterministic subject
+received neither the answer nor the private sentinel; integer scoring, protocol
+identity, and the complete trajectory persisted correctly. The first full host
+suite passed 2,075 tests with 83 explicit optional/platform skips, and found one
+compatibility failure: the new command facade bypassed the existing public
+`alphadiana.analyzer` factory. Keeping that lazy public seam restored all 18
+analysis-command and command-provider tests. A mistyped focused test path in the
+first retry collected nothing; the corrected command passed. The complete final
+regression is tracked separately in the shared acceptance evidence.
