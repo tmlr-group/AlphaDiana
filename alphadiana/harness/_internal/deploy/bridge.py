@@ -19,22 +19,16 @@ from pathlib import Path
 PHASE = "initialization"
 
 
-def pi_compaction_settings(context_window, max_tokens):
+def pi_compaction_settings(context_window):
     # Pi also uses 80% of this reserve as the summary output budget. Scaling it
     # with the solver's max_tokens produces oversized summaries; keep its default.
     reserve = 16384
-    if (
-        type(context_window) is not int
-        or context_window <= max(reserve, max_tokens) + 4096
-    ):
-        raise ValueError(
-            "context_window must be an integer and leave room for "
-            "max(max_tokens, 16384) plus 4096 tokens"
-        )
+    if type(context_window) is not int or context_window <= 0:
+        raise ValueError("context_window must be a positive integer")
     return {
         "enabled": True,
         "reserveTokens": reserve,
-        "keepRecentTokens": min(20000, (context_window - reserve) // 2),
+        "keepRecentTokens": max(0, min(20000, (context_window - reserve) // 2)),
     }
 
 
@@ -81,7 +75,7 @@ def pi_run(request):
     if "context_window" in config:
         settings.setdefault(
             "compaction",
-            pi_compaction_settings(model["contextWindow"], model["maxTokens"]),
+            pi_compaction_settings(model["contextWindow"]),
         )
     if "thinking_budget" in config:
         budgets = settings.setdefault("thinkingBudgets", {})

@@ -15,7 +15,6 @@ from pathlib import Path, PurePosixPath
 
 from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
 from alphadiana.harness.base import Agent, AgentResponse
-from alphadiana.harness._internal.deploy.bridge import pi_compaction_settings
 from alphadiana.harness._internal.native_process import (
     run_bridge,
     validate_process_settings,
@@ -130,10 +129,10 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
     ):
         if harness != "pi" and field in config:
             raise ValueError(f"{field} is supported only by Pi")
-    if harness == "pi":
-        pi_compaction_settings(
-            config.get("context_window", 128000), config.get("max_tokens", 4096)
-        )
+    if "context_window" in config and (
+        type(config["context_window"]) is not int or config["context_window"] <= 0
+    ):
+        raise ValueError("context_window must be a positive integer")
     if "presence_penalty" in config:
         penalty = config["presence_penalty"]
         if (
