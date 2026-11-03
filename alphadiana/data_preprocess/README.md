@@ -67,3 +67,15 @@ separate protocol identities from Diana's existing `numeric` and `exact_match`
 scorers and Apollo's online voting policies. Validating a public task DTO does not
 establish isolation from private label files; protected evaluation requires the
 separately validated evaluator runtime.
+
+### Evaluating prepared text datasets
+
+Use benchmark `prepared` with `dataset_name`, `dataset_version`, `root`, and an
+optional `split`, plus scorer `prepared_answer`. The input defaults to the public
+`statement`; select `input_field: prompt` explicitly to use a prepared prompt.
+The private row chooses the formal `exact_match`, `integer_answer`, or
+`math_expression` policy, whose explicit version is retained in score metadata.
+Symbolic evaluation requires the `math` extra and uses
+`apollo.math_expression.v2`. Recorded policy versions cannot silently change on
+replay. `environment_success` requires the owning environment integration and is
+refused before this text benchmark starts an agent.

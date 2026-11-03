@@ -259,3 +259,20 @@ the same skip, including ten existing RoboDojo panel/Memory protocol checks.
 The mixed CALVIN planner test stays with Apollo; Diana tests its data preparation
 without importing inference code. Simulator execution and unavailable official
 assets are not claimed as validated by these CPU protocol tests.
+
+### P7 general prepared answer evaluation
+
+The `prepared` benchmark now joins verified prepared public/private rows while
+preserving task UIDs and keeping gold, grader selection, source bindings, and
+other private metadata out of solver tasks. Its `prepared_answer` scorer uses
+the dataset's explicit formal protocol and persists that identity with every
+verdict. Existing `numeric`, `exact_match`, and `math_verify` scorers retain their
+separate meanings. Replay rejects a recorded protocol that differs from the
+installed policy instead of silently changing the score definition.
+
+All 169 prepared/formal/AIME tests passed. The new integration cases build actual
+prepared bundles, score integer/exact/symbolic answers, replay saved results
+without a solver, and reject `environment_success` before agent setup. This text
+adapter intentionally requires an environment-specific integration for physical
+success predicates. Public-input projection remains distinct from filesystem
+isolation.
