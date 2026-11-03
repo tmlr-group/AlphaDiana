@@ -52,7 +52,7 @@ env_has_required_python_stack() {
   with_nounset_disabled conda run -n "${ENV_NAME}" python -c "
 from pathlib import Path
 import importlib.metadata as md
-import alphadiana, alphacore_cli.evaluation, rock, ray, openai, httpx, requests, datasets, yaml
+import alphadiana, alphacore_cli.evaluation, click, rock, ray, openai, httpx, requests, datasets, yaml
 from packaging.version import Version
 
 project_root = Path(r'''${PROJECT_ROOT}''').resolve()
