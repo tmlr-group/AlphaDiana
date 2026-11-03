@@ -3,12 +3,36 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import signal
 import subprocess
 import sys
+import uuid
 from pathlib import Path
+
+
+LEASE_SCHEMA = "alphadiana.native-process-lease.v1"
+
+
+def _process_api():
+    try:
+        import psutil
+    except ImportError as exc:
+        raise RuntimeError(
+            "Host process execution requires alphadiana[native-process]"
+        ) from exc
+    return psutil
+
+
+def _process_lease(pid):
+    process = _process_api().Process(pid)
+    return {
+        "schema": LEASE_SCHEMA,
+        "pid": pid,
+        "create_time": process.create_time(),
+    }
 
 
 def run_native(
@@ -39,11 +63,11 @@ def run_native(
         try:
             if lease_dir is not None:
                 lease = lease_dir / f"{process.pid}.json"
-                lease.write_text(
-                    json.dumps(
-                        {"pid": process.pid, "start_ticks": _start_ticks(process.pid)}
-                    )
-                )
+                try:
+                    lease.write_text(json.dumps(_process_lease(process.pid)))
+                except _process_api().NoSuchProcess:
+                    if process.poll() is None:
+                        raise
             if capture:
                 stdout, stderr = process.communicate(input_text, timeout=timeout)
                 result = subprocess.CompletedProcess(
@@ -72,6 +96,9 @@ def run_native(
                 except ProcessLookupError:
                     pass
                 process.wait()
+                invocation = env.get("ALPHADIANA_PROCESS_INVOCATION")
+                if invocation is not None:
+                    _cleanup_marked_processes("ALPHADIANA_PROCESS_INVOCATION", invocation)
                 if capture and result is None:
                     stdout, stderr = process.communicate(timeout=10)
                     stream.write(stdout + stderr)
@@ -80,6 +107,7 @@ def run_native(
 
 
 def validate_process_settings(config, executable_key):
+    _process_api()
     if {"pi_bin", "dsh_python"}.intersection(config) != {executable_key}:
         raise ValueError(f"process runtime requires exactly one native executable: {executable_key}")
     for key in (executable_key, "process_root"):
@@ -94,10 +122,70 @@ def validate_process_settings(config, executable_key):
         raise ValueError("process_root must be an owned local directory")
     if root.stat().st_mode & 0o077:
         raise ValueError("process_root must have private directory permissions")
+    if sys.platform != "linux":
+        raise ValueError(
+            "runtime=process requires Linux for reliable detached-process cleanup; "
+            "macOS protected system executables do not expose ownership markers. "
+            "Use an independently validated Linux container runtime."
+        )
 
 
 def _start_ticks(pid):
+    """Read the identity recorded by older Linux-only leases."""
     return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+
+
+def _validate_lease(lease):
+    if (
+        not isinstance(lease, dict)
+        or type(lease.get("pid")) is not int
+        or lease["pid"] <= 1
+    ):
+        raise ValueError("invalid process cleanup lease")
+    if set(lease) == {"pid", "start_ticks"}:
+        if (
+            sys.platform != "linux"
+            or not isinstance(lease["start_ticks"], str)
+            or not lease["start_ticks"].isdigit()
+        ):
+            raise ValueError("invalid legacy Linux process cleanup lease")
+        return
+    created = lease.get("create_time")
+    if (
+        set(lease) != {"schema", "pid", "create_time"}
+        or lease["schema"] != LEASE_SCHEMA
+        or type(created) not in {int, float}
+        or not math.isfinite(created)
+        or created <= 0
+    ):
+        raise ValueError("invalid process cleanup lease")
+
+
+def _cleanup_marked_processes(key, execution_id):
+    """Kill only individually identified same-user descendants, never their peers.
+
+    A marker is a lifecycle aid for trusted host processes, not a security
+    boundary: code with the user's privileges can remove its own marker.
+    """
+    api = _process_api()
+    for process in api.process_iter():
+        if process.pid == os.getpid():
+            continue
+        try:
+            if process.uids().real != os.getuid():
+                continue
+            created = process.create_time()
+            if process.environ().get(key) != execution_id:
+                continue
+            # A fresh Process avoids psutil's identity cache when checking reuse.
+            current = api.Process(process.pid)
+            if (
+                current.create_time() == created
+                and current.environ().get(key) == execution_id
+            ):
+                current.kill()
+        except (api.NoSuchProcess, api.ZombieProcess, api.AccessDenied):
+            continue
 
 
 def cleanup_execution(execution_id, process_root):
@@ -107,26 +195,36 @@ def cleanup_execution(execution_id, process_root):
     directory = Path(process_root) / "leases" / execution_id
     if not directory.exists():
         return
+    for ancestor in (Path(process_root), directory.parent, directory):
+        if ancestor.is_symlink() or not ancestor.is_dir() or ancestor.stat().st_uid != os.getuid():
+            raise ValueError("process leases must be an owned local directory")
     leases = list(directory.glob("*.json"))
+    records = []
     for path in leases:
+        if path.is_symlink() or path.stat().st_uid != os.getuid():
+            raise ValueError("process cleanup lease must be an owned local file")
         lease = json.loads(path.read_text())
-        if set(lease) != {"pid", "start_ticks"} or type(lease["pid"]) is not int:
-            raise ValueError("invalid process cleanup lease")
+        _validate_lease(lease)
+        records.append(lease)
+    api = _process_api()
+    for lease in records:
         pid = lease["pid"]
         try:
-            if _start_ticks(pid) == lease["start_ticks"] and os.getpgid(pid) == pid:
+            process = api.Process(pid)
+            if process.uids().real != os.getuid():
+                continue
+            matches = (
+                _start_ticks(pid) == lease["start_ticks"]
+                if "start_ticks" in lease
+                else process.create_time() == lease["create_time"]
+            )
+            if matches and process.is_running() and os.getpgid(pid) == pid:
                 os.killpg(pid, signal.SIGKILL)
-        except (FileNotFoundError, ProcessLookupError):
+        except (FileNotFoundError, ProcessLookupError, api.NoSuchProcess):
             pass
     # Pi starts shells in separate process groups. Reclaim them by the inherited
     # execution marker after stopping the bridges, even when a leader still existed.
-    marker = f"ALPHADIANA_PROCESS_EXECUTION={execution_id}".encode()
-    for member in Path("/proc").glob("[0-9]*"):
-        try:
-            if marker in (member / "environ").read_bytes().split(b"\0"):
-                os.killpg(os.getpgid(int(member.name)), signal.SIGKILL)
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
+    _cleanup_marked_processes("ALPHADIANA_PROCESS_EXECUTION", execution_id)
     for path in leases:
         path.unlink(missing_ok=True)
     directory.rmdir()
@@ -152,6 +250,7 @@ def run_bridge(request, public, root, config, timeout, execution_id):
         HOME=str(home),
         PYTHONDONTWRITEBYTECODE="1",
         ALPHADIANA_PROCESS_EXECUTION=execution_id,
+        ALPHADIANA_PROCESS_INVOCATION=uuid.uuid4().hex,
     )
     bridge = Path(__file__).with_name("deploy") / "bridge.py"
     leases = Path(config["process_root"]) / "leases" / execution_id
