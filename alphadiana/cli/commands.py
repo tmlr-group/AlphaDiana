@@ -4,46 +4,58 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import sys
 
 import click
 
+from alphadiana import command_api as provider
+
 logger = logging.getLogger(__name__)
 
-_PROXY_VARS = ("ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY",
-               "all_proxy", "http_proxy", "https_proxy")
+_ownership_failures = provider.ownership_failures
+_warn_proxy = provider.warn_proxy
 
 
-def _ownership_failures(results: dict[str, bool | str]) -> dict[str, str]:
-    return {svc: str(status) for svc, status in results.items() if status is not True}
+def _emit_warnings(warnings, *, err=False):
+    if warnings:
+        click.echo("Config validation warnings:", err=err)
+        for warning in warnings:
+            click.echo(f"  - {warning}", err=err)
 
 
-def _warn_proxy() -> bool:
-    """Check for proxy environment variables and warn if present.
+def _preflight_terminal_bench2(config):
+    count = provider.preflight_benchmark(config)
+    if count is not None:
+        click.echo(f"Terminal-Bench-2 tasks loaded: {count}")
 
-    Returns True if any proxy variable is set, False otherwise.
-    Suggests sourcing rock_env.sh to clean the environment.
-    """
-    found = {k: os.environ[k] for k in _PROXY_VARS if k in os.environ}
-    if found:
-        names = ", ".join(sorted(found))
-        logger.warning(
-            "Proxy variables detected: %s. This may cause network issues "
-            "inside ROCK sandboxes. Run 'source scripts/rock_env.sh' to unset them.",
-            names,
+
+def _run_event(stage, value):
+    if stage == "validation":
+        _emit_warnings(value.warnings, err=True)
+    elif stage == "benchmark" and value is not None:
+        click.echo(f"Terminal-Bench-2 tasks loaded: {value}")
+    elif stage == "runtime" and value is not None:
+        ports = value.ports
+        click.echo(f"Pre-flight: checking ROCK services (admin={ports.admin_port}, proxy={ports.proxy_port}, redis={ports.redis_port})...")
+        if not value.service_failures and not value.ownership_failures:
+            click.echo("Pre-flight passed: admin ✓  proxy ✓  redis ✓")
+
+
+def _show_runtime_failure(status):
+    if status.service_failures:
+        click.echo("Pre-flight FAILED — ROCK services not reachable:", err=True)
+        for svc, err in status.service_failures.items():
+            click.echo(f"  ✗ {svc}: {err}", err=True)
+        click.echo("\nRun 'alphadiana env' to see full status and setup instructions.", err=True)
+    else:
+        click.echo("Pre-flight FAILED — configured ROCK ports belong to another checkout:", err=True)
+        for svc, err in status.ownership_failures.items():
+            click.echo(f"  ✗ {svc}: {err}", err=True)
+        click.echo(
+            "\nFix: regenerate isolated ports with "
+            "'python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env' "
+            "and restart ROCK services from this checkout.", err=True,
         )
-        return True
-    return False
-
-
-def _preflight_terminal_bench2(config) -> None:
-    if getattr(config, "benchmark_name", "") != "terminal_bench2":
-        return
-    from alphadiana.benchmarks.terminal_bench2.benchmark import TerminalBench2Benchmark
-
-    tasks = TerminalBench2Benchmark().load_tasks(config.benchmark_config)
-    click.echo(f"Terminal-Bench-2 tasks loaded: {len(tasks)}")
 
 
 @click.group()
@@ -68,83 +80,9 @@ def main():
 )
 def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
     """Compute scored artifacts from a YAML configuration."""
-    from alphadiana.engine.config.experiment_config import (
-        ExperimentConfig,
-        deep_merge,
-        parse_override,
-    )
-    from alphadiana.engine.runner import Runner
-    from alphadiana.harness.openclaw.gateway_pool import is_openclaw_autodeploy
-
-    overrides: dict = {}
-    for ov in override:
-        overrides = deep_merge(overrides, parse_override(ov))
-
-    if redo_all:
-        overrides = deep_merge(overrides, {"redo_all": True})
-    config = ExperimentConfig.from_yaml(config_yaml, overrides=overrides or None)
-
-    # Validate config before running.
-    from alphadiana.engine.config.validator import ConfigValidator
-
-    validator = ConfigValidator()
-    errors = validator.validate(config)
-    if errors:
-        click.echo("Config validation failed:", err=True)
-        for error in errors:
-            click.echo(f"  - {error}", err=True)
-        sys.exit(1)
-    _emit_config_warnings(validator, config, err=True)
+    config = provider.load_config(config_yaml, overrides=override, redo_all=redo_all)
     try:
-        _preflight_terminal_bench2(config)
-    except Exception as exc:
-        click.echo(f"Terminal-Bench-2 preflight failed: {exc}", err=True)
-        sys.exit(1)
-
-    _warn_proxy()
-
-    # Pre-flight: verify ROCK services only for ROCK-backed runs.
-    uses_rock_runtime = (
-        config.sandbox_name == "rock"
-        or is_openclaw_autodeploy(config)
-    )
-    if uses_rock_runtime:
-        from alphadiana.engine.sandbox.rock_ports import (
-            check_rock_service_ownership,
-            check_rock_services,
-            resolve_rock_ports_from_env,
-        )
-
-        ports = resolve_rock_ports_from_env()
-        click.echo(f"Pre-flight: checking ROCK services (admin={ports.admin_port}, proxy={ports.proxy_port}, redis={ports.redis_port})...")
-        results = check_rock_services(ports, timeout=5.0)
-        failures = {k: v for k, v in results.items() if v is not True and k != "docker"}
-        ownership = check_rock_service_ownership(ports)
-        ownership_failures = _ownership_failures(ownership)
-        if failures:
-            click.echo("Pre-flight FAILED — ROCK services not reachable:", err=True)
-            for svc, err in failures.items():
-                click.echo(f"  ✗ {svc}: {err}", err=True)
-            click.echo("\nRun 'alphadiana env' to see full status and setup instructions.", err=True)
-            sys.exit(1)
-        if ownership_failures:
-            click.echo("Pre-flight FAILED — configured ROCK ports belong to another checkout:", err=True)
-            for svc, err in ownership_failures.items():
-                click.echo(f"  ✗ {svc}: {err}", err=True)
-            click.echo(
-                "\nFix: regenerate isolated ports with "
-                "'python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env' "
-                "and restart ROCK services from this checkout.",
-                err=True,
-            )
-            sys.exit(1)
-        click.echo("Pre-flight passed: admin ✓  proxy ✓  redis ✓")
-
-    runner = Runner(config)
-
-    try:
-        runner.setup()
-        summary = runner.run()
+        summary = provider.run_experiment(config, observer=_run_event)
         click.echo(f"\nRun completed: {summary.run_id}")
         click.echo(f"  Accuracy:   {summary.accuracy:.4f}")
         click.echo(f"  Mean Score: {summary.mean_score:.4f}")
@@ -164,12 +102,21 @@ def run(config_yaml: str, override: tuple[str, ...], redo_all: bool):
                 err=True,
             )
             sys.exit(1)
+    except provider.ConfigValidationError as exc:
+        click.echo("Config validation failed:", err=True)
+        for error in exc.validation.errors:
+            click.echo(f"  - {error}", err=True)
+        sys.exit(1)
+    except provider.BenchmarkPreflightError as exc:
+        click.echo(f"Terminal-Bench-2 preflight failed: {exc}", err=True)
+        sys.exit(1)
+    except provider.RuntimePreflightError as exc:
+        _show_runtime_failure(exc.status)
+        sys.exit(1)
     except Exception as exc:
         logger.exception("Run failed")
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
-    finally:
-        runner.teardown()
 
 
 # Keep existing scripts using "run" on the same execution path.
@@ -230,23 +177,16 @@ def analyzer(
 )
 def validate(config_yaml: str, override: tuple[str, ...]):
     """Validate a YAML config file without running an experiment."""
-    from alphadiana.engine.config.experiment_config import ExperimentConfig, deep_merge, parse_override
-    from alphadiana.engine.config.validator import ConfigValidator
-
-    overrides: dict = {}
-    for ov in override:
-        overrides = deep_merge(overrides, parse_override(ov))
-
-    config = ExperimentConfig.from_yaml(config_yaml, overrides=overrides or None)
-    validator = ConfigValidator()
-    errors = validator.validate(config)
+    config = provider.load_config(config_yaml, overrides=override)
+    validation = provider.validate_config(config)
+    errors = validation.errors
 
     if errors:
         click.echo("Config validation failed:")
         for error in errors:
             click.echo(f"  - {error}")
         sys.exit(1)
-    _emit_config_warnings(validator, config)
+    _emit_warnings(validation.warnings)
     try:
         _preflight_terminal_bench2(config)
     except Exception as exc:
@@ -259,33 +199,17 @@ def validate(config_yaml: str, override: tuple[str, ...]):
 @click.argument("results_dir", type=click.Path(exists=True))
 def report(results_dir: str):
     """Generate reports from existing result files in a directory."""
-    from alphadiana.analysis.export import ReportGenerator
-    from alphadiana.results.store import ResultStore
-
-    jsonl_files = [
-        f for f in os.listdir(results_dir) if f.endswith(".jsonl")
-    ]
-
-    if not jsonl_files:
+    reports = provider.saved_reports(results_dir)
+    if not reports:
         click.echo("No .jsonl result files found in the directory.")
         return
-
-    report_gen = ReportGenerator()
-    for jsonl_file in sorted(jsonl_files):
-        run_id = jsonl_file.replace(".jsonl", "")
-        store = ResultStore(output_dir=results_dir, run_id=run_id)
-        results = store.load()
-        if not results:
-            click.echo(f"Skipping {jsonl_file} (empty)")
+    for report in reports:
+        if report.summary is None:
+            click.echo(f"Skipping {report.filename} (empty)")
             continue
-
-        summary = report_gen.generate(store)
-        markdown = report_gen.to_markdown(summary)
-        click.echo(markdown)
-        if summary.strict_report_failed:
-            click.echo(
-                "WARNING: " + ", ".join(summary.strict_report_issues)
-            )
+        click.echo(report.markdown)
+        if report.summary.strict_report_failed:
+            click.echo("WARNING: " + ", ".join(report.summary.strict_report_issues))
         click.echo("")
 
 
@@ -300,57 +224,23 @@ def report(results_dir: str):
 )
 def batch(config_yamls: tuple[str, ...], parallel: bool, override: tuple[str, ...]):
     """Run multiple experiment configs sequentially or in parallel."""
-    from alphadiana.engine.batch_runner import BatchRunner
-    from alphadiana.engine.config.experiment_config import (
-        ExperimentConfig,
-        deep_merge,
-        parse_override,
-    )
-    from alphadiana.engine.config.validator import ConfigValidator
+    def show_validation(validation):
+        if not validation.errors:
+            _emit_warnings(validation.warnings)
 
-    overrides: dict = {}
-    for ov in override:
-        overrides = deep_merge(overrides, parse_override(ov))
-
-    validator = ConfigValidator()
-    configs = [
-        ExperimentConfig.from_yaml(p, overrides=overrides or None)
-        for p in config_yamls
-    ]
-    validation_errors: list[str] = []
-    validation_warnings: list[str] = []
-    for config in configs:
-        errors = validator.validate(config)
-        validation_errors.extend(f"{config.run_id}: {error}" for error in errors)
-        validation_warnings.extend(
-            f"{config.run_id}: {warning}" for warning in validator.warnings(config)
-        )
-    if validation_errors:
+    try:
+        summaries = provider.run_batch(config_yamls, overrides=override,
+            parallel=parallel, observer=show_validation)
+    except provider.ConfigValidationError as exc:
         raise click.ClickException(
-            "Config validation failed:\n" + "\n".join(f"  - {error}" for error in validation_errors)
-        )
-    if validation_warnings:
-        click.echo("Config validation warnings:")
-        for warning in validation_warnings:
-            click.echo(f"  - {warning}")
-
-    runner = BatchRunner(configs, parallel=parallel)
-    summaries = runner.run()
+            "Config validation failed:\n" + "\n".join(f"  - {error}" for error in exc.validation.errors)
+        ) from exc
 
     for summary in summaries:
         if summary is None:
             click.echo("  [FAILED]")
         else:
             click.echo(f"  {summary.run_id}: accuracy={summary.accuracy:.4f}")
-
-
-def _emit_config_warnings(validator, config, *, err: bool = False) -> None:
-    warnings = validator.warnings(config)
-    if not warnings:
-        return
-    click.echo("Config validation warnings:", err=err)
-    for warning in warnings:
-        click.echo(f"  - {warning}", err=err)
 
 
 @main.command()
@@ -363,18 +253,11 @@ def env():
 
     If services are not running, prints the commands needed to start them.
     """
-    from alphadiana.engine.sandbox.rock_ports import (
-        _find_rock_ports_env_file,
-        check_rock_service_ownership,
-        check_rock_services,
-        default_rock_redis_container,
-        resolve_rock_ports_from_env,
-    )
-
-    ports = resolve_rock_ports_from_env()
-    ports_file = _find_rock_ports_env_file()
-    rock_root = os.environ.get("ALPHADIANA_ROCK_ROOT", "ref/ROCK")
-    redis_container = os.environ.get("ROCK_REDIS_CONTAINER", default_rock_redis_container())
+    environment = provider.environment_status()
+    ports = environment.runtime.ports
+    ports_file = environment.ports_file
+    rock_root = environment.rock_root
+    redis_container = environment.redis_container
 
     click.echo("ROCK Environment Status")
     click.echo("=" * 50)
@@ -388,7 +271,7 @@ def env():
 
     click.echo("Service Health Checks")
     click.echo("-" * 50)
-    results = check_rock_services(ports)
+    results = environment.runtime.services
     all_ok = True
     for service, status in results.items():
         if status is True:
@@ -400,7 +283,7 @@ def env():
     click.echo()
     click.echo("Ownership Checks")
     click.echo("-" * 50)
-    ownership = check_rock_service_ownership(ports)
+    ownership = environment.runtime.ownership
     ownership_failures = _ownership_failures(ownership)
     for service, status in ownership.items():
         if status is True:
@@ -455,13 +338,7 @@ LOCALHOST = "127.0.0.1"
 @main.command("list-benchmarks")
 def list_benchmarks():
     """List all registered benchmarks."""
-    from alphadiana.engine.components import load_builtin_benchmarks
-
-    load_builtin_benchmarks()
-
-    from alphadiana.engine.components import BenchmarkRegistry
-
-    benchmarks = BenchmarkRegistry.list()
+    benchmarks = provider.registered_benchmarks()
     if benchmarks:
         click.echo("Registered benchmarks:")
         for name in benchmarks:

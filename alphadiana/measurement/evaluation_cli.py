@@ -6,8 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .dataset import HLEEvaluationDataset
-from .evaluation import evaluate_measurements, write_evaluation_report
+from .commands import evaluate_from_files
 
 
 def main() -> int:
@@ -23,19 +22,8 @@ def main() -> int:
     if (prices[0] is None) != (prices[1] is None):
         parser.error("input and output prices must be supplied together")
     pricing = None if prices[0] is None else {"input": prices[0], "output": prices[1]}
-    dataset = HLEEvaluationDataset.read(args.dataset)
-    records = [
-        json.loads(line)
-        for line in args.results.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    report = evaluate_measurements(
-        dataset,
-        records,
-        expected_repeats=args.repeats,
-        pricing_per_million=pricing,
-    )
-    write_evaluation_report(args.output, report)
+    report = evaluate_from_files(dataset=args.dataset, results=args.results,
+        output=args.output, repeats=args.repeats, pricing_per_million=pricing)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if all(arm["valid"] for arm in report["arms"].values()) else 2
 

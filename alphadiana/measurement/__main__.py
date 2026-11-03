@@ -7,9 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from .batch import run_calibration
-from .calibration import CalibrationManifest
-from .contracts import JudgmentRequest
+from .commands import calibrate_from_files
 
 
 def main() -> int:
@@ -21,28 +19,9 @@ def main() -> int:
     parser.add_argument("--api-key-env", default="OPENAI_API_KEY")
     parser.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
-    from .runtime import MeasurementConfig, MeasurementJudge
-
-    manifest = CalibrationManifest.read(args.manifest)
-    requests = tuple(
-        JudgmentRequest.from_dict(json.loads(line))
-        for line in args.requests.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    )
-    manifest.validate_requests(requests)
-    config = MeasurementConfig(**json.loads(args.config.read_text(encoding="utf-8")))
-    credential = os.environ.get(args.api_key_env, "")
-    callbacks = {}
-    for arm in ("pi", "direct"):
-        judge = MeasurementJudge(config, arm=arm, api_key=credential)
-
-        def measure(request, execution_id, output, judge=judge):
-            return judge.judge(request, execution_id=execution_id, output_dir=output)
-
-        callbacks[arm] = measure
-    summary = run_calibration(
-        manifest, requests, callbacks, output=args.output, repeats=args.repeats
-    )
+    summary = calibrate_from_files(manifest=args.manifest, requests=args.requests,
+        config=args.config, output=args.output,
+        api_key=os.environ.get(args.api_key_env, ""), repeats=args.repeats)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0 if all(arm["valid"] for arm in summary["arms"].values()) else 2
 
