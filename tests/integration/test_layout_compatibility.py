@@ -71,6 +71,7 @@ def test_action_prompt_bytes_match_packaged_source():
 def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypatch):
     """Exercise the HTTP and persistence boundaries without starting a solver."""
     import threading
+    import alphadiana
 
     pytest.importorskip("fastapi")
     from fastapi import FastAPI
@@ -79,8 +80,16 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     from alphadiana.dashboard.backend import api
     from alphadiana.dashboard.backend.job_manager import JobManager
     from alphadiana.dashboard.backend.main import PROJECT_ROOT, app
+    from alphadiana.dashboard.api import default_dashboard_paths
 
-    assert PROJECT_ROOT == Path(__file__).resolve().parents[2]
+    # The legacy entry resolves defaults from its installed package location.
+    # Source checkouts and wheel installations need not share the tests' root.
+    assert PROJECT_ROOT == Path(alphadiana.__file__).resolve().parent.parent
+    monkeypatch.setenv("ALPHADIANA_RESULTS_DIR", str(tmp_path / "selected-results"))
+    monkeypatch.setenv("ALPHADIANA_CONFIGS_DIR", str(tmp_path / "selected-configs"))
+    assert default_dashboard_paths() == (
+        tmp_path / "selected-results", tmp_path / "selected-configs"
+    )
     assert "/api/jobs" in app.openapi()["paths"]
     results = tmp_path / "results"
     manager = JobManager(str(results), str(tmp_path / "configs"))
