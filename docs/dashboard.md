@@ -19,13 +19,21 @@ combination. From the Diana checkout, install the domain and analysis extras:
 
 ```bash
 source .venv/bin/activate
-pip install -e '.[dashboard,analysis]'
+# Verify the delivered checksum manifest before selecting this wheelhouse.
+export ALPHADIANA_WHEELHOUSE=/path/to/system-wheelhouse
+source scripts/setup/system_wheels.sh
+install_alpha_system_wheels dashboard python -m pip
+python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[dashboard,analysis]'
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
 Open `http://127.0.0.1:8000`. The GUI wheel includes built assets and does not need
 Node at runtime. `--port`, `--dotenv`, `--results-dir` and `--configs-dir` provide
 explicit startup settings. Help works without importing a business provider.
+The GUI does not require Diana's `cli` extra. Add it separately for the
+`alphadiana` operator commands. An installed wheel outside the source checkout
+should always receive explicit results and configuration directories; the
+checkout's top-level recipe files are not part of the library wheel.
 
 ## Development and compatibility
 

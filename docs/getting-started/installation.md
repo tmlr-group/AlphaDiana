@@ -12,6 +12,10 @@ For per-harness configuration, see the harness pages such as
 ## Install the package
 
 Use Python 3.10 or later and an existing OpenAI-compatible model endpoint.
+Use the approved system wheelhouse and its checksum manifest from the same
+release combination. It must contain exactly one selected `alphacore` wheel and,
+for operator commands, one `alphacore_cli` wheel. Verify that delivery's checksums
+before installation; these private packages are not assumed to exist on PyPI.
 Run from a checkout of this repository:
 
 ```bash
@@ -19,8 +23,33 @@ git clone https://github.com/tmlr-group/AlphaDiana.git
 cd AlphaDiana
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[analysis,benchmarks,agents]'
+export ALPHADIANA_WHEELHOUSE=/path/to/system-wheelhouse
+source scripts/setup/system_wheels.sh
+install_alpha_system_wheels cli python -m pip
+python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,analysis,benchmarks,agents]'
+alphadiana --help
 ```
+
+The helper installs the exact local wheel paths and replaces stale development
+wheels that share version `0.1.0`; it rejects missing or ambiguous selections.
+Public Python dependencies may still be resolved from the configured package
+index. Package version ranges alone do not identify a validated combination.
+
+For a library-only installation, select no interaction extra:
+`install_alpha_system_wheels '' python -m pip`, followed by
+`python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[analysis,benchmarks,agents]'`.
+The Python API works without the Core CLI or GUI. Historical `alphadiana` and
+`python -m alphadiana.cli` commands require the `cli` extra.
+
+To add the Dashboard, include the approved `alphacore_gui` wheel, run
+`install_alpha_system_wheels cli,dashboard python -m pip`, and install
+`'.[cli,dashboard,analysis]'` with the same `--find-links` option. For an installed
+wheel outside a checkout, set `ALPHADIANA_RESULTS_DIR` and
+`ALPHADIANA_CONFIGS_DIR` explicitly before `python -m alphacore_gui.evaluation`.
+Config recipes and the historical `alphadiana/dashboard/run.sh` launcher belong
+to the source checkout; they are not promised as top-level installed files.
+The legacy module-relative defaults are preserved and are not a migration of
+existing user results into `site-packages`.
 
 The DirectLLM quick start needs neither a GPU nor container services on the
 client host. A GPU is needed when you serve the model yourself. OpenCode's
@@ -54,7 +83,9 @@ checkout-derived environment, loads ROCK ports, and sources `.env`.
 The alternative `bash installation.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
-that environment directly:
+that environment directly. It requires `ALPHADIANA_WHEELHOUSE`, installs the CLI
+and analysis extras by default, and accepts `ALPHADIANA_EXTRAS=cli,dashboard,analysis`
+to add the GUI or `ALPHADIANA_EXTRAS=` for the library only. It starts no services:
 
 ```bash
 source "$(conda info --base)/etc/profile.d/conda.sh"
@@ -90,8 +121,8 @@ See [openclaw](../harnesses/openclaw.md) for details.
 `direct_llm` and host/Docker-controller OpenCode paths do **not** need ROCK.
 Generic ZeroClaw still requires a live sandbox/container session. The ROCK preflight only fires
 for ROCK-backed runs (`sandbox.name == 'rock'` or a gateway-autodeploy agent),
-checking admin/proxy/Redis reachability and port ownership in
-`alphadiana/cli/commands.py`; non-ROCK runs skip it.
+checking admin/proxy/Redis reachability and port ownership through
+`alphadiana.command_api`; Core CLI owns presentation. Non-ROCK runs skip it.
 
 `scripts/setup/quickstart.sh` brings these services up for you. For an already
 installed checkout, the supported harness launchers are safer than assembling
@@ -263,7 +294,8 @@ alphadiana report results/
 
 | Component | Path |
 |---|---|
-| CLI entry point | `alphadiana/cli/commands.py` (console script `alphadiana`; module form `python -m alphadiana.cli`) |
+| CLI entry point | Core `alphacore_cli.evaluation`; Diana compatibility console `alphadiana` and module `python -m alphadiana.cli` |
+| Public command operations | `alphadiana.command_api` (version 1) |
 | Config dataclass + loader | `alphadiana/engine/config/experiment_config.py` (`ExperimentConfig`) |
 | Config validator | `alphadiana/engine/config/validator.py` (`ConfigValidator`) |
 | Annotated core config shape | `configs/schema.yaml` |

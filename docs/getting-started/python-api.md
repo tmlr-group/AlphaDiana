@@ -6,8 +6,9 @@ native harness control loops.
 
 ## Run OpenCode on three AIME tasks
 
-Install with `uv pip install -e '.[analysis,benchmarks,agents]'` in the environment
-described in [Installation](installation.md). Set `OPENAI_BASE_URL`,
+Use the library-only wheelhouse installation described in
+[Installation](installation.md); this Python API does not require the `cli` or
+`dashboard` extras. Set `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`, and `OPENAI_MODEL_NAME` for your existing model service.
 This is the same example as the repository README. It uses one sample per task,
 the default `results/` directory, and OpenCode's default execution settings.

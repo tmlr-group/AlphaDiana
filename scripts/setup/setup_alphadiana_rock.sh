@@ -8,6 +8,8 @@ unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy
 # Matches the pattern used by scripts/setup/start_openclaw.sh and scripts/setup/start_zeroclaw.sh
 # so setup_alphadiana_rock cannot silently bring up services with public 0.0.0.0 bindings.
 _SG_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${_SG_SCRIPT_DIR}/system_wheels.sh"
+resolve_alpha_system_wheels "cli,all,benchmarks"
 echo "[preflight] Running security_guard.py --check..."
 if ! python3 "${_SG_SCRIPT_DIR}/security_guard.py" --check; then
     echo ""
@@ -50,7 +52,7 @@ env_has_required_python_stack() {
   with_nounset_disabled conda run -n "${ENV_NAME}" python -c "
 from pathlib import Path
 import importlib.metadata as md
-import alphadiana, rock, ray, openai, httpx, requests, datasets, yaml
+import alphadiana, alphacore_cli.evaluation, rock, ray, openai, httpx, requests, datasets, yaml
 from packaging.version import Version
 
 project_root = Path(r'''${PROJECT_ROOT}''').resolve()
@@ -212,6 +214,7 @@ else
 fi
 
 log_stage "Install Python dependencies"
+install_alpha_system_wheels "cli,all,benchmarks" with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip
 if env_has_required_python_stack; then
   log_progress "Environment already has AlphaDiana and required dependencies"
 else
@@ -221,7 +224,7 @@ else
   # Reuse the active environment's build backend packages so repeat setup runs
   # do not fail in network-restricted shells while trying to create an isolated
   # build env for the local project.
-  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e ".[cli,all,benchmarks]"
+  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" --no-build-isolation -e ".[cli,all,benchmarks]"
   log_progress "Installing ROCK editable package from ${ROCK_REL}"
   with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e "${ROCK_REL}"
   log_progress "Installing pinned nacos-sdk-python==2.0.9"

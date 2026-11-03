@@ -81,8 +81,11 @@ git clone --depth 1 https://github.com/tmlr-group/AlphaDiana.git
 cd AlphaDiana
 uv venv --python 3.10 .venv
 source .venv/bin/activate
-# Use the wheelhouse from the validated four-project system combination.
-uv pip install --find-links /path/to/system-wheelhouse -e '.[cli,analysis,benchmarks,agents]'
+# Verify the wheelhouse checksums from the validated system combination first.
+export ALPHADIANA_WHEELHOUSE=/path/to/system-wheelhouse
+source scripts/setup/system_wheels.sh
+install_alpha_system_wheels cli uv pip
+uv pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,analysis,benchmarks,agents]'
 ```
 
 ### 2. Set up the model endpoint
@@ -256,8 +259,10 @@ AlphaDiana connects experiment setup, execution and analysis through four stages
 The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. From the repository root, with your Python environment active:
 
 ```bash
-# First install the alphacore-gui wheel from the validated system combination.
-pip install -e '.[cli,dashboard,analysis]'
+# The approved wheelhouse must include Core CLI and GUI wheels.
+source scripts/setup/system_wheels.sh
+install_alpha_system_wheels cli,dashboard python -m pip
+python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,dashboard,analysis]'
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
