@@ -35,6 +35,21 @@ class BenchmarkTask:
     attachments: dict[str, bytes] = field(default_factory=dict)
 
 
+def public_text_task(task: BenchmarkTask) -> BenchmarkTask:
+    """Expose a text/image task without evaluator bindings or private metadata."""
+    return BenchmarkTask(
+        task_id=task.task_id,
+        problem=task.problem,
+        ground_truth=None,
+        metadata={
+            key: task.metadata[key]
+            for key in ("sample_index", "execution_id")
+            if key in task.metadata
+        },
+        attachments=dict(task.attachments),
+    )
+
+
 def load_dataset_with_retry(
     dataset_path: str,
     config_name: str | None = None,
