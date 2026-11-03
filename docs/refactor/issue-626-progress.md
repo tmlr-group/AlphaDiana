@@ -242,3 +242,20 @@ limit, not filesystem isolation. All 162 formal/AIME checks passed, including
 the historical valid-math corpus, expanded function/LaTeX parity, constructor and
 keyword escape attempts, an owned file-write canary that remained absent, and a
 real timeout from a non-main thread. Evidence label: `p7-symbolic-v2-security`.
+
+### P7 robotics data and protocol ownership
+
+Diana now owns the CALVIN, LIBERO, LIBERO-Pro, RoboCasa, RoboDojo, and VLABench
+preparation modules, published catalog snapshots, and CPU-only formal task
+protocols. Generic robot schemas and source lookup come from Core. Scene
+execution and policy adaptation remain Apollo consumers. Existing schema names,
+catalog digests, task ordering, horizons, panel seeds, and source pins are
+preserved. Core's explicit source-root environment selects external checkouts;
+Diana supplies its own checkout-relative fallback for source discovery.
+
+The original Apollo provider baseline was 76 passed and one missing official
+CALVIN checkout skip. The moved provider suite initially passed 85 tests with
+the same skip, including ten existing RoboDojo panel/Memory protocol checks.
+The mixed CALVIN planner test stays with Apollo; Diana tests its data preparation
+without importing inference code. Simulator execution and unavailable official
+assets are not claimed as validated by these CPU protocol tests.
