@@ -276,3 +276,27 @@ without a solver, and reject `environment_success` before agent setup. This text
 adapter intentionally requires an environment-specific integration for physical
 success predicates. Public-input projection remains distinct from filesystem
 isolation.
+
+### P7 remaining benchmark provider ownership
+
+HLE-Verified loading and protected hybrid scoring, ALE-Bench task/scoring rules,
+SkyDiscover/EvoX Problems loading and evaluation, its Podman lifecycle adapter,
+and Circle Packing's independent geometry scorer now belong to Diana. Hebe
+retains search feedback, source submission, observation, and promotion adapters.
+The original pinned external dependency revisions and evaluator names remain
+unchanged. Solver projections retain only the public statement, images, and
+execution identifiers, excluding gold and private evaluator metadata.
+
+Circle Packing consumes Core `7aad3456661958c9dce30fa1429a1339c8b1a1c6`
+container execution and canonical JSON. The existing `hebe` container ownership
+label and schema remain explicit protocol settings so cleanup and runtime
+identity continue to match existing submissions. No scorer trusts candidate
+reported sums or executable serialization.
+
+The clean Hebe provider baseline passed 109 tests with three unavailable ALE
+package skips. Diana's canonical provider/prepared suite passed 118 tests with
+the same three skips; shared discovery/public-boundary tests passed 116 checks,
+and all 14 Circle Packing checks passed against the frozen Core wheel. Core's
+own separately recorded live Docker acceptance covers resource and owned cleanup
+mechanisms; the Diana scorer tests use constructed evaluator data and do not
+claim official ALE assets or live SkyDiscover scientific evaluation.
