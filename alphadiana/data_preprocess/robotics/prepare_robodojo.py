@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import ast
 import json
 from pathlib import Path
@@ -127,18 +126,11 @@ def prepare(
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native-checkout", required=True)
-    parser.add_argument("--eval-seed", type=int, choices=(0, 1, 2), default=0)
-    parser.add_argument("--output-root", type=Path)
-    parser.add_argument("--dataset-name", default="robodojo_panel60")
-    parser.add_argument("--dataset-version", default="v1")
-    parser.add_argument("--output-format", choices=("parquet", "jsonl"), default="parquet")
-    parser.add_argument("--memory", action="store_true", help="Four-task harness Memory comparison")
-    args = parser.parse_args()
-    result = prepare(**vars(args))
-    print(result.root)
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_robotics_prepare_robodojo').main(argv)
 
 
 if __name__ == "__main__":

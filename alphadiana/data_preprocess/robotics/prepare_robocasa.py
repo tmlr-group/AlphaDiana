@@ -21,7 +21,6 @@ Legacy fixed-scene snapshots must be regenerated, never relabeled.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -228,88 +227,13 @@ def prepare(
     )
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--data-source",
-        help=f"Local task catalog path. Omitted, the vendored {SNAPSHOT_PATH.name} is used.",
-    )
-    parser.add_argument(
-        "--environment-version",
-        required=True,
-        help="The robocasa+robosuite checkout that generated the rows, as "
-        "robocasa-<40-character sha>+robosuite-<40-character sha>; recorded in every "
-        "private row and cross-checked against the catalog sidecar's source pins.",
-    )
-    parser.add_argument(
-        "--suite",
-        required=True,
-        choices=sorted(SUITES | {"all"}),
-        help="One suite, or all suites for the canonical target50 evaluation.",
-    )
-    parser.add_argument(
-        "--source-revision",
-        required=True,
-        help="Full 40-character commit SHA of the pinned robocasa checkout; must "
-        "match the Profile's benchmark_revision and the catalog sidecar's "
-        "source pin.",
-    )
-    parser.add_argument(
-        "--dataset-license",
-        default="unverified",
-        help="License of the generated manifest; unverified unless evidence is recorded.",
-    )
-    parser.add_argument(
-        "--original-content-owner",
-        default="unverified",
-        help="Owner of the upstream content the manifest derives from.",
-    )
-    parser.add_argument(
-        "--original-content-license",
-        default="unverified",
-        help="License of the upstream content the manifest derives from.",
-    )
-    parser.add_argument("--scene-split", choices=("pretrain", "target"), default="pretrain")
-    parser.add_argument(
-        "--extra-episode-steps",
-        type=int,
-        default=0,
-        help="Diagnostic extension of each official task horizon.",
-    )
-    parser.add_argument("--output-root", type=Path, default=default_root())
-    parser.add_argument("--dataset-name", default=None)
-    parser.add_argument("--dataset-version", default="v1")
-    parser.add_argument("--splits", default="train")
-    parser.add_argument(
-        "--format", choices=[item.value for item in OutputFormat], default="parquet"
-    )
-    parser.add_argument(
-        "--if-exists", choices=[item.value for item in ExistingPolicy], default="reuse"
-    )
-    return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
-    prepared = prepare(
-        environment_version=args.environment_version,
-        suite=args.suite,
-        scene_split=args.scene_split,
-        extra_episode_steps=args.extra_episode_steps,
-        source_revision=args.source_revision,
-        dataset_license=args.dataset_license,
-        original_content_owner=args.original_content_owner,
-        original_content_license=args.original_content_license,
-        dataset_name=args.dataset_name,
-        data_source=args.data_source,
-        output_root=args.output_root,
-        dataset_version=args.dataset_version,
-        splits=tuple(split.strip() for split in args.splits.split(",") if split.strip()),
-        output_format=args.format,
-        if_exists=args.if_exists,
-    )
-    print(prepared.root)
-    return 0
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_robotics_prepare_robocasa').main(argv)
 
 
 if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI

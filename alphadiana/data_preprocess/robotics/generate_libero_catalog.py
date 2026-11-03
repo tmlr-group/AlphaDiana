@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -90,30 +89,23 @@ def _packaged_rows(benchmark: str, path: Path) -> list[dict[str, Any]]:
     ]
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--benchmark", required=True, choices=("libero", "liberopro"))
-    parser.add_argument("--source-root", required=True, type=Path)
-    parser.add_argument("--output", type=Path)
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="verify an existing packaged catalog instead of replacing it",
-    )
-    args = parser.parse_args(argv)
-    output = args.output or (
-        LIBERO_SNAPSHOT_PATH if args.benchmark == "libero" else LIBEROPRO_SNAPSHOT_PATH
-    )
-    rows = generate_rows(args.benchmark, args.source_root)
-    if args.check:
-        if _packaged_rows(args.benchmark, output) != rows:
-            raise ValueError(
-                f"packaged {args.benchmark} task catalog disagrees with the pinned checkout"
-            )
-        return 0
-    write_catalog(output, benchmark=args.benchmark, rows=rows)
-    print(output)
-    return 0
+def build_catalog(benchmark: str, source_root: Path, *, output: Path | None = None, check: bool = False) -> Path | None:
+    """Verify or persist a catalog from its pinned source checkout."""
+    output = output or (LIBERO_SNAPSHOT_PATH if benchmark == "libero" else LIBEROPRO_SNAPSHOT_PATH)
+    rows = generate_rows(benchmark, source_root)
+    if check:
+        if _packaged_rows(benchmark, output) != rows:
+            raise ValueError(f"packaged {benchmark} task catalog disagrees with the pinned checkout")
+        return None
+    write_catalog(output, benchmark=benchmark, rows=rows)
+    return output
+
+
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_robotics_generate_libero_catalog').main(argv)
 
 
 if __name__ == "__main__":

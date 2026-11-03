@@ -20,7 +20,6 @@ instructions, seeds, or reset states are frozen into its output.
 
 from __future__ import annotations
 
-import argparse
 import ast
 import hashlib
 import json
@@ -154,29 +153,27 @@ def write_catalog(
     output.with_suffix(".meta.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-root", type=Path, default=None)
-    parser.add_argument(
-        "--source-revision", choices=sorted(SUPPORTED_ROBOCASA_REVISIONS), default=ROBOCASA_REVISION
-    )
-    parser.add_argument("--output", type=Path)
-    parser.add_argument("--check", type=Path, metavar="CATALOG")
-    args = parser.parse_args(argv)
-    rows, registry_digest = generate_rows(
-        args.source_root or source("robocasa"), args.source_revision
-    )
-    if args.check is not None:
-        metadata = json.loads(args.check.with_suffix(".meta.json").read_text())
+def build_catalog(*, source_root: Path | None = None, source_revision: str = ROBOCASA_REVISION,
+    output: Path | None = None, check: Path | None = None) -> Path | None:
+    """Verify source-registry identity or persist the official catalog."""
+    rows, registry_digest = generate_rows(source_root or source("robocasa"), source_revision)
+    if check is not None:
+        metadata = json.loads(check.with_suffix(".meta.json").read_text())
         if metadata.get("source_registry_sha256") != registry_digest:
             raise ValueError("RoboCasa catalog source registry digest disagrees with the checkout")
-        if _snapshot_rows(args.check, "all", args.source_revision) != rows:
+        if _snapshot_rows(check, "all", source_revision) != rows:
             raise ValueError("RoboCasa catalog disagrees with the official source registry")
-        return 0
-    output = args.output or SNAPSHOT_PATHS[args.source_revision]
-    write_catalog(output, rows, registry_digest, args.source_revision)
-    print(output)
-    return 0
+        return None
+    output = output or SNAPSHOT_PATHS[source_revision]
+    write_catalog(output, rows, registry_digest, source_revision)
+    return output
+
+
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_robotics_generate_robocasa_snapshot').main(argv)
 
 
 if __name__ == "__main__":
