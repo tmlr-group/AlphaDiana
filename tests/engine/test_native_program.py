@@ -46,6 +46,19 @@ def test_public_api_exports_the_single_runtime_implementation():
         assert getattr(native_runtime, name) is getattr(program, name)
 
 
+def test_owned_process_mechanisms_are_core_functions_with_diana_contracts(tmp_path):
+    from alphacore import process as core
+    from alphadiana.engine.native_runtime import program
+
+    assert program._register_process.func is core.register_process
+    assert program._read_process_record.func is core.read_process_record
+    assert program._stop_process.func is core.stop_process
+    assert program._sync_directory is core.sync_directory
+    assert program._register_process.keywords["schema"] == "alphadiana.native-process.v1"
+    with pytest.raises(NativeRuntimeError, match="absolute private path"):
+        cleanup_native_processes(Path("relative-registry"))
+
+
 @pytest.mark.parametrize(
     "encoded", [b"NaN", b"Infinity", b"-Infinity", b'{"x":[1e999]}']
 )
@@ -693,6 +706,9 @@ def test_identity_does_not_claim_kernel_scratch_quota(runner):
 
     identity = runner.identity
     assert identity["schema"] == "alphadiana.native-python.v1"
+    from alphacore.identity import component_identity
+
+    assert identity["core_component"] == component_identity()
     assert (
         identity["json_protocol_sha256"]
         == hashlib.sha256(Path(_json.__file__).read_bytes()).hexdigest()

@@ -15,7 +15,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import selectors
 import stat
 import subprocess
@@ -25,9 +24,13 @@ import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 
 import psutil
+
+from alphacore import process as owned_process
+from alphacore.identity import component_identity as core_identity
 
 from . import _json
 from ._json import _json_value
@@ -41,140 +44,23 @@ class _CandidateFailure(Exception):
     """An established candidate process exceeded its declared execution limits."""
 
 
-_PROCESS_RECORD = re.compile(r"^[0-9a-f]{32}\.json$")
 _PROCESS_SCHEMA = "alphadiana.native-process.v1"
 
-
-def _control_directory(path, *, create):
-    path = Path(path)
-    if not path.is_absolute():
-        raise NativeRuntimeError(
-            "Native process registry must have an absolute private path"
-        )
-    if create:
-        path.mkdir(mode=0o700, exist_ok=True)
-    try:
-        status = path.lstat()
-    except FileNotFoundError:
-        if not create:
-            return None
-        raise
-    if (
-        not stat.S_ISDIR(status.st_mode)
-        or status.st_uid != os.getuid()
-        or stat.S_IMODE(status.st_mode) & 0o077
-    ):
-        raise NativeRuntimeError(
-            "Native process registry must be an owned private directory"
-        )
-    return path.resolve(strict=True)
-
-
-def _sync_directory(path):
-    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def _register_process(control_root, process):
-    record = {
-        "schema": _PROCESS_SCHEMA,
-        "pid": process.pid,
-        "created": process.create_time(),
-    }
-    token = uuid.uuid4().hex
-    pending, destination = (
-        control_root / ("." + token + ".pending"),
-        control_root / (token + ".json"),
-    )
-    descriptor = os.open(
-        pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600
-    )
-    with os.fdopen(descriptor, "w") as stream:
-        json.dump(record, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(pending, destination)
-    _sync_directory(control_root)
-    return destination
-
-
-def _read_process_record(path):
-    try:
-        descriptor = os.open(
-            path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
-        )
-        with os.fdopen(descriptor, "r") as stream:
-            status = os.fstat(stream.fileno())
-            if (
-                not stat.S_ISREG(status.st_mode)
-                or status.st_uid != os.getuid()
-                or stat.S_IMODE(status.st_mode) & 0o077
-                or status.st_nlink != 1
-                or status.st_size > 4096
-            ):
-                raise NativeRuntimeError("Unsafe native process registry record")
-            record = json.load(stream)
-    except (OSError, ValueError) as exc:
-        raise NativeRuntimeError("Cannot read native process registry record") from exc
-    if (
-        not isinstance(record, dict)
-        or set(record) != {"schema", "pid", "created"}
-        or record["schema"] != _PROCESS_SCHEMA
-        or type(record["pid"]) is not int
-        or record["pid"] <= 1
-        or type(record["created"]) not in (int, float)
-        or not math.isfinite(record["created"])
-        or record["created"] <= 0
-    ):
-        raise NativeRuntimeError("Invalid native process registry identity")
-    return record
-
-
-def _stop_process(process):
-    """psutil checks PID reuse before signaling these exact process instances."""
-    try:
-        processes = [*reversed(process.children(recursive=True)), process]
-    except psutil.NoSuchProcess:
-        return
-    for owned in processes:
-        try:
-            owned.kill()
-        except psutil.NoSuchProcess:
-            pass
-    _, alive = psutil.wait_procs(processes, timeout=5)
-    if any(p.is_running() and p.status() != psutil.STATUS_ZOMBIE for p in alive):
-        raise NativeRuntimeError("An owned native candidate process did not stop")
+# Diana retains its error contract and record schema; Core owns the mechanism.
+_control_directory = partial(owned_process.control_directory, error_type=NativeRuntimeError)
+_sync_directory = owned_process.sync_directory
+_register_process = partial(owned_process.register_process, schema=_PROCESS_SCHEMA)
+_read_process_record = partial(
+    owned_process.read_process_record, schema=_PROCESS_SCHEMA, error_type=NativeRuntimeError
+)
+_stop_process = partial(owned_process.stop_process, error_type=NativeRuntimeError)
 
 
 def cleanup_native_processes(control_root):
-    """Release registered exact PID/creation identities, even after setsid()."""
-    root = _control_directory(control_root, create=False)
-    if root is None:
-        return {"records_removed": 0, "terminated_pids": []}
-    removed, terminated = 0, []
-    protected = {os.getpid(), *(p.pid for p in psutil.Process().parents())}
-    for path in sorted(root.iterdir()):
-        if not _PROCESS_RECORD.fullmatch(path.name):
-            continue
-        record = _read_process_record(path)
-        if record["pid"] in protected:
-            raise NativeRuntimeError(
-                "Native process record targets its cleanup controller"
-            )
-        try:
-            process = psutil.Process(record["pid"])
-            if process.create_time() == record["created"]:
-                _stop_process(process)
-                terminated.append(process.pid)
-        except psutil.NoSuchProcess:
-            pass
-        path.unlink()
-        removed += 1
-    _sync_directory(root)
-    return {"records_removed": removed, "terminated_pids": terminated}
+    """Release Diana's exact registered identities through the shared mechanism."""
+    return owned_process.cleanup_processes(
+        control_root, schema=_PROCESS_SCHEMA, error_type=NativeRuntimeError
+    )
 
 
 @dataclass(frozen=True)
@@ -403,6 +289,7 @@ class NativePythonRunner:
     def identity(self):
         return {
             "schema": "alphadiana.native-python.v1",
+            "core_component": core_identity(),
             **asdict(self.config),
             "python_resolved": str(self.python),
             "software_roots": [str(path) for path in self.software_roots],
