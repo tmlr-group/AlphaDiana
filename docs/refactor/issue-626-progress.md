@@ -74,3 +74,26 @@ Frozen macOS verification passed 22 tests; 17 Linux/runtime checks were skipped
 and remain unverified (`20261103T160839259038Z-p2-frozen-portable-ownership`,
 `content_unchanged=true`). This proves portable identity checks, scoped Python
 descendant cleanup, and the platform rejection; it does not complete P2.
+
+## P3: prepared data and versioned AIME scoring
+
+The prepared-data SDK, AIME and custom builders, manifests, and private pairing
+now live in `alphadiana.data_preprocess`. Existing serialized versions and storage
+defaults are unchanged. The public reader verifies only public file digests,
+rejects unexpected fields and escaped paths, and works without private files.
+The top-level package now loads public API names lazily so importing the SDK
+does not import evaluation registries or runtime implementations.
+
+`aime_prepared` and `integer_answer` retain Apollo's ID, integer-gold, extraction,
+and unscoreable-verdict rules. Existing `aime` and `numeric` recipes retain their
+different ID and tolerance rules. AIME agent projections now omit gold and
+private metadata while retaining execution identity. `ScoreResult` explicitly
+admits the `None` verdict already supported by persisted unscored records.
+
+Frozen protocol, SDK, public-boundary, saved scoring replay, denominator,
+deduplication, resume, and existing API regressions passed 118 tests
+(`20261103T161136641765Z-p3-aime-protocol-and-sdk`). The installed Core is commit
+`060c09c8547b6430feb87a2a1acc8ff16a828f3e`, wheel SHA-256
+`6b7826e8ef7c5fee2af9c1c21bf2aee8594d9c8bcddaee5fd83ad2e2346907aa`.
+The real Apollo adapter, cross-system runs, and protected filesystem canaries
+remain separate acceptance work; this data/scoring slice does not complete P3.
