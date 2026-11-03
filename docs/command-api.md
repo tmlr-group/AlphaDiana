@@ -47,3 +47,18 @@ the existing file formats and scoring rules. `read_solver_records` is public.
 lazily exposes the existing PerturbHD operations and `build_snapshot_files`.
 The latter persists the evidence payload and provenance using the original
 defaults of five records per candidate and a 30-second timeout.
+
+The preparation API (`alphadiana.data_preprocess.command_api`, version 1) exposes
+an allowlisted canonical builder catalog. Core's data parsers read suite choices,
+format types, and defaults from those builders. The analysis command API
+(`alphadiana.analysis.command_api`, version 1) provides `action_space`,
+`behavior_insights`, and `gpqa_trajectories`, returning paths after persisting the
+original reports. Metric selection and default corpus recipes remain in Diana.
+The benchmark command API (`alphadiana.benchmarks.command_api`, version 1) exposes
+EvoX catalog preparation, math pack materialization, and saved-case evaluation.
+
+All operator parsers now live in Core; Diana keeps lazy compatibility forwards.
+Runtime worker protocols, harness deployment helpers, and bundled tool skills
+remain with their provider. In particular, the exported math pack keeps the exact
+`python -m math_task.evaluate` flags and report format using a dedicated worker
+and the shared evaluator implementation, independent of all installed Alpha apps.

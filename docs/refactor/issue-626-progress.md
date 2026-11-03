@@ -346,3 +346,22 @@ are compatibility forwards. The provider/source regression passed 177 tests with
 two unchanged external fixture skips; every builder help path plus Core's
 backend-free top-level presentation checks passed 29 tests. These checks include
 actual custom prepared dataset generation and tampered RoboCasa catalog refusal.
+
+### P8 analysis and benchmark operator commands
+
+Offline action/behavior/trajectory report operations now expose a lazy public
+provider API, while Core owns their parsers and stdout presentation. EvoX catalog
+and math pack/evaluation operator parsers also moved. The previous Math recipe
+migration command preserves its explicit status 2. All remaining parsers under
+Diana are runtime worker protocols, harness deployment helpers, or bundled skills.
+
+The math pack retains its independent `python -m math_task.evaluate` protocol:
+it exports a small fixed worker and the same evaluator implementation. All 33
+math optimization checks passed, including real geometry and an actual exported
+subprocess with every Alpha package import forbidden. Analysis/catalog/compatibility
+regression passed 122 tests; Core's final focused presentation suite passed 21.
+The first run exposed an uninstalled GUI app and the former source-only catalog
+CLI test's assumption that parser and provider shared a file. After installing
+the frozen GUI wheel, the updated test exercises the actual Core CLI with Diana
+blocked for help and packaging blocked for execution; its original diagnostic
+assertion and the separate legacy source-path execution test remain in place.

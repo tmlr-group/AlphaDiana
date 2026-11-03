@@ -125,11 +125,14 @@ def prepare(*args, **kwargs):
     raise ValueError(_MIGRATION)
 
 
-def main(argv=None):
-    import sys
+def migration_message() -> str:
+    return _MIGRATION
 
-    print(_MIGRATION, file=sys.stderr)
-    return 2
+
+def main(argv=None):
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module("data_math_legacy").main(argv)
 
 
 if __name__ == "__main__":
