@@ -421,3 +421,18 @@ its output cap `max-tokens`. The bridge now maps exactly that known value to
 canonical `length` and preserves `native_finish_reason` in the raw envelope.
 Other unknown or error reasons still fail. All 49 focused checks passed; the
 original AIME failures remain unchanged historical evidence.
+
+### Final installed CPU matrix and external opt-ins
+
+The frozen `2d41e330` runtime was tested independently on Python 3.10.22 and
+3.13.18. Each full run passed 2,091 cases with 76 explicit skips and found the
+same test-only assumption about an installed Dashboard package root. The
+corrected test retains actual HTTP/persistence assertions and passed on both
+versions; the original failed full commands remain in evidence. All seven
+missing-dependency skip events from the previous 3.12 run were closed, enabling
+twelve cases. Actual Mac Pi CLI checks additionally passed four cases, and both
+exported math tasks passed real Docker build, verification, snapshot replay,
+candidate-failure, and checked image-cleanup paths. Runtime package bytes and
+the existing wheel remain unchanged. The complete dependency differences, skip
+classification, exact evidence references, and limitations are recorded in
+[the installed Python matrix](../validation/issue-626-python-matrix.md).
