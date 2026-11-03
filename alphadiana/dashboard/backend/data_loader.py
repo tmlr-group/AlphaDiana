@@ -250,6 +250,10 @@ class DataLoader:
             )
         return entries
 
+    def load_config(self, run_id: str) -> dict[str, Any] | None:
+        """Return the saved configuration through the public dashboard provider."""
+        return self._load_config(run_id)
+
     def _load_config(self, run_id: str) -> dict[str, Any] | None:
         """Try to find and load a YAML config matching the run_id."""
         if not self.configs_dir or not self.configs_dir.exists():

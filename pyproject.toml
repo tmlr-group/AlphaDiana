@@ -57,7 +57,7 @@ all = [
     "rl-rock[admin,sandbox-actor]>=1.3.0,<2",
     "nacos-sdk-python==2.0.9",
 ]
-dashboard = ["fastapi>=0.100", "pydantic>=2,<3", "uvicorn[standard]>=0.20", "httpx>=0.24"]
+dashboard = ["alphacore-gui[evaluation]>=0.1.0,<0.2", "pydantic>=2,<3"]
 
 [project.scripts]
 alphadiana = "alphadiana.cli:main"
