@@ -13,7 +13,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 from alphadiana.results.status import VALID_SCORE_STATUS, infer_score_status
 from alphadiana.benchmarks.base import BenchmarkTask
@@ -23,7 +23,9 @@ from alphadiana.engine.config.experiment_config import (
     parse_override,
 )
 from alphadiana.engine.config.validator import ConfigValidator
-from alphadiana.engine.runner import Runner
+
+if TYPE_CHECKING:
+    from alphadiana.engine.runner import Runner
 
 
 @dataclass
@@ -154,6 +156,8 @@ def run_single(
     if errors:
         raise ValueError("Config validation failed: " + "; ".join(errors))
 
+    from alphadiana.engine.runner import Runner
+
     runner = Runner(config)
     try:
         runner.setup()
@@ -175,5 +179,4 @@ def run_single(
         return _record_payload(config, runner, selected.task_id, records[-1])
     finally:
         runner.teardown()
-
 
