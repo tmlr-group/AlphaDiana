@@ -121,3 +121,28 @@ pending. A previously queued P3 full suite was cancelled before acquiring the
 resource lock; it executed no tests and provides no pass evidence. P3's frozen
 wheel built successfully and imported its public SDK in a clean wheel-only
 installation without Apollo or Hebe present.
+
+## P3 real Apollo execution adapter
+
+The optional `apollo` agent now delegates to Apollo's frozen public execution API
+version 1. It passes task ID and problem only, rejects unsupported attachments
+and foreign sandbox injection, and records canonical workflow/agent evidence.
+Unknown usage stays absent. Failures retain their exception and partial evidence;
+cancellation traverses the actual Workflow cleanup. This in-process integration
+rejects strict filesystem isolation and does not claim a protected holdout runtime.
+
+The dedicated integration environment uses frozen Apollo `045f5dbc`, Core
+`04438e2`, and installed package ownership checks. Apollo's transitional wheel
+still bundles legacy Hebe, so this environment contains no standalone Hebe and
+is not evidence for final namespace acceptance. Diana's base environment remains
+without Apollo; discovery imports the adapter without importing that dependency.
+
+`p3-adapter-and-protocols-final` passed 69 tests with unchanged source, including
+three constructed AIME outputs (correct, wrong, and unscoreable), saved-result
+rescoring without model contact, repeated task IDs, timeout and cancellation,
+public-input sentinel checks, and optional-import checks. The real bounded
+Apollo calculator computed 21 + 34 = 55 across two model turns and one tool call;
+the tool ID/result survived Diana normalized-trace persistence. Only generation
+was replaced with a constructed model; execution, tools, persistence, scoring,
+and replay used their real implementations. These are integration/contract checks,
+not live-model quality or OS-level protected-file isolation evidence.

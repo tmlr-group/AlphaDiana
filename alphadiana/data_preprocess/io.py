@@ -89,7 +89,7 @@ def _require_pyarrow() -> tuple[Any, Any]:
         import pyarrow.parquet as pq
     except ImportError as exc:
         raise RuntimeError(
-            "Parquet support requires pyarrow; install AlphaApollo with `pip install -e '.[data]'`"
+            "Parquet support requires pyarrow; install AlphaDiana with `pip install 'alphadiana[data]'`"
         ) from exc
     return pa, pq
 
@@ -187,8 +187,8 @@ def load_source(
         from datasets import DatasetDict, load_dataset
     except ImportError as exc:
         raise RuntimeError(
-            "Hugging Face sources require datasets; install AlphaApollo with "
-            "`pip install -e '.[data]'`"
+            "Hugging Face sources require datasets; install AlphaDiana with "
+            "`pip install 'alphadiana[data]'`"
         ) from exc
 
     dataset = load_dataset(data_source, revision=revision)
@@ -215,8 +215,8 @@ def resolve_hub_revision(data_source: str) -> str:
         from huggingface_hub import HfApi
     except ImportError as exc:
         raise RuntimeError(
-            "resolving a Hub revision requires huggingface_hub; install AlphaApollo with "
-            "`pip install -e '.[data]'`"
+            "resolving a Hub revision requires huggingface_hub; install AlphaDiana with "
+            "`pip install 'alphadiana[data]'`"
         ) from exc
     revision = HfApi().dataset_info(data_source).sha
     if not revision:
