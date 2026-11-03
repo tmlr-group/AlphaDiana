@@ -95,7 +95,6 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
     if runtime == "process":
         if "image" in config:
             raise ValueError("process runtime uses a local executable, not an image")
-        validate_process_settings(config, "pi_bin" if harness == "pi" else "dsh_python")
     else:
         if {"pi_bin", "dsh_python", "process_root"}.intersection(config):
             raise ValueError("local process settings require runtime=process")
@@ -215,6 +214,10 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             or tree_digest(root) != config["candidate_digest"]
         ):
             raise ValueError("Candidate content identity differs")
+    if runtime == "process":
+        # Diagnose invalid settings before the platform capability gate. This
+        # preserves actionable Pi-specific errors on an unsupported host too.
+        validate_process_settings(config, "pi_bin" if harness == "pi" else "dsh_python")
 
 
 def _validate_pi_thinking(config: dict) -> None:

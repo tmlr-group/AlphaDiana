@@ -146,3 +146,13 @@ the tool ID/result survived Diana normalized-trace persistence. Only generation
 was replaced with a constructed model; execution, tools, persistence, scoring,
 and replay used their real implementations. These are integration/contract checks,
 not live-model quality or OS-level protected-file isolation evidence.
+
+The clean `b69d4af6` full host suite with Node 24 ran 1,407 checks: 1,332 passed,
+74 skipped, and one failed because the new Darwin process capability refusal
+preceded an existing invalid Pi `bash_timeout` diagnostic. Configuration checks
+now precede the platform gate; the nine existing relevant assertions pass. The
+Darwin refusal and isolation assertions remain unchanged. This full run covered
+measurement loopback/direct-worker behavior and actual macOS native isolation;
+optional Pi/container/science and Linux-specific skips remain explicit gates.
+The dedicated `-I` wheel-only Apollo/Diana integration also passed all six checks
+using the frozen `b69d4af6` Diana wheel without source-import overrides.
