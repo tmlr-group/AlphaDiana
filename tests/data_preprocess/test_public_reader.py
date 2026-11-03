@@ -31,6 +31,9 @@ def test_public_sdk_does_not_import_evaluation_or_optional_runtimes():
     code = """
 import sys
 from alphadiana.data_preprocess import read_public_prepared
+from alphadiana.data_preprocess import prepare_deep_search, prepare_deep_research, prepare_deep_research_datasets
+from alphadiana.data_preprocess.math import prepare, ale_bench, algotune
+from alphadiana.data_preprocess.math.horizon_math import problem, qualification
 assert not any(name.startswith((
     'alphadiana.scorer', 'alphadiana.benchmarks', 'alphadiana.harness',
     'alphadiana.engine', 'alphaapollo', 'alphahebe', 'datasets', 'pyarrow',

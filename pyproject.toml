@@ -61,6 +61,7 @@ include = ["alphadiana*"]
 
 [tool.setuptools.package-data]
 "alphadiana.data_preprocess" = ["README.md"]
+"alphadiana.data_preprocess.math.horizon_math" = ["qualification.json"]
 "alphadiana.measurement" = ["pi_extension.ts", "README.md"]
 "alphadiana.benchmarks.robotics" = ["*.jsonl", "README.md"]
 "alphadiana.harness.direct_vla" = ["runtime_reference.json"]

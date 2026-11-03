@@ -1,0 +1,11 @@
+[
+  {
+    "problem_id": "best_known_demo",
+    "baseline": {
+      "value": "2.639",
+      "direction": "minimize",
+      "metric": "ratio",
+      "metric_key": "ratio"
+    }
+  }
+]
