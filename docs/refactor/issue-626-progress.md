@@ -411,3 +411,13 @@ failures retain the already observed bridge payload, usage, and trajectory via
 the existing partial-response path, with credential redaction and no fabricated
 answer or score. All 47 focused native/bridge/persistence checks passed, including
 the captured usage shape and a failed partial response through ResultStore.
+
+The corrected installed runtime was then exercised with two separate public
+eight-token diagnostics, without repeating the AIME tasks. Both failed responses
+retained their partial text, full events, and consistent prompt/output/total
+counts; a host-private canary was unreadable inside each actual task container.
+This evidence identified the remaining protocol mismatch: the pinned SDK names
+its output cap `max-tokens`. The bridge now maps exactly that known value to
+canonical `length` and preserves `native_finish_reason` in the raw envelope.
+Other unknown or error reasons still fail. All 49 focused checks passed; the
+original AIME failures remain unchanged historical evidence.

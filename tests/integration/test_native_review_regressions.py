@@ -310,3 +310,51 @@ def test_native_protocol_failure_keeps_redacted_partial_evidence(tmp_path, monke
     assert record["score"] is None and record["correct"] is None
     assert record["token_usage"] == payload["token_usage"]
     assert record["response_json"] == response.response_json
+
+
+@pytest.mark.parametrize("native_reason,accepted", [("max-tokens", True), ("provider-error", False)])
+def test_observed_deepseek_max_tokens_translates_only_known_sdk_reason(tmp_path, monkeypatch, native_reason, accepted):
+    from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
+
+    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    spec = importlib.util.spec_from_file_location("bridge_sdk_finish", path)
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    events = [{"type": "assistant/message", "data": {
+        "message": {"content": [{"type": "text", "text": "To explain the process of summing the"}]},
+        "usage": {"inputTokens": 12, "cacheReadTokens": 1137, "outputTokens": 8, "totalTokens": 1157},
+    }}]
+
+    class SDK:
+        def __init__(self, **options):
+            assert options["max_tokens"] == 8
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def run(self, *args, **kwargs):
+            return SimpleNamespace(events=events, final_response="To explain the process of summing the", finish_reason=native_reason)
+
+    monkeypatch.setitem(sys.modules, "deepseek_harness", SimpleNamespace(DeepSeekHarness=SDK))
+    payload = bridge.deepseek_run({"config": {**CONFIG, "max_tokens": 8}, "problem": "public"})
+    assert payload["response_json"]["native_finish_reason"] == native_reason
+
+    class CompletedBridge(Runtime):
+        def start_attached(self, *args, **kwargs):
+            return SimpleNamespace(stdout=json.dumps(payload))
+
+    monkeypatch.setattr(native, "PodmanCLI", CompletedBridge)
+    agent = DeepSeekHarnessAgent()
+    agent.setup(CONFIG)
+    if not accepted:
+        with pytest.raises(native.NativeHarnessError):
+            agent.solve(BenchmarkTask("limit", "public", "private"))
+        return
+    response = agent.solve(BenchmarkTask("limit", "public", "private"))
+    assert response.finish_reason == "length"
+    assert response.token_usage["prompt_tokens"] == 1149
+    assert response.response_json["native_events"] == events
+    assert response.response_json["native_finish_reason"] == "max-tokens"
