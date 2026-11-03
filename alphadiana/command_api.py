@@ -237,6 +237,6 @@ def registered_benchmarks() -> list[str]:
 
 def analyzer(*args, **kwargs):
     """Return the existing public analyzer without loading it on command import."""
-    from alphadiana.api import analyzer as create_analyzer
+    from alphadiana import analyzer as create_analyzer
 
     return create_analyzer(*args, **kwargs)
