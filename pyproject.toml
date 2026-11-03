@@ -10,7 +10,6 @@ requires-python = ">=3.10"
 dependencies = [
     "alphacore>=0.1.0,<0.2",
     "pyyaml>=6.0",
-    "click>=8.0",
     "datasets>=2.0",
     "openai>=1.0",
     "httpx>=0.24",
@@ -18,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+cli = ["alphacore-cli[evaluation]>=0.1.0,<0.2"]
 apollo = ["alphaapollo>=3.1.0.dev0,<4"]
 data = ["pydantic>=2,<3"]
 robotics = ["alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]

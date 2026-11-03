@@ -322,3 +322,16 @@ fixture backend; correcting it to the existing `alphadiana` backend preserved
 provider behavior. One attempted Bio test command had a misspelled test path and
 collected nothing; the corrected explicit paths passed. No model or external
 scientific workload was executed by these command tests.
+
+### P8 evaluation presentation forwarding
+
+The main command group, campaign, single-rollout, measurement, and Bio CLI
+presentation now lives in the independent Core CLI app. Diana's historical
+entry modules forward to that app and retain the same public provider functions.
+The `cli` extra installs the interaction dependency; default README and ROCK
+setup commands request it explicitly. Diana's base library no longer depends on
+Click. The source-level integrated forward regression passed 185 tests with the
+exact Core presentation source `956973b5e4a4ea92ee4499ec5d5510b57e946528`.
+Core's 14 focused tests additionally verify that help imports no optional backend.
+Installed-wheel acceptance and the remaining data-builder/analysis parser cuts
+are separate pending gates; this slice does not claim all P8 work is complete.
