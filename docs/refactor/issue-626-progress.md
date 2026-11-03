@@ -175,3 +175,21 @@ constructed fixtures. An additional import probe passed for all new data modules
 without loading Apollo, Hebe, Diana engine/scorers/harnesses, datasets, or Arrow.
 Apollo compatibility callers are coordinated separately; provider success alone
 is not acceptance of the combined installation.
+
+## P6 shared owned-process mechanisms
+
+Native program execution now consumes Core `4d81c4d` for private control-directory
+validation, durable process records, creation-identity checks, and owned-process
+cleanup. Diana retains its existing exception type and process record schema.
+Native runtime identity includes the actual executing Core component identity;
+Hebe's worker identity and trusted wheel pin must therefore be refreshed together.
+
+`p6-core-owned-process` passed 114 tests with three existing optional-science /
+platform skips on the host, with unchanged source. These include the existing
+native candidate cleanup and EvoX checks; no isolation assertions were removed.
+Separately, root's `p2-linux-native-exec-tmpfs` exercised frozen Diana `8c1afeda`
+in a real Linux ARM64 container: 31 passed and eight skipped (one Darwin-only,
+seven requiring live Pi). The first container run's five failures came from
+Docker's default non-executable temporary mount; changing that mount to
+`rw,exec,nosuid` preserved both product code and assertions. This provides Linux
+process recovery evidence, not a live Pi or protected-filesystem canary guarantee.
