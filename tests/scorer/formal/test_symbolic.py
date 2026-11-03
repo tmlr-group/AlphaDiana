@@ -93,3 +93,66 @@ def test_timeout_guard_does_not_use_signal() -> None:
 
     source = (symbolic.__file__ or "").replace(".pyc", ".py")
     assert "import signal" not in open(source, encoding="utf-8").read()
+
+
+@pytest.mark.parametrize(
+    ("candidate", "gold"),
+    [
+        ("sin(x)**2+cos(x)**2", "1"),
+        ("log(E)", "1"),
+        ("binomial(5,2)", "10"),
+        ("Rational(1,2)+Rational(1,2)", "1"),
+        ("Abs(-x)", "Abs(x)"),
+        ("gamma(5)", "24"),
+        ("f(x)+f(x)", "2*f(x)"),
+        (r"\frac{\sqrt{8}}{2}", r"\sqrt{2}"),
+        (r"\sin(x)^2+\cos(x)^2", "1"),
+        ("pi+pi", "2*pi"),
+        ("I**2", "-1"),
+    ],
+)
+def test_guarded_parser_preserves_mathematical_expressions(candidate, gold):
+    assert symbolic.check_math_expression(candidate, gold) is True
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "().__class__.__bases__",
+        "x.__class__",
+        "x[0]",
+        "(lambda: 1)()",
+        "[x for x in (1,2)]",
+        "1 if x else 0",
+        "__import__('os')",
+        "Symbol('__import__(\"os\")')",
+        "sympify('__import__(\"os\")')",
+        "Integer('1')",
+        "Rational(1,2,evaluate=False)",
+        "Function('f')(x)",
+        "f(*x)",
+        "f(**x)",
+        "f(x, **{})",
+        "x + True",
+    ],
+)
+def test_programming_syntax_is_explicitly_unscoreable(expression):
+    assert symbolic._symbolically_equal(expression, "0", timeout_s=10) is None
+
+
+def test_owned_file_canary_cannot_be_written(tmp_path):
+    canary = tmp_path / "owned-symbolic-canary"
+    expression = f"__import__('pathlib').Path({str(canary)!r}).write_text('owned')"
+    assert symbolic._symbolically_equal(expression, "0", timeout_s=10) is None
+    assert symbolic.check_math_expression(expression, "0") is None
+    assert not canary.exists()
+
+
+def test_actual_worker_time_limit_is_independent_of_the_calling_thread():
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(
+            symbolic.check_math_expression, "(x+1)**2", "x**3", timeout_s=0.000001
+        )
+        assert future.result(timeout=5) is None

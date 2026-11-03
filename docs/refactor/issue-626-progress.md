@@ -226,3 +226,19 @@ A separate owned temporary-file probe confirmed inherited unrestricted SymPy
 This checkpoint records ownership and parity only: it is not a releasable symbolic
 evaluator until the following dedicated parser restriction and regression slice
 closes that confirmed issue. A plain subprocess timeout is not filesystem isolation.
+### P7 guarded symbolic protocol
+
+The inherited symbolic fallback evaluated answer text through SymPy's Python
+parser. An owned temporary-file canary confirmed that this could execute Python
+before the migration. The separate security fix constructs expressions directly
+from a mathematical AST and publishes `apollo.math_expression.v2`. Numeric
+literals, symbols, arithmetic, known mathematical functions, numeric constructors,
+and unknown symbolic functions remain supported. Attributes, subscripts, string
+arguments, comprehensions, lambdas, keyword arguments, and private names return
+an unscoreable verdict. No `eval` or `parse_expr` executes answer text.
+
+The existing independent subprocess timeout remains in place; it is a resource
+limit, not filesystem isolation. All 162 formal/AIME checks passed, including
+the historical valid-math corpus, expanded function/LaTeX parity, constructor and
+keyword escape attempts, an owned file-write canary that remained absent, and a
+real timeout from a non-main thread. Evidence label: `p7-symbolic-v2-security`.
