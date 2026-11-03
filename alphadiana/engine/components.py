@@ -153,6 +153,7 @@ def load_builtin_benchmarks() -> None:
 
 
 def load_builtin_agents() -> None:
+    import alphadiana.harness.apollo  # noqa: F401
     import alphadiana.harness.sweagent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
     import alphadiana.harness.container_patch.agent  # noqa: F401
@@ -173,6 +174,7 @@ def load_builtin_agents() -> None:
 def load_builtin_agent_validators() -> None:
     """Load only adapters that expose config hooks without optional runtimes."""
     import alphadiana.harness.pi.harbor  # noqa: F401
+    import alphadiana.harness.apollo  # noqa: F401
     import alphadiana.harness.direct_vla.agent  # noqa: F401
 
 
