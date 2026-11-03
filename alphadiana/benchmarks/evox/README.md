@@ -95,3 +95,12 @@ constructor, executable source or import path from candidate output.
 
 This unit was migrated from AlphaHebe commit
 `af51334e63cbc09cca8f70ca6516509b0976c89d`. Original evaluator assets are not vendored.
+# Supervising an evaluator worker
+
+`EvoXNativeScorer.setup` accepts an optional `control_root` path alongside `native`
+and `runtime_identity`. A supervisor that can terminate the scorer worker must
+retain this private registry and call
+`alphadiana.engine.native_runtime.cleanup_native_processes(control_root)` in its
+own cleanup path. The runtime registers exact process creation identities before
+candidate import, including candidates that detach on macOS. The registry path
+is not part of the public runtime identity, and candidate processes cannot read it.

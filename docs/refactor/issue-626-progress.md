@@ -97,3 +97,27 @@ deduplication, resume, and existing API regressions passed 118 tests
 `6b7826e8ef7c5fee2af9c1c21bf2aee8594d9c8bcddaee5fd83ad2e2346907aa`.
 The real Apollo adapter, cross-system runs, and protected filesystem canaries
 remain separate acceptance work; this data/scoring slice does not complete P3.
+
+## P5 measurement ownership and external native supervision
+
+The reference-free measurement implementation and its seven provider test files
+moved from Hebe to `alphadiana.measurement`. Only Hebe's observation/improver
+projection remains in Hebe. Wire schema identifiers, sandbox labels, calibration
+rules, invalid-result handling, and coverage denominators are unchanged. The
+private direct worker's module path and packaged Pi extension now resolve in
+Diana. Shared immutable mappings use the frozen Core `04438e2` wheel.
+
+EvoX scorer configuration now optionally accepts a supervisor-owned `control_root`
+and passes it to the existing public `NativePythonRunner`. A supervising worker
+can invoke the existing `cleanup_native_processes` after scorer termination;
+registry paths remain absent from runtime identity. Existing creation-identity,
+Seatbelt, detached-candidate, and owner-SIGKILL tests are retained.
+
+Validation: `p5-measurement-contracts-host` passed 122 tests with 2 existing
+optional-science skips; source content was unchanged. Its first restricted run
+passed 116 and failed six loopback server binds with EPERM; the host rerun used
+the same source, not weaker assertions. Full runtime/container/Pi checks remain
+pending. A previously queued P3 full suite was cancelled before acquiring the
+resource lock; it executed no tests and provides no pass evidence. P3's frozen
+wheel built successfully and imported its public SDK in a clean wheel-only
+installation without Apollo or Hebe present.

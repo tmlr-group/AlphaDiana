@@ -62,6 +62,26 @@ def test_scorer_uses_runtime_owned_private_registry_and_teardown(tmp_path, monke
     assert captured["closed"] is True and scorer.runner is None
 
 
+def test_scorer_forwards_supervisor_registry_without_changing_identity(tmp_path, monkeypatch):
+    from alphadiana.engine import native_runtime
+
+    captured = {}
+    identity = {"runtime": "same-executable-and-worker"}
+
+    def runner(config, *, control_root):
+        captured["control_root"] = control_root
+        return SimpleNamespace(preflight=lambda: identity, close=lambda: None)
+
+    monkeypatch.setattr(native_runtime, "NativePythonRunner", runner)
+    scorer = EvoXNativeScorer()
+    root = tmp_path / "native-processes"
+    scorer.setup({"native": {"python": sys.executable}, "control_root": str(root)})
+    assert captured["control_root"] == root
+    assert scorer.runtime_identity == identity
+    assert str(root) not in json.dumps(scorer.runtime_identity)
+    scorer.teardown()
+
+
 @pytest.mark.parametrize("declared", [None, {"synthetic": 1}, {"synthetic": 2}])
 def test_setup_preflights_and_freezes_optional_matching_runtime_identity(
     monkeypatch, declared
@@ -99,6 +119,9 @@ def test_setup_preflights_and_freezes_optional_matching_runtime_identity(
         {"native": {}, "unknown": True},
         {"native": {}, "runtime_identity": {}},
         {"native": {}, "runtime_identity": None},
+        {"native": {}, "control_root": None},
+        {"native": {}, "control_root": ""},
+        {"native": {}, "control_root": False},
     ],
 )
 def test_setup_refuses_invalid_or_conflicting_configuration_before_runtime(

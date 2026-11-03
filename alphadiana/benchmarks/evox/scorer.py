@@ -346,10 +346,10 @@ class EvoXNativeScorer(Scorer):
         if (
             not isinstance(config, Mapping)
             or "native" not in config
-            or set(config) - {"native", "runtime_identity"}
+            or set(config) - {"native", "runtime_identity", "control_root"}
         ):
             raise ValueError(
-                "Native scorer requires native and optional runtime_identity"
+                "Native scorer requires native and optional runtime_identity/control_root"
             )
         if not isinstance(config["native"], Mapping):
             raise ValueError("Native scorer native configuration must be a mapping")
@@ -360,7 +360,15 @@ class EvoXNativeScorer(Scorer):
             raise ValueError(
                 "Declared native runtime identity must be a nonempty mapping"
             )
-        runner = NativePythonRunner(NativeProgramConfig(**config["native"]))
+        control_root = config.get("control_root")
+        if "control_root" in config and (
+            not isinstance(control_root, (str, Path)) or not str(control_root).strip()
+        ):
+            raise ValueError("Native scorer control_root must be a nonempty path")
+        # The supervising evaluator owns this private registry so it can reap
+        # exact registered candidates even after its scorer worker is killed.
+        options = {} if control_root is None else {"control_root": Path(control_root)}
+        runner = NativePythonRunner(NativeProgramConfig(**config["native"]), **options)
         try:
             actual = runner.preflight()
             if declared is not None and _canonical_bytes(actual) != _canonical_bytes(
