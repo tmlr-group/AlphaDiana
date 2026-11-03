@@ -23,7 +23,6 @@ CONFIG = {"image": IMAGE, "model": "fixture-v1", "api_base": "http://model.inval
         {"max_tokens": 0},
         {"context_window": 0},
         {"context_window": True},
-        {"context_window": 4096},
         {"candidate_root": "/tmp"},
         {"shell_command": "echo forged"},
         {"_execution_id": "unsafe"},
@@ -53,10 +52,10 @@ def test_candidate_digest_and_symlinks(tmp_path):
         native.tree_digest(tmp_path)
 
 
-def test_explicit_context_window_reserves_prompt_tokens():
+def test_context_window_does_not_impose_fixed_output_headroom():
     native.validate_config({**CONFIG, "context_window": 49152, "max_tokens": 32768})
-    with pytest.raises(ValueError, match="leave room"):
-        native.validate_config({**CONFIG, "context_window": 32768, "max_tokens": 32768})
+    native.validate_config({**CONFIG, "context_window": 32768, "max_tokens": 32768})
+    native.validate_config({**CONFIG, "context_window": 4096})
 
 
 def test_deepseek_rejects_pi_window_before_runtime_start(monkeypatch):
@@ -68,10 +67,9 @@ def test_deepseek_rejects_pi_window_before_runtime_start(monkeypatch):
         DeepSeekHarnessAgent().setup({**CONFIG, "context_window": 49152})
 
 
-def test_deepseek_does_not_inherit_pi_default_window():
+def test_output_budget_does_not_impose_an_implicit_context_window():
     native.validate_config({**CONFIG, "max_tokens": 128000}, harness="deepseek_harness")
-    with pytest.raises(ValueError, match="leave room"):
-        native.validate_config({**CONFIG, "max_tokens": 128000}, harness="pi")
+    native.validate_config({**CONFIG, "max_tokens": 128000}, harness="pi")
 
 
 @pytest.mark.parametrize("agent_name", ["pi", "deepseek_harness"])
