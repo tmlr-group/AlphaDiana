@@ -514,7 +514,9 @@ def deepseek_run(request):
     trajectory, usage = deepseek_events(result.events)
     return {
         "answer": result.final_response,
-        "finish_reason": "length" if turn_budget else result.finish_reason,
+        "finish_reason": "length"
+        if turn_budget or result.finish_reason == "max-tokens"
+        else result.finish_reason,
         "trajectory": trajectory,
         "reasoning_trajectory": [
             {"role": "assistant", "type": "reasoning", "content": step["thinking"]}
@@ -524,6 +526,7 @@ def deepseek_run(request):
         "token_usage": usage,
         "response_json": {
             "native_events": result.events,
+            "native_finish_reason": result.finish_reason,
             **({"turn_budget": turn_budget} if turn_budget else {}),
         },
     }
