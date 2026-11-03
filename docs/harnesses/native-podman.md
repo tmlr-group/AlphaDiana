@@ -81,8 +81,8 @@ DeepSeek rejects these Pi-only settings.
   The existing hard cutoff is unchanged: after the last permitted tool-use turn,
   Pi is aborted and reports `finish_reason=length`; no extra finalization call is
   granted. A normal final answer on that turn still completes normally. A turn
-  limit cannot interrupt a long generation or tool call; the task deadline still
-  applies. Enabled native training retains its existing hard cutoff but receives
+  limit cannot interrupt a long generation or tool call; any configured task deadline
+  still applies. Enabled native training retains its existing hard cutoff but receives
   no transient reminders, preserving exact-prefix/token-capture validation.
   `training.enabled: false` uses the evaluation behavior. DeepSeek retains its
   existing step limit; these dynamic reminders are Pi-specific.
@@ -144,9 +144,22 @@ these controls; separate configuration tests do not establish deployment parity.
 
 In a fresh runtime the bridge also sets Pi's HTTP idle timeout from the task
 `timeout`, retaining any explicit existing Pi setting. This avoids an unrelated
-five-minute idle cutoff while a provider buffers tool arguments. The owner task
-deadline and subprocess timeout remain in force; this grants no extra turns,
-tokens or task time.
+five-minute idle cutoff while a provider buffers tool arguments. With a finite
+timeout, the owner task deadline and subprocess timeout remain in force; this
+grants no extra turns or tokens.
+
+For an explicitly unbounded Pi evaluation diagnostic, set `timeout: null`.
+This removes the harness subprocess deadline and defaults Pi's HTTP idle setting
+to its supported disabled value, `0`; explicit existing Pi settings still win.
+Pi 0.85.1 implements this convention with its own transport ceiling of about
+24.9 days; Diana does not substitute a large numeric task timeout.
+The runtime reminder reports `Remaining task time: unlimited (no task-time limit)`
+unless an enclosing owner supplies a finite deadline. That finite deadline remains
+authoritative. Remove enclosing worker/run time caps separately when the whole
+diagnostic must be unbounded. The assistant-turn limit, thinking and completion
+budgets, official judging, and bounded resource cleanup are unchanged. This mode
+is not supported by DeepSeek or enabled native training. Record it as a distinct
+diagnostic rather than an equal-time comparison with timed runs.
 
 Both process and Podman runtimes use this configuration path. For Podman, rebuild
 and explicitly select an immutable image containing the updated bridge; changing

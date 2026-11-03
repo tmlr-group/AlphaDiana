@@ -17,7 +17,7 @@ def run_native(
     cwd: Path,
     env: dict[str, str],
     log: Path,
-    timeout: float,
+    timeout: float | None,
     input_text: str | None = None,
     lease_dir: Path | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
