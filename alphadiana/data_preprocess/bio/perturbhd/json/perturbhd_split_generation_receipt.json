@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "PerturbHDSplitGenerationUnit": {
+      "additionalProperties": false,
+      "properties": {
+        "input_dataset_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Input Dataset Digest",
+          "type": "string"
+        },
+        "output_manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Output Manifest Digest",
+          "type": "string"
+        },
+        "unit_id": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "input_dataset_digest",
+        "output_manifest_digest"
+      ],
+      "title": "PerturbHDSplitGenerationUnit",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "environment_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Environment Digest",
+      "type": "string"
+    },
+    "generator_revision": {
+      "const": "cell-gears==0.1.2",
+      "title": "Generator Revision",
+      "type": "string"
+    },
+    "reference_split_build_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Reference Split Build Digest",
+      "type": "string"
+    },
+    "runner_revision": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Runner Revision",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_verification_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Verification Report Digest",
+      "type": "string"
+    },
+    "status": {
+      "const": "passed",
+      "title": "Status",
+      "type": "string"
+    },
+    "units": {
+      "items": {
+        "$ref": "#/$defs/PerturbHDSplitGenerationUnit"
+      },
+      "title": "Units",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status",
+    "generator_revision",
+    "runner_revision",
+    "environment_digest",
+    "source_verification_report_digest",
+    "reference_split_build_digest",
+    "units"
+  ],
+  "title": "PerturbHDSplitGenerationReceipt",
+  "type": "object"
+}

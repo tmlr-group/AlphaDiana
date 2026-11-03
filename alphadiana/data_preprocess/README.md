@@ -44,3 +44,26 @@ reviewed qualification index. Catalog preparation never imports official task
 implementations or online verifiers. Apollo still owns online solver/verifier
 execution and Workflow recipe composition. Existing source revisions, content
 digests, catalog ordering, and private-field exclusions remain unchanged.
+
+## Bio and formal evaluation
+
+`bio` owns public task packages, STATE mapping resources, evidence capture,
+drug/gene preparation, and the PerturbHD source, reconstruction, freeze, and image
+pipeline. Importing public Bio contracts loads their data models only. Generic
+STATE binding and receipt validation comes from Core. The bundled STATE recipes
+retain their published model/image digests; including a recipe does not mean its
+GPU runtime or public assets have been installed or accepted on this machine.
+
+Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
+The full raw PerturbHD reconstruction requires its recorded scientific runtime
+and explicitly available upstream assets. `perturbhd-conformance` preserves the
+existing pinned comparison environment; it must be installed independently when
+its exact versions conflict with another analysis environment.
+
+`alphadiana.scorer.bio` owns aggregate ranking evaluation and protected test-once
+budgets. `alphadiana.scorer.formal` resolves prepared answer grader IDs, with
+`alphadiana.scorer.math` implementing formal mathematical policies. These retain
+separate protocol identities from Diana's existing `numeric` and `exact_match`
+scorers and Apollo's online voting policies. Validating a public task DTO does not
+establish isolation from private label files; protected evaluation requires the
+separately validated evaluator runtime.

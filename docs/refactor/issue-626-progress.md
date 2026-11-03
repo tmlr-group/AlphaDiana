@@ -193,3 +193,36 @@ seven requiring live Pi). The first container run's five failures came from
 Docker's default non-executable temporary mount; changing that mount to
 `rw,exec,nosuid` preserved both product code and assertions. This provides Linux
 process recovery evidence, not a live Pi or protected-filesystem canary guarantee.
+
+## P7 Bio preparation and formal answer policies
+
+Diana now owns Bio task packages, evidence capture, drug/gene preparation,
+PerturbHD reconstruction/freeze/evaluator-image orchestration, protected ranking
+metrics, validation budgets, and test-once ledgers. Historical artifact schemas,
+image labels, metric bytes, grading recipe values, and public/private boundaries
+are preserved. Evaluator images stage Diana's actual canonical modules. The
+owned split-runner revision was recalculated from the relocated code bundle.
+Public STATE mappings and all eight mapping resources belong to Diana; generic
+model bindings and explicit expected-seed/checkpoint receipt checks use frozen
+Core `fdecab0`. The gene recipe retains its existing seed 42 and binding identity.
+
+Formal exact, environment-success, and mathematical grading now have Diana
+ownership and explicit protocol identities. Apollo online voting and self-check
+policies remain distinct. Core still owns only shared marker/format mechanisms.
+The legacy percent, unit, fraction, unordered-answer, and tolerance rules are
+pinned by parity tests; unsupported environment grading is refused before offline
+execution, and missing answers/timeouts retain unscoreable verdicts.
+
+The original Bio baseline passed 233 tests with four optional skips; the original
+formal math baseline passed 96. The complete migrated Bio/formal/AIME slice passed
+383 tests with three external-asset/container skips after installing CPU AnnData
+and scikit-learn dependencies. Training-only calibration and gene projections
+actually executed. Public contract import probes do not import engine, harness,
+or metric execution. The first relocation check found test package-name collisions;
+explicit test package identities fixed collection without changing assertions.
+
+A separate owned temporary-file probe confirmed inherited unrestricted SymPy
+`parse_expr` could execute Python supplied as answer text. The file was removed.
+This checkpoint records ownership and parity only: it is not a releasable symbolic
+evaluator until the following dedicated parser restriction and regression slice
+closes that confirmed issue. A plain subprocess timeout is not filesystem isolation.

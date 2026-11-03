@@ -1,0 +1,17 @@
+{
+  "dataset_id": "nadig_hepg2_essential_full",
+  "environment_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evidence_source": "artifact-derived",
+  "generator_revision": "perturb-hd-artifact-split-v1",
+  "members": [
+    {"perturbation": "CTRL", "split": "train"},
+    {"perturbation": "IRF1", "split": "test"},
+    {"perturbation": "STAT1", "split": "test"},
+    {"perturbation": "TP53", "split": "val"}
+  ],
+  "schema_version": 1,
+  "seed": 1,
+  "split_type": "simulation",
+  "train_fraction": 0.75,
+  "unit_id": "nadig_hepg2_essential_full-seed1"
+}

@@ -1,0 +1,19 @@
+schema_version: 1
+model_spec:
+  id: state-zeroshot-k562
+  state_revision: cc22e694f9d16b2a817fc91d115d58650b69c745
+  arc_state_version: 0.11.1
+  mode: zero-shot
+  cell_context: k562
+  checkpoint_sha256: ca790099b46a87999bd030af24805cd48f8601b3d5eb17724ea4335dad3d7d60
+  configuration_digest: 3abd16c6fe9edda9b89bde4e2bfc0ba64c0cea590cccce7c93f0e49519acd71a
+  public_mapping_digest: e6573937495f66aaf442fc056560bc7635eaa41799cfd57cfa7ee8d70c0761ec
+  seed: 42
+  perturbation_axis_digest: efd4dcb638ac58d5000ba3c786f370acc31ca684b2666839204fb524ba51d500
+  gene_axis_digest: bb46733cdd1fc9b536d3ae9b5abfcb46442eb408866ca849b1fa19dd81630fd1
+  license_disposition: non-commercial-research-only
+runtime_binding:
+  model_spec_digest: f632d9173ee595cf78a8ed7f8b543fa5dc10e7357c225b6e5d97c3023acba5bc
+  image_reference: localhost/alphaapollo-bio-vc-zeroshot-k562@sha256:dcf7d203544932909033b803ac423409ed4cc66603ffe7442150769d61c4ed84
+  tool_contract_version: '1'
+  gpu_count: 1
