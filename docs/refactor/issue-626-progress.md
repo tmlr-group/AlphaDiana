@@ -50,3 +50,27 @@ The installed frozen wheel SHA-256 is
 The Core consumer and existing Harbor regression tests passed; evidence is
 `20261103T160259538117Z-p1-core-harbor`. Dependencies are supplied from the
 four-repository wheelhouse; no unpublished remote package is assumed available.
+
+## P2: process identities and the macOS capability gate
+
+New leases record a schema, PID, and process creation time. Linux can still read
+its old start-tick leases. Cleanup validates all lease shapes before signaling,
+rejects reused PIDs, and rechecks same-user marker ownership before killing an
+individual detached process. Invocation markers keep normal completion from
+terminating a sibling solve sharing the same execution ID.
+
+The initial Darwin experiment passed 27 tests but failed both orphaned-system-
+process recovery cases (`20261103T155601978936Z-p2-darwin-native-process`). A
+separate canary confirmed that macOS returns an empty environment for its
+protected `/bin/sleep`, even while the parent is alive. PID creation identity
+alone cannot discover a detached orphan. No polling heuristic was substituted.
+
+Consequently, `runtime=process` now fails before launch on macOS with an explicit
+capability error. Linux recovery assertions remain intact and require a Linux
+run. A separately validated container profile remains necessary for the complete
+Pi/DeepSeek cleanup and protected-input gates.
+
+Frozen macOS verification passed 22 tests; 17 Linux/runtime checks were skipped
+and remain unverified (`20261103T160839259038Z-p2-frozen-portable-ownership`,
+`content_unchanged=true`). This proves portable identity checks, scoped Python
+descendant cleanup, and the platform rejection; it does not complete P2.

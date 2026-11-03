@@ -170,7 +170,8 @@ No host credentials/configuration are discovered by the solvers.
 
 ## Explicit host process execution
 
-For trusted tasks on Linux, select `runtime: process` and an installed executable.
+For trusted tasks on Linux, install `alphadiana[native-process]`, select
+`runtime: process`, and use an installed executable.
 Pi uses `pi_bin`; DeepSeek uses `dsh_python`, the Python interpreter containing
 its SDK. Use absolute executable paths and an existing, owned `process_root`
 directory with mode `0700`. Do not combine these settings with `image`.
@@ -199,8 +200,19 @@ Controllers that terminate an evaluator abruptly can reclaim its recorded proces
 groups with `native_process.cleanup_execution(execution_id, process_root)` from
 `alphadiana.harness._internal`. Pass the evaluator's `_execution_id` and configured
 root. Cleanup checks recorded leader identities and uses the inherited execution
-marker to reclaim detached tool groups, including Pi shells. Other executions
-are left running.
+marker to reclaim detached tools, including Pi shells. Portable leases include
+the process creation time to reject reused PIDs; older Linux start-tick leases
+remain readable on Linux. Normal completion uses a distinct invocation marker
+so another solve in the same execution stays running. Other executions are left
+running. Markers do not constrain hostile code running with the user's privileges:
+this runtime is not a protected-gold or holdout filesystem boundary.
+
+macOS rejects `runtime: process` before launching a solver. Portable PID creation
+identities work, but protected system executables such as `/bin/sleep` expose no
+environment through the operating system. After they detach and their leader
+exits, the execution marker cannot safely identify them. Use a separately tested
+Linux container runtime; polling descendants is not a reliable replacement for
+this ownership guarantee.
 
 ## Candidate modules
 
