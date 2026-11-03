@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import csv
 import hashlib
 import json
@@ -231,16 +230,11 @@ def prepare(
     )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--benchmark", choices=BENCHMARKS, required=True)
-    parser.add_argument("--input-path", type=Path, required=True)
-    parser.add_argument("--reference-path", type=Path, required=True)
-    parser.add_argument("--dataset-version", required=True)
-    parser.add_argument("--output-root", type=Path, required=True)
-    parser.add_argument("--output-format", choices=("parquet", "jsonl", "json"), default="parquet")
-    parser.add_argument("--if-exists", choices=("reuse", "refresh", "error"), default="reuse")
-    print(prepare(**vars(parser.parse_args())).manifest_path)
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_prepare_deep_research_datasets').main(argv)
 
 
 if __name__ == "__main__":

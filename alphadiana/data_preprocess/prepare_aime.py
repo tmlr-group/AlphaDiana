@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -156,51 +155,13 @@ def prepare(
     )
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--data-source",
-        required=True,
-        help="Hub repo id (owner/name) or a local .parquet/.jsonl/.json path.",
-    )
-    parser.add_argument(
-        "--revision",
-        help="Pin a Hub commit. Omitted, the current one is resolved and recorded. "
-        "Refused for a local source, which has no commit to name.",
-    )
-    parser.add_argument("--output-root", type=Path, default=default_root())
-    parser.add_argument(
-        "--dataset-name",
-        required=True,
-        help="Name the prepared build is stored and referenced under, e.g. aime2026_30.",
-    )
-    parser.add_argument("--dataset-version", default="v1")
-    parser.add_argument("--splits", default="train")
-    parser.add_argument(
-        "--format", choices=[item.value for item in OutputFormat], default="parquet"
-    )
-    parser.add_argument(
-        "--if-exists", choices=[item.value for item in ExistingPolicy], default="reuse"
-    )
-    parser.add_argument("--dataset-license", default="CC-BY-NC-SA-4.0")
-    return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
-    prepared = prepare(
-        data_source=args.data_source,
-        revision=args.revision,
-        output_root=args.output_root,
-        dataset_name=args.dataset_name,
-        dataset_version=args.dataset_version,
-        splits=tuple(split.strip() for split in args.splits.split(",") if split.strip()),
-        output_format=args.format,
-        if_exists=args.if_exists,
-        dataset_license=args.dataset_license,
-    )
-    print(prepared.root)
-    return 0
+def main(argv=None):
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_prepare_aime').main(argv)
 
 
 if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI

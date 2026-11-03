@@ -335,3 +335,14 @@ exact Core presentation source `956973b5e4a4ea92ee4499ec5d5510b57e946528`.
 Core's 14 focused tests additionally verify that help imports no optional backend.
 Installed-wheel acceptance and the remaining data-builder/analysis parser cuts
 are separate pending gates; this slice does not claim all P8 work is complete.
+
+### P8 prepared-data command presentation
+
+All thirteen AIME/custom/search/research and robotics preparation/catalog parsers
+now live in Core. Diana exposes a versioned allowlisted builder catalog, keeps
+formal defaults and suite choices authoritative, and owns catalog verification
+and writes through public `build_catalog` operations. Existing `python -m` paths
+are compatibility forwards. The provider/source regression passed 177 tests with
+two unchanged external fixture skips; every builder help path plus Core's
+backend-free top-level presentation checks passed 29 tests. These checks include
+actual custom prepared dataset generation and tampered RoboCasa catalog refusal.

@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 from alphadiana.data_preprocess.robotics.protocols.vlabench_contracts import (
@@ -108,23 +107,10 @@ def prepare(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-root", type=Path)
-    parser.add_argument("--output-root", type=Path, default=default_root())
-    parser.add_argument(
-        "--format", choices=[item.value for item in OutputFormat], default="parquet"
-    )
-    parser.add_argument(
-        "--if-exists", choices=[item.value for item in ExistingPolicy], default="reuse"
-    )
-    args = parser.parse_args(argv)
-    result = prepare(
-        source_root=args.source_root,
-        output_root=args.output_root,
-        output_format=args.format,
-        if_exists=args.if_exists,
-    )
-    print(result.root)
+    """Compatibility command for the Core data preparation app."""
+    from alphadiana._cli_compat import cli_module
+
+    return cli_module('data_robotics_prepare_vlabench').main(argv)
 
 
 if __name__ == "__main__":
