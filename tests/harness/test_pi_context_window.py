@@ -78,10 +78,20 @@ def test_pi_preserves_native_compaction_budget(
     assert seen and result["answer"] == "ok"
 
 
-@pytest.mark.parametrize("window", [True, "65536", 0, -1, 32000, 36096])
+@pytest.mark.parametrize("window", [True, "65536", 0, -1])
 def test_invalid_context_window_fails_before_launch(window):
     with pytest.raises(ValueError, match="context_window"):
         validate_config(config(context_window=window))
+
+
+@pytest.mark.parametrize("window, recent", [(4096, 0), (32000, 7808), (36096, 9856)])
+def test_small_context_windows_preserve_native_compaction_policy(window, recent):
+    validate_config(config(context_window=window))
+    assert bridge.pi_compaction_settings(window) == {
+        "enabled": True,
+        "reserveTokens": 16384,
+        "keepRecentTokens": recent,
+    }
 
 
 def test_other_harness_rejects_pi_only_setting():
