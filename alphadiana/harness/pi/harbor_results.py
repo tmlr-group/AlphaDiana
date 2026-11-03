@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from alphacore.hashing import file_sha256
 
 if TYPE_CHECKING:
     from alphadiana.engine.config.experiment_config import ExperimentConfig
@@ -229,19 +230,11 @@ def _request_audit_error(
     return ""
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _artifact_entry(path: Path) -> dict[str, Any]:
     return {
         "path": str(path.resolve()),
         "bytes": path.stat().st_size,
-        "sha256": _sha256(path),
+        "sha256": file_sha256(path),
         "access": "read_only_post_run",
     }
 
