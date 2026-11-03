@@ -12,10 +12,8 @@ Run it directly:
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
-import sys
 import time
 import urllib.parse
 import urllib.request
@@ -247,21 +245,10 @@ def build_snapshot_files(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", action="append", required=True, dest="candidates")
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--records-per-candidate", type=int, default=5)
-    parser.add_argument("--timeout", type=float, default=30.0)
-    args = parser.parse_args(argv)
+    """Compatibility entrypoint for the Core Bio snapshot command."""
+    from alphadiana._cli_compat import cli_module
 
-    try:
-        provenance = build_snapshot_files(args.candidates, args.out,
-            records_per_candidate=args.records_per_candidate, timeout=args.timeout)
-    except EmptyCaptureUnsupported as exc:
-        print(json.dumps({"status": "unsupported", "error": {"code": exc.code}}), file=sys.stderr)
-        return 2
-    print(json.dumps(provenance, indent=2, sort_keys=True))
-    return 0
+    return cli_module("bio_snapshot").main(argv)
 
 
 if __name__ == "__main__":  # pragma: no cover - operator entry point

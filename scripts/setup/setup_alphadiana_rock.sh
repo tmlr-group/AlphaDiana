@@ -221,7 +221,7 @@ else
   # Reuse the active environment's build backend packages so repeat setup runs
   # do not fail in network-restricted shells while trying to create an isolated
   # build env for the local project.
-  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e ".[all,benchmarks]"
+  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e ".[cli,all,benchmarks]"
   log_progress "Installing ROCK editable package from ${ROCK_REL}"
   with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e "${ROCK_REL}"
   log_progress "Installing pinned nacos-sdk-python==2.0.9"

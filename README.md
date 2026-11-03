@@ -81,7 +81,8 @@ git clone --depth 1 https://github.com/tmlr-group/AlphaDiana.git
 cd AlphaDiana
 uv venv --python 3.10 .venv
 source .venv/bin/activate
-uv pip install -e '.[analysis,benchmarks,agents]'
+# Use the wheelhouse from the validated four-project system combination.
+uv pip install --find-links /path/to/system-wheelhouse -e '.[cli,analysis,benchmarks,agents]'
 ```
 
 ### 2. Set up the model endpoint
@@ -256,7 +257,7 @@ The dashboard lets you launch evaluations, monitor job logs, inspect trajectorie
 
 ```bash
 # First install the alphacore-gui wheel from the validated system combination.
-pip install -e '.[dashboard,analysis]'
+pip install -e '.[cli,dashboard,analysis]'
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 

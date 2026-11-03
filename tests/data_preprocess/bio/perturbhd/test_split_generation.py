@@ -196,7 +196,7 @@ def test_owned_runner_keeps_unverified_sources_inconclusive(tmp_path: Path) -> N
 def test_owned_split_cli_has_no_provenance_override(tmp_path: Path) -> None:
     report = SimpleNamespace(status="passed", manifests=tuple(range(12)))
     with patch(
-        "alphadiana.data_preprocess.bio.perturbhd.cli.generate_owned_split_manifests",
+        "alphadiana.data_preprocess.bio.perturbhd.split_generation.generate_owned_split_manifests",
         return_value=report,
     ) as generate:
         exit_code = perturbhd_main(
