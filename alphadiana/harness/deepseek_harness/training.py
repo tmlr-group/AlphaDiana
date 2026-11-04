@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from alphadiana.harness._internal.training import NativeCapture
+from alphadiana.harness._internal.native_capture import NativeCapture
 
 
 class DeepSeekCapture(NativeCapture):
