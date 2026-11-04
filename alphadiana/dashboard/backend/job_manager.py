@@ -7,11 +7,14 @@ import hashlib
 import io
 import json
 import logging
+import math
 import os
 import re
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from alphadiana.dashboard.backend.models import CreateJobRequest, JobStatus
@@ -119,6 +122,9 @@ class JobManager:
     """Manages background evaluation jobs."""
 
     def __init__(self, results_dir: str, configs_dir: str | None = None) -> None:
+        from alphacore.storage import FileLease
+
+        results_dir = str(Path(results_dir).expanduser().resolve())
         self._results_dir = results_dir
         self._configs_dir = configs_dir
         self._jobs: dict[str, JobStatus] = {}
@@ -130,9 +136,66 @@ class JobManager:
         # Optional log prefix (old run logs carried over from a resumed job).
         self._job_log_prefixes: dict[str, str] = {}
         self._lock = threading.RLock()  # RLock: reentrant, same thread can acquire multiple times
+        self._threads: dict[str, threading.Thread] = {}
+        self._closing = False
+        self._closed = False
         self._jobs_file = os.path.join(results_dir, ".jobs.json")
         self._logs_dir = os.path.join(results_dir, ".job_logs")
-        self._load_persisted_jobs()
+        Path(results_dir).mkdir(parents=True, exist_ok=True)
+        self._directory_lease = FileLease.acquire(Path(results_dir) / ".jobs.lock")
+        try:
+            self._load_persisted_jobs()
+        except BaseException:
+            self._directory_lease.close()
+            raise
+
+    def _require_owner(self) -> None:
+        if self._closed or self._directory_lease.closed:
+            raise RuntimeError("JobManager is closed or no longer owns its directory")
+
+    def close(self, timeout: float | None = None) -> None:
+        """Request cancellation and drain owned workers before releasing authority.
+
+        A timeout retains the lease and permits a later close attempt. Draining
+        these Python workers is not evidence that remote/native descendants died.
+        """
+        if timeout is not None and (timeout < 0 or not math.isfinite(timeout)):
+            raise ValueError("close timeout must be finite and nonnegative")
+        with self._lock:
+            if self._closed:
+                return
+            self._require_owner()
+            workers = tuple(self._threads.items())
+            if any(worker is threading.current_thread() for _, worker in workers):
+                raise RuntimeError("An owned worker cannot join its own JobManager")
+            self._closing = True
+            for job_id, _ in workers:
+                self._cancel_events[job_id].set()
+                job = self._jobs.get(job_id)
+                if job is not None and self._threads[job_id].is_alive():
+                    if job.status in self._ACTIVE_STATUSES:
+                        job.status = "cancelled"
+                    job.worker_state = "draining"
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for _, worker in workers:
+            worker.join(None if deadline is None else max(0, deadline - time.monotonic()))
+        with self._lock:
+            remaining = [job_id for job_id, worker in workers if worker.is_alive()]
+            for job_id, worker in workers:
+                if not worker.is_alive() and job_id in self._jobs:
+                    self._jobs[job_id].worker_state = "drained"
+            if remaining:
+                # Preserve cancellation intent if possible, but never release a
+                # live owner's lease merely because persistence also failed.
+                self._persist_jobs()
+                raise TimeoutError(f"Owned workers have not drained: {remaining}")
+            self._persist_jobs()
+            for stream in self._job_logs.values():
+                stream.close()
+            self._directory_lease.close()
+            self._closed = True
+            self._threads.clear()
+            self._cancel_events.clear()
 
     # --- Persistence ---
 
@@ -160,15 +223,20 @@ class JobManager:
         try:
             with open(self._jobs_file, encoding="utf-8") as f:
                 records = json.load(f)
+            if not isinstance(records, list):
+                raise ValueError("Job history must be a list")
             all_jobs: list[JobStatus] = []
             for rec in records:
                 job = JobStatus(**rec)
+                if job.worker_state in {"not_started", "running", "draining"}:
+                    job.worker_state = "unknown"
                 if job.status in ("running", "pending"):
                     job.status = "interrupted"
+                    job.worker_state = "unknown"
                     job.error = (
                         "Server restarted while this job was running. "
                         "Results up to this point are saved. "
-                        "Re-submit the same Run ID to resume."
+                        "Review retained attempts and owned cleanup before resuming."
                     )
                 # Always recover progress from JSONL (may have stale values)
                 if job.status in ("interrupted", "completed", "failed"):
@@ -184,13 +252,18 @@ class JobManager:
                 "Restored %d jobs (%d after dedup) from %s",
                 len(records), len(deduped), self._jobs_file,
             )
-        except Exception:
-            logger.warning("Failed to load persisted jobs", exc_info=True)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Cannot recover job history {self._jobs_file}; original bytes preserved"
+            ) from exc
 
     def _ensure_run_id_not_active(self, run_id: str) -> None:
         """Reject a new job when the same run_id is already active."""
         for job in self._jobs.values():
-            if job.run_id == run_id and job.status in self._ACTIVE_STATUSES:
+            worker = self._threads.get(job.job_id)
+            if job.run_id == run_id and (
+                job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
+            ):
                 raise ValueError(f"run {run_id} already active")
 
     @staticmethod
@@ -290,19 +363,88 @@ class JobManager:
 
     def _persist_jobs(self) -> None:
         """Save all job statuses to disk. Must be called with self._lock held."""
-        try:
-            os.makedirs(os.path.dirname(self._jobs_file) or ".", exist_ok=True)
-            records = [job.model_dump() for job in self._jobs.values()]
-            tmp = self._jobs_file + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(records, f, ensure_ascii=False)
-            os.replace(tmp, self._jobs_file)
-        except Exception:
-            logger.warning("Failed to persist jobs", exc_info=True)
+        self._require_owner()
+        records = [job.model_dump() for job in self._jobs.values()]
+        tmp = self._jobs_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False)
+        os.replace(tmp, self._jobs_file)
+
+    def _admit_and_start(self, status: JobStatus, target) -> None:
+        """Persist admission before any worker can execute or close can race it."""
+        with self._lock:
+            self._require_owner()
+            if self._closing:
+                raise RuntimeError("JobManager is draining; new jobs are refused")
+            self._ensure_run_id_not_active(status.run_id)
+            job_id = status.job_id
+            stream = _DualWriter(os.path.join(self._logs_dir, f"{job_id}.log"))
+            self._jobs[job_id] = status
+            self._job_logs[job_id] = stream
+            self._cancel_events[job_id] = threading.Event()
+            try:
+                self._persist_jobs()
+            except BaseException:
+                self._jobs.pop(job_id, None)
+                self._job_logs.pop(job_id, None)
+                self._cancel_events.pop(job_id, None)
+                stream.close()
+                raise
+
+            def owned_worker():
+                try:
+                    with self._lock:
+                        if self._cancel_events[job_id].is_set():
+                            return
+                        status.worker_state = "running"
+                        self._persist_jobs()
+                    target()
+                except BaseException as exc:
+                    # Background worker failures have no synchronous caller.
+                    # Retain their cause in job state rather than silently
+                    # claiming completion or leaking an unobserved thread error.
+                    logger.exception("Owned job worker %s failed", job_id)
+                    with self._lock:
+                        if status.status != "cancelled":
+                            status.status = "failed"
+                        status.error = f"{type(exc).__name__}: {exc}"
+                finally:
+                    with self._lock:
+                        status.worker_state = "drained"
+                        if status.status in self._ACTIVE_STATUSES:
+                            status.status = "failed"
+                            status.error = status.error or "Worker ended without a terminal result"
+                        try:
+                            self._persist_jobs()
+                        except Exception:
+                            # No admission is allowed by this failed write. Keep
+                            # the worker handle so close still joins it and
+                            # retries the final snapshot before releasing owner.
+                            logger.exception("Failed to persist drained worker %s", job_id)
+
+            thread = threading.Thread(target=owned_worker, daemon=True)
+            self._threads[job_id] = thread
+            try:
+                thread.start()
+            except BaseException:
+                self._threads.pop(job_id, None)
+                self._cancel_events.pop(job_id, None)
+                status.status = "failed"
+                status.worker_state = "drained"
+                status.error = "Worker could not be started"
+                try:
+                    self._persist_jobs()
+                except Exception:
+                    logger.exception("Failed to persist worker startup failure %s", job_id)
+                raise
 
     def remove_job(self, job_id: str) -> None:
         """Remove a job from the list (used when resuming replaces the old entry)."""
         with self._lock:
+            self._require_owner()
+            worker = self._threads.get(job_id)
+            if worker is not None and worker.is_alive():
+                raise ValueError("Cannot remove a job whose worker has not drained")
             self._jobs.pop(job_id, None)
             self._job_logs.pop(job_id, None)
             self._job_progress_offsets.pop(job_id, None)
@@ -328,8 +470,12 @@ class JobManager:
 
         # Check for running jobs with this run_id
         with self._lock:
+            self._require_owner()
             for job in self._jobs.values():
-                if job.run_id == run_id and job.status in ("running", "pending"):
+                worker = self._threads.get(job.job_id)
+                if job.run_id == run_id and (
+                    job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
+                ):
                     raise ValueError(f"Cannot delete: job {job.job_id} is {job.status}")
 
         # Remove all job entries with this run_id
@@ -373,9 +519,11 @@ class JobManager:
     def remove_jobs_by_status(self, status_list: list[str]) -> int:
         """Remove all job entries matching the given statuses. Returns count removed."""
         with self._lock:
+            self._require_owner()
             to_remove = [
                 jid for jid, j in self._jobs.items()
                 if j.status in status_list
+                and not (jid in self._threads and self._threads[jid].is_alive())
             ]
             for jid in to_remove:
                 self._jobs.pop(jid, None)
@@ -393,6 +541,7 @@ class JobManager:
     def _update_job(self, job_id: str, **fields: object) -> None:
         """Update job fields and persist to disk. Thread-safe."""
         with self._lock:
+            self._require_owner()
             job = self._jobs.get(job_id)
             if not job:
                 return
@@ -574,20 +723,11 @@ class JobManager:
             model=model,
             created_at=datetime.now(timezone.utc).isoformat(),
             original_request=persisted_req,
+            worker_state="not_started",
         )
-        with self._lock:
-            self._ensure_run_id_not_active(run_id)
-            self._jobs[job_id] = status
-            log_path = os.path.join(self._logs_dir, f"{job_id}.log")
-            self._job_logs[job_id] = _DualWriter(log_path)
-            self._persist_jobs()
-
-        thread = threading.Thread(
-            target=self._run_job,
-            args=(job_id, run_id, req),
-            daemon=True,
+        self._admit_and_start(
+            status, lambda: self._run_job(job_id, run_id, req),
         )
-        thread.start()
         return status
 
     @staticmethod
@@ -623,13 +763,8 @@ class JobManager:
             model=model,
             created_at=datetime.now(timezone.utc).isoformat(),
             original_request=persisted_req,
+            worker_state="not_started",
         )
-        with self._lock:
-            self._ensure_run_id_not_active(run_id)
-            self._jobs[job_id] = status
-            log_path = os.path.join(self._logs_dir, f"{job_id}.log")
-            self._job_logs[job_id] = _DualWriter(log_path)
-            self._persist_jobs()
 
         def _wait_and_run() -> None:
             # Tag this thread with the job ID for log isolation
@@ -690,7 +825,7 @@ class JobManager:
                         if last_line:
                             _log(f"[deploy] {last_line}")
 
-                    _time.sleep(5)
+                    self._cancel_events[job_id].wait(5)
                 else:
                     _log("[ERROR] Sandbox deploy timed out (10 min)")
                     self._update_job(job_id, status="failed", error="Sandbox deploy timed out")
@@ -707,8 +842,7 @@ class JobManager:
                 root_logger.removeHandler(handler)
                 self._save_job_log(job_id)
 
-        thread = threading.Thread(target=_wait_and_run, daemon=True)
-        thread.start()
+        self._admit_and_start(status, _wait_and_run)
         return status
 
     def cancel_job(self, job_id: str) -> bool:
@@ -718,10 +852,17 @@ class JobManager:
         Already-running tasks will finish but no new ones will start.
         """
         with self._lock:
+            self._require_owner()
             job = self._jobs.get(job_id)
             if job and job.status in ("pending", "running"):
+                previous_status, previous_state = job.status, job.worker_state
                 job.status = "cancelled"
-                self._persist_jobs()
+                job.worker_state = "draining"
+                try:
+                    self._persist_jobs()
+                except BaseException:
+                    job.status, job.worker_state = previous_status, previous_state
+                    raise
                 # Signal the cancel event so the dispatcher stops
                 cancel_ev = self._cancel_events.get(job_id)
                 if cancel_ev:
@@ -763,8 +904,8 @@ class JobManager:
                     buf.write(f"{ts} [INFO] job_manager: {msg}\n")
 
         # Create a cancel event for this job
-        cancel_event = threading.Event()
-        self._cancel_events[job_id] = cancel_event
+        with self._lock:
+            cancel_event = self._cancel_events.setdefault(job_id, threading.Event())
 
         self._update_job(job_id, status="running")
 
@@ -878,7 +1019,8 @@ class JobManager:
             _log(f"[ERROR] Job failed: {exc}")
             self._update_job(job_id, status="failed", error=str(exc))
         finally:
-            self._cancel_events.pop(job_id, None)
+            if job_id not in self._threads:
+                self._cancel_events.pop(job_id, None)
             if handler is not None:
                 root_logger.removeHandler(handler)
             # Persist log to disk so it survives restarts

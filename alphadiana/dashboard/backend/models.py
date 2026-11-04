@@ -144,6 +144,8 @@ class JobStatus(BaseModel):
     job_id: str
     run_id: str
     status: str  # "pending", "running", "completed", "failed"
+    # Describes this service's Python worker, not remote/native descendants.
+    worker_state: Literal["not_started", "running", "draining", "drained", "unknown"] = "unknown"
     agent: str = ""
     benchmark: str = ""
     model: str = ""
