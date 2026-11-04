@@ -316,3 +316,56 @@ def test_service_redo_uses_the_leased_normalized_name(tmp_path, components):
     assert [(row["task_id"], row["sample_index"]) for row in records] == [("one", 0)]
     assert (tmp_path / "configs/nested_run.yaml").is_file()
     assert not (tmp_path / "configs/nested").exists()
+
+
+@pytest.mark.parametrize("operation", ["acquire_run", "setup", "run"])
+def test_closed_runner_cannot_reacquire_or_dispatch(tmp_path, components, operation):
+    closed = Runner(config(tmp_path))
+    closed.setup()
+    closed.teardown()
+    assert components == ["setup", "teardown"]
+    with pytest.raises(RuntimeError, match="Runner is closed"):
+        getattr(closed, operation)()
+    closed.teardown()
+    assert components == ["setup", "teardown"]
+    successor = Runner(config(tmp_path))
+    successor.acquire_run()
+    successor.teardown()
+
+
+def test_service_tilde_output_replaces_the_canonical_result_file(
+    tmp_path, components, monkeypatch
+):
+    from pathlib import Path
+    from alphadiana.dashboard.backend.job_manager import JobManager
+    from alphadiana.dashboard.backend.models import CreateJobRequest, JobStatus
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(tmp_path)
+    manager = JobManager("~/results", str(tmp_path / "configs"))
+    manager._jobs["job"] = JobStatus(job_id="job", run_id="shared", status="pending")
+    manager._job_logs["job"] = io.StringIO()
+    request = CreateJobRequest(
+        run_id="shared",
+        agent_name="ownership_fixture",
+        benchmark_name="ownership_fixture",
+        scorer_name="numeric",
+        redo_all=True,
+    )
+    output = home / "results"
+    output.mkdir()
+    result = output / "shared.jsonl"
+    result.write_text(
+        '{"task_id":"old","sample_index":0,"score_status":"valid_scored"}\n'
+    )
+    manager._run_job("job", "shared", request)
+    assert manager._jobs["job"].status == "completed"
+    assert components == ["setup", "solve", "teardown"]
+    assert [
+        json.loads(line)["task_id"] for line in result.read_text().splitlines()
+    ] == ["one"]
+    assert (output / ".run-leases/shared.lock").is_file()
+    assert not Path("~/results/shared.jsonl").exists()
+    assert (tmp_path / "configs/shared.yaml").is_file()

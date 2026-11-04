@@ -19,6 +19,14 @@ The required provider is the exact Core FileLease implementation from source `8a
 
 These are Python 3.13 source tests using a fresh environment with the exact Core wheel and no installed Apollo, Hebe, or Diana. They are not a full matrix, installed Diana acceptance, real model run, or a native container acceptance. The independent review read the lease scope, cleanup paths, normalized filenames and causal tests; no independent test execution is claimed. Exact local receipt hashes are indexed in [the validation record](issue-139-run-ownership-validation.json).
 
+## Review correction before artifact publication
+
+Review of intermediate commit `7717bfb6` found that clearing its lease allowed the same closed runner to reacquire and use torn-down components. Teardown is now terminal: `run`, `setup`, and `acquire_run` refuse further use. A caller starts a new runner for supported resume. Core's inherited-descriptor refusal remains separate.
+
+The result store already expanded and resolved its output path, but service redo used a raw `Path(config.output_dir)`. Successful acquisition now freezes that same canonical directory in the configuration, including an idempotent re-acquisition check. This prevents a literal `~` service path from leaving an old canonical result row in place during redo.
+
+The final selected source profile passed **65 tests, 0 failures/skips**, with the same five app-profile cases explicitly deselected; it includes **14 ownership cases**. Applying the four new follow-up cases to `7717bfb6` produced three closed-owner refusal failures and one duplicate-row failure, as expected. The first corrected-runtime attempt had 13 passing cases and one new test assertion that incorrectly expected an `output_dir` field in the existing saved YAML; that assertion was removed while retaining actual result-file, lease and config-file checks. The failed attempt is retained. No artifact was published from the intermediate commit.
+
 ## Remaining authority and recovery work
 
 A free file lease after process death does not prove that descendants, remote calls or native resources have stopped. Unknown attempts still require explicit owned recovery evidence before safe replay. This slice does not add that durable attempt ledger, make `.jobs.json` safe for multiple service owners, make swallowed request-persistence failures authoritative, or guard arbitrary direct `ResultStore` mutation. In-process Python code is trusted to use the runner boundary. Existing stateful-memory retry and partial-resume refusals remain unchanged.

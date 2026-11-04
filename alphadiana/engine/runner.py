@@ -377,6 +377,11 @@ class Runner:
         self._run_lease = None
         self._run_identity: tuple[Path, str] | None = None
         self._components_torn_down = False
+        self._closed = False
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("Runner is closed; create a new Runner")
 
     def acquire_run(self) -> None:
         """Own this run before setup, result replacement, or task dispatch.
@@ -387,11 +392,13 @@ class Runner:
         """
         from alphacore.storage import FileLease
 
+        self._require_open()
         output_dir = Path(self.config.output_dir).expanduser().resolve()
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
             if self._run_lease.closed or identity != self._run_identity:
                 raise RuntimeError("Run ownership changed; create a new Runner")
+            self.config.output_dir = str(output_dir)
             return
         lease_dir = output_dir / ".run-leases"
         lease_dir.mkdir(parents=True, exist_ok=True)
@@ -399,6 +406,9 @@ class Runner:
         # the same inode, just as the corresponding result filename does.
         self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
         self._run_identity = identity
+        # ResultStore uses these same expansion rules. Freeze the physical path
+        # so service replacement/config operations cannot use a literal '~'.
+        self.config.output_dir = str(output_dir)
 
     def _reset_cross_sample_state(self, shared_session):
         """Recreate harness-native state before the first sample of a new task."""
@@ -503,6 +513,7 @@ class Runner:
 
     def run(self) -> RunSummary:
         """Execute the full evaluation loop and return a summary report."""
+        self._require_open()
         assert self.benchmark is not None, "Call setup() before run()"
         assert self.agent is not None, "Call setup() before run()"
         assert self.scorer is not None, "Call setup() before run()"
@@ -1277,6 +1288,7 @@ class Runner:
 
     def teardown(self) -> None:
         """Cleanup agent, scorer and sandbox resources."""
+        self._closed = True
         try:
             self._teardown_components()
         finally:
