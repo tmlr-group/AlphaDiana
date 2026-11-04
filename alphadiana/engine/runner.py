@@ -40,6 +40,12 @@ from alphadiana.engine.components import (
     ScorerRegistry,
 )
 from alphadiana.results.lifecycle import append_lifecycle_event
+from alphadiana.results.attempts import (
+    AttemptAdmissionError,
+    AttemptAuthority,
+    AttemptIdentity,
+    UncertainAttemptError,
+)
 from alphadiana.results.store import ResultStore, ResultViewWriteError
 
 if TYPE_CHECKING:
@@ -378,6 +384,7 @@ class Runner:
         self._run_identity: tuple[Path, str] | None = None
         self._components_torn_down = False
         self._closed = False
+        self._attempt_authority = None
 
     def _require_open(self) -> None:
         if self._closed:
@@ -405,6 +412,13 @@ class Runner:
         # Use the actual run name so filesystem case/Unicode aliases contend on
         # the same inode, just as the corresponding result filename does.
         self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
+        try:
+            self._attempt_authority = AttemptAuthority(output_dir, self.config.run_id)
+            self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
+        except BaseException:
+            self._run_lease.close()
+            self._run_lease = None
+            raise
         self._run_identity = identity
         # ResultStore uses these same expansion rules. Freeze the physical path
         # so service replacement/config operations cannot use a literal '~'.
@@ -522,6 +536,7 @@ class Runner:
         self.acquire_run()
 
         # Load tasks from benchmark.
+        self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
@@ -573,7 +588,7 @@ class Runner:
                 if prev_scorers and self.config.scorer_name not in prev_scorers:
                     logger.warning(
                         "Scorer mismatch: existing results used %s but current config uses '%s'. "
-                        "Set redo_all=true to re-evaluate all tasks with the new scorer.",
+                        "Use a distinct run_id to re-evaluate all tasks with the new scorer.",
                         prev_scorers, self.config.scorer_name,
                     )
 
@@ -834,7 +849,7 @@ class Runner:
         gateway_pool.activate()
 
         # Create the solve function that wraps agent + sandbox + scorer.
-        def solve_fn(work_item):
+        def solve_fn(work_item, attempt_id):
             nonlocal shared_session
             task, sample_index = work_item
             if memory_lifecycle.needs_reset(task.task_id):
@@ -921,6 +936,7 @@ class Runner:
                     error=_build_error_info(exc),
                     response=error_response,
                     sample_index=sample_index,
+                    attempt_id=attempt_id,
                 )
                 _record_lifecycle(
                     task,
@@ -1025,8 +1041,20 @@ class Runner:
                     response,
                     score,
                 )
-                # Store the result.
-                self.result_store.append(persisted_task, response, score, sample_index=sample_index)
+                # Required persistence failure cannot be treated as a subject
+                # failure: even a failed close may have written a complete row.
+                try:
+                    self.result_store.append(
+                        persisted_task, response, score,
+                        sample_index=sample_index, attempt_id=attempt_id,
+                    )
+                except ResultViewWriteError:
+                    raise
+                except Exception as exc:
+                    raise UncertainAttemptError(
+                        (AttemptIdentity(attempt_id, task.task_id, sample_index),),
+                        reason="terminal result persistence failed",
+                    ) from exc
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -1062,9 +1090,9 @@ class Runner:
                     "score": score.score,
                 }
             except Exception as exc:
-                if isinstance(exc, ResultViewWriteError):
-                    # The score is already authoritative. A derived view failure
-                    # must not replace it with an error row or rerun the subject.
+                if isinstance(exc, (ResultViewWriteError, AttemptAdmissionError)):
+                    # Do not replace committed or uncertain persistence with
+                    # a second row or retry the subject to repair storage.
                     raise
                 logger.error("Task %s failed: %s", task.task_id, exc)
                 # Build a partial response for error recording.
@@ -1170,6 +1198,7 @@ class Runner:
                     error=_build_error_info(exc),
                     response=error_response,
                     sample_index=sample_index,
+                    attempt_id=attempt_id,
                 )
                 _record_lifecycle(
                     task,
@@ -1233,19 +1262,27 @@ class Runner:
 
         # Retain operation failures even though the dispatcher represents ordinary
         # subject failures as outcomes. Drain owned work before surfacing them.
-        view_failures: list[ResultViewWriteError] = []
+        view_failures: list[ResultViewWriteError | AttemptAdmissionError] = []
         view_failures_lock = threading.Lock()
 
         def solve_and_retain_view_failure(work_item):
             try:
-                return solve_fn(work_item)
-            except ResultViewWriteError as exc:
+                task, sample_index = work_item
+                attempt = self._attempt_authority.admit(task.task_id, sample_index)
+                try:
+                    return solve_fn(work_item, attempt.attempt_id)
+                finally:
+                    if self.result_store.has_committed_attempt(attempt.attempt_id):
+                        self._attempt_authority.recorded(attempt)
+                    else:
+                        raise UncertainAttemptError((attempt,))
+            except (ResultViewWriteError, AttemptAdmissionError) as exc:
                 with view_failures_lock:
                     view_failures.append(exc)
                 raise
 
         def retry_task(exc):
-            if isinstance(exc, ResultViewWriteError):
+            if isinstance(exc, (ResultViewWriteError, AttemptAdmissionError)):
                 return False
             if getattr(self.config, "task_retry_on_recoverable_only", False):
                 return _is_recoverable_task_failure(exc)

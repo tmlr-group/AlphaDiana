@@ -6,6 +6,7 @@ Each instance has its own result and job managers; transport owns no evaluation 
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from alphadiana.dashboard.backend.data_loader import DataLoader
 from alphadiana.dashboard.backend.job_manager import JobManager
@@ -257,7 +258,7 @@ class DashboardService:
         req_data: dict | None = None
 
         if old_job.original_request:
-            req_data = dict(old_job.original_request)
+            req_data = copy.deepcopy(old_job.original_request)
             # Restore $VAR_NAME references from stashed env_refs
             env_refs = req_data.get("metadata", {}).get("_env_refs", {})
             agent_cfg = req_data.get("agent_config", {})
@@ -302,7 +303,7 @@ class DashboardService:
             if key in req.agent_config and isinstance(req.agent_config[key], str):
                 req.agent_config[key] = self.resolve_env_ref(req.agent_config[key])
 
-        # Capture old logs before removing the job so they can be carried over
+        # Capture old logs before the atomic replacement so they can be carried over.
         old_logs = mgr.get_raw_log_content(job_id)
 
         # For OpenClaw deploy-and-run jobs, always re-deploy sandboxes.
@@ -343,16 +344,14 @@ class DashboardService:
             )
             req.metadata["deploy_id"] = deploy_job.deploy_id
 
-            mgr.remove_job(job_id)
             new_job = mgr.create_job_after_deploy(
                 req=req,
                 sandbox_manager=sandbox_mgr,
                 deploy_id=deploy_job.deploy_id,
+                replace_job_id=job_id,
             )
         else:
-            # Remove the old job entry FIRST to avoid any window of duplicate run_ids
-            mgr.remove_job(job_id)
-            new_job = mgr.create_job(req)
+            new_job = mgr.create_job(req, replace_job_id=job_id)
 
         # Carry over old logs with a separator so history is preserved
         if old_logs:

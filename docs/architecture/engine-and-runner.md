@@ -82,7 +82,7 @@ The completion split is:
 | Missing/unobserved verifier reward | No |
 | Record produced by another scorer | No |
 
-`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping.
+`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping for a new or legacy untracked run. Existing tracked attempt histories refuse in-place redo; use a distinct `run_id`. An admitted attempt without an attributable terminal row also refuses resume before setup, regardless of whether its previous lease is free. See [attempt authority](../refactor/issue-139-attempt-authority.md).
 
 ## Lifecycle events and live status
 
