@@ -152,6 +152,10 @@ python -m alphadiana.cli validate <config.yaml>
 python -m alphadiana.cli run <config.yaml>
 ```
 
+Consumers that supervise Diana's existing Pi or DeepSeek runtimes should use
+the versioned [native harness API](../architecture/native-harness-api.md),
+instead of importing their private configuration or cleanup implementations.
+
 ## Optional: skills
 
 If your harness should expose AlphaDiana skill bundles to the model, read the

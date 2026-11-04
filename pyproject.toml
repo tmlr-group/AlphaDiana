@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana"
-version = "0.1.0"
+version = "0.1.1"
 description = "Evaluation system for foundation models on frontier reasoning benchmarks"
 requires-python = ">=3.10"
 dependencies = [
