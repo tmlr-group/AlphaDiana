@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from alphacore.identity import component_identity, measure_package
-from alphadiana.engine.components import register_agent
+from alphadiana.workflows.components import register_agent
 from alphadiana.harness.base import Agent, AgentResponse
 
 

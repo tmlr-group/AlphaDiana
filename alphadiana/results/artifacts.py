@@ -124,9 +124,9 @@ class Artifacts:
         evidence. Existing source files and original judgments are not changed.
         """
         from alphadiana.api import ScorerSpec
-        from alphadiana.engine.components import register_builtin_components
+        from alphadiana.workflows.components import register_builtin_components
         from alphadiana.scorer.base import Scorer
-        from alphadiana.engine.components import ScorerRegistry
+        from alphadiana.workflows.components import ScorerRegistry
 
         register_builtin_components()
         if isinstance(scorer, ScorerSpec):

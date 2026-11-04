@@ -6,7 +6,7 @@ import io
 import os
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask, load_dataset_with_retry
-from alphadiana.engine.components import BenchmarkRegistry
+from alphadiana.workflows.components import BenchmarkRegistry
 
 
 class HLEBenchmark(Benchmark):

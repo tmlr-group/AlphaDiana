@@ -6,7 +6,7 @@ import json
 from importlib.resources import files
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.engine.components import BenchmarkRegistry
+from alphadiana.workflows.components import BenchmarkRegistry
 
 LIBEROPRO_HORIZONS = {
     "libero_goal": 300,

@@ -1,6 +1,6 @@
 """Compatibility single-rollout API and Core command entrypoint."""
 from alphadiana._cli_compat import cli_module
-from alphadiana.engine.single_rollout import (
+from alphadiana.workflows.single_rollout import (
     run_single, _SingleTaskBenchmark, _select_task, _record_payload,
 )
 

@@ -18,14 +18,14 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from alphadiana.engine.config.experiment_config import (
+from alphadiana.workflows.config.experiment_config import (
     coerce_config_bool as _coerce_config_bool,
 )
 from alphadiana.engine.sandbox.base import session_failure_reason
 from alphadiana.engine.sandbox.rock_ports import resolve_rock_ports_from_env
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.engine.sandbox.base import SandboxSession
     from alphadiana.harness.base import Agent
 
@@ -257,7 +257,7 @@ class OpenClawGatewayPool:
             if self._target_size > 1 or self._fresh:
                 deployment_results = []
                 try:
-                    from alphadiana.engine.components import SandboxRegistry
+                    from alphadiana.workflows.components import SandboxRegistry
 
                     auto_sandbox_config = {
                         "admin_base_url": self.config.agent_config.get(
