@@ -241,6 +241,9 @@ Harbor installation's `python_executable` for the native snapshot callback.
 Preserve the snapshot image and verifier inputs for independent replay.
 See [runtime inputs](../../configs/acceptance/api/README.md#runtime-inputs)
 and [saved-run rescoring](../getting-started/python-api.md#reopen-and-rescore).
+The [local Harbor snapshot/replay validation](../validation/harbor-snapshot-replay.md)
+records a model-free Docker fixture, exact optional interpreter requirements,
+installed-package setup and cleanup checks.
 
 This Runner path is separate from the standalone `harbor run` reproduction
 below; each route keeps its own config and output schema.
