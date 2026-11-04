@@ -11,7 +11,7 @@ from pathlib import Path
 from alphadiana.evaluation_service import models
 from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
 from alphadiana.evaluation_service.data_loader import DataLoader
-from alphadiana.evaluation_service.job_manager import JobManager
+from alphadiana.evaluation_service.job_manager import JobManager, UncertainDeploymentError
 from alphadiana.evaluation_service.sandbox_manager import SandboxManager
 from alphadiana.evaluation_service.service import DashboardError, DashboardService
 
@@ -33,6 +33,7 @@ __all__ = [
     "DashboardError",
     "DataLoader",
     "JobManager",
+    "UncertainDeploymentError",
     "SandboxManager",
     "AnalysisJobs",
     "models",

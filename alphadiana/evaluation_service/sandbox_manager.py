@@ -477,6 +477,34 @@ class SandboxManager:
                 job.error = str(exc)
             log(f"[ERROR] Deploy failed: {exc}")
 
+    def deploy_sandbox_owned(
+        self,
+        *,
+        deploy_id: str,
+        model_api_base: str = "",
+        model_api_key: str = "",
+        model_name: str = "",
+        auto_clear_seconds: int = 28800,
+        num_sandboxes: int = 1,
+    ) -> DeployJob:
+        """Execute in the already admitted caller's worker, without detaching.
+
+        The evaluation JobManager owns durable admission and run authority.
+        Returning records the local routine outcome, not remote cleanup.
+        """
+        with self._lock:
+            if deploy_id in self._deploy_jobs:
+                raise ValueError(f"Deployment {deploy_id} already exists")
+            job = DeployJob(deploy_id)
+            job.model_name = model_name
+            job.model_api_base = model_api_base
+            self._deploy_jobs[deploy_id] = job
+        self._run_deploy(
+            deploy_id, None, model_api_base, model_api_key, model_name,
+            auto_clear_seconds, num_sandboxes,
+        )
+        return job
+
     async def _async_deploy(
         self,
         deploy_id: str,

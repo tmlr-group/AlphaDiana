@@ -7,6 +7,7 @@ Each instance has its own result and job managers; transport owns no evaluation 
 from __future__ import annotations
 
 import copy
+import uuid
 from pathlib import Path
 from alphadiana.evaluation_service.data_loader import DataLoader
 from alphadiana.evaluation_service.job_manager import JobManager
@@ -250,6 +251,7 @@ class DashboardService:
         old_job = mgr.get_job(job_id)
         if old_job is None:
             raise DashboardError(status_code=404, detail=f"Job '{job_id}' not found")
+        mgr._require_known_deployment(old_job)
         if old_job.status not in ("interrupted", "failed", "completed"):
             raise DashboardError(
                 status_code=400, detail=f"Job is {old_job.status}, cannot resume"
@@ -336,19 +338,20 @@ class DashboardService:
             req.metadata.pop("deploy_id", None)
 
             sandbox_mgr = self._get_sandbox_manager()
-            deploy_job = sandbox_mgr.deploy_sandbox(
-                model_api_base=model_api_base,
-                model_api_key=model_api_key,
-                model_name=model_name,
-                num_sandboxes=num_sandboxes,
-            )
-            req.metadata["deploy_id"] = deploy_job.deploy_id
+            deploy_id = uuid.uuid4().hex[:12]
+            req.metadata["deploy_id"] = deploy_id
 
             new_job = mgr.create_job_after_deploy(
                 req=req,
                 sandbox_manager=sandbox_mgr,
-                deploy_id=deploy_job.deploy_id,
+                deploy_id=deploy_id,
                 replace_job_id=job_id,
+                deployment_options={
+                    "model_api_base": model_api_base,
+                    "model_api_key": model_api_key,
+                    "model_name": model_name,
+                    "num_sandboxes": num_sandboxes,
+                },
             )
         else:
             new_job = mgr.create_job(req, replace_job_id=job_id)
@@ -498,14 +501,8 @@ class DashboardService:
             if key in req.agent_config and isinstance(req.agent_config[key], str):
                 req.agent_config[key] = self.resolve_env_ref(req.agent_config[key])
 
-        # Start sandbox deploy
-        deploy_job = sandbox_mgr.deploy_sandbox(
-            model_api_base=req.model_api_base,
-            model_api_key=req.model_api_key,
-            model_name=req.model_name,
-            auto_clear_seconds=req.auto_clear_seconds,
-            num_sandboxes=max(1, req.num_sandboxes),
-        )
+        # Reserve an identity only; required job admission precedes dispatch.
+        deploy_id = uuid.uuid4().hex[:12]
 
         # Create eval job in pending state — it will wait for deploy to finish
         job_req = CreateJobRequest(
@@ -522,7 +519,7 @@ class DashboardService:
             num_samples=req.num_samples,
             metadata={
                 **req.metadata,
-                "deploy_id": deploy_job.deploy_id,
+                "deploy_id": deploy_id,
                 "deploy_and_run": True,
                 "base_model": req.model_name,
                 "model_api_base": req.model_api_base,
@@ -532,12 +529,19 @@ class DashboardService:
         job_status = job_mgr.create_job_after_deploy(
             req=job_req,
             sandbox_manager=sandbox_mgr,
-            deploy_id=deploy_job.deploy_id,
+            deploy_id=deploy_id,
+            deployment_options={
+                "model_api_base": req.model_api_base,
+                "model_api_key": req.model_api_key,
+                "model_name": req.model_name,
+                "auto_clear_seconds": req.auto_clear_seconds,
+                "num_sandboxes": max(1, req.num_sandboxes),
+            },
         )
 
         return {
             "job_id": job_status.job_id,
             "run_id": job_status.run_id,
-            "deploy_id": deploy_job.deploy_id,
+            "deploy_id": deploy_id,
             "status": job_status.status,
         }

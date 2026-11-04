@@ -67,6 +67,20 @@ _current_job_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 )
 
 
+class UncertainDeploymentError(RuntimeError):
+    """An earlier deployment has no durable local completion acknowledgement."""
+
+    def __init__(self, job: JobStatus):
+        self.job_id = job.job_id
+        self.deployment_id = job.deployment_id
+        super().__init__(
+            f"Deployment for job {job.job_id} (deployment {job.deployment_id or 'untracked'}) "
+            "has an unknown outcome; automatic replay is refused. Preserve the "
+            "existing evidence and review external resources; use a distinct run "
+            "only for an explicit new operation."
+        )
+
+
 class _DualWriter(io.StringIO):
     """StringIO that simultaneously appends every write to a log file on disk.
 
@@ -228,6 +242,8 @@ class JobManager:
             all_jobs: list[JobStatus] = []
             for rec in records:
                 job = JobStatus(**rec)
+                if job.deployment_state == "dispatching":
+                    job.deployment_state = "unknown"
                 if job.worker_state in {"not_started", "running", "draining"}:
                     job.worker_state = "unknown"
                 if job.status in ("running", "pending"):
@@ -260,11 +276,28 @@ class JobManager:
     def _ensure_run_id_not_active(self, run_id: str) -> None:
         """Reject a new job when the same run_id is already active."""
         for job in self._jobs.values():
+            if job.run_id.replace("/", "_") == run_id.replace("/", "_"):
+                self._require_known_deployment(job)
             worker = self._threads.get(job.job_id)
             if job.run_id == run_id and (
                 job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
             ):
                 raise ValueError(f"run {run_id} already active")
+
+    @staticmethod
+    def _deployment_is_uncertain(job: JobStatus) -> bool:
+        metadata = (job.original_request or {}).get("metadata")
+        legacy_deploy = isinstance(metadata, dict) and metadata.get("deploy_and_run")
+        return job.deployment_state in {"dispatching", "unknown"} or bool(
+            legacy_deploy
+            and job.deployment_state == "not_requested"
+            and job.status in {"interrupted", "failed", "cancelled"}
+        )
+
+    @classmethod
+    def _require_known_deployment(cls, job: JobStatus) -> None:
+        if cls._deployment_is_uncertain(job):
+            raise UncertainDeploymentError(job)
 
     @staticmethod
     def _parse_total_from_log(log_text: str) -> int:
@@ -332,6 +365,7 @@ class JobManager:
             # jobs that were interrupted after the run actually finished.
             if (
                 job.status == "interrupted"
+                and not self._deployment_is_uncertain(job)
                 and job.total_tasks > 0
                 and len(base.valid) >= job.total_tasks
                 and len(base.valid) == len(base.results)
@@ -432,6 +466,8 @@ class JobManager:
                         status.error = f"{type(exc).__name__}: {exc}"
                 finally:
                     with self._lock:
+                        if status.deployment_state == "dispatching":
+                            status.deployment_state = "unknown"
                         status.worker_state = "drained"
                         if status.status in self._ACTIVE_STATUSES:
                             status.status = "failed"
@@ -464,6 +500,8 @@ class JobManager:
         """Remove a job from the list (used when resuming replaces the old entry)."""
         with self._lock:
             self._require_owner()
+            if job_id in self._jobs:
+                self._require_known_deployment(self._jobs[job_id])
             worker = self._threads.get(job_id)
             if worker is not None and worker.is_alive():
                 raise ValueError("Cannot remove a job whose worker has not drained")
@@ -494,6 +532,8 @@ class JobManager:
         with self._lock:
             self._require_owner()
             for job in self._jobs.values():
+                if job.run_id.replace("/", "_") == run_id.replace("/", "_"):
+                    self._require_known_deployment(job)
                 worker = self._threads.get(job.job_id)
                 if job.run_id == run_id and (
                     job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
@@ -575,7 +615,12 @@ class JobManager:
     def _dedup_by_run_id(cls, jobs: list[JobStatus]) -> list[JobStatus]:
         """Deduplicate jobs by run_id, keeping the highest-priority / newest."""
         best: dict[str, JobStatus] = {}
+        uncertain: list[JobStatus] = []
         for job in jobs:
+            if cls._deployment_is_uncertain(job):
+                # An older successful row cannot erase unresolved side effects.
+                uncertain.append(job)
+                continue
             existing = best.get(job.run_id)
             if existing is None:
                 best[job.run_id] = job
@@ -584,7 +629,7 @@ class JobManager:
             jp = cls._STATUS_PRIORITY.get(job.status, 0)
             if jp > ep or (jp == ep and job.created_at > existing.created_at):
                 best[job.run_id] = job
-        return list(best.values())
+        return list(best.values()) + uncertain
 
     def list_jobs(self) -> list[JobStatus]:
         with self._lock:
@@ -769,6 +814,7 @@ class JobManager:
         deploy_id: str,
         *,
         replace_job_id: str | None = None,
+        deployment_options: dict[str, Any] | None = None,
     ) -> JobStatus:
         """Create a job that waits for sandbox deploy to complete first."""
         import time as _time
@@ -789,7 +835,22 @@ class JobManager:
             created_at=datetime.now(timezone.utc).isoformat(),
             original_request=persisted_req,
             worker_state="not_started",
+            deployment_id=deploy_id if deployment_options is not None else None,
+            deployment_state="not_started" if deployment_options is not None else "not_requested",
         )
+
+        if deployment_options is not None:
+            # Only this admitted worker may start the deployment. _run_job
+            # acquires the run lease and checks retained attempts first.
+            self._admit_and_start(
+                status,
+                lambda: self._run_job(
+                    job_id, run_id, req,
+                    _deployment=(sandbox_manager, deploy_id, deployment_options),
+                ),
+                replace_job_id=replace_job_id,
+            )
+            return status
 
         def _wait_and_run() -> None:
             # Tag this thread with the job ID for log isolation
@@ -895,7 +956,7 @@ class JobManager:
                 return True
             return False
 
-    def _run_job(self, job_id: str, run_id: str, req: CreateJobRequest, *, _skip_log_setup: bool = False) -> None:
+    def _run_job(self, job_id: str, run_id: str, req: CreateJobRequest, *, _skip_log_setup: bool = False, _deployment=None) -> None:
         """Execute the evaluation in a background thread."""
         from alphadiana.engine.config.experiment_config import ExperimentConfig
         from alphadiana.engine.runner import Runner
@@ -932,7 +993,8 @@ class JobManager:
         with self._lock:
             cancel_event = self._cancel_events.setdefault(job_id, threading.Event())
 
-        self._update_job(job_id, status="running")
+        if _deployment is None:
+            self._update_job(job_id, status="running")
 
         _log(f"Job {job_id} started (run_id={run_id})")
         _log(f"Agent: {req.agent_name}, Benchmark: {req.benchmark_name}")
@@ -967,6 +1029,46 @@ class JobManager:
             runner = Runner(config, cancel_event=cancel_event)
             runner.acquire_run()
             try:
+                if _deployment is not None:
+                    sandbox_manager, deploy_id, deployment_options = _deployment
+                    with self._lock:
+                        if cancel_event.is_set():
+                            return
+                        job = self._jobs[job_id]
+                        job.deployment_state = "dispatching"
+                        try:
+                            self._persist_jobs()
+                        except BaseException:
+                            job.deployment_state = "not_started"
+                            raise
+                    # Synchronous ownership: close/cancel cannot abandon a
+                    # separate deployment thread or release this run's lease.
+                    deployed = sandbox_manager.deploy_sandbox_owned(
+                        deploy_id=deploy_id, **deployment_options
+                    )
+                    with self._lock:
+                        job.deployment_result = deployed.to_dict()
+                        job.deployment_state = "finished" if deployed.status == "completed" else "unknown"
+                        try:
+                            self._persist_jobs()
+                        except BaseException:
+                            job.deployment_state = "unknown"
+                            raise
+                    if deployed.status != "completed":
+                        raise RuntimeError(f"Sandbox deploy failed: {deployed.error}")
+                    if cancel_event.is_set():
+                        return
+                    if deployed.gateway_pool:
+                        req.agent_config["gateway_pool"] = deployed.gateway_pool
+                    else:
+                        req.agent_config["api_base"] = deployed.api_base
+                    req.agent_config.setdefault("model", "openclaw")
+                    # ExperimentConfig may copy the request mapping.
+                    config.agent_config = dict(req.agent_config)
+                    with self._lock:
+                        if cancel_event.is_set():
+                            return
+                        self._update_job(job_id, status="running")
                 # ExperimentConfig normalizes the persisted run name. Use the
                 # same name for every read/replacement under this lease.
                 run_id = config.run_id
@@ -1042,7 +1144,11 @@ class JobManager:
         except Exception as exc:
             logger.exception("Job %s failed", job_id)
             _log(f"[ERROR] Job failed: {exc}")
-            self._update_job(job_id, status="failed", error=str(exc))
+            with self._lock:
+                if _deployment is not None and self._jobs[job_id].status == "cancelled":
+                    self._update_job(job_id, error=str(exc))
+                else:
+                    self._update_job(job_id, status="failed", error=str(exc))
         finally:
             if job_id not in self._threads:
                 self._cancel_events.pop(job_id, None)
