@@ -418,6 +418,7 @@ class DashboardService:
             "scorer_name": scorer_cfg.get("name", ""),
             "scorer_config": scorer_cfg.get("config", {}),
             "max_concurrent": config.get("max_concurrent", 1),
+            "task_retries": config.get("task_retries", 1),
             "num_samples": config.get("num_samples", 1),
             "redo_all": False,
             "metadata": config.get("metadata", {}),
