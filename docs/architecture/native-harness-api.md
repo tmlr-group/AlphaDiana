@@ -32,7 +32,9 @@ Neither a nested checkout nor imports from `alphadiana.harness._internal` are
 part of this public contract. The package version identifies availability of
 the port, while the approved artifact digest identifies the exact executable
 implementation. Use the same release combination and checksum manifest for
-installation and private-worker verification.
+installation and private-worker verification. The [independent package
+installation profiles](../../README.md#1-install) explain the base API,
+optional first-party adapters and shared combination procedure.
 
 `tests/harness/test_native_api.py` covers import independence, real candidate
 files and modes, validation failures, container cleanup protocol calls and
