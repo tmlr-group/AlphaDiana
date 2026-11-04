@@ -10,8 +10,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 import alphadiana as ad
 from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.attempts import TrackedRedoError
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.registry import BenchmarkRegistry
 
@@ -146,11 +149,19 @@ def _run_pipeline(output):
         assert len(server.calls) == 3, "Rescoring unexpectedly called the solver"
         assert sum(row["correct"] for row in rescored.records()) == 2
         server.answers["What is 5 - 2?"] = "3"
-        rerun = ad.runner(**options, redo_all=True).compute(
+        with pytest.raises(TrackedRedoError, match="distinct new run_id"):
+            ad.runner(**options, redo_all=True).compute(
+                agent=agent, data=data, scorer=scorer
+            )
+        assert len(server.calls) == 3
+        assert first.path.read_bytes() == before
+        rerun = ad.runner(**{**options, "run_id": "demo-rerun"}, redo_all=True).compute(
             agent=agent, data=data, scorer=scorer
         )
         assert len(server.calls) == 6
-        assert len(rerun.records()) == 3 and len(rerun.records(latest=False)) == 6
+        assert len(rerun.records()) == 3 and len(rerun.records(latest=False)) == 3
+        assert len(first.records(latest=False)) == 3
+        assert first.path.read_bytes() == before
         assert all(row["correct"] for row in rerun.records())
         assert all(
             hashlib.sha256(path.read_bytes()).hexdigest() == digest
@@ -182,6 +193,8 @@ def _run_pipeline(output):
             "solver_http_calls": len(server.calls),
             "rescore_solver_calls": 0,
             "retained_attempts": 6,
+            "distinct_execution_runs": 2,
+            "tracked_in_place_redo_refused": True,
             "retained_original_files": len(old_files),
             "original_files_unchanged": True,
             "performance": performance,

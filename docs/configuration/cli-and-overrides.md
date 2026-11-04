@@ -167,13 +167,13 @@ alphadiana compute configs/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-
 
 By default `run` resumes from the checkpoint: any task with an existing valid-scored record
 is skipped. `--redo-all` sets `overrides['redo_all'] = True`, which bypasses the checkpoint
-and re-runs every `(task, sample_index)` work item. Checkpoint state lives in the result
+and re-runs every `(task, sample_index)` work item in a new or legacy untracked run. Existing tracked histories refuse in-place redo; choose a distinct new `run_id`, as in the example above. Checkpoint state lives in the result
 JSONL itself, not a separate file: completion means a record whose
 `infer_score_status` is `valid_scored`. Current supported harness timeouts are
 scored-zero `valid_scored` samples and count as complete; explicit legacy
 timeout records are normalized the same way on load. Non-timeout provider or
 runtime errors, context overflow, taint, and unresolved no-answer rows remain
-incomplete and are retried.
+incomplete and can be retried only when their attempt has an attributable terminal record. A tracked admission without such a record refuses resume before setup; a free lease is not proof that no effect occurred. See [attempt authority](../refactor/issue-139-attempt-authority.md).
 
 ## `run_id` conventions
 
