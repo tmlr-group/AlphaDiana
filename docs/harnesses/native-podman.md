@@ -59,9 +59,15 @@ provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
 DeepSeek rejects these Pi-only settings.
 
 - Set `context_window` below the provider's model limit to account for tokenizer
-  differences. It must exceed `max(max_tokens, 16384) + 4096`. Pi keeps its native
-  16,384-token compaction reserve even when the solver has a larger output budget;
-  recent context retention shrinks for smaller windows.
+  differences. For ordinary evaluation, a window above
+  `max(max_tokens, 16384) + 4096` provides recommended compaction headroom; the
+  validator requires only a positive integer. Pi keeps its native 16,384-token
+  compaction reserve even when the solver has a larger output budget; recent
+  context retention shrinks for smaller windows. Ordinary windows at or below
+  that reserve can trigger compaction as soon as context is present. Enabled
+  training disables automatic compaction to preserve the captured trajectory
+  and model-call budget. This does not increase the configured context or token
+  limits; training tasks must still fit the serving model's context limit.
 - `presence_penalty` is an optional finite number from -2 to 2, forwarded to each
   OpenAI-compatible request. Omit it to keep the provider default. Do not combine
   it with enabled `training`, whose capture policy owns the sampling parameters.
@@ -96,8 +102,12 @@ and numeric reasoning budgets from `settings.json`. The bridge forwards
 `model_compat` as the model's `compat`, `thinking_level_map` as
 `thinkingLevelMap`, and `thinking_budget` into the requested level's
 `thinkingBudgets` entry. Pi reads xhigh's numeric budget from the **high** key;
-the effort sent to the provider remains xhigh. Existing settings, including
-compaction and other levels' budgets, are retained.
+the effort sent to the provider remains xhigh. Existing settings and other
+levels' budgets are retained, except that enabled training sets
+`compaction.enabled` to `false` even when inherited settings enable it. Other
+compaction fields remain intact. Omitted `training.enabled` means enabled;
+ordinary evaluation and explicitly disabled training retain their existing
+compaction behavior.
 
 For a provider that accepts effort in chat-template kwargs and a separate
 `thinking_token_budget` request field, use this fragment inside Pi's `config`:
