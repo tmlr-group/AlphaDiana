@@ -105,7 +105,7 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
 | S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
-| S6 | Pending lifecycle baseline reproductions/repairs and settled authority, then moves |
+| S6 | Run ownership and committed-result/derived-view repairs tested; unknown-attempt recovery and service-directory authority remain open before moves |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
