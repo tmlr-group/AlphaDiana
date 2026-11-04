@@ -49,3 +49,37 @@ Task-owned receipts live under `.refactor/evidence/diana-139/`:
 The successor wheel, updated Hebe provenance pin and final combination still
 require their own affected installed checks. This record makes no publication,
 server/GPU, arbitrary external-agent or completed issue-139 acceptance claim.
+
+## Stop grace and client command deadline
+
+The first installed successor passed all 15 focused cases on both Python
+versions. Its real Ubuntu lifecycle run then reached successful workspace
+creation but exposed a separate stop deadline collision: `podman stop -t 30`
+received the same 30-second client timeout. A PID 1 that ignored SIGTERM consumed
+the full grace, leaving no time for Podman's forced-stop response. The original
+failed receipt remains at `remote-cleanup-lifecycle-py313`.
+
+`cleanup_timeout` retains its existing **per-command** ceiling for process-group
+termination, stop and removal; it was never a single global cleanup deadline.
+The stop grace now reserves up to five seconds inside that ceiling, or half of
+a ceiling below ten seconds, and rounds down to a nonnegative integer. Thus the
+default is a 25-second grace inside the unchanged 30-second client timeout.
+Forced removal still runs, and a real stop transport timeout is still reported
+even when removal succeeds. No timeout is extended and no failure is masked.
+
+The expanded focused gate passed **21 cases without failures or skips** on
+Python 3.10 and 3.13 (`20261104T163400098042Z` and
+`20261104T163359695235Z`). Four default/fractional deadline cases fail against
+the preceding runtime; the already-zero small grace and strict timeout-error
+case pass. The initial negative harness incorrectly expected five failures;
+the preserved run demonstrates four, and its corrected accounting changes no
+test or production assertion. Actual installed lifecycle checks remain required
+for the new wheel.
+
+Independent review moved the grace calculation inside the existing cleanup
+`try` boundary. An invalid timeout must still reach the forced-removal attempt,
+as it did before this change. A NaN regression covers that boundary without
+claiming an invalid transport timeout can succeed. The final exact source passed
+**22 cases on each Python version** (`20261104T163557795911Z` and
+`20261104T163558385133Z`); the earlier 21-case receipts retain their original
+pre-review scope.
