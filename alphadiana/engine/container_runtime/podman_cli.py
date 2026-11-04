@@ -152,9 +152,9 @@ class PodmanCLI:
         result = self._run(["info", "--format", "{{.Host.Security.Rootless}}"])
         return result.stdout.strip() == "true"
 
-    def native_model_network(self) -> str:
-        """Select the native model transport from the connected server version."""
-        result = self._run(["info", "--format=json"])
+    def host_loopback_network(self, *, timeout: float | None = None) -> str:
+        """Select isolated host-loopback networking for the connected server."""
+        result = self._run(["info", "--format=json"], timeout=timeout)
         try:
             version = json.loads(result.stdout)["version"]["Version"]
         except (ValueError, KeyError, TypeError) as exc:
@@ -166,7 +166,7 @@ class PodmanCLI:
             return "slirp4netns:allow_host_loopback=true"
         if major == 6:
             return "pasta"
-        raise ValueError("Unsupported Podman server major for native model transport")
+        raise ValueError("Unsupported Podman server major for host-loopback networking")
 
     def list_ids(self, *, labels: Mapping[str, str]) -> list[str]:
         """List only containers matching all ownership labels."""

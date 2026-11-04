@@ -111,7 +111,14 @@ class NativePodmanAgent(Agent):
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
-        model_network = None if local else self.runtime.native_model_network()
+        model_network = None
+        if not local:
+            remaining = None if timeout is None else timeout - (time.monotonic() - started)
+            if remaining is not None and remaining <= 0:
+                raise _TaskBudgetExpired("Task deadline exhausted before network preflight")
+            model_network = self.runtime.host_loopback_network(timeout=remaining)
+            if timeout is not None and time.monotonic() - started >= timeout:
+                raise _TaskBudgetExpired("Task deadline exhausted during network preflight")
         runtime_metadata = (
             {
                 "runtime": "process",

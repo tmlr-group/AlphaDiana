@@ -130,7 +130,7 @@ class _ModelTransport(PodmanCLI):
         super().__init__()
         self.network = network
 
-    def native_model_network(self) -> str:
+    def host_loopback_network(self, *, timeout: float | None = None) -> str:
         return self.network
 
     def create(self, image: str, **kwargs) -> str:

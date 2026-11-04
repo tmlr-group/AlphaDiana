@@ -127,9 +127,10 @@ class TerminalBench2ContainerMixin:
             config.get("podman_proxy_host_alias", "host.containers.internal")
             or "host.containers.internal"
         ).strip()
-        self._podman_network = str(
-            config.get("podman_network", "slirp4netns:allow_host_loopback=true") or ""
-        ).strip()
+        self._podman_network = (
+            str(config["podman_network"] or "").strip()
+            if "podman_network" in config else None
+        )
         self._docker_host_alias = str(
             config.get("docker_host_alias", "host.docker.internal")
             or "host.docker.internal"
@@ -215,6 +216,10 @@ class TerminalBench2ContainerMixin:
             volumes.append(f"{tests_host_dir}:/tests:ro")
 
         if self._container_engine == "podman":
+            network = (
+                self._podman.host_loopback_network()
+                if self._podman_network is None else self._podman_network or None
+            )
             logger.info("Task %s — starting Podman container: %s", task.task_id, docker_image)
             container_env: dict[str, str] = {}
             if self._forward_proxy_env:
@@ -240,7 +245,7 @@ class TerminalBench2ContainerMixin:
                         docker_image,
                         detach=True,
                         remove=True,
-                        network=self._podman_network or None,
+                        network=network,
                         volumes=volumes,
                         env=container_env,
                         entrypoint="/bin/sh",
