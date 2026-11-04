@@ -82,7 +82,7 @@ class SavedReport:
 
 
 def load_config(config_yaml: str | Path, *, overrides: Sequence[str] = (), redo_all: bool = False):
-    from alphadiana.engine.config.experiment_config import ExperimentConfig, deep_merge, parse_override
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig, deep_merge, parse_override
 
     merged: dict = {}
     for override in overrides:
@@ -93,7 +93,7 @@ def load_config(config_yaml: str | Path, *, overrides: Sequence[str] = (), redo_
 
 
 def validate_config(config) -> ConfigValidation:
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     validator = ConfigValidator()
     errors = tuple(validator.validate(config))
@@ -152,7 +152,7 @@ def run_experiment(config, *, observer: Callable[[str, object], None] | None = N
     Strict report failure remains in the returned summary for the caller to
     display before choosing an exit code.
     """
-    from alphadiana.engine.runner import Runner
+    from alphadiana.workflows.runner import Runner
 
     def emit(stage: str, value: object) -> None:
         if observer is not None:
@@ -181,8 +181,8 @@ def run_batch(
     parallel: bool = False, observer: Callable[[ConfigValidation], None] | None = None,
 ):
     """Validate the entire batch before starting the existing BatchRunner."""
-    from alphadiana.engine.batch_runner import BatchRunner
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.batch_runner import BatchRunner
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     configs = [load_config(path, overrides=overrides) for path in config_yamls]
     validator = ConfigValidator()
@@ -229,7 +229,7 @@ def environment_status() -> EnvironmentStatus:
 
 
 def registered_benchmarks() -> list[str]:
-    from alphadiana.engine.components import BenchmarkRegistry, load_builtin_benchmarks
+    from alphadiana.workflows.components import BenchmarkRegistry, load_builtin_benchmarks
 
     load_builtin_benchmarks()
     return BenchmarkRegistry.list()

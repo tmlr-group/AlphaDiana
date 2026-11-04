@@ -18,7 +18,7 @@ from alphadiana.results.status import (
 )
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.results.store import ResultStore
 
 

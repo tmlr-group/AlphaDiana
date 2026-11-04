@@ -9,7 +9,7 @@ The starting Diana main is `5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b`. The isola
 | Present owner and consumers | Planned owner / preserved contract | Required check before switching |
 | --- | --- | --- |
 | `api.py`: `ad.agent`, `ad.dataset`, `ad.runner`, `ad.analyzer`; direct applications | Public facade remains; evaluation orchestration moves to `workflows` | Existing custom component/score/resume and source-independent installed examples |
-| `engine/runner.py`, `batch_runner.py`, `task_dispatcher.py`, `rollout_campaign.py`, config and component wiring | One canonical workflow implementation; supported `engine.*` forwards remain | Ordering, cardinality, scorer validity, checkpoint and stateful-memory refusals; private patch targets reviewed |
+| Former `engine/runner.py`, `batch_runner.py`, `task_dispatcher.py`, `rollout_campaign.py`, config and component wiring | Canonical `workflows` implementations with exact supported `engine.*` module aliases | Mechanical full-text mapping and 283-case host selection passed; fresh installed ordering, cardinality, scorer validity, checkpoint and stateful-memory checks remain required |
 | `dashboard/api.py` version 1; former `dashboard/backend/{service,job_manager,analysis_jobs,data_loader,models,sandbox_manager}.py` | Canonical `evaluation_service` implementations with exact legacy module aliases; public dashboard API remains | Mechanical mapping, aliases and host service/analysis checks passed; fresh installed Core GUI acceptance remains required |
 | `command_api.py` version 1; `engine/campaign_api.py` version 1; `engine/single_rollout.py` | Diana operations remain, Core owns parsing/presentation | Core CLI evaluation commands, campaign and single-rollout installed calls |
 | `harness/native.py` version 1 | Keep native cleanup/config/tree operations unchanged | Existing public native validation and owned process/container cleanup tests |
@@ -106,7 +106,7 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
 | S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
-| S6 | Run/service ownership, durable admission, atomic replacement and attempt/result authority repairs tested; evaluation service mechanically relocated and deployment dispatch placed under its owned worker. Workflow relocation remains open; uncertain recovery stays explicitly refused |
+| S6 | Run/service ownership, durable admission, atomic replacement and attempt/result authority repairs tested; evaluation service and [workflows](issue-139-workflow-ownership.md) mechanically relocated, deployment dispatch placed under its owned worker. Installed client qualification remains open; uncertain recovery stays explicitly refused |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
