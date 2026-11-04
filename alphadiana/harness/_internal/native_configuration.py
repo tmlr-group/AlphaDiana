@@ -172,7 +172,7 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
         # Keep the optional HTTP client and training contract out of ordinary
         # native imports.  Native SFT/GRPO runs opt in explicitly and require
         # the pinned AlphaDiana agent extra at runtime.
-        from alphadiana.harness._internal.training import validate_training_config
+        from alphadiana.harness._internal.capture_records import validate_training_config
 
         validate_training_config(config["training"])
         if (

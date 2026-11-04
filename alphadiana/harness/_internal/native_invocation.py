@@ -73,7 +73,7 @@ class NativePodmanAgent(Agent):
     supports_training_capture = False
 
     def _capture_class(self):
-        from alphadiana.harness._internal.training import NativeCapture
+        from alphadiana.harness._internal.native_capture import NativeCapture
 
         return NativeCapture
 
@@ -149,11 +149,8 @@ class NativePodmanAgent(Agent):
                 if k not in {"candidate_root", "_execution_id"}
             }
             if self.config.get("training") is not None:
-                from alphadiana.harness._internal.training import (
-                    Backend,
-                    TokenCaptureEndpoint,
-                    capture_config_from_dict,
-                )
+                from alphadiana.harness._internal.capture_records import capture_config_from_dict
+                from alphadiana.harness._internal.capture_endpoint import Backend, TokenCaptureEndpoint
 
                 sample_index = task.metadata.get("sample_index", 0)
                 attempt_id = task.metadata.get("execution_id", self.execution_id)
