@@ -22,6 +22,23 @@ from alphadiana.engine.runner import Runner
 from alphadiana.harness.base import Agent, AgentResponse
 
 
+@pytest.fixture(autouse=True)
+def close_created_managers(monkeypatch):
+    from alphadiana.dashboard.backend.job_manager import JobManager
+
+    managers = []
+    original = JobManager.__init__
+
+    def initialize(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        managers.append(self)
+
+    monkeypatch.setattr(JobManager, "__init__", initialize)
+    yield
+    for manager in managers:
+        manager.close(timeout=5)
+
+
 @pytest.fixture
 def components(monkeypatch):
     register_builtin_components()
@@ -304,7 +321,7 @@ def test_service_redo_uses_the_leased_normalized_name(tmp_path, components):
     manager, request = manager_job(tmp_path, redo_all=True)
     request.run_id = "nested/run"
     output = tmp_path / "results"
-    output.mkdir()
+    output.mkdir(exist_ok=True)
     result = output / "nested_run.jsonl"
     result.write_text(
         '{"task_id":"old","sample_index":0,"score_status":"valid_scored"}\n'
@@ -355,7 +372,7 @@ def test_service_tilde_output_replaces_the_canonical_result_file(
         redo_all=True,
     )
     output = home / "results"
-    output.mkdir()
+    output.mkdir(exist_ok=True)
     result = output / "shared.jsonl"
     result.write_text(
         '{"task_id":"old","sample_index":0,"score_status":"valid_scored"}\n'
