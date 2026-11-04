@@ -74,19 +74,62 @@ You need uv, Python ≥ 3.10, Podman, and an OpenAI-compatible model endpoint.
 
 ### 1. Install
 
-Create an isolated Python environment and install the execution and analysis dependencies:
+Diana is an independent Python distribution. Its base API depends on Core's
+shared mechanisms and ordinary Python libraries; it does not require Apollo,
+Hebe, the CLI or the dashboard. Select these optional first-party integrations
+only when needed:
+
+| Installation profile | Additional first-party distribution | Purpose |
+| --- | --- | --- |
+| `alphadiana` | `alphacore` | Evaluation, dataset/scorer providers and Python APIs |
+| `alphadiana[cli]` | `alphacore-cli` | Command-line presentation over Diana's public operations |
+| `alphadiana[dashboard]` | `alphacore-gui` | Evaluation dashboard presentation |
+| `alphadiana[apollo]` | `alphaapollo` | Optional Apollo agent adapter through its public execution API |
+
+Other harnesses remain available without Apollo. Diana does not include an
+Apollo or Hebe submodule. Consumers such as Hebe use the installed Diana package,
+the [versioned native harness API](docs/architecture/native-harness-api.md) and
+their own evaluator provenance policy.
+
+Use an approved immutable manifest and matching local wheels following the
+[shared package-combination procedure](https://github.com/tmlr-group/AlphaCore/blob/62fb0892531f0380717c5b8d1e62a04908c9b6d8/docs/package-combinations.md).
+The manifest binds all six first-party distribution names to exact artifacts;
+selecting a subset installs only the requested dependency closure. Do not treat
+the historical `626-v5` manifest as the current release or resolve private Alpha
+packages from an ordinary package index.
+
+Create an isolated environment for the CLI example. Keep the Diana checkout at
+the source revision recorded for its wheel when using the example configuration
+and container build files below; the Python package itself is installed from the
+approved wheel:
 
 ```bash
-git clone --depth 1 https://github.com/tmlr-group/AlphaDiana.git
-cd AlphaDiana
+git clone https://github.com/tmlr-group/AlphaDiana.git
+cd AlphaDiana-dev
+# Set APPROVED_DIANA_REVISION to its full commit from the approved manifest.
+git checkout "$APPROVED_DIANA_REVISION"
 uv venv --python 3.10 .venv
 source .venv/bin/activate
-# Verify the wheelhouse checksums from the validated system combination first.
-export ALPHADIANA_WHEELHOUSE=/path/to/system-wheelhouse
-source scripts/setup/system_wheels.sh
-install_alpha_system_wheels cli uv pip
-uv pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,analysis,benchmarks,agents]'
+export CORE_CHECKOUT=/path/to/approved-immutable-AlphaCore-checkout
+export COMBINATION_MANIFEST=/path/to/approved-combination.json
+export ALPHADIANA_WHEELHOUSE=/path/to/approved-system-wheelhouse
+python "$CORE_CHECKOUT/scripts/package_combination.py" export "$COMBINATION_MANIFEST" \
+  --wheelhouse "$ALPHADIANA_WHEELHOUSE" \
+  --packages alphacore,alphacore-cli,alphadiana \
+  --output first-party-constraints.txt
+uv pip install -c first-party-constraints.txt 'alphadiana[cli,analysis,benchmarks,agents]'
+uv pip check
+alphadiana --help
 ```
+
+The export verifies selected wheel hashes, metadata and RECORD entries before
+installation. Ordinary dependencies may resolve from their normal index; use
+the accepted platform-specific dependency lock when reproducing an environment.
+Add `alphaapollo` or `alphacore-gui` to the selected packages before requesting
+the corresponding optional extra. Exported constraints contain local paths and
+must be regenerated if the wheelhouse moves. An editable development checkout
+is a separate source installation and does not inherit Hebe's trusted wheel
+identity.
 
 ### 2. Set up the model endpoint
 
