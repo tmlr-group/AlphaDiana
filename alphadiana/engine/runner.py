@@ -40,7 +40,7 @@ from alphadiana.engine.components import (
     ScorerRegistry,
 )
 from alphadiana.results.lifecycle import append_lifecycle_event
-from alphadiana.results.store import ResultStore
+from alphadiana.results.store import ResultStore, ResultViewWriteError
 
 if TYPE_CHECKING:
     from alphadiana.benchmarks.base import Benchmark
@@ -1062,6 +1062,10 @@ class Runner:
                     "score": score.score,
                 }
             except Exception as exc:
+                if isinstance(exc, ResultViewWriteError):
+                    # The score is already authoritative. A derived view failure
+                    # must not replace it with an error row or rerun the subject.
+                    raise
                 logger.error("Task %s failed: %s", task.task_id, exc)
                 # Build a partial response for error recording.
                 error_response = getattr(exc, "partial_response", None) or response
@@ -1227,20 +1231,36 @@ class Runner:
                     except Exception as cleanup_exc:
                         logger.warning("Cleanup failed for task %s: %s", task.task_id, cleanup_exc)
 
+        # Retain operation failures even though the dispatcher represents ordinary
+        # subject failures as outcomes. Drain owned work before surfacing them.
+        view_failures: list[ResultViewWriteError] = []
+        view_failures_lock = threading.Lock()
+
+        def solve_and_retain_view_failure(work_item):
+            try:
+                return solve_fn(work_item)
+            except ResultViewWriteError as exc:
+                with view_failures_lock:
+                    view_failures.append(exc)
+                raise
+
+        def retry_task(exc):
+            if isinstance(exc, ResultViewWriteError):
+                return False
+            if getattr(self.config, "task_retry_on_recoverable_only", False):
+                return _is_recoverable_task_failure(exc)
+            return True
+
         # Dispatch work items (task, sample_index) tuples.
         dispatcher = TaskDispatcher(
             max_concurrent=effective_max_concurrent,
             cancel_event=self.cancel_event,
             task_retries=getattr(self.config, "task_retries", 0),
-            retry_if=(
-                _is_recoverable_task_failure
-                if getattr(self.config, "task_retry_on_recoverable_only", False)
-                else None
-            ),
+            retry_if=retry_task,
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
         )
         try:
-            outcomes = dispatcher.dispatch(work_items, solve_fn)
+            outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
         finally:
             # Teardown pool / shared session even if dispatch raises.
             if pool is not None:
@@ -1263,6 +1283,9 @@ class Runner:
                 if self.sandbox is _auto_sandbox:
                     self.sandbox = None
             gateway_pool.close()
+
+        if view_failures:
+            raise view_failures[0]
 
         succeeded = sum(1 for o in outcomes if o["success"])
         failed = sum(1 for o in outcomes if not o["success"])
