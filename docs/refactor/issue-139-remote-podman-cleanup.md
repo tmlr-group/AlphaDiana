@@ -83,3 +83,23 @@ claiming an invalid transport timeout can succeed. The final exact source passed
 **22 cases on each Python version** (`20261104T163557795911Z` and
 `20261104T163558385133Z`); the earlier 21-case receipts retain their original
 pre-review scope.
+
+## Installed and actual lifecycle acceptance
+
+Runtime commit `75026ec67a34d2ce64f31854bf0bcb8e9c7f910e` produced identical
+wheel bytes in two independent offline builds, SHA-256
+`250b7ceb95152df711ba7f74cfd0e22987892efc4d74b0b994316dd5966b6a28`.
+Fresh installed environments passed **22 cases each** on Python 3.10 and 3.13.
+Each then passed both unchanged actual rootless Podman lifecycle cases using the
+immutable root-default Ubuntu image: missing workspace creation and orphan
+cleanup that preserves another execution. Package inventories, installed RECORD
+checks, image identity and prior environments stayed unchanged; neither run
+left a new container.
+
+The task receipt `stop-deadline-acceptance/accepted.json` (SHA-256
+`b93541e3d1ae50693681830e5eb29dcf675a06f5ab91631d2268ca9cf6fa23ca`)
+binds all 48 checks, raw reports/JUnit, exact source/test bytes and both builds.
+Earlier failed receipts remain unchanged. This documentation successor does not
+replace the tested runtime artifact. The shared final Hebe pin/combination,
+integrated-main verification and selected Linux/NVIDIA handoff remain separate
+delivery requirements.
