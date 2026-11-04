@@ -111,6 +111,7 @@ class NativePodmanAgent(Agent):
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
+        model_network = None
         runtime_metadata = (
             {
                 "runtime": "process",
@@ -119,11 +120,33 @@ class NativePodmanAgent(Agent):
                 ),
             }
             if local
-            else {"runtime": "podman", "image": self.config["image"]}
+            else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )
+        if not local:
+            try:
+                remaining = (
+                    None if timeout is None else timeout - (time.monotonic() - started)
+                )
+                if remaining is not None and remaining <= 0:
+                    raise _TaskBudgetExpired()
+                try:
+                    model_network = self.runtime.host_loopback_network(timeout=remaining)
+                except PodmanError as exc:
+                    # Only a subprocess timeout under this task's remaining budget
+                    # is a task deadline. Exit code 124 alone is not sufficient.
+                    if remaining is not None and isinstance(
+                        exc.__cause__, subprocess.TimeoutExpired
+                    ):
+                        raise _TaskBudgetExpired() from None
+                    raise
+                runtime_metadata["podman_network"] = model_network
+                if timeout is not None and time.monotonic() - started >= timeout:
+                    raise _TaskBudgetExpired()
+            except _TaskBudgetExpired:
+                return self._timeout_response(started, timeout, runtime_metadata, isolation)
         with tempfile.TemporaryDirectory(
             prefix="diana-harness-", dir=self.config["process_root"] if local else None
         ) as directory:
@@ -261,7 +284,7 @@ class NativePodmanAgent(Agent):
                         command=["/opt/runtime/bin/python", "/opt/bridge.py"],
                         user="1000:1000",
                         workdir="/work",
-                        network="slirp4netns:allow_host_loopback=true",
+                        network=model_network,
                         volumes=volumes,
                         env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
                         extra_args=[
@@ -362,24 +385,7 @@ class NativePodmanAgent(Agent):
                     sandbox_metadata={"isolation_mode": isolation},
                 )
             except _TaskBudgetExpired:
-                if capture is not None:
-                    error = NativeHarnessError(
-                        "Native training capture did not complete before the task deadline"
-                    )
-                    error.error_type = "native_harness_training_timeout"
-                    raise error from None
-                return AgentResponse(
-                    answer=None,
-                    finish_reason="timeout",
-                    wall_time_sec=time.monotonic() - started,
-                    metadata={
-                        **runtime_metadata,
-                        "native_harness_timeout_scored_zero": True,
-                        "native_harness_timeout_seconds": timeout,
-                        "usage_status": "unavailable",
-                    },
-                    sandbox_metadata={"isolation_mode": isolation},
-                )
+                return self._timeout_response(started, timeout, runtime_metadata, isolation)
             except Exception as exc:
                 # Runner treats answer=None as a scored zero. Raise a sanitized
                 # error so failed solvers never contribute valid evidence.
@@ -420,6 +426,27 @@ class NativePodmanAgent(Agent):
                 if not local:
                     remove_container(self.runtime, name)
                     self._containers.discard(name)
+
+    def _timeout_response(self, started, timeout, runtime_metadata, isolation) -> AgentResponse:
+        training = self.config.get("training")
+        if training is not None and training.get("enabled", True):
+            error = NativeHarnessError(
+                "Native training capture did not complete before the task deadline"
+            )
+            error.error_type = "native_harness_training_timeout"
+            raise error from None
+        return AgentResponse(
+            answer=None,
+            finish_reason="timeout",
+            wall_time_sec=time.monotonic() - started,
+            metadata={
+                **runtime_metadata,
+                "native_harness_timeout_scored_zero": True,
+                "native_harness_timeout_seconds": timeout,
+                "usage_status": "unavailable",
+            },
+            sandbox_metadata={"isolation_mode": isolation},
+        )
 
     def teardown(self) -> None:
         # Runner may tear down one recreated agent while siblings still solve.

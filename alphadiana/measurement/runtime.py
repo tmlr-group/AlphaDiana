@@ -107,7 +107,7 @@ class MeasurementConfig:
             or url.fragment
         ):
             raise ValueError("api_base must be an HTTP(S) endpoint without credentials or query")
-        if self.transport_network not in {"host", "slirp4netns:allow_host_loopback=true"}:
+        if self.transport_network not in {"host", "slirp4netns:allow_host_loopback=true", "pasta"}:
             raise ValueError("unsupported model transport network")
         for name in ("timeout_seconds", "tool_timeout_seconds"):
             value = getattr(self, name)
@@ -129,6 +129,9 @@ class _ModelTransport(PodmanCLI):
     def __init__(self, network: str) -> None:
         super().__init__()
         self.network = network
+
+    def host_loopback_network(self, *, timeout: float | None = None) -> str:
+        return self.network
 
     def create(self, image: str, **kwargs) -> str:
         kwargs["network"] = self.network
