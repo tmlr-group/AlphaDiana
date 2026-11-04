@@ -313,6 +313,11 @@ def child(mode, options, output):
                     max_concurrent=1,
                 )
                 job = wait(service.create_job(request))
+                if service.get_run_config(job.run_id).get("task_retries") != 0:
+                    raise AssertionError(
+                        "Service did not retain the no-retry execution policy"
+                    )
+                report["service_task_retries"] = 0
                 path = output / "results/endpoint.jsonl"
                 before_resume = path.read_bytes()
                 first = normalized_result(path)

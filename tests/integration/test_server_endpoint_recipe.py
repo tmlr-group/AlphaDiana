@@ -99,6 +99,8 @@ def test_real_http_fixture_one_call_correct_score_and_no_resume_call(
     assert receipt["evidence_kind"] == "protocol-fixture"
     assert receipt["result"]["correct"] is True
     assert receipt["model_requests"] == 1 and receipt["resume_model_requests"] == 0
+    if mode == "service":
+        assert receipt["service_task_retries"] == 0
     assert len(calls) == 1
     assert calls[0]["seed"] == 0 and calls[0]["temperature"] == 0
     assert calls[0]["max_tokens"] == 512
