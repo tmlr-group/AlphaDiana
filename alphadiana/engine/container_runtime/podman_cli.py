@@ -6,6 +6,8 @@ small and free of agent, benchmark, scorer, or runner-specific behavior.
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -149,6 +151,22 @@ class PodmanCLI:
     def rootless(self) -> bool:
         result = self._run(["info", "--format", "{{.Host.Security.Rootless}}"])
         return result.stdout.strip() == "true"
+
+    def native_model_network(self) -> str:
+        """Select the native model transport from the connected server version."""
+        result = self._run(["info", "--format=json"])
+        try:
+            version = json.loads(result.stdout)["version"]["Version"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ValueError("Cannot determine the Podman server version") from exc
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            raise ValueError("Cannot determine the Podman server version")
+        major = int(version.split(".", 1)[0])
+        if 0 < major < 6:
+            return "slirp4netns:allow_host_loopback=true"
+        if major == 6:
+            return "pasta"
+        raise ValueError("Unsupported Podman server major for native model transport")
 
     def list_ids(self, *, labels: Mapping[str, str]) -> list[str]:
         """List only containers matching all ownership labels."""

@@ -232,8 +232,17 @@ The driver passes problem and public attachments only. Attachments are copied
 under the task workspace: `/work/attachments` in Podman, or `work/attachments` in
 the temporary process directory. Ground truth and task metadata are never serialized.
 No host checkout, evaluator output directory or container socket is mounted.
-Model networking uses slirp4netns; local model services can use
-`host.containers.internal`. This is container filesystem/process isolation, not
+Native model networking reads the connected Podman server version before
+creating the task workspace or container: positive majors below 6 retain
+`slirp4netns:allow_host_loopback=true`, and major 6 uses isolated `pasta`.
+Unreadable, failed, zero or future-major version detection refuses before
+dispatch. The client version does not override the remote server version.
+Local model services can use `host.containers.internal`; response runtime
+metadata records the actual selected `podman_network`. Explicit measurement
+transport policies remain unchanged, with `pasta` additionally available via
+`MeasurementConfig(transport_network="pasta", ...)`. See the
+[compatibility validation](../refactor/issue-139-podman6-transport.md).
+This is container filesystem/process isolation, not
 a network egress filter. A malicious plugin can access its container's model
 credential; use evaluation-scoped credentials.
 

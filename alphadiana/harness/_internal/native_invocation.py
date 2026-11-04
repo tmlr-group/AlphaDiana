@@ -111,6 +111,7 @@ class NativePodmanAgent(Agent):
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
+        model_network = None if local else self.runtime.native_model_network()
         runtime_metadata = (
             {
                 "runtime": "process",
@@ -119,7 +120,7 @@ class NativePodmanAgent(Agent):
                 ),
             }
             if local
-            else {"runtime": "podman", "image": self.config["image"]}
+            else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
@@ -261,7 +262,7 @@ class NativePodmanAgent(Agent):
                         command=["/opt/runtime/bin/python", "/opt/bridge.py"],
                         user="1000:1000",
                         workdir="/work",
-                        network="slirp4netns:allow_host_loopback=true",
+                        network=model_network,
                         volumes=volumes,
                         env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
                         extra_args=[

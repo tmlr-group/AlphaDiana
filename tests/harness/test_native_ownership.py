@@ -52,6 +52,9 @@ def test_legacy_runtime_and_evidence_patches_reach_actual_solve(monkeypatch):
         def rootless(self):
             return True
 
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
+
         def image_exists(self, image):
             assert image == CONFIG["image"]
             return True
