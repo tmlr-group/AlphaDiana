@@ -229,8 +229,9 @@ def test_network_preflight_uses_task_budget_and_refuses_late_result(monkeypatch,
     agent.setup({**CONFIG, "timeout": 1})
     try:
         if spent == 1:
-            with pytest.raises(TimeoutError, match="during network preflight"):
-                agent.solve(BenchmarkTask("late", "public", "private"))
+            response = agent.solve(BenchmarkTask("late", "public", "private"))
+            assert response.answer is None and response.finish_reason == "timeout"
+            assert response.metadata["native_harness_timeout_scored_zero"] is True
             assert not any(call[1] in {"create", "start"} for call in calls)
         else:
             assert (
@@ -249,7 +250,7 @@ def test_expired_task_refuses_before_network_probe_or_workspace(monkeypatch):
     agent = PiAgent()
     agent.setup({**CONFIG, "timeout": 1})
     calls.clear()
-    times = iter([100.0, 101.0])
+    times = iter([100.0, 101.0, 101.0])
     monkeypatch.setattr(native_invocation.time, "monotonic", lambda: next(times))
     monkeypatch.setattr(
         native_invocation.tempfile,
@@ -257,8 +258,9 @@ def test_expired_task_refuses_before_network_probe_or_workspace(monkeypatch):
         lambda **kwargs: pytest.fail("workspace created"),
     )
     try:
-        with pytest.raises(TimeoutError, match="before network preflight"):
-            agent.solve(BenchmarkTask("expired", "public", "private"))
+        response = agent.solve(BenchmarkTask("expired", "public", "private"))
+        assert response.answer is None and response.finish_reason == "timeout"
+        assert response.metadata["native_harness_timeout_scored_zero"] is True
         assert calls == [] and agent._containers == set()
     finally:
         agent.teardown()
