@@ -6,6 +6,7 @@ import json
 from importlib.resources import files
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
+from alphadiana.benchmarks.robotics._catalogs import PREPARED_CATALOGS, catalog_bytes
 from alphadiana.workflows.components import BenchmarkRegistry
 
 LIBEROPRO_HORIZONS = {
@@ -89,7 +90,11 @@ def _selection(
 
 
 def _catalog(name: str) -> list[dict]:
-    text = files(__package__).joinpath(name).read_text(encoding="utf-8")
+    text = (
+        catalog_bytes(name).decode("utf-8")
+        if name in PREPARED_CATALOGS
+        else files(__package__).joinpath(name).read_text(encoding="utf-8")
+    )
     return [json.loads(line) for line in text.splitlines()]
 
 
