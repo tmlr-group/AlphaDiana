@@ -77,7 +77,7 @@ The preflight inventory found local `llama-b11960` and Qwen2.5-0.5B-Instruct Q4_
 
 The separate affected `pi-harbor-native` lane requires Harbor, Linux-compatible Node/Pi, task image and actual adapter/model execution. The prior [Harbor snapshot/replay oracle](../validation/harbor-snapshot-replay.md) is useful but not Pi-Harbor acceptance. Do not provision a full Terminal-Bench campaign for this small external adapter slice. Mac-hosted Docker remains Linux container execution, not native Darwin isolation.
 
-The separately reviewed [run ownership repair](issue-139-run-ownership.md), [committed-result boundary](issue-139-result-authority.md), and [service ownership/admission repair](issue-139-service-ownership.md) close their measured baseline defects. Unknown-attempt recovery and transactional historical-job replacement remain open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
+The separately reviewed [run ownership repair](issue-139-run-ownership.md), [committed-result boundary](issue-139-result-authority.md), [service ownership/admission repair](issue-139-service-ownership.md), and [atomic resume replacement](issue-139-resume-admission.md) close their measured baseline defects. Unknown-attempt recovery and sandbox dispatch before job admission remain open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
 
 ## Validation sequence and progress
 
@@ -105,7 +105,7 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
 | S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
-| S6 | Run/service ownership, durable admission and committed-result/derived-view repairs tested; unknown-attempt recovery and transactional historical-job replacement remain open before moves |
+| S6 | Run/service ownership, durable admission, atomic historical-job replacement and committed-result/derived-view repairs tested; unknown-attempt recovery and sandbox dispatch admission remain open before moves |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
