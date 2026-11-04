@@ -1,6 +1,7 @@
 """Remote Podman cleanup must not mistake a macOS client for its Linux VM."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.engine.container_runtime import agent_runtime as runtime
-from alphadiana.engine.container_runtime.podman_cli import PodmanError, PodmanResult
+from alphadiana.engine.container_runtime.podman_cli import (
+    PodmanCLI,
+    PodmanError,
+    PodmanResult,
+)
 
 
 CONTAINER = "a" * 64
@@ -131,3 +136,66 @@ def test_linux_proc_still_reads_parent_and_command(monkeypatch, tmp_path):
         lambda p: tmp_path / "proc" if p == "/proc" else original_path(p),
     )
     assert runtime._proc_rows() == {123: (7, "/usr/bin/conmon --cid " + CONTAINER)}
+
+
+@pytest.mark.parametrize(
+    "budget,grace", [(30.0, 25), (10.0, 5), (9.5, 4), (1.5, 0), (0.5, 0)]
+)
+def test_stop_grace_leaves_transport_time_inside_command_deadline(
+    monkeypatch, budget, grace
+):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command[1])
+        assert kwargs["timeout"] == budget
+        if command[1] == "stop":
+            requested_grace = int(command[command.index("-t") + 1])
+            # Model the observed engine: it consumes its TERM grace before the
+            # force-stop response can complete. Equal deadlines cannot succeed.
+            if requested_grace >= kwargs["timeout"]:
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            assert requested_grace == grace
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    owner = runtime.PodmanAgentRuntime(runtime=PodmanCLI(runner=run))
+    owner._container_id = CONTAINER
+    owner._spec = runtime.PodmanAgentSpec(
+        "fixture", "sha256:fixture", "", None, cleanup_timeout=budget
+    )
+    owner.cleanup(check=True)
+    assert calls == ["stop", "rm"]
+    assert owner.container_id == ""
+
+
+def test_stop_transport_timeout_is_not_masked_by_successful_removal(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command[1])
+        if command[1] == "stop":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    owner = runtime.PodmanAgentRuntime(runtime=PodmanCLI(runner=run))
+    owner._container_id = CONTAINER
+    with pytest.raises(PodmanError) as raised:
+        owner.cleanup(check=True)
+    assert raised.value.result.returncode == 124
+    assert calls == ["stop", "rm"]
+    assert owner.container_id == ""
+
+
+def test_invalid_stop_grace_still_attempts_owned_removal(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    transport = Transport()
+    owner = runtime.PodmanAgentRuntime(runtime=transport)
+    owner._container_id = CONTAINER
+    owner._spec = runtime.PodmanAgentSpec(
+        "fixture", "sha256:fixture", "", None, cleanup_timeout=float("nan")
+    )
+    with pytest.raises(ValueError):
+        owner.cleanup(check=True)
+    assert transport.calls == [("rm", CONTAINER, True)]

@@ -316,7 +316,10 @@ class PodmanAgentRuntime:
             _terminate_container_process_tree(container_id, include_supervisors=False)
             if spec is not None and self._owned_host_port is not None:
                 self._terminate_host_port_listeners(spec, self._owned_host_port)
-            self._runtime.stop(container_id, stop_timeout=int(timeout), timeout=timeout, check=check)
+            # The stop grace is inside the client command ceiling. Reserve time
+            # for the engine's forced stop and response, within owned cleanup.
+            stop_grace = max(0, int(timeout - min(5.0, timeout / 2)))
+            self._runtime.stop(container_id, stop_timeout=stop_grace, timeout=timeout, check=check)
         except Exception as exc:
             stop_error = exc
         finally:
