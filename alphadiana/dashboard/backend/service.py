@@ -59,6 +59,10 @@ class DashboardService:
             else Path(__file__).resolve().parents[3] / ".env"
         )
 
+    def close(self, timeout: float | None = None) -> None:
+        """Drain owned evaluation workers before releasing directory ownership."""
+        self.job_manager.close(timeout=timeout)
+
     def _get_loader(self) -> DataLoader:
         if self.loader is None:
             raise RuntimeError("DataLoader not initialized")

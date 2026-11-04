@@ -45,15 +45,15 @@ Preserve round/task/sample/attempt, policy weight/tokenizer/template digests, mo
 
 ## Lifecycle decisions before the S6 move
 
-The current `JobManager` has a per-instance RLock, writes `.jobs.json` with warning-only failure, and changes reopened active jobs to `interrupted`. Cancellation sets legacy `cancelled` immediately while active work can drain. `TaskDispatcher` stops pending work and waits on its executor. These facts are the baseline, not durable ownership guarantees.
+The initial `JobManager` baseline had a per-instance RLock, wrote `.jobs.json` with warning-only failure, and changed reopened active jobs to `interrupted`. Cancellation sets legacy `cancelled` immediately while active work can drain. `TaskDispatcher` stops pending work and waits on its executor. The separately documented repairs below add authority without treating legacy status as termination evidence.
 
 | Boundary | Chosen rule and failure behavior | Implementation status |
 | --- | --- | --- |
-| Mutation authority | Diana selects one persistent lease path per canonical results directory/run. Acquire the shared Core nonblocking `FileLease` before side effects. Conflicting independent owners refuse; unsupported locking refuses. Do not unlink/recreate a locked file. Directory creation and status semantics remain Diana. | Core provider is being implemented first; no fallback to RLock or status JSON |
-| Service metadata | `.jobs.json` spans multiple runs, so its writer also needs an explicit service-directory owner. A service may own that authority and delegate run execution; the runner must not acquire a conflicting duplicate lease for the same owner. Read-only historical inspection must not become a mutation. | Exact acquisition lifetime/delegation needs the S6 API design and conflict tests; no hidden service singleton |
-| Cancellation | Keep graceful stop-dispatch/drain. Record request, draining, execution ended and known release separately. Legacy `cancelled` readers remain valid, but that word is not proof of worker termination. Report unknown cleanup when evidence is absent. | Behavior addition, not a mechanical module move |
-| Completion | Valid JSONL rows under the current scorer are the completed-sample authority. Per-task mirrors, reports and live progress are derived. Failure after JSONL commit must not replay that sample. | Existing completion rules preserved; failure-injection coverage required |
-| Before admission | Required request persistence/ownership failure prevents subject execution. Do not swallow a failure and report a successfully admitted durable job. | Separate reproduced repair if current behavior violates this decision |
+| Mutation authority | Diana selects one persistent lease path per canonical results directory/run. Acquire the shared Core nonblocking `FileLease` before side effects. Conflicting independent owners refuse; unsupported locking refuses. Do not unlink/recreate a locked file. Directory creation and status semantics remain Diana. | Core provider and live same-run contention regression implemented; no fallback to RLock or status JSON |
+| Service metadata | `.jobs.json` spans multiple runs, so its writer needs a service-directory owner distinct from a runner's per-run lease. Read-only inspection uses readers, not another service writer. | Lifetime FileLease and explicit close/drain implemented; competing-process and corrupt-history refusal tested |
+| Cancellation | Keep graceful stop-dispatch/drain. Record request, draining, execution ended and known release separately. Legacy `cancelled` readers remain valid, but that word is not proof of worker termination. Report unknown cleanup when evidence is absent. | Additive worker_state separates intent, drain and unknown; no remote termination claim |
+| Completion | Valid JSONL rows under the current scorer are the completed-sample authority. Per-task mirrors, reports and live progress are derived. Failure after JSONL commit must not replay that sample. | Existing completion rules preserved; committed-view failure and zero-call valid resume tested |
+| Before admission | Required request persistence/ownership failure prevents subject execution. Do not swallow a failure and report a successfully admitted durable job. | Normal/deploy-wait admission now persists before tracked worker start; real write failures refuse dispatch |
 | Side effect without committed result | Preserve the attempt as uncertain; do not infer no effect from missing JSONL or auto-retry it as a fresh attempt. An explicit retry is distinguishable from resume. | Durable attempt/admission decision and baseline reproduction still required |
 | Restart | An active owner blocks duplicate work. A crash-released OS lock says only that the lock is free, not that descendants/resources are gone. Reconcile owned resource evidence, otherwise retain unknown and refuse unsafe replay. | Real-process restart/cleanup cases required before migration |
 | Stateful memory | Keep `task_retries=0` for cross-sample/task memory and refuse partial resumes that cannot reconstruct native state. No general exactly-once, distributed scheduler or power-loss durability claim. | Existing refusals retained |
@@ -77,7 +77,7 @@ The preflight inventory found local `llama-b11960` and Qwen2.5-0.5B-Instruct Q4_
 
 The separate affected `pi-harbor-native` lane requires Harbor, Linux-compatible Node/Pi, task image and actual adapter/model execution. The prior [Harbor snapshot/replay oracle](../validation/harbor-snapshot-replay.md) is useful but not Pi-Harbor acceptance. Do not provision a full Terminal-Bench campaign for this small external adapter slice. Mac-hosted Docker remains Linux container execution, not native Darwin isolation.
 
-The separately reviewed [run ownership repair](issue-139-run-ownership.md) closes live same-run duplicate admission with the Core lease. It leaves the service-directory writer and unknown-attempt recovery decisions above open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
+The separately reviewed [run ownership repair](issue-139-run-ownership.md), [committed-result boundary](issue-139-result-authority.md), and [service ownership/admission repair](issue-139-service-ownership.md) close their measured baseline defects. Unknown-attempt recovery and transactional historical-job replacement remain open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
 
 ## Validation sequence and progress
 
@@ -101,11 +101,11 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | Stage | Current status and next exit evidence |
 | --- | --- |
 | S1 | Active: baseline, selected checks and owner inventory recorded; complete installed/client/resource inventory continues |
-| S2 | Active: narrow capture contract agreed; FileLease mechanism agreed; remaining service ownership/recovery and exact installed adapter recipe must be tested |
+| S2 | Active: capture and run/service ownership contracts tested; interrupted-attempt recovery and the installed external-adapter profile remain required |
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
 | S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
-| S6 | Run ownership and committed-result/derived-view repairs tested; unknown-attempt recovery and service-directory authority remain open before moves |
+| S6 | Run/service ownership, durable admission and committed-result/derived-view repairs tested; unknown-attempt recovery and transactional historical-job replacement remain open before moves |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
