@@ -132,6 +132,7 @@ class CreateJobRequest(BaseModel):
     sandbox_name: str | None = None
     sandbox_config: dict[str, Any] = {}
     max_concurrent: int = 1
+    task_retries: int = Field(default=1, ge=0, strict=True)
     redo_all: bool = False
     num_samples: int = 1
     metadata: dict[str, Any] = {}
