@@ -77,6 +77,8 @@ The preflight inventory found local `llama-b11960` and Qwen2.5-0.5B-Instruct Q4_
 
 The separate affected `pi-harbor-native` lane requires Harbor, Linux-compatible Node/Pi, task image and actual adapter/model execution. The prior [Harbor snapshot/replay oracle](../validation/harbor-snapshot-replay.md) is useful but not Pi-Harbor acceptance. Do not provision a full Terminal-Bench campaign for this small external adapter slice. Mac-hosted Docker remains Linux container execution, not native Darwin isolation.
 
+The separately reviewed [run ownership repair](issue-139-run-ownership.md) closes live same-run duplicate admission with the Core lease. It leaves the service-directory writer and unknown-attempt recovery decisions above open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
+
 ## Validation sequence and progress
 
 The focused clean-source Python 3.13 baseline passed **87 tests, 0 failures/skips**, with nine endpoint/container/process cases deliberately deselected. It used the existing read-only `diana-package313` dependency environment and asserted the new source worktree origin. The wrapper and recorded installed dependency files were unchanged. This is source baseline evidence, not a new full suite or standalone installed claim.
@@ -100,9 +102,9 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | --- | --- |
 | S1 | Active: baseline, selected checks and owner inventory recorded; complete installed/client/resource inventory continues |
 | S2 | Active: narrow capture contract agreed; FileLease mechanism agreed; remaining service ownership/recovery and exact installed adapter recipe must be tested |
-| S3 | Pending compatible Core mechanism artifact and Diana consumer tests |
+| S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
-| S5 | Narrow public capture producer slice authorized; broad harness decomposition pending |
+| S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
 | S6 | Pending lifecycle baseline reproductions/repairs and settled authority, then moves |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
