@@ -52,6 +52,13 @@ of falling back to an index. Ordinary third-party dependencies still resolve
 from the configured index. This source candidate requires its own validation;
 it is not the previously approved Diana wheel.
 
+The current checkout's README describes current setup; it does not replace the
+approved Diana wheel built from the manifest's immutable source revision.
+Rebuilding this checkout can change wheel METADATA because the README supplies
+its long description, even when the runtime package is unchanged. Such a build
+needs its own artifact approval; the existing approved wheel and hash remain
+unchanged.
+
 For library-only work, use `install_alpha_system_wheels '' python -m pip`, then
 `python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[analysis,benchmarks,agents]'`.
 The Python API works without Core CLI or GUI. Historical `alphadiana` and
