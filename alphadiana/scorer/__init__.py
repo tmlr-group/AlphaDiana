@@ -9,7 +9,7 @@ def __getattr__(name):
     if name not in __all__:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     module = (
-        "alphadiana.engine.components"
+        "alphadiana.workflows.components"
         if name == "ScorerRegistry"
         else "alphadiana.scorer.base"
     )

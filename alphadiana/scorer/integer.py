@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import ClassVar
 
-from alphadiana.engine.components import register_scorer
+from alphadiana.workflows.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.math.extract import extract_final_answer
 

@@ -15,7 +15,7 @@ import re
 import time
 from typing import Any
 
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
+from alphadiana.workflows.config.experiment_config import resolve_agent_setting
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ from alphadiana.harness.proxies.logprob_capture import (
     finalize_logprob_capture,
     resolve_logprob_capture_config,
 )
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.workflows.components import AgentRegistry
 
 _DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful assistant that solves problems step by step. "

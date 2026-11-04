@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from alphadiana.engine.config.experiment_config import (
+from alphadiana.workflows.config.experiment_config import (
     ExperimentConfig,
     _apply_agent_env_defaults,
 )
@@ -121,13 +121,13 @@ class EvaluationRunner:
     ) -> Artifacts:
         """Execute and persist evidence, releasing resources even on failure."""
         from alphadiana.results.artifacts import Artifacts
-        from alphadiana.engine.components import BenchmarkRegistry
-        from alphadiana.engine.components import register_builtin_components
-        from alphadiana.engine.config.validator import ConfigValidator
-        from alphadiana.engine.runner import Runner
-        from alphadiana.engine.components import SandboxRegistry
-        from alphadiana.engine.components import AgentRegistry
-        from alphadiana.engine.components import ScorerRegistry
+        from alphadiana.workflows.components import BenchmarkRegistry
+        from alphadiana.workflows.components import register_builtin_components
+        from alphadiana.workflows.config.validator import ConfigValidator
+        from alphadiana.workflows.runner import Runner
+        from alphadiana.workflows.components import SandboxRegistry
+        from alphadiana.workflows.components import AgentRegistry
+        from alphadiana.workflows.components import ScorerRegistry
 
         config = self.configuration(agent=agent, data=data, scorer=scorer)
         register_builtin_components()
