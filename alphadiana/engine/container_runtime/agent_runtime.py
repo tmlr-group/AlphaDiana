@@ -15,6 +15,7 @@ import posixpath
 import signal
 import shlex
 import socket
+import sys
 import tempfile
 import time
 import uuid
@@ -315,7 +316,10 @@ class PodmanAgentRuntime:
             _terminate_container_process_tree(container_id, include_supervisors=False)
             if spec is not None and self._owned_host_port is not None:
                 self._terminate_host_port_listeners(spec, self._owned_host_port)
-            self._runtime.stop(container_id, stop_timeout=int(timeout), timeout=timeout, check=check)
+            # The stop grace is inside the client command ceiling. Reserve time
+            # for the engine's forced stop and response, within owned cleanup.
+            stop_grace = max(0, int(timeout - min(5.0, timeout / 2)))
+            self._runtime.stop(container_id, stop_timeout=stop_grace, timeout=timeout, check=check)
         except Exception as exc:
             stop_error = exc
         finally:
@@ -859,6 +863,11 @@ def _terminate_container_process_tree(container_id: str, *, include_supervisors:
 
 
 def _proc_rows() -> dict[int, tuple[int, str]]:
+    # These supplemental conmon checks describe the local Linux engine host.
+    # macOS clients use a VM; its processes are owned through Podman stop/rm,
+    # not a client-side /proc tree. Do not mask transport errors on Linux.
+    if sys.platform != "linux":
+        return {}
     rows: dict[int, tuple[int, str]] = {}
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():

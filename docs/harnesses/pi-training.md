@@ -203,7 +203,12 @@ controller, and the Pi container never receives ground truth through its input.
   attestation.
 * Tool calls are supported only when the next Pi request preserves the complete
   previous context and matching tool/result IDs. Post-generation tool-call
-  filtering and context compaction are rejected.
+  filtering and context compaction are rejected. The Pi bridge disables automatic
+  compaction for enabled training capture, including when `enabled` is omitted.
+  This prevents summary calls after the terminal answer from exhausting the
+  capture budget or poisoning the completed trajectory. Context, token, turn,
+  and model-call limits remain unchanged. Ordinary Pi evaluation and explicitly
+  disabled training retain their existing compaction settings.
 * Apollo, optimizer state, checkpoint mutation, and evaluator gold data stay in
   AlphaHebe or the private evaluator boundary.
 

@@ -78,6 +78,15 @@ def pi_run(request):
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
         )
+    training = config.get("training")
+    if training is not None and training.get("enabled", True):
+        # Compaction makes additional model calls and rewrites context outside
+        # the captured trajectory. Training must preserve its exact prefix and
+        # call budget, including after the final assistant response.
+        compaction = settings.setdefault("compaction", {})
+        if not isinstance(compaction, dict):
+            raise ValueError("Pi settings.compaction must contain an object")
+        compaction["enabled"] = False
     if "thinking_budget" in config:
         budgets = settings.setdefault("thinkingBudgets", {})
         if not isinstance(budgets, dict):
@@ -160,7 +169,6 @@ def pi_run(request):
                 if deadline_ms is None
                 else min(deadline_ms, local_deadline)
             )
-        training = config.get("training")
         # Ephemeral context messages would violate native training capture's
         # exact-prefix and tool-result contracts. Keep that path unchanged.
         remind = training is None or not training.get("enabled", True)
