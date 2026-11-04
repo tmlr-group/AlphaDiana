@@ -55,7 +55,7 @@ These map one-to-one onto `ExperimentConfig` in
 | `max_concurrent` | int | `1` | Parallel task executions; validator requires `1 <= n <= 64`. |
 | `num_samples` | int | `1` | Independent samples per task; `> 1` reports pass@k / avg@k. |
 | `output_dir` | string | `./results` | Result-store root. |
-| `redo_all` | bool | `false` | Ignore checkpoint and rerun everything (CLI sugar: `--redo-all`). |
+| `redo_all` | bool | `false` | Bypass checkpoints for a new or legacy untracked run (CLI: `--redo-all`). Existing tracked histories require a distinct new `run_id`. |
 | `task_retries` | int | `0` | Retry attempts per task; validator requires `>= 0`. |
 | `task_retry_on_recoverable_only` | bool | `false` | Retry only on recoverable errors. |
 | `sandbox_retries` | int | `1` | Sandbox startup retries. |

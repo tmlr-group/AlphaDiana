@@ -128,7 +128,9 @@ Logprob sidecars are stored as `logprobs/<task_id>/sample_0.jsonl`,
 mismatch against the existing records is warned, so resuming with a different
 scorer does not silently mix results.
 
-`--redo-all` bypasses the checkpoint and recomputes everything. It is exact
+`--redo-all` bypasses the checkpoint in a new or legacy untracked run. Existing
+tracked histories refuse in-place redo because current readers do not establish
+a separate authoritative generation. Select a distinct new `run_id`. It is exact
 sugar for `-o redo_all=true`, which sets the
 [`ExperimentConfig.redo_all`](../configuration/config-schema.md) flag.
 
@@ -136,14 +138,16 @@ sugar for `-o redo_all=true`, which sets the
 # Resume: only fills in missing tasks/samples
 alphadiana run config.yaml
 
-# Force a clean rerun
-alphadiana run config.yaml --redo-all
+# Recompute under an explicitly distinct run identity
+alphadiana run config.yaml --redo-all -o run_id=new_evaluation
 ```
 
 Because resume is the default, the conventional way to extend a run is to
 re-launch the same config (optionally lowering `-o max_concurrent` for
 truncation-heavy cells). To start fresh data, give the run a new `run_id` rather
-than deleting files and reusing the old id.
+than deleting files and reusing the old id. An admitted subject attempt without
+an attributable terminal row refuses resume; preserve that history and inspect
+the [uncertain-attempt boundary](../refactor/issue-139-attempt-authority.md).
 
 ## `run_id` hygiene
 

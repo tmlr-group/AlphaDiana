@@ -370,26 +370,48 @@ class JobManager:
             json.dump(records, f, ensure_ascii=False)
         os.replace(tmp, self._jobs_file)
 
-    def _admit_and_start(self, status: JobStatus, target) -> None:
+    def _admit_and_start(self, status: JobStatus, target, *, replace_job_id: str | None = None) -> None:
         """Persist admission before any worker can execute or close can race it."""
         with self._lock:
             self._require_owner()
             if self._closing:
                 raise RuntimeError("JobManager is draining; new jobs are refused")
             self._ensure_run_id_not_active(status.run_id)
+            if replace_job_id is not None:
+                previous = self._jobs.get(replace_job_id)
+                if previous is None:
+                    raise ValueError("The job selected for replacement no longer exists")
+                if previous.run_id != status.run_id:
+                    raise ValueError("A replacement must retain the original run_id")
+                if previous.status not in {"interrupted", "failed", "completed"}:
+                    raise ValueError(f"Job is {previous.status}, cannot resume")
             job_id = status.job_id
             stream = _DualWriter(os.path.join(self._logs_dir, f"{job_id}.log"))
+            previous_jobs = self._jobs.copy()
+            if replace_job_id is not None:
+                self._jobs.pop(replace_job_id)
             self._jobs[job_id] = status
             self._job_logs[job_id] = stream
             self._cancel_events[job_id] = threading.Event()
             try:
                 self._persist_jobs()
             except BaseException:
-                self._jobs.pop(job_id, None)
+                self._jobs = previous_jobs
                 self._job_logs.pop(job_id, None)
                 self._cancel_events.pop(job_id, None)
                 stream.close()
                 raise
+            if replace_job_id is not None:
+                # The replacement is now durable. Preserve the old log file as
+                # evidence; its live buffer and completed handle are no longer
+                # owned by the current request. Nothing is removed before commit.
+                old_stream = self._job_logs.pop(replace_job_id, None)
+                if old_stream is not None:
+                    old_stream.close()
+                self._threads.pop(replace_job_id, None)
+                self._cancel_events.pop(replace_job_id, None)
+                self._job_progress_offsets.pop(replace_job_id, None)
+                self._job_log_prefixes.pop(replace_job_id, None)
 
             def owned_worker():
                 try:
@@ -703,7 +725,7 @@ class JobManager:
         short_hash = hashlib.sha256(canonical.encode()).hexdigest()[:12]
         return f"{req.agent_name}-{req.benchmark_name}-{short_hash}"
 
-    def create_job(self, req: CreateJobRequest) -> JobStatus:
+    def create_job(self, req: CreateJobRequest, *, replace_job_id: str | None = None) -> JobStatus:
         """Create and start a new evaluation job in a background thread."""
         job_id = uuid.uuid4().hex[:12]
         run_id = req.run_id or self._deterministic_run_id(req)
@@ -727,6 +749,7 @@ class JobManager:
         )
         self._admit_and_start(
             status, lambda: self._run_job(job_id, run_id, req),
+            replace_job_id=replace_job_id,
         )
         return status
 
@@ -744,6 +767,8 @@ class JobManager:
         req: "CreateJobRequest",
         sandbox_manager: "Any",
         deploy_id: str,
+        *,
+        replace_job_id: str | None = None,
     ) -> JobStatus:
         """Create a job that waits for sandbox deploy to complete first."""
         import time as _time
@@ -842,7 +867,7 @@ class JobManager:
                 root_logger.removeHandler(handler)
                 self._save_job_log(job_id)
 
-        self._admit_and_start(status, _wait_and_run)
+        self._admit_and_start(status, _wait_and_run, replace_job_id=replace_job_id)
         return status
 
     def cancel_job(self, job_id: str) -> bool:
