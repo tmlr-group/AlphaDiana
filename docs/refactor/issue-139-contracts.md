@@ -105,7 +105,7 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | S2 | Active: capture and run/service ownership contracts tested; interrupted-attempt recovery and the installed external-adapter profile remain required |
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | [Catalog authority audit](issue-139-catalog-authority.md) and canonical runtime reads implemented; generated legacy views retain exact bytes and full task projections. Installed resource qualification remains required |
-| S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
+| S5 | Narrow public capture producer and [native configuration/invocation/evidence ownership](issue-139-native-ownership.md) implemented and tested; capture/transport/batch decomposition and fresh installed producer/consumer qualification remain pending |
 | S6 | Run/service ownership, durable admission, atomic replacement and attempt/result authority repairs tested; evaluation service and [workflows](issue-139-workflow-ownership.md) mechanically relocated, deployment dispatch placed under its owned worker. Installed client qualification remains open; uncertain recovery stays explicitly refused |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
