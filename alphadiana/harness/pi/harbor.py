@@ -24,10 +24,10 @@ from alphadiana.harness.pi.harbor_results import (
     validate_pi_harbor_experiment_config,
 )
 from alphadiana.harness.base import Agent, AgentResponse
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.workflows.components import AgentRegistry
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 _SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9_.-]+")

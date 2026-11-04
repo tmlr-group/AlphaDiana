@@ -3,7 +3,7 @@
 from __future__ import annotations
 import math
 
-from alphadiana.engine.components import register_scorer
+from alphadiana.workflows.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 from .evaluate import loads, VERSION
 

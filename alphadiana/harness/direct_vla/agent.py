@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.components import register_agent
+from alphadiana.workflows.components import register_agent
 from alphadiana.harness._internal.native_process import run_native
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.scorer.native_episode import validate_episode_result
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 _OPTIONS = {"python_executable", "policy", "timeout", "environment"}
 _REQUIRED_POLICY_OPTIONS = {"host", "port", "checkpoint", "runtime_version"}

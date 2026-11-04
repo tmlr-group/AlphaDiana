@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.engine.components import register_benchmark
+from alphadiana.workflows.components import register_benchmark
 
 
 @register_benchmark("prepared")

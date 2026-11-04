@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from alphadiana.engine.components import register_scorer
+from alphadiana.workflows.components import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.formal.registry import require_offline_grader
 

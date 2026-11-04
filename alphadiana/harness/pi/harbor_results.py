@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from alphacore.hashing import file_sha256
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 _PROVIDER_ERROR_MARKERS = (
