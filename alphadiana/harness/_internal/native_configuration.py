@@ -1,0 +1,317 @@
+"""Validate native harness configuration and candidate content before execution."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
+
+from alphadiana.harness._internal.native_process import validate_process_settings
+
+IMAGE = re.compile(r"(?:sha256:|[^\s]+@sha256:)[0-9a-f]{64}$")
+AGENTS = frozenset({"pi", "deepseek_harness"})
+PI_THINKING_LEVELS = frozenset(
+    {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+)
+FIELDS = frozenset(
+    {
+        "image",
+        "model",
+        "api_base",
+        "api_key",
+        "system_prompt",
+        "timeout",
+        "max_tokens",
+        "context_window",
+        "model_compat",
+        "thinking_budget",
+        "thinking_level_map",
+        "presence_penalty",
+        "bash_timeout",
+        "max_turns",
+        "reasoning",
+        "candidate_root",
+        "candidate_entry",
+        "candidate_digest",
+        "runtime",
+        "pi_bin",
+        "dsh_python",
+        "process_root",
+        "training",
+        "_execution_id",
+    }
+)
+
+
+def relative_file(value: str) -> str:
+    path = PurePosixPath(value)
+    if (
+        not value
+        or path.is_absolute()
+        or any(p in {".", ".."} for p in value.split("/"))
+        or "\\" in value
+    ):
+        raise ValueError("Expected a safe relative file path")
+    return str(path)
+
+def tree_digest(root: Path) -> str:
+    """Hash all retained files/modes; reject symlinks and special files."""
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("Candidate symlinks are forbidden")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError("Candidate contains a special file")
+        mode = "100755" if path.stat().st_mode & 0o111 else "100644"
+        digest.update(
+            path.relative_to(root).as_posix().encode() + b"\0" + mode.encode() + b"\0"
+        )
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+def validate_config(config: dict, *, harness: str = "pi") -> None:
+    if set(config) - FIELDS:
+        raise ValueError("Unsupported native Podman harness configuration fields")
+    runtime = config.get("runtime", "podman")
+    if runtime not in {"podman", "process"}:
+        raise ValueError("Native harnesses require Podman or explicit process mode")
+    if runtime == "process":
+        if "image" in config:
+            raise ValueError("process runtime uses a local executable, not an image")
+    else:
+        if {"pi_bin", "dsh_python", "process_root"}.intersection(config):
+            raise ValueError("local process settings require runtime=process")
+        if not isinstance(config.get("image"), str) or not IMAGE.fullmatch(
+            config["image"]
+        ):
+            raise ValueError(
+                "image must be an immutable sha256 ID or repository@sha256 digest"
+            )
+    for field in ("model", "api_base"):
+        if not isinstance(config.get(field), str) or not config[field].strip():
+            raise ValueError(f"{field} is required")
+    timeout = config.get("timeout", 120)
+    if timeout is None:
+        training = config.get("training")
+        if harness != "pi" or (
+            training is not None
+            and (
+                not isinstance(training, Mapping)
+                or training.get("enabled") is not False
+            )
+        ):
+            raise ValueError(
+                "timeout=None is supported only by Pi evaluation without "
+                "enabled native training capture"
+            )
+    elif (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("timeout must be positive and finite")
+    if "max_tokens" in config and (
+        type(config["max_tokens"]) is not int or config["max_tokens"] < 1
+    ):
+        raise ValueError("max_tokens must be a positive integer")
+    for field in (
+        "context_window",
+        "presence_penalty",
+        "bash_timeout",
+        "model_compat",
+        "thinking_budget",
+        "thinking_level_map",
+    ):
+        if harness != "pi" and field in config:
+            raise ValueError(f"{field} is supported only by Pi")
+    if "context_window" in config and (
+        type(config["context_window"]) is not int or config["context_window"] <= 0
+    ):
+        raise ValueError("context_window must be a positive integer")
+    if "presence_penalty" in config:
+        penalty = config["presence_penalty"]
+        if (
+            isinstance(penalty, bool)
+            or not isinstance(penalty, (int, float))
+            or not math.isfinite(penalty)
+            or not -2 <= penalty <= 2
+        ):
+            raise ValueError(
+                "presence_penalty must be a finite number between -2 and 2"
+            )
+    if "bash_timeout" in config:
+        budget = config["bash_timeout"]
+        if (
+            type(budget) is not int
+            or budget <= 0
+            or (timeout is not None and budget >= timeout)
+        ):
+            raise ValueError("bash_timeout must be a positive integer below timeout")
+        if runtime != "podman":
+            raise ValueError("bash_timeout requires the Pi Podman image")
+    if "max_turns" in config and (
+        type(config["max_turns"]) is not int or config["max_turns"] < 1
+    ):
+        raise ValueError("max_turns must be a positive integer")
+    if "system_prompt" in config and not isinstance(config["system_prompt"], str):
+        raise ValueError("system_prompt must be a string")
+    if "reasoning" in config and (
+        not isinstance(config["reasoning"], str) or not config["reasoning"]
+    ):
+        raise ValueError("reasoning must be a nonempty string")
+    if "reasoning" in config and "training" in config:
+        raise ValueError("reasoning and training cannot be enabled together")
+    if harness == "pi":
+        _validate_pi_thinking(config)
+    if "training" in config:
+        # Keep the optional HTTP client and training contract out of ordinary
+        # native imports.  Native SFT/GRPO runs opt in explicitly and require
+        # the pinned AlphaDiana agent extra at runtime.
+        from alphadiana.harness._internal.capture_records import validate_training_config
+
+        validate_training_config(config["training"])
+        if (
+            "presence_penalty" in config
+            and config["training"] is not None
+            and config["training"].get("enabled", True)
+        ):
+            raise ValueError(
+                "presence_penalty cannot be combined with enabled training; "
+                "native capture owns the sampling policy"
+            )
+    if "_execution_id" in config and not re.fullmatch(
+        r"[0-9a-f]{32}", config["_execution_id"]
+    ):
+        raise ValueError("Invalid private execution identifier")
+    source = {"candidate_root", "candidate_entry", "candidate_digest"}
+    if source.intersection(config):
+        if not source.issubset(config):
+            raise ValueError("Candidate requires root, entry and digest together")
+        entry = relative_file(config["candidate_entry"])
+        root = Path(config["candidate_root"])
+        if not root.is_dir() or root.is_symlink() or not (root / entry).is_file():
+            raise ValueError("Candidate root/entry is unavailable")
+        if (
+            not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"])
+            or tree_digest(root) != config["candidate_digest"]
+        ):
+            raise ValueError("Candidate content identity differs")
+    if runtime == "process":
+        # Diagnose invalid settings before the platform capability gate. This
+        # preserves actionable Pi-specific errors on an unsupported host too.
+        validate_process_settings(config, "pi_bin" if harness == "pi" else "dsh_python")
+
+def _validate_pi_thinking(config: dict) -> None:
+    """Validate Pi-native model mappings before starting a process or container."""
+    level = config.get("reasoning")
+    if level is not None and level not in PI_THINKING_LEVELS:
+        raise ValueError("Unknown Pi reasoning level")
+    mapping = config.get("thinking_level_map", {})
+    if (
+        not isinstance(mapping, dict)
+        or set(mapping) - PI_THINKING_LEVELS
+        or any(
+            v is not None and (not isinstance(v, str) or not v)
+            for v in mapping.values()
+        )
+    ):
+        raise ValueError("thinking_level_map must map known levels to strings or null")
+    if level in mapping and mapping[level] is None:
+        raise ValueError("Requested reasoning level is disabled by thinking_level_map")
+
+    compat = config.get("model_compat", {})
+    if not isinstance(compat, dict) or set(compat) - {
+        "supportsDeveloperRole",
+        "supportsReasoningEffort",
+        "thinkingFormat",
+        "chatTemplateKwargs",
+        "thinkingTokenBudgetField",
+    }:
+        raise ValueError("Unsupported model_compat settings")
+    for key in ("supportsDeveloperRole", "supportsReasoningEffort"):
+        if key in compat and type(compat[key]) is not bool:
+            raise ValueError(f"model_compat.{key} must be boolean")
+    if "thinkingFormat" in compat and (
+        not isinstance(compat["thinkingFormat"], str)
+        or compat["thinkingFormat"] not in {"qwen-chat-template", "chat-template"}
+    ):
+        raise ValueError("Unsupported model_compat.thinkingFormat")
+    if "chatTemplateKwargs" in compat:
+        kwargs = compat["chatTemplateKwargs"]
+        if compat.get("thinkingFormat") != "chat-template" or not isinstance(
+            kwargs, dict
+        ):
+            raise ValueError(
+                "chatTemplateKwargs requires a mapping and thinkingFormat=chat-template"
+            )
+        for key, value in kwargs.items():
+            if not isinstance(key, str):
+                raise ValueError("chatTemplateKwargs keys must be strings")
+            if isinstance(value, dict):
+                if (
+                    set(value) - {"$var", "omitWhenOff"}
+                    or not isinstance(value.get("$var"), str)
+                    or value["$var"] not in {"thinking.enabled", "thinking.effort"}
+                    or (
+                        "omitWhenOff" in value
+                        and type(value["omitWhenOff"]) is not bool
+                    )
+                ):
+                    raise ValueError("Unsupported chatTemplateKwargs variable")
+            elif not isinstance(value, (str, bool, int, float, type(None))) or (
+                isinstance(value, float) and not math.isfinite(value)
+            ):
+                raise ValueError(
+                    "chatTemplateKwargs values must be finite scalars or variables"
+                )
+    if "thinkingTokenBudgetField" in compat:
+        field = compat["thinkingTokenBudgetField"]
+        if (
+            not isinstance(field, str)
+            or not field.isidentifier()
+            or field
+            in {
+                "model",
+                "messages",
+                "max_tokens",
+                "max_completion_tokens",
+                "reasoning_effort",
+                "chat_template_kwargs",
+                "tools",
+                "tool_choice",
+                "stream",
+                "stream_options",
+                "temperature",
+                "top_p",
+                "top_k",
+                "min_p",
+                "presence_penalty",
+                "frequency_penalty",
+                "stop",
+                "seed",
+                "n",
+                "logprobs",
+                "top_logprobs",
+                "response_format",
+            }
+        ):
+            raise ValueError(
+                "thinkingTokenBudgetField must name a non-conflicting request field"
+            )
+    if "thinking_budget" in config:
+        budget = config["thinking_budget"]
+        if type(budget) is not int or not 0 < budget < config.get("max_tokens", 4096):
+            raise ValueError(
+                "thinking_budget must be positive and leave final-output token space"
+            )
+        if level is None or level == "off":
+            raise ValueError("thinking_budget requires an enabled reasoning level")
+        if not compat.get("thinkingTokenBudgetField"):
+            raise ValueError(
+                "thinking_budget requires an explicit model_compat budget mapping"
+            )

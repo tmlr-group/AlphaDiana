@@ -19,12 +19,19 @@ Scorers do not share one universal no-answer rationale. Benchmark adapters may i
 
 For a run ID, the store maintains a run manifest, JSONL records, task JSON files, reports, and optional artifact directories. Exact optional files depend on the harness, but the stable reading rules are:
 
-- one JSONL record represents one `(task_id, sample_index)`;
+- each JSONL outcome names a `(task_id, sample_index)` and tracked outcomes also carry attempt attribution; multiple attempts can remain in the append-only history;
 - `tasks/<task>.json` is a sample list even when `num_samples=1`, so read `data[0]` for the first sample;
 - large or structured observations are referenced through artifact paths rather than forced into one record;
 - the manifest records expected task/sample counts and task metadata for strict reporting.
 
 Task records include response content, `score`, `correct`, rationale, `score_status`, trajectories, timings, token usage, harness metadata, scorer metadata, and any error record. Benchmark-only fields such as verifier reward or patch data are supporting evidence.
+
+JSONL is the canonical completed-outcome source; task JSON and summaries are
+derived views. If a derived task view fails after the canonical append, the
+workflow reports that persistence failure without redispatching the subject.
+Unknown admitted attempts refuse resume rather than guessing a terminal result.
+See [result authority](../refactor/issue-139-result-authority.md) and
+[attempt authority](../refactor/issue-139-attempt-authority.md).
 
 ## Logprob sidecars
 
