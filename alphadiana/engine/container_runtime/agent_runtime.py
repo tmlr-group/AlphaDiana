@@ -15,6 +15,7 @@ import posixpath
 import signal
 import shlex
 import socket
+import sys
 import tempfile
 import time
 import uuid
@@ -859,6 +860,11 @@ def _terminate_container_process_tree(container_id: str, *, include_supervisors:
 
 
 def _proc_rows() -> dict[int, tuple[int, str]]:
+    # These supplemental conmon checks describe the local Linux engine host.
+    # macOS clients use a VM; its processes are owned through Podman stop/rm,
+    # not a client-side /proc tree. Do not mask transport errors on Linux.
+    if sys.platform != "linux":
+        return {}
     rows: dict[int, tuple[int, str]] = {}
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
