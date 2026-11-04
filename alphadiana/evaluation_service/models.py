@@ -146,6 +146,10 @@ class JobStatus(BaseModel):
     status: str  # "pending", "running", "completed", "failed"
     # Describes this service's Python worker, not remote/native descendants.
     worker_state: Literal["not_started", "running", "draining", "drained", "unknown"] = "unknown"
+    # Local deployment execution only; finished does not mean remote cleanup.
+    deployment_id: str | None = None
+    deployment_state: Literal["not_requested", "not_started", "dispatching", "finished", "unknown"] = "not_requested"
+    deployment_result: dict[str, Any] | None = None
     agent: str = ""
     benchmark: str = ""
     model: str = ""
