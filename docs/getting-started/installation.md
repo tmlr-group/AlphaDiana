@@ -12,44 +12,69 @@ For per-harness configuration, see the harness pages such as
 ## Install the package
 
 Use Python 3.10 or later and an existing OpenAI-compatible model endpoint.
-Use the approved system wheelhouse and its checksum manifest from the same
-release combination. It must contain exactly one selected `alphacore` wheel and,
-for operator commands, one `alphacore_cli` wheel. Verify that delivery's checksums
-before installation; these private packages are not assumed to exist on PyPI.
-Run from a checkout of this repository:
+The checked-in `artifacts/combination.json` and `artifacts/registry.json` select
+one approved combination. The shared fetcher verifies its manifest, canonical
+validator, wheel hashes, metadata and RECORD before installation. No private
+Alpha dependency is resolved from a public package index.
+
+Run from a checkout of this repository. For an offline installation, obtain the
+approved bundle containing `manifest.json`, `package_combination.py` and `wheels/`:
 
 ```bash
 git clone https://github.com/tmlr-group/AlphaDiana.git
 cd AlphaDiana
 python3 -m venv .venv
 source .venv/bin/activate
-export ALPHADIANA_WHEELHOUSE=/path/to/system-wheelhouse
+export ALPHADIANA_ARTIFACT_BUNDLE=/absolute/path/to/approved-bundle
 source scripts/setup/system_wheels.sh
 install_alpha_system_wheels cli python -m pip
-python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,analysis,benchmarks,agents]'
+python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[cli,analysis,benchmarks,agents]'
 alphadiana --help
 ```
 
-The helper installs the exact local wheel paths and replaces stale development
-wheels that share version `0.1.0`; it rejects missing or ambiguous selections.
-Public Python dependencies may still be resolved from the configured package
-index. Package version ranges alone do not identify a validated combination.
+Omit `ALPHADIANA_ARTIFACT_BUNDLE` to retrieve the same artifacts from GHCR using
+Docker. Private packages require read access and an existing `docker login ghcr.io`;
+public packages can be retrieved without authentication. Repository visibility
+alone does not grant access to a private package. The fetcher only creates stopped
+transport containers, copies their payload and removes them; it never runs an
+image. Offline fetching requires only Python 3.10+, without Docker or a registry.
 
-For a library-only installation, select no interaction extra:
-`install_alpha_system_wheels '' python -m pip`, followed by
-`python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[analysis,benchmarks,agents]'`.
-The Python API works without the Core CLI or GUI. Historical `alphadiana` and
-`python -m alphadiana.cli` commands require the `cli` extra.
+The helper retains the verified bundle and receipt at
+`$ALPHADIANA_SYSTEM_ARTIFACTS`. Set `ALPHADIANA_ARTIFACT_OUTPUT` to a new directory
+to choose that location. `ALPHADIANA_FETCH_PYTHON` selects the bootstrap interpreter
+when `python3` is unsuitable. The old `ALPHADIANA_WHEELHOUSE` variable is rejected:
+a matching filename does not establish an artifact's identity.
 
-To add the Dashboard, include the approved `alphacore_gui` wheel, run
-`install_alpha_system_wheels cli,dashboard python -m pip`, and install
-`'.[cli,dashboard,analysis]'` with the same `--find-links` option. For an installed
-wheel outside a checkout, set `ALPHADIANA_RESULTS_DIR` and
+`PIP_CONSTRAINT` stays exported for subsequent pip commands. Only this explicit
+Diana source candidate is excluded from the approved wheel constraints; every
+unselected Alpha provider points to a missing local sentinel and fails instead
+of falling back to an index. Ordinary third-party dependencies still resolve
+from the configured index. This source candidate requires its own validation;
+it is not the previously approved Diana wheel.
+
+The current checkout's README describes current setup; it does not replace the
+approved Diana wheel built from the manifest's immutable source revision.
+Rebuilding this checkout can change wheel METADATA because the README supplies
+its long description, even when the runtime package is unchanged. Such a build
+needs its own artifact approval; the existing approved wheel and hash remain
+unchanged.
+
+For library-only work, use `install_alpha_system_wheels '' python -m pip`, then
+`python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[analysis,benchmarks,agents]'`.
+The Python API works without Core CLI or GUI. Historical `alphadiana` and
+`python -m alphadiana.cli` commands require `cli`.
+
+To add the Dashboard, select `cli,dashboard` in the helper and install
+`'.[cli,dashboard,analysis]'` with the same constraint. To use the optional Apollo
+adapter, include `apollo` in both selections. Other evaluators do not require
+Apollo. Use a new `ALPHADIANA_ARTIFACT_OUTPUT` for a changed selection.
+
+For an installed wheel outside a checkout, set `ALPHADIANA_RESULTS_DIR` and
 `ALPHADIANA_CONFIGS_DIR` explicitly before `python -m alphacore_gui.evaluation`.
 Config recipes and the historical `alphadiana/dashboard/run.sh` launcher belong
 to the source checkout; they are not promised as top-level installed files.
-The legacy module-relative defaults are preserved and are not a migration of
-existing user results into `site-packages`.
+The legacy module-relative defaults are preserved and do not migrate existing
+user results into `site-packages`.
 
 The DirectLLM quick start needs neither a GPU nor container services on the
 client host. A GPU is needed when you serve the model yourself. OpenCode's
@@ -61,6 +86,21 @@ Set the provider variables as shown in [Quick Start](quick-start.md).
 The checked-in Qwen preset requires streaming, logprobs, and thinking-template
 support. Select or adapt a config for another endpoint through
 [Configuration](../configuration/).
+
+### Installer contract checks
+
+The bounded installer tests use the real fetcher and the hash-bound validator
+from an approved bundle. They create synthetic wheels and temporary environments,
+without Conda changes, registry access or model calls:
+
+```bash
+ALPHA_ARTIFACT_TEST_BUNDLE=/absolute/path/to/approved-bundle \
+  python -m pytest -q tests/integration/test_installation_entrypoints.py
+```
+
+Without that explicit bundle, artifact integration cases report their missing
+fixture as skips; the source-version checks still run. This is a test prerequisite,
+not permission to omit provider validation in an installation.
 
 ### Optional ROCK service installation
 
@@ -83,8 +123,8 @@ checkout-derived environment, loads ROCK ports, and sources `.env`.
 The alternative `bash installation.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
-that environment directly. It requires `ALPHADIANA_WHEELHOUSE`, installs the CLI
-and analysis extras by default, and accepts `ALPHADIANA_EXTRAS=cli,dashboard,analysis`
+that environment directly. It uses the same verified bundle or registry selection,
+installs the CLI and analysis extras by default, and accepts `ALPHADIANA_EXTRAS=cli,dashboard,analysis`
 to add the GUI or `ALPHADIANA_EXTRAS=` for the library only. It starts no services:
 
 ```bash

@@ -31,7 +31,7 @@ INSTALL_TARGET="$PROJECT_ROOT"
 if [ -n "$INSTALL_EXTRAS" ]; then
     INSTALL_TARGET="${INSTALL_TARGET}[${INSTALL_EXTRAS}]"
 fi
-python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e "$INSTALL_TARGET"
+python -m pip install --constraint "$PIP_CONSTRAINT" -e "$INSTALL_TARGET"
 python -m pip install aiohttp datasets huggingface_hub openai pydantic pyyaml requests httpx ray
 
 echo

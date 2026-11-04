@@ -52,6 +52,10 @@ env_has_required_python_stack() {
   with_nounset_disabled conda run -n "${ENV_NAME}" python -c "
 from pathlib import Path
 import importlib.metadata as md
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 import alphadiana, alphacore_cli.evaluation, click, rock, ray, openai, httpx, requests, datasets, yaml
 from packaging.version import Version
 
@@ -61,7 +65,9 @@ rock_path = Path(rock.__file__).resolve()
 
 assert project_root in module_path.parents
 assert rock_path == (project_root / 'ref' / 'ROCK' / 'rock' / '__init__.py')
-assert md.version('alphadiana') == '0.1.0'
+with (project_root / 'pyproject.toml').open('rb') as candidate_metadata:
+    expected_version = tomllib.load(candidate_metadata)['project']['version']
+assert md.version('alphadiana') == expected_version
 assert Version(md.version('rl-rock')) >= Version('1.3.0')
 assert md.version('nacos-sdk-python') == '2.0.9'
 "
@@ -224,7 +230,7 @@ else
   # Reuse the active environment's build backend packages so repeat setup runs
   # do not fail in network-restricted shells while trying to create an isolated
   # build env for the local project.
-  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" --no-build-isolation -e ".[cli,all,benchmarks]"
+  with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --constraint "$PIP_CONSTRAINT" --no-build-isolation -e ".[cli,all,benchmarks]"
   log_progress "Installing ROCK editable package from ${ROCK_REL}"
   with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip install --no-build-isolation -e "${ROCK_REL}"
   log_progress "Installing pinned nacos-sdk-python==2.0.9"
