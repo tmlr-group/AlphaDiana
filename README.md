@@ -299,13 +299,9 @@ AlphaDiana connects experiment setup, execution and analysis through four stages
 
 ## Dashboard
 
-The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. From the repository root, with your Python environment active:
+The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. First follow the [verified artifact installation](docs/getting-started/installation.md#install-the-package) with `cli,dashboard` in a fresh environment. That procedure uses `ALPHADIANA_ARTIFACT_BUNDLE` for offline delivery or authenticated GHCR retrieval and retains exact provider constraints. From the repository root, with that environment active:
 
 ```bash
-# The approved wheelhouse must include Core CLI and GUI wheels.
-source scripts/setup/system_wheels.sh
-install_alpha_system_wheels cli,dashboard python -m pip
-python -m pip install --find-links "$ALPHADIANA_WHEELHOUSE" -e '.[cli,dashboard,analysis]'
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
