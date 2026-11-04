@@ -768,16 +768,6 @@ class JobManager:
 
         self._update_job(job_id, status="running")
 
-        # Record how many non-errored records are already in the JSONL.
-        # These tasks will be skipped (checkpoint) and must not inflate progress.
-        from pathlib import Path as _Path
-        _baseline_path = _Path(self._results_dir) / f"{run_id}.jsonl"
-        if _baseline_path.exists():
-            baseline = self._load_statistics(str(_baseline_path))
-            self._job_progress_offsets[job_id] = len(baseline.valid)
-        else:
-            self._job_progress_offsets[job_id] = 0
-
         _log(f"Job {job_id} started (run_id={run_id})")
         _log(f"Agent: {req.agent_name}, Benchmark: {req.benchmark_name}")
         def _mask(k: str, v: object) -> object:
@@ -808,47 +798,57 @@ class JobManager:
                 metrics=req.metrics,
             )
 
-            # Save config as YAML so RunDetail page can display it
-            self._save_config(run_id, config)
-
-            # redo_all: clear existing results so we truly start from scratch
-            if req.redo_all:
-                from pathlib import Path
-                jsonl_path = Path(self._results_dir) / f"{run_id}.jsonl"
-                if jsonl_path.exists():
-                    _log(f"redo_all: clearing existing results ({jsonl_path.name})")
-                    jsonl_path.unlink()
-                self._job_progress_offsets[job_id] = 0
-
-            _log("Setting up runner...")
             runner = Runner(config, cancel_event=cancel_event)
-            runner.setup()
-            _log("Runner ready. Tasks will be loaded when evaluation starts.")
-
-            with self._lock:
-                job = self._jobs[job_id]
-                if job.status == "cancelled":
-                    _log("Job cancelled before execution")
-                    return
-
-            # Pre-evaluation gateway health check for openclaw agents.
-            # Use api_base if set (single sandbox), otherwise fall back to the
-            # first URL in gateway_pool (multi-sandbox deploy-and-run).
-            _api_base = req.agent_config.get("api_base", "") or ""
-            _gateway_pool = req.agent_config.get("gateway_pool") or []
-            probe_url = _api_base or (_gateway_pool[0] if _gateway_pool else "")
-            if req.agent_name == "openclaw" and probe_url:
-                _log(f"Probing OpenClaw gateway at {probe_url} ...")
-                if not self._probe_gateway(probe_url):
-                    _log("[ERROR] OpenClaw gateway is not responding. Aborting job.")
-                    self._update_job(
-                        job_id, status="failed",
-                        error=f"OpenClaw gateway not ready at {probe_url}. Please check sandbox status before starting evaluation.",
-                    )
-                    return
-                _log("Gateway health check passed.")
-
+            runner.acquire_run()
             try:
+                # ExperimentConfig normalizes the persisted run name. Use the
+                # same name for every read/replacement under this lease.
+                run_id = config.run_id
+                from pathlib import Path
+                baseline_path = Path(config.output_dir) / f"{run_id}.jsonl"
+                if baseline_path.exists():
+                    baseline = self._load_statistics(str(baseline_path))
+                    self._job_progress_offsets[job_id] = len(baseline.valid)
+                else:
+                    self._job_progress_offsets[job_id] = 0
+                # Save config as YAML so RunDetail page can display it
+                self._save_config(run_id, config)
+
+                # redo_all: clear existing results so we truly start from scratch
+                if req.redo_all:
+                    jsonl_path = Path(config.output_dir) / f"{run_id}.jsonl"
+                    if jsonl_path.exists():
+                        _log(f"redo_all: clearing existing results ({jsonl_path.name})")
+                        jsonl_path.unlink()
+                    self._job_progress_offsets[job_id] = 0
+
+                _log("Setting up runner...")
+                runner.setup()
+                _log("Runner ready. Tasks will be loaded when evaluation starts.")
+
+                with self._lock:
+                    job = self._jobs[job_id]
+                    if job.status == "cancelled":
+                        _log("Job cancelled before execution")
+                        return
+
+                # Pre-evaluation gateway health check for openclaw agents.
+                # Use api_base if set (single sandbox), otherwise fall back to the
+                # first URL in gateway_pool (multi-sandbox deploy-and-run).
+                _api_base = req.agent_config.get("api_base", "") or ""
+                _gateway_pool = req.agent_config.get("gateway_pool") or []
+                probe_url = _api_base or (_gateway_pool[0] if _gateway_pool else "")
+                if req.agent_name == "openclaw" and probe_url:
+                    _log(f"Probing OpenClaw gateway at {probe_url} ...")
+                    if not self._probe_gateway(probe_url):
+                        _log("[ERROR] OpenClaw gateway is not responding. Aborting job.")
+                        self._update_job(
+                            job_id, status="failed",
+                            error=f"OpenClaw gateway not ready at {probe_url}. Please check sandbox status before starting evaluation.",
+                        )
+                        return
+                    _log("Gateway health check passed.")
+
                 _log("Starting evaluation run...")
                 summary = runner.run()
                 with self._lock:

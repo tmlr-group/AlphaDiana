@@ -374,6 +374,31 @@ class Runner:
         self.metrics: list[EvaluationMetric] = []
         self.result_store: ResultStore | None = None
         self.report_generator: ReportGenerator | None = None
+        self._run_lease = None
+        self._run_identity: tuple[Path, str] | None = None
+        self._components_torn_down = False
+
+    def acquire_run(self) -> None:
+        """Own this run before setup, result replacement, or task dispatch.
+
+        The persistent Core lock is released at teardown or process exit. Its
+        availability does not establish that a crashed owner's external workers
+        have stopped; recovery must resolve that separately.
+        """
+        from alphacore.storage import FileLease
+
+        output_dir = Path(self.config.output_dir).expanduser().resolve()
+        identity = (output_dir, self.config.run_id)
+        if self._run_lease is not None:
+            if self._run_lease.closed or identity != self._run_identity:
+                raise RuntimeError("Run ownership changed; create a new Runner")
+            return
+        lease_dir = output_dir / ".run-leases"
+        lease_dir.mkdir(parents=True, exist_ok=True)
+        # Use the actual run name so filesystem case/Unicode aliases contend on
+        # the same inode, just as the corresponding result filename does.
+        self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
+        self._run_identity = identity
 
     def _reset_cross_sample_state(self, shared_session):
         """Recreate harness-native state before the first sample of a new task."""
@@ -407,13 +432,15 @@ class Runner:
 
     def setup(self) -> None:
         """Resolve and instantiate all components from their registries."""
-        _validate_stateful_run_policy(self.config)
-        stabilize_gateway_token(self.config)
-        from alphadiana.engine.components import register_builtin_components
-
-        register_builtin_components()
-
+        self.acquire_run()
+        self._components_torn_down = False
         try:
+            _validate_stateful_run_policy(self.config)
+            stabilize_gateway_token(self.config)
+            from alphadiana.engine.components import register_builtin_components
+
+            register_builtin_components()
+
             # Resolve and instantiate benchmark.
             benchmark_cls = BenchmarkRegistry.get(self.config.benchmark_name)
             self.benchmark = benchmark_cls()
@@ -448,25 +475,24 @@ class Runner:
                 metric = metric_cls()
                 metric.setup(dict(metric_spec.get("config", {}) or {}))
                 self.metrics.append(metric)
-        except Exception:
+            # Result initialization also belongs to the owned setup boundary.
+            self.result_store = ResultStore(
+                output_dir=self.config.output_dir,
+                run_id=self.config.run_id,
+                run_metadata={
+                    "run_id": self.config.run_id,
+                    "agent_name": self.config.agent_name,
+                    "agent_version": self.config.agent_version,
+                    "benchmark_name": self.config.benchmark_name,
+                    "scorer_name": self.config.scorer_name,
+                    "num_samples": getattr(self.config, "num_samples", 1),
+                    "metric_names": [metric.name for metric in self.metrics],
+                },
+            )
+            self.report_generator = ReportGenerator()
+        except BaseException:
             self.teardown()
             raise
-
-        # Initialize result store and report generator.
-        self.result_store = ResultStore(
-            output_dir=self.config.output_dir,
-            run_id=self.config.run_id,
-            run_metadata={
-                "run_id": self.config.run_id,
-                "agent_name": self.config.agent_name,
-                "agent_version": self.config.agent_version,
-                "benchmark_name": self.config.benchmark_name,
-                "scorer_name": self.config.scorer_name,
-                "num_samples": getattr(self.config, "num_samples", 1),
-                "metric_names": [metric.name for metric in self.metrics],
-            },
-        )
-        self.report_generator = ReportGenerator()
 
         # Setup logging with run_id context.
         logging.basicConfig(
@@ -482,6 +508,7 @@ class Runner:
         assert self.scorer is not None, "Call setup() before run()"
         assert self.result_store is not None, "Call setup() before run()"
         assert self.report_generator is not None, "Call setup() before run()"
+        self.acquire_run()
 
         # Load tasks from benchmark.
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
@@ -1250,6 +1277,17 @@ class Runner:
 
     def teardown(self) -> None:
         """Cleanup agent, scorer and sandbox resources."""
+        try:
+            self._teardown_components()
+        finally:
+            if self._run_lease is not None:
+                self._run_lease.close()
+                self._run_lease = None
+                self._run_identity = None
+
+    def _teardown_components(self) -> None:
+        if self._components_torn_down:
+            return
         if self.agent is not None:
             try:
                 self.agent.teardown()
@@ -1266,4 +1304,5 @@ class Runner:
                 self.sandbox.teardown()
             except Exception as exc:
                 logger.warning("Sandbox teardown error: %s", exc)
+        self._components_torn_down = True
         logger.info("Teardown complete for run %s", self.config.run_id)
