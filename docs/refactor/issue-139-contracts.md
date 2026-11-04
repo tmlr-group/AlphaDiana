@@ -102,13 +102,13 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | Stage | Current status and next exit evidence |
 | --- | --- |
 | S1 | Active: baseline, selected checks and owner inventory recorded; complete installed/client/resource inventory continues |
-| S2 | Active: capture and run/service ownership contracts tested; interrupted-attempt recovery and the installed external-adapter profile remain required |
+| S2 | Capture, run/service ownership and uncertain-attempt refusal contracts tested; final installed external-adapter and consumer qualification remain required |
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
-| S4 | Pending catalog producer/consumer/hash audit |
-| S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
+| S4 | [Catalog authority audit](issue-139-catalog-authority.md) and canonical runtime reads implemented; generated legacy views retain exact bytes and full task projections. Installed resource qualification remains required |
+| S5 | Narrow public capture producer, [native configuration/invocation/evidence ownership](issue-139-native-ownership.md), and [capture/transport/batch decomposition](issue-139-capture-ownership.md) implemented and tested; fresh installed producer/consumer and selected runtime qualification remain pending |
 | S6 | Run/service ownership, durable admission, atomic replacement and attempt/result authority repairs tested; evaluation service and [workflows](issue-139-workflow-ownership.md) mechanically relocated, deployment dispatch placed under its owned worker. Installed client qualification remains open; uncertain recovery stays explicitly refused |
-| S7 | Pending frozen historical result/score/analysis cases across the new owners |
-| S8 | Pending installed package/resource/client and example acceptance |
+| S7 | [Frozen historical result cases](issue-139-result-compatibility.md), rescore/persistence and analysis checks passed; final installed combination remains required |
+| S8 | Canonical ownership/navigation and approved offline foundation pins updated; real offline installer contracts passed. Final installed package/resource/client and example acceptance remain required |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
 | S10 | Pending S9 and separately authorized applicable server acceptance |
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from alphadiana.harness._internal.training import TrainingCapture
+    from alphadiana.harness._internal.capture_records import TrainingCapture
 
 NATIVE_CAPTURE_API_VERSION = 1
 
@@ -19,7 +19,7 @@ __all__ = ["NATIVE_CAPTURE_API_VERSION", "TrainingCapture"]
 
 def __getattr__(name: str):
     if name == "TrainingCapture":
-        from alphadiana.harness._internal.training import TrainingCapture
+        from alphadiana.harness._internal.capture_records import TrainingCapture
 
         return TrainingCapture
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
