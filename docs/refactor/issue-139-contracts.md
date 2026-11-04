@@ -10,7 +10,7 @@ The starting Diana main is `5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b`. The isola
 | --- | --- | --- |
 | `api.py`: `ad.agent`, `ad.dataset`, `ad.runner`, `ad.analyzer`; direct applications | Public facade remains; evaluation orchestration moves to `workflows` | Existing custom component/score/resume and source-independent installed examples |
 | `engine/runner.py`, `batch_runner.py`, `task_dispatcher.py`, `rollout_campaign.py`, config and component wiring | One canonical workflow implementation; supported `engine.*` forwards remain | Ordering, cardinality, scorer validity, checkpoint and stateful-memory refusals; private patch targets reviewed |
-| `dashboard/api.py` version 1; `dashboard/backend/{service,job_manager,analysis_jobs,data_loader,models}.py` | `evaluation_service`; public dashboard API remains until consumers migrate | Core GUI create/cancel/reopen/analyze; legacy defaults and explicit path overrides |
+| `dashboard/api.py` version 1; former `dashboard/backend/{service,job_manager,analysis_jobs,data_loader,models,sandbox_manager}.py` | Canonical `evaluation_service` implementations with exact legacy module aliases; public dashboard API remains | Mechanical mapping, aliases and host service/analysis checks passed; fresh installed Core GUI acceptance remains required |
 | `command_api.py` version 1; `engine/campaign_api.py` version 1; `engine/single_rollout.py` | Diana operations remain, Core owns parsing/presentation | Core CLI evaluation commands, campaign and single-rollout installed calls |
 | `harness/native.py` version 1 | Keep native cleanup/config/tree operations unchanged | Existing public native validation and owned process/container cleanup tests |
 | `harness/_internal/training.py` capture records and Pi/DeepSeek producer | Narrow public capture port below, then responsibility-based internal decomposition | Real canonical capture production and wire round trips; no trainer/scorer import |
@@ -78,7 +78,7 @@ The preflight inventory found local `llama-b11960` and Qwen2.5-0.5B-Instruct Q4_
 
 The separate affected `pi-harbor-native` lane requires Harbor, Linux-compatible Node/Pi, task image and actual adapter/model execution. The prior [Harbor snapshot/replay oracle](../validation/harbor-snapshot-replay.md) is useful but not Pi-Harbor acceptance. Do not provision a full Terminal-Bench campaign for this small external adapter slice. Mac-hosted Docker remains Linux container execution, not native Darwin isolation.
 
-The separately reviewed [run ownership repair](issue-139-run-ownership.md), [committed-result boundary](issue-139-result-authority.md), [service ownership/admission repair](issue-139-service-ownership.md), [atomic resume replacement](issue-139-resume-admission.md), and [uncertain-attempt/redo boundary](issue-139-attempt-authority.md) close their measured baseline defects. Unknown tracked attempts now refuse replay rather than claiming recovery; sandbox dispatch before job admission remains open. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
+The separately reviewed [run ownership repair](issue-139-run-ownership.md), [committed-result boundary](issue-139-result-authority.md), [service ownership/admission repair](issue-139-service-ownership.md), [atomic resume replacement](issue-139-resume-admission.md), and [uncertain-attempt/redo boundary](issue-139-attempt-authority.md) close their measured baseline defects. Unknown tracked attempts now refuse replay rather than claiming recovery; sandbox dispatch before job admission remains open. The subsequent [evaluation service move](issue-139-evaluation-service.md) changes ownership only and preserves those boundaries. The [capture producer slice](../harnesses/native-capture-api.md) is implemented; consumer activation still requires an exact artifact and Hebe anchor.
 
 ## Validation sequence and progress
 
@@ -106,7 +106,7 @@ Use canonical Core `package_combination.py validate` and `export` with a new can
 | S3 | Core FileLease consumer and real-process contention tests implemented; other shared mechanisms remain inventoried |
 | S4 | Pending catalog producer/consumer/hash audit |
 | S5 | Narrow public capture producer slice implemented and tested; broad harness decomposition pending |
-| S6 | Run/service ownership, durable admission, atomic historical-job replacement and committed-result/derived-view repairs tested; unknown-attempt recovery and sandbox dispatch admission remain open before moves |
+| S6 | Run/service ownership, durable admission, atomic replacement and attempt/result authority repairs tested; evaluation service mechanically relocated. Sandbox dispatch admission and workflow relocation remain open; uncertain recovery stays explicitly refused |
 | S7 | Pending frozen historical result/score/analysis cases across the new owners |
 | S8 | Pending installed package/resource/client and example acceptance |
 | S9 | Pending complete applicable Mac matrix and real selected profiles |
