@@ -361,7 +361,7 @@ def child(mode, options, output):
 
 
 def compare(options, output):
-    from alphacore.execution import run_process_group
+    from alphacore.execution.owned_process import run_process_group
 
     output.mkdir(parents=True, exist_ok=False)
     installed_identity()
