@@ -1,0 +1,78 @@
+{
+  "status": "bounded_source_repair_validated_after_review_correction",
+  "runtime_parent": "75c65ef7a1e6f6b5fdd9b7facecf624cec155989",
+  "python": "3.13.18",
+  "core_source": "8a6ce33eec07aa9a9f8ae3419cefe824446bb51f",
+  "core_wheel_sha256": "b66bc22be3ac7e0e19b61393b62b1adc1a6942b1415a15977aae419783ac1f5b",
+  "evidence": [
+    {
+      "path": ".refactor/evidence/diana-139/writer-admission-baseline/report.json",
+      "sha256": "459f28e882a823b7a63980d78df145604e0b9832b158114e385dbaac2b2acb88"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T105129342977Z-run-ownership-first-py313/result.json",
+      "sha256": "22ea5ddaba55c5fc04021081b633efebd09fda480372b8b1a147d7baffb4c430"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T105236613386Z-run-ownership-focused-py313/result.json",
+      "sha256": "81b255233cfaf0625fafc9d13fe15e99bae796fc83d57d40cc7757b90089aa5f"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T105535299257Z-run-ownership-final-base-py313/result.json",
+      "sha256": "b9dca0c27e733e750e668ad28f219bab8c91a8f476bfeacfda6978e8e6425c50"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T105807148866Z-run-ownership-final-contracts-py313/result.json",
+      "sha256": "9af6dac2a7da192185eec48f1a0b589a5b576fd75acc3b75f317914dd65a4584"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/old-writer-negative/report.json",
+      "sha256": "5e24d27b8fe205fa4b1def8e8a4603ab7cf0076ab2adc8ea67ba44d52f0c2159"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/lease-dev-preparation-host/report.json",
+      "sha256": "bf74999c14b1bcb01a3c17f49418a4f4d443c31b42b3e2549cdfaaf7cf4344a1"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T110425349339Z-closed-owner-and-path-py313/result.json",
+      "sha256": "95416eb27d8d46f115e7dcbe35e8399f4189ec14582691fbc2360ad7ea4754f9"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T110634609011Z-run-ownership-reviewed-final-py313/result.json",
+      "sha256": "3a3b0752ad60298d84fcaa0240366d9b9e01f9a4bd93a9846b0d8dcb5a94d550"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/closed-owner-negative-final/report.json",
+      "sha256": "d3439456d21601b147a903fa6cde8d040b9a8d84e4a920a0e1420f2a9ff8f090"
+    }
+  ],
+  "source_files": {
+    "alphadiana/engine/runner.py": "73ae78da76d793dafe0e52cf5622683042cf9c06abc80419ded8423e2706c81d",
+    "alphadiana/dashboard/backend/job_manager.py": "20b5f6496f5841b3ff8c23927bfbbfdf60b3de33c84877a8e6d9ef12d2f01243",
+    "tests/engine/test_run_ownership.py": "1cf99ca8fee1ede5b56d6ff723dde986ef258e13f5ea957a6c84d61f05b159d6"
+  },
+  "remaining": [
+    "Fresh installed Python 3.10/3.13 full matrix and five app-profile cases",
+    "Durable uncertain-attempt recovery and service-directory mutation authority",
+    "External installed adapter and actual local endpoint profile"
+  ],
+  "independent_review": {
+    "reviewer": "hebe_audit",
+    "scope": "Read-only full runtime delta, tests and normalized service path follow-up",
+    "finding_count": 0,
+    "independent_execution": false
+  },
+  "review_correction_parent": "7717bfb6d483a7f28d3f97cd2b052a0bf165c30b",
+  "latest_checks": {
+    "selected_passed": 65,
+    "failed": 0,
+    "skipped": 0,
+    "app_profile_deselected": 5,
+    "ownership_cases": 14,
+    "prior_runtime_negative_failed": 4
+  },
+  "review_correction": [
+    "Terminal teardown refuses run/setup/acquire instead of reacquiring with torn-down components",
+    "Freeze canonical output_dir for service redo using the existing ResultStore expansion semantics"
+  ]
+}
