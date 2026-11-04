@@ -236,7 +236,9 @@ Native model networking reads the connected Podman server version before
 creating the task workspace or container: positive majors below 6 retain
 `slirp4netns:allow_host_loopback=true`, and major 6 uses isolated `pasta`.
 Unreadable, failed, zero or future-major version detection refuses before
-dispatch. The client version does not override the remote server version.
+dispatch. The client version does not override the remote server version. The query is
+bounded by the remaining task deadline; expiration refuses before workspace or
+container creation.
 Local model services can use `host.containers.internal`; response runtime
 metadata records the actual selected `podman_network`. Explicit measurement
 transport policies remain unchanged, with `pasta` additionally available via

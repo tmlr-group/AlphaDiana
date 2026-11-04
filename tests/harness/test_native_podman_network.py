@@ -132,7 +132,7 @@ def test_measurement_explicit_transport_is_preserved(network):
         == network
     )
     transport = _ModelTransport(network)
-    assert transport.native_model_network() == network
+    assert transport.host_loopback_network() == network
     captured = []
 
     def execute(argv, **kwargs):
@@ -207,3 +207,58 @@ def test_measurement_replaces_default_transport_before_version_admission(
     created = next(call for call in calls if call[1] == "create")
     assert created[created.index("--network") + 1] == network
     assert not any(call[1:] == ["info", "--format=json"] for call in calls)
+
+
+@pytest.mark.parametrize("spent", [0.25, 1.0])
+def test_network_preflight_uses_task_budget_and_refuses_late_result(monkeypatch, spent):
+    clock = [100.0]
+    cli, calls = runtime('{"version":{"Version":"6.0.2"}}')
+    original = cli._runner
+    timeouts = []
+
+    def execute(argv, **kwargs):
+        if argv[1:] == ["info", "--format=json"]:
+            timeouts.append(kwargs["timeout"])
+            clock[0] += spent
+        return original(argv, **kwargs)
+
+    cli._runner = execute
+    monkeypatch.setattr(native_invocation, "PodmanCLI", lambda: cli)
+    monkeypatch.setattr(native_invocation.time, "monotonic", lambda: clock[0])
+    agent = PiAgent()
+    agent.setup({**CONFIG, "timeout": 1})
+    try:
+        if spent == 1:
+            with pytest.raises(TimeoutError, match="during network preflight"):
+                agent.solve(BenchmarkTask("late", "public", "private"))
+            assert not any(call[1] in {"create", "start"} for call in calls)
+        else:
+            assert (
+                agent.solve(BenchmarkTask("bound", "public", "private")).answer
+                == "done"
+            )
+        assert timeouts == [1.0]
+        assert agent._containers == set()
+    finally:
+        agent.teardown()
+
+
+def test_expired_task_refuses_before_network_probe_or_workspace(monkeypatch):
+    cli, calls = runtime('{"version":{"Version":"6.0.2"}}')
+    monkeypatch.setattr(native_invocation, "PodmanCLI", lambda: cli)
+    agent = PiAgent()
+    agent.setup({**CONFIG, "timeout": 1})
+    calls.clear()
+    times = iter([100.0, 101.0])
+    monkeypatch.setattr(native_invocation.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(
+        native_invocation.tempfile,
+        "TemporaryDirectory",
+        lambda **kwargs: pytest.fail("workspace created"),
+    )
+    try:
+        with pytest.raises(TimeoutError, match="before network preflight"):
+            agent.solve(BenchmarkTask("expired", "public", "private"))
+        assert calls == [] and agent._containers == set()
+    finally:
+        agent.teardown()

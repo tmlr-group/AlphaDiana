@@ -90,6 +90,9 @@ class Runtime:
     def rootless(self):
         return True
 
+    def host_loopback_network(self, *, timeout=None):
+        return "slirp4netns:allow_host_loopback=true"
+
     def image_exists(self, image):
         return True
 

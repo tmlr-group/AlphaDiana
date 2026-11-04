@@ -6,7 +6,7 @@ because the engine removed `slirp4netns`. The preserved diagnostic records the
 server refusal. This is a semantic compatibility repair after the ownership
 moves, not evidence that those moves changed the native request protocol.
 
-`PodmanCLI.native_model_network()` reads the connected server's `info` JSON.
+`PodmanCLI.host_loopback_network()` reads the connected server's `info` JSON.
 Positive server majors below 6 retain the existing
 `slirp4netns:allow_host_loopback=true` behavior; major 6 uses `pasta`. Unreadable,
 failed, zero or future-major version detection refuses before container creation.
@@ -54,3 +54,35 @@ structural wheel. This runtime repair requires a new exact candidate, focused
 installed checks, native/measurement execution, and the final
 combination gates before Mac acceptance. No Linux GPU or paid-model claim is
 made here.
+
+## Task containers and final bounded gate
+
+The shared selector is named `host_loopback_network()` because task-container
+startup and native model transport now use the same Podman mechanism.
+TerminalBench/verifier replay chooses that default only when `podman_network`
+is absent. Explicit `none`, `host`, `pasta`, slirp, empty-string and null values
+retain their prior meaning; Docker never queries this Podman selector. Unknown
+or failed default detection occurs before container launch and does not enter
+the container-start retry loop.
+
+Native solve forwards its remaining task budget to the version query and refuses
+an already expired budget or a late query result before creating a workspace or
+container. Explicit measurement transport still bypasses default detection.
+The final focused Mac host gate passed **112 tests, zero failures or skips**
+(`20261104T152537136072Z-podman6-final-deadline-host313`, unchanged fingerprint
+`aca1b34ef34dfac0e11f1e3c60c24712c43d1a247b4d46224ce4d0c72525b66f`).
+The extra tests cover omitted versus explicit task-container policy, unchanged
+Docker command construction, deadline forwarding, no-effect expired admission,
+and existing bridge/persistence/HTTP capture regressions. One new Docker fixture
+initially expected only the run command; the unchanged production path also
+executes its log-directory creation command. The corrected assertion retains
+both calls and the failed receipt.
+
+Required remaining real checks for this repair are the native-image lane, the
+Linux process/Pi lane inside the Mac VM, two rootless lifecycle cases, nine
+measurement cases and one Podman verifier replay. An unavailable ZeroClaw image
+is an unselected optional prerequisite, not a new mandatory Rust build. The
+existing Harbor hook/replay proof retains exact hook, replay and test bytes;
+this patch changes only the Podman default branch. Historical exported-math
+Docker evidence remains labelled with its original revision. Neither historical
+receipt is relabelled as execution against this new wheel.
