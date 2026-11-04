@@ -599,6 +599,9 @@ def test_native_pi_agent_routes_real_container_requests_through_capture_proxy(
         def rootless(self):
             return True
 
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
+
         def image_exists(self, value):
             return value == image
 

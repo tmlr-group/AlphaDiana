@@ -96,6 +96,9 @@ def test_public_task_stdin_and_container_contract(monkeypatch, agent_class):
         def rootless(self):
             return True
 
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
+
         def image_exists(self, image):
             return image == IMAGE
 
@@ -151,6 +154,9 @@ def test_runtime_failure_is_not_scored_and_removes_container(monkeypatch):
         def rootless(self):
             return True
 
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
+
         def image_exists(self, image):
             return True
 
@@ -182,6 +188,9 @@ def test_cleanup_is_scoped():
         def rootless(self):
             return True
 
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
+
         def list_ids(self, *, labels):
             calls.append(labels)
             return ["owned"]
@@ -202,6 +211,9 @@ def test_interrupted_solve_cleans_container_and_propagates(monkeypatch, agent_cl
     class Runtime:
         def rootless(self):
             return True
+
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
 
         def image_exists(self, image):
             return True
@@ -238,6 +250,9 @@ def test_teardown_does_not_remove_sibling_samples(monkeypatch):
 
         def rootless(self):
             return True
+
+        def native_model_network(self):
+            return "slirp4netns:allow_host_loopback=true"
 
         def image_exists(self, image):
             return True
