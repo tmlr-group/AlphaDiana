@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from alphadiana.scorer.answers import extract_answer_candidate, extract_boxed
 from alphadiana.harness.attachments import iter_binary_attachments, write_attachments
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
+from alphadiana.workflows.config.experiment_config import resolve_agent_setting
 from alphadiana.engine.container_runtime import (
     PodmanAgentRuntime,
     PodmanAgentSpec,
@@ -42,7 +42,7 @@ from alphadiana.harness.proxies.preservation import (
     build_event_trajectories,
     build_runtime_trace_summary,
 )
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.workflows.components import AgentRegistry
 
 logger = logging.getLogger(__name__)
 

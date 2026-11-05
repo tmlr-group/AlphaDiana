@@ -124,8 +124,10 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
         assert client.get("/api/jobs").json()[0]["job_id"] == job_id
 
     assert observed == [("layout-smoke", "direct_llm", "aime")]
+    manager.close()
     restored = JobManager(str(results), str(tmp_path / "configs"))
     assert restored.get_job(job_id).status == "completed"
+    restored.close()
     for log in manager._job_logs.values():
         log.close()
 

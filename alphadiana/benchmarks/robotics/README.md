@@ -13,8 +13,13 @@ reset observation.
 
 ## Sources and licensing
 
-The two JSONL catalogs are copied from AlphaApollo `main`, retrieved on
-2026-10-22:
+The two JSONL catalogs were originally copied from AlphaApollo `main`, retrieved
+on 2026-10-22. Their canonical producer and packaged authority now live under
+`alphadiana/data_preprocess/robotics/snapshots`, with the existing upstream
+revision/digest sidecars. `benchmark.py` reads those resources without importing
+preparation or simulator code. The two files in this directory remain generated,
+byte-identical compatibility views for existing resource readers; they are not
+independently editable task definitions. Historical source links:
 
 - [LIBERO-Pro catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
 - [RoboCasa365 target50 catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
@@ -24,6 +29,24 @@ The two JSONL catalogs are copied from AlphaApollo `main`, retrieved on
 Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
 tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
 18 atomic seen, 16 composite seen, and 16 composite unseen tasks.
+
+After regenerating canonical snapshots through their existing pinned-source
+producers, refresh or check the compatibility views explicitly from the source
+checkout:
+
+```python
+from pathlib import Path
+from alphadiana.benchmarks.robotics._catalogs import sync_legacy_views
+
+views = Path("alphadiana/benchmarks/robotics")
+sync_legacy_views(views)  # Writes only the two named compatibility catalogs.
+sync_legacy_views(views, check=True)
+```
+
+Tests compare both packaged paths and freeze complete benchmark/public task
+projections. No symlinks or new build hooks are required. `liberopro_assets.jsonl`,
+the standard LIBERO catalog and the issue-613 RoboCasa snapshot have different
+roles or identities and remain separate.
 
 `liberopro_assets.jsonl` gives each LIBERO-Pro catalog task the SHA-256 of the
 BDDL and initial-state file that LIBERO-Pro `13613f0c` loads from the published

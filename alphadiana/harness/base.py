@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from alphadiana.benchmarks.base import BenchmarkTask
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 @dataclass
