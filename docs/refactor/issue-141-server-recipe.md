@@ -70,7 +70,11 @@ Use a new private evidence directory and an absolute JSON profile:
 }
 ```
 
-The runtime record must contain the independently admitted source/wheel, model,
+The runtime record must include top-level `api_base` and `model` strings exactly
+matching the profile. The actual-model port must be explicitly admitted as 19641
+or 19642; the script never chooses another port automatically. Selecting 19642
+requires its own independent admission, not permission to bypass an occupied
+19641 listener. The runtime record must also contain the admitted source/wheel, model,
 GPU UUID, serving engine/version, tokenizer/template/parser and launch-budget
 identities. The recipe records its hash; it does not treat the existence of JSON
 as GPU/model approval. If the endpoint requires a key, set the explicit

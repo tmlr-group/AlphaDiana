@@ -45,6 +45,7 @@ def profile(value):
         url.scheme != "http"
         or url.hostname != "127.0.0.1"
         or url.port is None
+        or url.port == 0
         or url.path != "/v1"
         or url.query
         or url.fragment
@@ -54,14 +55,24 @@ def profile(value):
         raise ValueError("An explicit loopback HTTP /v1 endpoint is required")
     if value["evidence_kind"] not in {"actual-model", "protocol-fixture"}:
         raise ValueError("Declare actual-model or protocol-fixture evidence")
-    if value["evidence_kind"] == "actual-model" and url.port != 19641:
-        raise ValueError("The admitted actual-model endpoint must use port 19641")
+    if value["evidence_kind"] == "actual-model" and url.port not in {19641, 19642}:
+        raise ValueError(
+            "The admitted actual-model endpoint must use port 19641 or 19642"
+        )
     if not isinstance(value["model"], str) or not value["model"].strip():
         raise ValueError("An exact served model identity is required")
     record = Path(value["runtime_record"])
     if not record.is_absolute() or not record.is_file():
         raise ValueError("An absolute existing runtime admission record is required")
-    json.loads(record.read_text())
+    runtime = json.loads(record.read_text())
+    if value["evidence_kind"] == "actual-model" and (
+        not isinstance(runtime, dict)
+        or runtime.get("api_base") != value["api_base"]
+        or runtime.get("model") != value["model"]
+    ):
+        raise ValueError(
+            "Actual endpoint and model must match the runtime admission record"
+        )
     return dict(value)
 
 
