@@ -14,7 +14,7 @@ native evidence, composition and repository navigation moves.
 | `workflows.components` | Capability registries and `workflows.setup.components` | Old workflow/engine modules remain exact aliases; shared state |
 | `workflows.observations` | `measurement.observations` | Both workflow and engine aliases retained |
 | `scripts/setup`, `installation.sh` | `install/setup`, `install/develop.sh` | Old entries forward; state and activation paths retained |
-| `configs/{macro_runs,micro_runs,robotics}` | `configs/experiments/` | Relative symlinks preserve exact historical config bytes |
+| `configs/{macro_runs,micro_runs,robotics}` | `configs/experiments/` | Regular-file compatibility snapshots preserve exact historical YAML bytes; contract tests enforce equality |
 | `tests/<domain>` | `tests/unit/<domain>` | Imports/relative paths updated; no duplicated discovery |
 
 The [machine-readable manifest](issue-139-final-layout.json) records individual
