@@ -37,5 +37,6 @@ class _Registry(Generic[T]):
         return decorate
 
 
-# Preserve established trusted pickle/reflection lookup through the setup facade.
-_Registry.__module__ = "alphadiana.workflows.components"
+
+# Historical workflow/engine pickle globals still resolve through setup re-exports.
+# Canonical reflection uses this existing capability module without importing workflows.

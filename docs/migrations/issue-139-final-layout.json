@@ -7,7 +7,7 @@
       "from": "alphadiana/harness/apollo.py",
       "to": "alphadiana/integrations/apollo/adapter.py",
       "before_sha256": "aaff2b9d0c9d067b2076639b5113de818e69fc910b6f9b32be115ab83822eb6a",
-      "after_sha256": "d6e95661185374592c25239ea09bf960b3d58ec3f9d0641c4a983d40acc6242c",
+      "after_sha256": "249a5b20a4384a9bc842ff258c2923593baea02079e566480e2ec2e677eb7ef6",
       "preserved_definition_module": "alphadiana.harness.apollo",
       "definitions": [
         "ApolloExecutionError",
@@ -20,7 +20,7 @@
       "from": "alphadiana/harness/_internal/capture_records.py",
       "to": "alphadiana/harness/capture/records.py",
       "before_sha256": "95528458b91b0ec91a316db248fd1ca51798df7510e0832005a9ab5e8258dc9e",
-      "after_sha256": "1ea059b4cb1677055bb2e09809a0bc2725d8254275e9bb197a6e0099b9187e95",
+      "after_sha256": "2d133b776d9747d3b356c434a150fe34a5d7aa2ce31f4a9ea9c1fb0dd9564468",
       "preserved_definition_module": "alphadiana.harness._internal.capture_records",
       "definitions": [
         "_nonempty",
@@ -43,7 +43,7 @@
       "from": "alphadiana/harness/_internal/capture_endpoint.py",
       "to": "alphadiana/harness/capture/endpoint.py",
       "before_sha256": "70bd793ef1411e5fc091df9cb6f9ef9e4ec4a6d7056b94a8fc83a472887198b9",
-      "after_sha256": "3fe867cb5b247a1591d9c2aada8dc577940485404fab6a6f32f492259b82efa8",
+      "after_sha256": "f61dfe627daf0cc48dfb0b567397ff35a3ae3819d6d480d70b6a8cb0e4881dee",
       "preserved_definition_module": "alphadiana.harness._internal.capture_endpoint",
       "definitions": [
         "_completion_url",
@@ -57,7 +57,7 @@
       "from": "alphadiana/harness/_internal/native_capture.py",
       "to": "alphadiana/harness/capture/producer.py",
       "before_sha256": "b95ee81b3d24d7b96443c79d29eca75475c5a94eaabb8e68fabc6b31bf583f17",
-      "after_sha256": "7e52448a522064bf94d6a7a508e31f96a6688667f4f6d3fc5d246a27152c027d",
+      "after_sha256": "cde376edbc944df5e7bdf60809f15d320f6ce22c8fc3d2d726ebbc66bb7e9fdb",
       "preserved_definition_module": "alphadiana.harness._internal.native_capture",
       "definitions": [
         "_tool_identity",
@@ -70,7 +70,7 @@
       "from": "alphadiana/harness/_internal/training_batches.py",
       "to": "alphadiana/harness/capture/legacy_batches.py",
       "before_sha256": "7496279ae0fa6d48da17963de5cbcb0c5a3429ec51439ca0fa8a679aa7665822",
-      "after_sha256": "96330c3441214055d1f832d095a63b878afbceaa61cd3088bc6ab71557ebc674",
+      "after_sha256": "402dba8b329bd5588dfc208736c4b59e55e4b1a7adb9cdff8451f781f08e6687",
       "preserved_definition_module": "alphadiana.harness._internal.training_batches",
       "definitions": [
         "TrainingSample",
@@ -86,7 +86,7 @@
       "from": "alphadiana/harness/_internal/native_configuration.py",
       "to": "alphadiana/harness/_native/configuration.py",
       "before_sha256": "c31138a01f9b6c023e62787c37a44f142e44f724a4b2725f60676a42bdf5d7cb",
-      "after_sha256": "6e1bcd0b78acaa461c89374d67e1b114a7fee2c1029decac49ef61c0431a086c",
+      "after_sha256": "c04d5cce6c9aef9643e97d737547c76f260a698a9e91e42379e236c5bf39379b",
       "preserved_definition_module": "alphadiana.harness._internal.native_configuration",
       "definitions": [
         "relative_file",
@@ -99,7 +99,7 @@
       "from": "alphadiana/harness/_internal/native_invocation.py",
       "to": "alphadiana/harness/_native/invocation.py",
       "before_sha256": "8b30f4c58e6442a992923e9b3a5da75ce69e881dc50f53d9bd40c379c2d60819",
-      "after_sha256": "591ce527c3e4114bd10eadbd155e4e8f309465dbac05dfce8c7defae382302c9",
+      "after_sha256": "2abd01e89a08510018d10a11be5222abfd18766d915fd42dd310b7c93a2a2c87",
       "preserved_definition_module": "alphadiana.harness._internal.native_invocation",
       "definitions": [
         "remove_container",
@@ -113,7 +113,7 @@
       "from": "alphadiana/harness/_internal/native_evidence.py",
       "to": "alphadiana/harness/_native/evidence.py",
       "before_sha256": "9a125688eae25d9b34ffd84b14eb2700a56118aa1f3bacb631a74f99c3c9ae0d",
-      "after_sha256": "aafb2e50e0330b2ed380b7f853e6082754ba6b16113c7aa937ba2fb6347c7d23",
+      "after_sha256": "6b85328a5a7e08a9720689024efad15d2f8d8b1ae593438f0223ab68f134bf65",
       "preserved_definition_module": "alphadiana.harness._internal.native_evidence",
       "definitions": [
         "_partial_response"
@@ -123,7 +123,7 @@
       "from": "alphadiana/harness/_internal/native_process.py",
       "to": "alphadiana/harness/_native/process.py",
       "before_sha256": "45f898173c70f6175d6aa3bca511758b3ec24f985b5f5416aa6c4fa7fc537195",
-      "after_sha256": "15cedd9c1184a1966a459a640b400141f9452f1fc833214902d329162b9ecd07",
+      "after_sha256": "67a677d1b931a65fae787aa2ce72032b9dc6ae5181a5f169af07ccde7209f909",
       "preserved_definition_module": "alphadiana.harness._internal.native_process",
       "definitions": [
         "_process_api",
@@ -141,7 +141,7 @@
       "from": "alphadiana/harness/_internal/container_agent_runtime.py",
       "to": "alphadiana/harness/_native/container_runtime.py",
       "before_sha256": "7ecbe2e3dcd17c1d6f7fded17b7dcb9b8e09820d756ac90fa3d1b8d77f82e13f",
-      "after_sha256": "ade2b35a87eb116b355bf0cf5c514c0ea2019f877e8f1083b4c4ea2797940030",
+      "after_sha256": "72103312108dfc35f0b9dda7bdea2aac10c1429ff25831ba8d9617cc4228f90c",
       "preserved_definition_module": "alphadiana.harness._internal.container_agent_runtime",
       "definitions": [
         "_safe_fragment",
@@ -159,7 +159,7 @@
       "from": "alphadiana/workflows/observations.py",
       "to": "alphadiana/measurement/observations.py",
       "before_sha256": "f9a6d11b88328517c7ae80a9f6e751178ef2a4d716525c01f0547f865a110f34",
-      "after_sha256": "c90c9dbc7e3faec47f3a7deb1dc60fa8e04e3e5775ffb3d81ca2f118f1a1ffb0"
+      "after_sha256": "56fa5623494ecc4ea2dfc82180ce4cc70376a3c30acaddae09d908180e4098f0"
     },
     {
       "from": "alphadiana/workflows/components.py",
@@ -4259,7 +4259,7 @@
   },
   "parameterized_collection": {
     "before_count": 2466,
-    "after_count": 2487,
+    "after_count": 2489,
     "preserved_count": 2466,
     "added": [
       "tests/contracts/test_repository_layout.py::test_historical_config_path_is_same_content[macro_runs]",
@@ -4267,8 +4267,10 @@
       "tests/contracts/test_repository_layout.py::test_historical_config_path_is_same_content[robotics]",
       "tests/contracts/test_repository_layout.py::test_native_bridge_is_available_from_installed_owner",
       "tests/contracts/test_repository_layout.py::test_public_example_runs_real_scoring_and_resume",
+      "tests/contracts/test_structure_owners.py::test_cold_capability_registry_reflection_keeps_historical_pickle_reads",
       "tests/contracts/test_structure_owners.py::test_cold_optional_adapter_and_facade_imports[False]",
       "tests/contracts/test_structure_owners.py::test_cold_optional_adapter_and_facade_imports[True]",
+      "tests/contracts/test_structure_owners.py::test_cold_public_capture_reflection_and_type_hints",
       "tests/contracts/test_structure_owners.py::test_legacy_pickle_names_and_public_capture_are_unchanged",
       "tests/contracts/test_structure_owners.py::test_old_module_is_same_object_as_canonical_owner[alphadiana.harness._internal.capture_endpoint-alphadiana.harness.capture.endpoint]",
       "tests/contracts/test_structure_owners.py::test_old_module_is_same_object_as_canonical_owner[alphadiana.harness._internal.capture_records-alphadiana.harness.capture.records]",
@@ -4292,7 +4294,9 @@
       "tests/unit/harness/test_capture_ownership.py::test_legacy_records_and_historical_pickle_globals_keep_exact_owner[alphadiana.harness._internal.training_batches-TrainingSample TrainingBatch TrainingCollectionError NativeTrainingCollector]": "tests/unit/harness/test_capture_ownership.py::test_legacy_records_and_historical_pickle_globals_keep_exact_owner[alphadiana.harness.capture.legacy_batches-TrainingSample TrainingBatch TrainingCollectionError NativeTrainingCollector]"
     },
     "before_sha256": "6168a39c05ae5b501c2aeaf66536ac8e7f40cbb30d0a9b52c795aa42b480fa3c",
-    "after_sha256": "859218400d93bf44aad03f3d45df034bbfdaed71e237d6c217a2c775850f2ec6"
+    "after_sha256": "11020e986aba0f5a0df8455d2ecd7ad51cedd4294fe48d2daca55a5894db3681"
   },
-  "validation_scope": "New Mac candidate qualification required. Historical Linux results remain bound to their original sources; deferred profiles are unchanged."
+  "validation_scope": "New Mac candidate qualification required. Historical Linux results remain bound to their original sources; deferred profiles are unchanged.",
+  "registry_reflection_compatibility": "Capability registries use their existing canonical domain modules for cold reflection and new pickles. Historical workflow/engine pickle globals still resolve through setup re-exports, without adding upward workflow imports to capability registration.",
+  "cold_module_aliases": "One-to-one moved owners register their historical sys.modules name and parent attribute during canonical import, preserving inspect and type-hint lookup before a facade is imported."
 }

@@ -28,3 +28,10 @@ Result schemas, capture sidecars, command IDs, scoring policy, registration keys
 wire messages and native lifecycle behavior remain unchanged. Definitions moved
 between modules retain their previous `__module__` paths where existing pickles
 or reflection can resolve them through the compatibility aliases.
+
+Cold imports register the historical module for one-to-one native/capture moves,
+so `inspect.getfile` and `typing.get_type_hints` resolve before an old facade is
+explicitly imported. Capability registries use their existing canonical domain
+module names for reflection and new pickles; historical workflow/engine pickle
+globals still resolve to the same classes through setup re-exports. This avoids
+loading workflow composition merely to import a capability registry.

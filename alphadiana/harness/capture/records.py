@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from importlib import import_module as _import_module
+
 import copy
 import json
 import math
@@ -631,3 +634,8 @@ TrainingCapture.__module__ = 'alphadiana.harness._internal.capture_records'
 CaptureConfig.__module__ = 'alphadiana.harness._internal.capture_records'
 capture_config_from_dict.__module__ = 'alphadiana.harness._internal.capture_records'
 validate_training_config.__module__ = 'alphadiana.harness._internal.capture_records'
+
+# The historical module must exist even when its canonical owner is imported first.
+# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
+_sys.modules['alphadiana.harness._internal.capture_records'] = _sys.modules[__name__]
+setattr(_import_module('alphadiana.harness._internal'), 'capture_records', _sys.modules[__name__])

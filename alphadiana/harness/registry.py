@@ -25,6 +25,6 @@ def register_agent(name: str):
     return AgentRegistry.decorator(name)
 
 
-# Established trusted pickle/reflection names remain supported by setup exports.
-AgentRegistry.__module__ = "alphadiana.workflows.components"
-register_agent.__module__ = "alphadiana.workflows.components"
+
+# Historical workflow/engine pickle globals still resolve through setup re-exports.
+# Canonical reflection uses this existing capability module without importing workflows.

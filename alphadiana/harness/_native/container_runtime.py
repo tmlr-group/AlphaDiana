@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from importlib import import_module as _import_module
+
 import hashlib
 import logging
 import os
@@ -573,3 +576,8 @@ COPY --from=runtime /usr/local/bin/zeroclaw /usr/local/bin/zeroclaw
 _safe_fragment.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
 _is_transient_podman_exec_error.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
 TerminalBench2InContainerMixin.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
+
+# The historical module must exist even when its canonical owner is imported first.
+# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
+_sys.modules['alphadiana.harness._internal.container_agent_runtime'] = _sys.modules[__name__]
+setattr(_import_module('alphadiana.harness._internal'), 'container_agent_runtime', _sys.modules[__name__])

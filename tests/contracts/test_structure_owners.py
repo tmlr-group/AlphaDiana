@@ -70,3 +70,27 @@ assert first is second
 assert 'alphaapollo' not in sys.modules
 """
     subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
+
+
+def test_cold_public_capture_reflection_and_type_hints():
+    code = """import inspect,typing,pickle,sys
+from alphadiana.harness.capture import TrainingCapture
+from alphadiana.harness.capture.records import PolicyIdentity
+assert inspect.getfile(TrainingCapture).endswith('harness/capture/records.py')
+assert typing.get_type_hints(TrainingCapture)['policy'] is PolicyIdentity
+assert pickle.loads(pickle.dumps(TrainingCapture)) is TrainingCapture
+from alphadiana.harness._internal import capture_records
+assert capture_records is sys.modules[TrainingCapture.__module__]
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
+
+
+def test_cold_capability_registry_reflection_keeps_historical_pickle_reads():
+    code = """import inspect,pickle,sys
+from alphadiana.harness.registry import AgentRegistry
+assert inspect.getfile(AgentRegistry).endswith('harness/registry.py')
+assert 'alphadiana.workflows.components' not in sys.modules
+assert pickle.loads(b'calphadiana.workflows.components\\nAgentRegistry\\n.') is AgentRegistry
+assert pickle.loads(pickle.dumps(AgentRegistry)) is AgentRegistry
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
