@@ -2870,7 +2870,7 @@
         "old": "tests/harness/test_apollo_adapter.py",
         "new": "tests/unit/harness/test_apollo_adapter.py",
         "before_sha256": "06fd6d2edf7d464b655b6a35ef1d27e7c6e130338dacc41c9e9132fcb14809be",
-        "after_sha256": "06fd6d2edf7d464b655b6a35ef1d27e7c6e130338dacc41c9e9132fcb14809be",
+        "after_sha256": "4f59970a7d8caf6ac698e96cd3931ef0f034543fd28f8937130eae18113777a6",
         "test_functions": [
           "test_attachments_and_foreign_sandbox_fail_before_execution",
           "test_cancel_stops_real_dispatch_and_releases_owned_backend",
@@ -4310,5 +4310,10 @@
     ],
     "reason": "Explicit source packages prevent unrelated installed scripts namespaces (observed skillopt) from shadowing repository operator and validation imports. Excluded from the alphadiana-only wheel."
   },
-  "dashboard_test_isolation": "Set per-test results/config paths before importing the legacy ASGI application; close only the application constructed by that test through its lifespan. Runtime wheel contents remain unchanged."
+  "dashboard_test_isolation": "Set per-test results/config paths before importing the legacy ASGI application; close only the application constructed by that test through its lifespan. Runtime wheel contents remain unchanged.",
+  "apollo_test_caller_ownership": {
+    "runtime": "alphaapollo.workflows.setup.runtime",
+    "generation": "alphaapollo.reasoning.agents.model.base",
+    "scope": "Test-only canonical caller updates; installed-package, fake backend generation, close, cancellation and tool-result assertions are unchanged."
+  }
 }
