@@ -35,3 +35,8 @@ explicitly imported. Capability registries use their existing canonical domain
 module names for reflection and new pickles; historical workflow/engine pickle
 globals still resolve to the same classes through setup re-exports. This avoids
 loading workflow composition merely to import a capability registry.
+
+Repository `scripts` and `install` directories are explicit Python packages for
+source operator imports. They are excluded from the Diana wheel; their package
+markers prevent third-party top-level `scripts` packages from shadowing local
+validation helpers in a fresh non-editable dependency environment.

@@ -4259,7 +4259,7 @@
   },
   "parameterized_collection": {
     "before_count": 2466,
-    "after_count": 2489,
+    "after_count": 2490,
     "preserved_count": 2466,
     "added": [
       "tests/contracts/test_repository_layout.py::test_historical_config_path_is_same_content[macro_runs]",
@@ -4267,6 +4267,7 @@
       "tests/contracts/test_repository_layout.py::test_historical_config_path_is_same_content[robotics]",
       "tests/contracts/test_repository_layout.py::test_native_bridge_is_available_from_installed_owner",
       "tests/contracts/test_repository_layout.py::test_public_example_runs_real_scoring_and_resume",
+      "tests/contracts/test_repository_layout.py::test_repository_operator_imports_have_explicit_owners",
       "tests/contracts/test_structure_owners.py::test_cold_capability_registry_reflection_keeps_historical_pickle_reads",
       "tests/contracts/test_structure_owners.py::test_cold_optional_adapter_and_facade_imports[False]",
       "tests/contracts/test_structure_owners.py::test_cold_optional_adapter_and_facade_imports[True]",
@@ -4294,9 +4295,19 @@
       "tests/unit/harness/test_capture_ownership.py::test_legacy_records_and_historical_pickle_globals_keep_exact_owner[alphadiana.harness._internal.training_batches-TrainingSample TrainingBatch TrainingCollectionError NativeTrainingCollector]": "tests/unit/harness/test_capture_ownership.py::test_legacy_records_and_historical_pickle_globals_keep_exact_owner[alphadiana.harness.capture.legacy_batches-TrainingSample TrainingBatch TrainingCollectionError NativeTrainingCollector]"
     },
     "before_sha256": "6168a39c05ae5b501c2aeaf66536ac8e7f40cbb30d0a9b52c795aa42b480fa3c",
-    "after_sha256": "11020e986aba0f5a0df8455d2ecd7ad51cedd4294fe48d2daca55a5894db3681"
+    "after_sha256": "d315235cfcb8573bc3b75e780bbdedfbe073f28cac1a634052df73779f59811b"
   },
   "validation_scope": "New Mac candidate qualification required. Historical Linux results remain bound to their original sources; deferred profiles are unchanged.",
   "registry_reflection_compatibility": "Capability registries use their existing canonical domain modules for cold reflection and new pickles. Historical workflow/engine pickle globals still resolve through setup re-exports, without adding upward workflow imports to capability registration.",
-  "cold_module_aliases": "One-to-one moved owners register their historical sys.modules name and parent attribute during canonical import, preserving inspect and type-hint lookup before a facade is imported."
+  "cold_module_aliases": "One-to-one moved owners register their historical sys.modules name and parent attribute during canonical import, preserving inspect and type-hint lookup before a facade is imported.",
+  "repository_operator_packages": {
+    "paths": [
+      "scripts/__init__.py",
+      "scripts/setup/__init__.py",
+      "scripts/validation/__init__.py",
+      "install/__init__.py",
+      "install/setup/__init__.py"
+    ],
+    "reason": "Explicit source packages prevent unrelated installed scripts namespaces (observed skillopt) from shadowing repository operator and validation imports. Excluded from the alphadiana-only wheel."
+  }
 }

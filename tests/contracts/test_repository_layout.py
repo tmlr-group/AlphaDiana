@@ -37,3 +37,14 @@ def test_public_example_runs_real_scoring_and_resume(tmp_path):
         "subject_calls": 1,
         "resume_unchanged": True,
     }
+
+
+def test_repository_operator_imports_have_explicit_owners():
+    import scripts
+    import install
+    from scripts.setup import security_guard as legacy
+    from install.setup import security_guard as canonical
+
+    assert Path(scripts.__file__).resolve() == ROOT / "scripts/__init__.py"
+    assert Path(install.__file__).resolve() == ROOT / "install/__init__.py"
+    assert legacy is canonical
