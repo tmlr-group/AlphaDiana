@@ -3669,7 +3669,7 @@
         "old": "tests/integration/test_layout_compatibility.py",
         "new": "tests/integration/test_layout_compatibility.py",
         "before_sha256": "e9a14f358f9458af63f894d3acc19503f372fb5d54460a23d8c6da5d6a1e98e2",
-        "after_sha256": "e9a14f358f9458af63f894d3acc19503f372fb5d54460a23d8c6da5d6a1e98e2",
+        "after_sha256": "3329bf29d24569b17fc6f4f2f6315e463c1155d4cc0d6826dc5b5ba11cbb5bcb",
         "test_functions": [
           "test_action_prompt_bytes_match_packaged_source",
           "test_jobs_and_runs_reject_invalid_latest_sample",
@@ -4309,5 +4309,6 @@
       "install/setup/__init__.py"
     ],
     "reason": "Explicit source packages prevent unrelated installed scripts namespaces (observed skillopt) from shadowing repository operator and validation imports. Excluded from the alphadiana-only wheel."
-  }
+  },
+  "dashboard_test_isolation": "Set per-test results/config paths before importing the legacy ASGI application; close only the application constructed by that test through its lifespan. Runtime wheel contents remain unchanged."
 }
