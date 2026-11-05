@@ -6,6 +6,6 @@ registry lives with its capability (`benchmarks`, `harness`, `scorer`,
 module to register themselves. Importing setup does not load optional runtimes.
 
 `workflows.components` and `engine.components` are exact module aliases for
-existing callers. Their class objects, registry state, registration keys and
-pickle names remain shared. Measurement contracts live in
+existing callers. Their class objects, registry state, registration keys remain shared. Historical pickle globals remain readable through these exports;
+new registry reflection identifies the existing capability owner. Measurement contracts live in
 `measurement.observations`; both older observations modules remain aliases.

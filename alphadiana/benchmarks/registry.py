@@ -25,6 +25,6 @@ def register_benchmark(name: str):
     return BenchmarkRegistry.decorator(name)
 
 
-# Established trusted pickle/reflection names remain supported by setup exports.
-BenchmarkRegistry.__module__ = "alphadiana.workflows.components"
-register_benchmark.__module__ = "alphadiana.workflows.components"
+
+# Historical workflow/engine pickle globals still resolve through setup re-exports.
+# Canonical reflection uses this existing capability module without importing workflows.

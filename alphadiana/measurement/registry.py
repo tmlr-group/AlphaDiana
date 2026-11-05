@@ -25,6 +25,6 @@ def register_metric(name: str):
     return MetricRegistry.decorator(name)
 
 
-# Established trusted pickle/reflection names remain supported by setup exports.
-MetricRegistry.__module__ = "alphadiana.workflows.components"
-register_metric.__module__ = "alphadiana.workflows.components"
+
+# Historical workflow/engine pickle globals still resolve through setup re-exports.
+# Canonical reflection uses this existing capability module without importing workflows.

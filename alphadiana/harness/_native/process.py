@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from importlib import import_module as _import_module
+
 import json
 import math
 import os
@@ -281,3 +284,8 @@ _validate_lease.__module__ = 'alphadiana.harness._internal.native_process'
 _cleanup_marked_processes.__module__ = 'alphadiana.harness._internal.native_process'
 cleanup_execution.__module__ = 'alphadiana.harness._internal.native_process'
 run_bridge.__module__ = 'alphadiana.harness._internal.native_process'
+
+# The historical module must exist even when its canonical owner is imported first.
+# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
+_sys.modules['alphadiana.harness._internal.native_process'] = _sys.modules[__name__]
+setattr(_import_module('alphadiana.harness._internal'), 'native_process', _sys.modules[__name__])

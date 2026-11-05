@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from importlib import import_module as _import_module
+
 import hashlib
 import math
 import re
@@ -321,3 +324,8 @@ relative_file.__module__ = 'alphadiana.harness._internal.native_configuration'
 tree_digest.__module__ = 'alphadiana.harness._internal.native_configuration'
 validate_config.__module__ = 'alphadiana.harness._internal.native_configuration'
 _validate_pi_thinking.__module__ = 'alphadiana.harness._internal.native_configuration'
+
+# The historical module must exist even when its canonical owner is imported first.
+# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
+_sys.modules['alphadiana.harness._internal.native_configuration'] = _sys.modules[__name__]
+setattr(_import_module('alphadiana.harness._internal'), 'native_configuration', _sys.modules[__name__])

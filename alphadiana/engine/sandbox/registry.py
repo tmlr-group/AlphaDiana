@@ -25,6 +25,6 @@ def register_sandbox(name: str):
     return SandboxRegistry.decorator(name)
 
 
-# Established trusted pickle/reflection names remain supported by setup exports.
-SandboxRegistry.__module__ = "alphadiana.workflows.components"
-register_sandbox.__module__ = "alphadiana.workflows.components"
+
+# Historical workflow/engine pickle globals still resolve through setup re-exports.
+# Canonical reflection uses this existing capability module without importing workflows.

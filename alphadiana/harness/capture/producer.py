@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from importlib import import_module as _import_module
+
 import copy
 import hashlib
 import json
@@ -485,3 +488,8 @@ _tool_identity.__module__ = 'alphadiana.harness._internal.native_capture'
 _identity_from_response.__module__ = 'alphadiana.harness._internal.native_capture'
 _weights_digest_from_response.__module__ = 'alphadiana.harness._internal.native_capture'
 NativeCapture.__module__ = 'alphadiana.harness._internal.native_capture'
+
+# The historical module must exist even when its canonical owner is imported first.
+# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
+_sys.modules['alphadiana.harness._internal.native_capture'] = _sys.modules[__name__]
+setattr(_import_module('alphadiana.harness._internal'), 'native_capture', _sys.modules[__name__])
