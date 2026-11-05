@@ -1,5 +1,7 @@
 # Issue 141: bounded installed Linux endpoint recipe
 
+Current execution results: [Linux acceptance checkpoint, 2026-11-05](server-acceptance-20261105.md).
+
 This recipe is a test-only external adapter and evaluator fixture. It uses the
 public workflow and evaluation-service APIs from independently installed
 Diana/Core wheels. It does not start, configure, reserve, or qualify a model
