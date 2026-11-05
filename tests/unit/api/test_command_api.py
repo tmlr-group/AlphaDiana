@@ -10,9 +10,9 @@ import yaml
 from click.testing import CliRunner
 
 from alphadiana import command_api as api
-from alphadiana.cli import main
-from alphadiana.engine.runner import Runner
-from alphadiana.engine.sandbox import rock_ports
+from alphacore_cli.evaluation.commands import main
+from alphadiana.workflows.runner import Runner
+from alphadiana.harness.environments import rock_ports
 
 
 def config_file(tmp_path, *, sandbox=""):
@@ -32,11 +32,10 @@ def test_command_import_does_not_load_presentation_or_start_workers(tmp_path):
 import sys
 import alphadiana.command_api
 import alphadiana.measurement.commands
-from alphadiana.engine.single_rollout import run_single
-from alphadiana.cli.single_rollout import run_single as legacy_run_single
-assert run_single is legacy_run_single
-assert not any(name.startswith(('alphadiana.cli.commands', 'alphacore_cli', 'click', 'fastapi',
-    'alphadiana.engine.runner', 'alphadiana.measurement.runtime')) for name in sys.modules)
+from alphadiana.workflows.single_rollout import run_single
+assert run_single.__module__ == 'alphadiana.workflows.single_rollout'
+assert not any(name.startswith(('alphacore_cli.evaluation.commands', 'alphacore_cli', 'click', 'fastapi',
+    'alphadiana.workflows.runner', 'alphadiana.measurement.runtime')) for name in sys.modules)
 """
     subprocess.run([sys.executable, "-c", script], check=True, cwd=tmp_path)
 
@@ -100,7 +99,7 @@ def test_runtime_ownership_gate_and_docker_diagnostic_policy(
 
 
 def test_batch_validates_all_configs_before_any_execution(tmp_path, monkeypatch):
-    from alphadiana.engine.batch_runner import BatchRunner
+    from alphadiana.workflows.batch_runner import BatchRunner
 
     valid = config_file(tmp_path)
     invalid = tmp_path / "invalid.yaml"

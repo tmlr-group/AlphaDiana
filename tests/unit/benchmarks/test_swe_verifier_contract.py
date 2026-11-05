@@ -58,7 +58,7 @@ def test_remote_image_skips_builds_and_preserves_patch_context(
 def test_remote_sandbox_uses_image_cache_or_pull(tmp_path, monkeypatch, cached, force):
     from unittest.mock import Mock
 
-    from alphadiana.engine.sandbox.swebench_container import SWEBenchContainerSandbox
+    from alphadiana.harness.environments.swebench_container import SWEBenchContainerSandbox
 
     class MissingImage(Exception):
         pass
@@ -87,7 +87,7 @@ def test_remote_sandbox_uses_image_cache_or_pull(tmp_path, monkeypatch, cached, 
 @pytest.mark.parametrize("engine", ["docker", "podman"])
 @pytest.mark.parametrize("configured", [None, 240])
 def test_container_start_can_exceed_sdk_default_timeout(tmp_path, owner, engine, configured):
-    from alphadiana.engine.sandbox.swebench_container import SWEBenchContainerSandbox
+    from alphadiana.harness.environments.swebench_container import SWEBenchContainerSandbox
 
     settings = {"container_engine": engine, "docker_api_version": "1.40", "log_dir": str(tmp_path)}
     if configured is not None:
@@ -112,3 +112,35 @@ def test_container_start_can_exceed_sdk_default_timeout(tmp_path, owner, engine,
     assert client.containers.run() == "running"
     assert observed["timeout"] == (configured if configured is not None else 180)
     assert observed.get("version") == ("1.40" if engine == "podman" else None)
+
+
+@pytest.mark.parametrize("owner", ["sandbox", "scorer"])
+@pytest.mark.parametrize("configured", [None, "", " \t ", " 1.40 "])
+@pytest.mark.parametrize("environment", [" 1.44 ", " "])
+def test_podman_version_policy_matches_runtime_and_provenance(
+    tmp_path, monkeypatch, owner, configured, environment
+):
+    from alphadiana.harness.environments.swebench_container import SWEBenchContainerSandbox
+    from alphadiana.workflows.runner import _sandbox_config_provenance_metadata
+
+    monkeypatch.setenv("ALPHADIANA_PODMAN_DOCKER_API_VERSION", environment)
+    settings = {
+        "container_engine": "podman",
+        "docker_api_version": configured,
+        "log_dir": str(tmp_path),
+    }
+    provider = SWEBenchContainerSandbox() if owner == "sandbox" else module.SWEBenchScorer()
+    provider.setup(settings)
+    expected = str(configured or "").strip() or environment.strip() or "1.41"
+    observed = {}
+
+    def from_env(**kwargs):
+        observed.update(kwargs)
+        return object()
+
+    provider._docker_client(SimpleNamespace(from_env=from_env))
+    provenance = _sandbox_config_provenance_metadata(
+        SimpleNamespace(sandbox_name="swebench_container", sandbox_config=settings)
+    )
+    assert observed["version"] == expected
+    assert provider._docker_api_version == provenance["docker_api_version"] == expected

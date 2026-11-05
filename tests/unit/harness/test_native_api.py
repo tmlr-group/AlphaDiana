@@ -161,7 +161,7 @@ def test_podman_cleanup_preserves_label_and_bounded_removal_protocol():
 
 
 def test_podman_cleanup_preserves_removal_failure():
-    from alphadiana.engine.container_runtime.podman_cli import PodmanError, PodmanResult
+    from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
 
     failure = PodmanError(PodmanResult(("podman", "stop"), 1, "", "permission denied"))
 

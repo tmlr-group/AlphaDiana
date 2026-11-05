@@ -15,7 +15,7 @@ import re
 import time
 from typing import Any
 
-from alphadiana.workflows.config.experiment_config import resolve_agent_setting
+from alphadiana.harness.settings import resolve_agent_setting
 
 logger = logging.getLogger(__name__)
 

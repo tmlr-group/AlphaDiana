@@ -14,8 +14,8 @@ pytest.importorskip("openai")
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.registry import BenchmarkRegistry
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.runner import Runner
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.runner import Runner
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.scorer.registry import ScorerRegistry

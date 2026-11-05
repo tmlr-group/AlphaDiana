@@ -40,7 +40,7 @@ checkout's top-level recipe files are not part of the library wheel.
 The canonical frontend now lives in `AlphaCore/apps/gui/evaluation-frontend`.
 Use its preserved npm lockfile with `npm ci`; `npm run build` writes packaged
 assets under `apps/gui/src/alphacore_gui/evaluation/web`. The independent GUI
-package owns FastAPI routes; `alphadiana.dashboard.api` owns state, credentials,
+package owns FastAPI routes; `alphadiana.evaluation_service.api` owns state, credentials,
 resume rules, result loading and analysis operations.
 
 The checkout launcher `alphadiana/dashboard/run.sh` forwards to the Core launcher.

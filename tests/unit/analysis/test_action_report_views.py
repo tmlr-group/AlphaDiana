@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from alphadiana.analysis.scripts.analyze_action_space import main
+from alphacore_cli.evaluation.analysis_action_space import main
 
 
 def run_report(tmp_path, rows, manifest):

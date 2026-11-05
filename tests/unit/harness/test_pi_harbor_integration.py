@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.dashboard.backend.data_loader import _build_summary
+from alphadiana.evaluation_service.data_loader import _build_summary
 from alphadiana.results.store import ResultStore
 from alphadiana.analysis.export import ReportGenerator
 from alphadiana.benchmarks.base import BenchmarkTask
@@ -20,9 +20,9 @@ from alphadiana.harness.pi.harbor import (
     _provider_reasoning_effort,
 )
 from alphadiana.benchmarks.terminal_bench2.scorer import TerminalBench2Scorer
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.config.validator import ConfigValidator
-from alphadiana.engine.observations import AnswerLengthMetric
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
+from alphadiana.measurement.observations import AnswerLengthMetric
 
 
 def _write(path: Path, value: str = "x") -> Path:

@@ -225,16 +225,3 @@ def prepare(
             "snapshot_protocol_version": SNAPSHOT_PROTOCOL_VERSION,
         },
     )
-
-
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_prepare_robocasa').main(argv)
-
-
-if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI
-    raise SystemExit(main())

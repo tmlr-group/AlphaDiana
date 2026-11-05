@@ -94,7 +94,7 @@ talks to the gateway over `/v1/chat/completions`. Artifacts include the OpenClaw
 session trajectory and gateway logs.
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml \
   -o run_id=swebench-openclaw-smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -107,7 +107,7 @@ provider config to `opencode.json` inside the container. For a Linux-local
 provider bound to `127.0.0.1`, add `-o sandbox.config.network_mode=host`.
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml \
   -o run_id=swebench-opencode-smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -117,7 +117,7 @@ python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_o
 container; artifacts include `zeroclaw_output.txt` and `zeroclaw_stderr.log`.
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml \
   -o run_id=swebench-zeroclaw-smoke -o benchmark.config.max_tasks=1
 ```
 

@@ -28,7 +28,7 @@ for composition and saved-patch rescoring.
 ## Standalone campaign reproduction
 
 Run Qwen3.5-27B on `MariusHobbhahn/swe-bench-verified-mini` (50 tasks) via the
-standalone SWE-agent CLI, orchestrated by `alphadiana.cli.campaign`
+standalone SWE-agent CLI, orchestrated by `alphacore_cli.evaluation.campaign`
 with backend `official_swebench_verified`.
 
 Wall time estimate: 8–15 h at `max_concurrent=10`.
@@ -37,7 +37,7 @@ Reference run for parity: `T-MARS/alphadiana-benchmark-results/full_run/YYYYMMDD
 (23 / 50 = 46 % resolved).
 
 The remaining sections describe the full Qwen reproduction using
-`alphadiana.cli.campaign` and a campaign manifest. That manifest uses a
+`alphacore_cli.evaluation.campaign` and a campaign manifest. That manifest uses a
 different schema from `ExperimentConfig`; run it with the campaign commands
 shown below.
 
@@ -186,16 +186,16 @@ path_templates:
 
 ```bash
 # Sanity (prints the expanded run list)
-python -m alphadiana.cli.campaign summary \
+python -m alphacore_cli.evaluation.campaign summary \
   --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
 
 # Env + docker preflight (non-zero exit on error)
-python -m alphadiana.cli.campaign preflight \
+python -m alphacore_cli.evaluation.campaign preflight \
   --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
   --probe-vllm --check-docker
 
 # Materialize the run script
-python -m alphadiana.cli.campaign materialize \
+python -m alphacore_cli.evaluation.campaign materialize \
   --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
   --output-dir generated/swe_verified_mini
 
@@ -272,8 +272,8 @@ which time out the single-shot uploader.
 ## 7. References
 
 - Reference HF run summary: `T-MARS/alphadiana-benchmark-results/full_run/YYYYMMDD-swe-bench-verified-mini-sweagent-qwen35-27b-local-v1/`
-- Renderer: `alphadiana/engine/rollout_campaign.py::_render_official_swebench_verified_command`
-- Dispatch: `alphadiana/engine/rollout_campaign.py::render_run_command`
-- CLI: `alphadiana/cli/campaign.py`
+- Renderer: `alphadiana/workflows/rollout_campaign.py::_render_official_swebench_verified_command`
+- Dispatch: `alphadiana/workflows/rollout_campaign.py::render_run_command`
+- CLI: `alphacore_cli/evaluation/campaign.py`
 - SWE-agent upstream: https://github.com/SWE-agent/SWE-agent
 - SWE-bench harness: https://github.com/SWE-bench/SWE-bench

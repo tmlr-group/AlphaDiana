@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 from alphadiana.results.store import ResultStore
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.container_runtime.podman_cli import PodmanError, PodmanResult
-from alphadiana.harness._internal import podman_agent as native
+from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
+from alphadiana.harness._native import invocation as native
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.pi.agent import PiAgent
 from alphadiana.scorer.numeric import NumericScorer
@@ -190,8 +190,8 @@ def test_native_import_does_not_initialize_optional_dataset_runtime():
         [
             sys.executable,
             "-c",
-            "import sys; from alphadiana.engine.runner import Runner; "
-            "from alphadiana.harness._internal.podman_agent import validate_config; "
+            "import sys; from alphadiana.workflows.runner import Runner; "
+            "from alphadiana.harness._native.invocation import validate_config; "
             "assert 'datasets' not in sys.modules; assert 'pyarrow.dataset' not in sys.modules",
         ],
         check=True,

@@ -131,7 +131,7 @@ def http_worker(request_file, response_file):
 def components(options, output):
     from alphadiana.benchmarks.base import Benchmark, BenchmarkTask, public_text_task
     from alphadiana.harness.base import Agent, AgentResponse
-    from alphadiana.workflows.components import AgentRegistry, BenchmarkRegistry
+    from alphadiana.workflows.setup.components import AgentRegistry, BenchmarkRegistry
 
     calls = []
 

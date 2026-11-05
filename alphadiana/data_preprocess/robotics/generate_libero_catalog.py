@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -99,14 +99,3 @@ def build_catalog(benchmark: str, source_root: Path, *, output: Path | None = No
         return None
     write_catalog(output, benchmark=benchmark, rows=rows)
     return output
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_generate_libero_catalog').main(argv)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

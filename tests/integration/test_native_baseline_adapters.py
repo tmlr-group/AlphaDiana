@@ -11,7 +11,7 @@ def test_tb2_docker_build_uses_local_identity_as_a_valid_from_reference(
     monkeypatch, reference
 ):
     import subprocess
-    from alphadiana.harness._internal import container_agent_runtime as incontainer
+    from alphadiana.harness._native import container_runtime as incontainer
 
     aliases = {}
     commands = []
@@ -264,7 +264,7 @@ def test_saved_sweagent_native_failure_overrides_legacy_valid_score(status, expe
 @pytest.mark.parametrize("configured", [None, 240])
 def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, monkeypatch, configured):
     import subprocess
-    from alphadiana.engine.sandbox import terminal_bench2 as common
+    from alphadiana.harness.environments import terminal_bench2 as common
 
     def docker(command, **kwargs):
         if command[:2] == ["docker", "run"]:
@@ -282,7 +282,7 @@ def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, 
 
 def test_tb2_failed_start_removes_only_the_container_recorded_by_docker(tmp_path, monkeypatch):
     import subprocess
-    from alphadiana.engine.sandbox import terminal_bench2 as common
+    from alphadiana.harness.environments import terminal_bench2 as common
 
     removed = []
     def docker(command, **kwargs):

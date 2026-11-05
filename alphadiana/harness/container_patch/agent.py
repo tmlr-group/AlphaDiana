@@ -22,11 +22,11 @@ from typing import Any, Optional
 from uuid import uuid4
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.container_runtime.podman_cli import (
+from alphacore.execution.container_runtime.podman_cli import (
     PodmanCLI,
     normalize_podman_image_ref,
 )
-from alphadiana.engine.sandbox.rock import PREBUILT_SANDBOX_IMAGE
+from alphadiana.harness.environments.rock import PREBUILT_SANDBOX_IMAGE
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.openclaw.security import resolve_openclaw_gateway_token
 from alphadiana.harness.opencode.agent import (

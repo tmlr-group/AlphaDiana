@@ -69,7 +69,7 @@ Maintainers regenerate or check the catalog from an explicit clean official
 checkout before changing either source pin:
 
 ```bash
-python -m alphadiana.data_preprocess.robotics.generate_libero_catalog \
+python -m alphacore_cli.evaluation.data_robotics_generate_libero_catalog \
   --benchmark libero \
   --source-root /absolute/path/to/LIBERO
 ```
@@ -283,8 +283,8 @@ the registry digest records provenance and is independently checked by
 regenerating against the source:
 
 ```bash
-python -m alphadiana.data_preprocess.robotics.generate_robocasa_snapshot --source-root /path/to/official/robocasa --output /path/to/catalog.jsonl
-python -m alphadiana.data_preprocess.robotics.generate_robocasa_snapshot --source-root /path/to/official/robocasa --check /path/to/catalog.jsonl
+python -m alphacore_cli.evaluation.data_robotics_generate_robocasa_snapshot --source-root /path/to/official/robocasa --output /path/to/catalog.jsonl
+python -m alphacore_cli.evaluation.data_robotics_generate_robocasa_snapshot --source-root /path/to/official/robocasa --check /path/to/catalog.jsonl
 ```
 
 Old version-2 fixed-scene snapshots and builder-4 prepared datasets are

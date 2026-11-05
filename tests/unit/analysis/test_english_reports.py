@@ -57,7 +57,7 @@ def test_trajectory_writer_keeps_metric_values_in_english_discussion(tmp_path):
 @pytest.mark.parametrize("report_kind", ["behavior", "trajectory"])
 @pytest.mark.parametrize("summary_input", ["omitted", "missing", "provided"])
 def test_offline_cli_stdout_reads_english_report(tmp_path, capsys, monkeypatch, report_kind, summary_input):
-    from alphadiana.analysis.scripts import analyze_behavior_insights, analyze_gpqa_trajectories
+    from alphacore_cli.evaluation import analysis_behavior_insights as analyze_behavior_insights, analysis_gpqa_trajectories as analyze_gpqa_trajectories
     from alphadiana.analysis.insights.corpus import ENV_CORPUS_VARS
 
     for name in ENV_CORPUS_VARS:

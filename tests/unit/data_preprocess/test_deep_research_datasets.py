@@ -207,7 +207,7 @@ def test_bench_compatibility(tmp_path):
 
 
 def test_cli(inputs):
-    command = [sys.executable, "-m", "alphadiana.data_preprocess.prepare_deep_research_datasets"]
+    command = [sys.executable, "-m", "alphacore_cli.evaluation.data_prepare_deep_research_datasets"]
     for key, value in inputs.items():
         command.extend(["--" + key.replace("_", "-"), str(value)])
     result = subprocess.run(command, text=True, capture_output=True)

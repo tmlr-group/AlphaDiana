@@ -228,7 +228,7 @@ this ownership guarantee.
 
 Supply `candidate_root`, `candidate_entry` (relative .ts/.js/.mjs module), and
 `candidate_digest` together. Compute the digest using
-`alphadiana.harness._internal.podman_agent.tree_digest(Path(root))`.
+`alphadiana.harness._native.invocation.tree_digest(Path(root))`.
 Pi expects an extension's default export. DeepSeek expects a Cordis plugin's
 `apply` export, loaded by an explicit local-module patch. Candidate code may use
 relative sibling modules and runtime-installed dependencies; install any extra
@@ -294,7 +294,7 @@ python -m pytest -c pyproject.toml tests -q -rs
 ALPHADIANA_NATIVE_IMAGE="$HARNESS_IMAGE" \
 ALPHADIANA_LIFECYCLE_IMAGE="$HARNESS_IMAGE" \
   python -m pytest tests/unit/harness/test_native_runtime.py \
-    tests/unit/engine/test_native_cleanup_runtime.py -q
+    tests/unit/harness/environments/test_native_cleanup_runtime.py -q
 ```
 
 To exercise an installed Pi executable in process mode:

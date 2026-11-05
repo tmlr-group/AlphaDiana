@@ -10,7 +10,6 @@ its recorded symbolic initial condition, exactly as upstream does.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import quote
 
@@ -139,16 +138,3 @@ def prepare(
         },
         source_rows={split_name: rows},
     )
-
-
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_prepare_calvin').main(argv)
-
-
-if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI
-    raise SystemExit(main())

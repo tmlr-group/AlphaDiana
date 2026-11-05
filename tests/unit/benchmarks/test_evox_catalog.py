@@ -21,8 +21,6 @@ from alphadiana.benchmarks.evox.catalog import (
     validate_runtime_dependencies,
 )
 
-EXAMPLE = Path(preparer_module.__file__)
-
 
 @pytest.fixture
 def preparer():
@@ -256,7 +254,8 @@ def test_cli_needs_no_model_auth_and_accepts_paths_with_spaces(checkout, tmp_pat
     result = subprocess.run(
         [
             sys.executable,
-            str(EXAMPLE),
+            "-m",
+            "alphacore_cli.evaluation.evox_catalog",
             "--repository",
             str(root),
             "--revision",

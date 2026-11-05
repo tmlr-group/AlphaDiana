@@ -214,7 +214,7 @@ def test_create_without_returned_id_still_removes_labeled_container(monkeypatch)
 
 @pytest.mark.skipif(not _IMAGE, reason="set ALPHAHEBE_MEASUREMENT_IMAGE for real container checks")
 def test_real_server_stop_cancels_active_container_and_joins_request():
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 
     sandbox = PythonSandbox(_IMAGE, 30, _REQUEST)
     server = ToolServer(sandbox=sandbox)
@@ -278,7 +278,7 @@ except Exception as exc:
 
 @pytest.mark.skipif(not _IMAGE, reason="set ALPHAHEBE_MEASUREMENT_IMAGE for real container checks")
 def test_real_container_bounds_stdout_and_cleans_up_after_timeout():
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 
     sandbox = PythonSandbox(_IMAGE, 2, _REQUEST, output_limit=32 * 1024)
     spam = sandbox.run("import os; os.write(1, b'x' * 2_000_000)")

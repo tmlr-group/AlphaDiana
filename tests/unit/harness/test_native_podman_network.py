@@ -6,8 +6,8 @@ import subprocess
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
-from alphadiana.harness._internal import native_invocation
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
+from alphadiana.harness._native import invocation as native_invocation
 from alphadiana.harness.pi.agent import PiAgent
 
 IMAGE = "sha256:" + "a" * 64

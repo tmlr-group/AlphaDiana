@@ -6,14 +6,14 @@ import pytest
 
 
 @pytest.mark.parametrize("entrypoint", [
-    "from alphadiana.engine.components import register_builtin_components as register",
+    "from alphadiana.workflows.setup.components import register_builtin_components as register",
 ])
 def test_fresh_registry_keeps_native_and_api_adapters(entrypoint):
     result = subprocess.run(
         [sys.executable, "-c", "\n".join([
             entrypoint,
             "from alphadiana.harness.registry import AgentRegistry",
-            "from alphadiana.engine.components import MetricRegistry",
+            "from alphadiana.workflows.setup.components import MetricRegistry",
             "register()",
             "for name in ('pi', 'deepseek_harness', 'sweagent', 'terminus2', 'terminal_bench2_pi_harbor'):",
             "    assert AgentRegistry.get(name).name == name",

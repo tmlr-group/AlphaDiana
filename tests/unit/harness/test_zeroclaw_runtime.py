@@ -6,7 +6,7 @@ from alphadiana.harness.zeroclaw.runtime import ZeroClawPodmanRuntimeManager
 @pytest.mark.skipif(not os.environ.get('ALPHADIANA_ZEROCLAW_IMAGE'),reason='requires real pinned rootless ZeroClaw image')
 def test_real_pinned_zeroclaw_bridge_starts_with_native_python3():
     import httpx
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
     manager=ZeroClawPodmanRuntimeManager({'podman_image':os.environ['ALPHADIANA_ZEROCLAW_IMAGE'], 'capture_logprobs':False, 'api_base':'http://127.0.0.1:1/v1', 'api_key':'offline-not-a-key', 'model':'offline-model', 'gateway_token':'fixture-token', 'gateway_startup_timeout':60})
     spec=manager._build_podman_spec()
     runtime=manager._podman_runtime

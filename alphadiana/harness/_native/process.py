@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import json
 import math
@@ -273,19 +271,3 @@ def run_bridge(request, public, root, config, timeout, execution_id):
             leases.rmdir()
         except OSError:
             pass
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-_process_api.__module__ = 'alphadiana.harness._internal.native_process'
-_process_lease.__module__ = 'alphadiana.harness._internal.native_process'
-run_native.__module__ = 'alphadiana.harness._internal.native_process'
-validate_process_settings.__module__ = 'alphadiana.harness._internal.native_process'
-_start_ticks.__module__ = 'alphadiana.harness._internal.native_process'
-_validate_lease.__module__ = 'alphadiana.harness._internal.native_process'
-_cleanup_marked_processes.__module__ = 'alphadiana.harness._internal.native_process'
-cleanup_execution.__module__ = 'alphadiana.harness._internal.native_process'
-run_bridge.__module__ = 'alphadiana.harness._internal.native_process'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.native_process'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'native_process', _sys.modules[__name__])

@@ -18,8 +18,8 @@ from alphadiana.measurement.contracts import (
     JudgmentResult,
     MeasurementUsage,
 )
-from alphadiana.measurement.data_cli import _read_solver_records
-from alphadiana.measurement.data_cli import main as build_main
+from alphadiana.measurement.commands import read_solver_records as _read_solver_records
+from alphacore_cli.evaluation.measurement_data import main as build_main
 from alphadiana.measurement.dataset import (
     HLEEvaluationDataset,
     build_hle_evaluation_dataset,
@@ -27,7 +27,7 @@ from alphadiana.measurement.dataset import (
     summarize_exact_match_audit,
 )
 from alphadiana.measurement.evaluation import evaluate_measurements
-from alphadiana.measurement.evaluation_cli import main as evaluate_main
+from alphacore_cli.evaluation.measurement_evaluation import main as evaluate_main
 
 REVISION = "0bc83643672d4f68a5f89998617a639d85e7318b"
 

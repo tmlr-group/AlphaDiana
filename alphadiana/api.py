@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from alphadiana.scorer.base import ScorerSpec
+
 from alphadiana.workflows.config.experiment_config import (
     ExperimentConfig,
     _apply_agent_env_defaults,
@@ -40,10 +42,6 @@ class EnvironmentSpec:
     config: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass(frozen=True)
-class ScorerSpec:
-    name: str
-    config: dict[str, Any] = field(default_factory=dict)
 
 
 def dataset(path: str, *, benchmark: str | None = None, **config: Any) -> DatasetSpec:
@@ -125,7 +123,7 @@ class EvaluationRunner:
         from alphadiana.workflows.setup.components import register_builtin_components
         from alphadiana.workflows.config.validator import ConfigValidator
         from alphadiana.workflows.runner import Runner
-        from alphadiana.engine.sandbox.registry import SandboxRegistry
+        from alphadiana.harness.environments.registry import SandboxRegistry
         from alphadiana.harness.registry import AgentRegistry
         from alphadiana.scorer.registry import ScorerRegistry
 

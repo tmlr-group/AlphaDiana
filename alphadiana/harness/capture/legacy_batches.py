@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import copy
 import math
@@ -354,17 +352,3 @@ def _capture_from_dict(value: Mapping[str, Any]) -> TrainingCapture:
         return TrainingCapture.from_dict(value)
     except (KeyError, TypeError, ValueError) as exc:
         raise TrainingCollectionError(str(exc)) from exc
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-TrainingSample.__module__ = 'alphadiana.harness._internal.training_batches'
-TrainingBatch.__module__ = 'alphadiana.harness._internal.training_batches'
-TrainingCollectionError.__module__ = 'alphadiana.harness._internal.training_batches'
-NativeTrainingCollector.__module__ = 'alphadiana.harness._internal.training_batches'
-_score_value.__module__ = 'alphadiana.harness._internal.training_batches'
-_success_value.__module__ = 'alphadiana.harness._internal.training_batches'
-_capture_from_dict.__module__ = 'alphadiana.harness._internal.training_batches'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.training_batches'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'training_batches', _sys.modules[__name__])

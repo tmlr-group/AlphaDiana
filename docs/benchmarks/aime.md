@@ -40,8 +40,8 @@ scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
 Validate the selected year/config pair, then run it:
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
 ```
 
 Start ROCK and export its URLs first as described in the

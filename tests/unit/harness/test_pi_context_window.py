@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.harness._native.deploy import bridge
-from alphadiana.harness._internal.podman_agent import validate_config
+from alphadiana.harness._native.invocation import validate_config
 
 
 def config(**overrides):

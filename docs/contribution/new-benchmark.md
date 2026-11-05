@@ -6,7 +6,7 @@ returns a list of `BenchmarkTask` objects. Classes self-register into the
 trigger that registration, then resolves the class with
 `BenchmarkRegistry.get(benchmark_name)`. Adding a new benchmark is four edits:
 subclass `Benchmark`, set `name` and `default_scorer`, register at the module
-bottom, and add the import to `load_builtin_benchmarks()` in `alphadiana/engine/components.py`.
+bottom, and add the import to `load_builtin_benchmarks()` in `alphadiana/workflows/setup/components.py`.
 
 ## The `Benchmark` contract
 
@@ -104,7 +104,7 @@ set `max_tasks` together with a pre-sliced split.
 Two things make a benchmark discoverable.
 
 1. **Self-register at the module bottom.** Every shipped benchmark ends with an
-   explicit call (the `register_benchmark` decorator in `alphadiana/engine/components.py` exists but
+   explicit call (the `register_benchmark` decorator in `alphadiana/workflows/setup/components.py` exists but
    is unused by the shipped loaders):
 
    ```python
@@ -117,7 +117,7 @@ Two things make a benchmark discoverable.
 
 2. **Add the import to `load_builtin_benchmarks()`.** Registration is import-side-effect
    driven, and `benchmarks/__init__.py` does **not** auto-import every module.
-   `load_builtin_benchmarks()` in `alphadiana/engine/components.py` imports
+   `load_builtin_benchmarks()` in `alphadiana/workflows/setup/components.py` imports
    built-in benchmark modules. Both Runner setup and `list-benchmarks` call it:
 
    ```python
@@ -163,10 +163,10 @@ scorer:
 
 ```bash
 # List all built-in benchmarks loaded through the shared registry loader
-python -m alphadiana.cli list-benchmarks
+python -m alphacore_cli.evaluation.commands list-benchmarks
 
 # Run it
-python -m alphadiana.cli run config.yaml -o run_id=smoke -o output_dir=./results
+python -m alphacore_cli.evaluation.commands run config.yaml -o run_id=smoke -o output_dir=./results
 ```
 
 A smoke run passing means the path loaded tasks, invoked the agent mode, and

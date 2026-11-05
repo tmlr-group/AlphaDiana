@@ -7,9 +7,9 @@ import yaml
 from click.testing import CliRunner
 
 import alphadiana as ad
-from alphadiana.cli import main
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.config.validator import ConfigValidator
+from alphacore_cli.evaluation.commands import main
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
 from alphadiana.harness.direct_llm.agent import DirectLLMAgent
 from alphadiana.harness.direct_vla.agent import DirectVLAAgent
 

@@ -1,7 +1,7 @@
 # Run Config Schema
 
 Every AlphaDiana run is defined by a single YAML file. The CLI parses it into the
-`ExperimentConfig` dataclass (`alphadiana/engine/config/experiment_config.py`), validates
+`ExperimentConfig` dataclass (`alphadiana/workflows/config/experiment_config.py`), validates
 it, and hands the four blocks (agent / data / env / scorer) to the runner. The
 annotated core-shape reference lives at `configs/schema.yaml` and this page
 summarizes it. Harness and benchmark `config` blocks are open pass-throughs;
@@ -39,7 +39,7 @@ self-manage their runtime. ZeroClaw requires a live sandbox or its configured Po
 ## Top-level fields
 
 These map one-to-one onto `ExperimentConfig` in
-`alphadiana/engine/config/experiment_config.py`.
+`alphadiana/workflows/config/experiment_config.py`.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -155,7 +155,7 @@ agent:
 ### Agent env defaults
 
 When an agent field is left blank, `_apply_agent_env_defaults()` in
-`alphadiana/engine/config/experiment_config.py` fills it from the environment.
+`alphadiana/workflows/config/experiment_config.py` fills it from the environment.
 This is why release configs may leave `model` / `api_base` /
 `api_key` empty and rely on `.env` loaded via `source scripts/activate.sh`.
 
@@ -188,7 +188,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 
 `alphadiana run` accepts repeatable `-o key.path=value` (long form `--override`). Each
 override is parsed by `parse_override()` in
-`alphadiana/engine/config/experiment_config.py`: it splits on the first
+`alphadiana/workflows/config/experiment_config.py`: it splits on the first
 `=`, builds a nested dict from the dotted key path, and deep-merges it after env expansion.
 
 Value coercion is automatic and order-sensitive — `true`/`false` to bool, then int, then
@@ -228,7 +228,7 @@ alphadiana env                       # ROCK service + port-ownership health
 From a local checkout the equivalent module form works too:
 
 ```bash
-python -m alphadiana.cli run config.yaml -o run_id=my_test -o output_dir=/tmp/runs/my_test -o max_concurrent=5
+python -m alphacore_cli.evaluation.commands run config.yaml -o run_id=my_test -o output_dir=/tmp/runs/my_test -o max_concurrent=5
 ```
 
 Re-invoking the same config **resumes**: `run` loads the existing `<run_id>` records and

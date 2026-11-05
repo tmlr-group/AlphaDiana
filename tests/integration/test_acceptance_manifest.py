@@ -83,9 +83,9 @@ def test_task_asset_hash_is_portable_and_rejects_symlinks(tmp_path):
 def test_all_cell_configs_pass_normal_runner_validation(monkeypatch, tmp_path):
     import re
 
-    from alphadiana.engine.components import register_builtin_components
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.setup.components import register_builtin_components
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     register_builtin_components()
     manifest = json.loads((ROOT / "manifest.json").read_text())

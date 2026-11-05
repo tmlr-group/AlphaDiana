@@ -127,13 +127,3 @@ def prepare(*args, **kwargs):
 
 def migration_message() -> str:
     return _MIGRATION
-
-
-def main(argv=None):
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module("data_math_legacy").main(argv)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

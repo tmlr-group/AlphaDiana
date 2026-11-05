@@ -77,7 +77,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `answer_length` | Post-run final-answer length plus byte, word, and line metadata |
 
 Per-task observation contracts and the built-in answer-length implementation
-live together in `alphadiana.engine.observations`. Batch analysis over saved
+live together in `alphadiana.measurement.observations`. Batch analysis over saved
 runs lives in `alphadiana.analysis.measurements`.
 
 Metric plugins implement `EvaluationMetric`, register through

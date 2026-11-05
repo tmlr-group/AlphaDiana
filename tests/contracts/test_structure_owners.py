@@ -1,43 +1,50 @@
-"""Canonical owners preserve real aliases, patch targets and trusted pickle globals."""
+"""Canonical owners, removed namespaces, reflection and dependency direction."""
 
+import ast
 import importlib
 import pickle
+from pathlib import Path
 import subprocess
 import sys
 
 import pytest
 
 
-OWNERS = {
-    "alphadiana.harness.apollo": "alphadiana.integrations.apollo.adapter",
-    "alphadiana.harness._internal.capture_records": "alphadiana.harness.capture.records",
-    "alphadiana.harness._internal.capture_endpoint": "alphadiana.harness.capture.endpoint",
-    "alphadiana.harness._internal.native_capture": "alphadiana.harness.capture.producer",
-    "alphadiana.harness._internal.training_batches": "alphadiana.harness.capture.legacy_batches",
-    "alphadiana.harness._internal.native_configuration": "alphadiana.harness._native.configuration",
-    "alphadiana.harness._internal.native_invocation": "alphadiana.harness._native.invocation",
-    "alphadiana.harness._internal.native_evidence": "alphadiana.harness._native.evidence",
-    "alphadiana.harness._internal.native_process": "alphadiana.harness._native.process",
-    "alphadiana.harness._internal.container_agent_runtime": "alphadiana.harness._native.container_runtime",
-    "alphadiana.workflows.components": "alphadiana.workflows.setup.components",
-    "alphadiana.workflows.observations": "alphadiana.measurement.observations",
-}
+REMOVED = (
+    "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
+    "alphadiana.harness._internal", "alphadiana.harness.apollo",
+    "alphadiana.workflows.components", "alphadiana.workflows.observations",
+    "alphadiana.analysis.scripts", "alphadiana._cli_compat",
+)
 
 
-@pytest.mark.parametrize("legacy,canonical", OWNERS.items())
-def test_old_module_is_same_object_as_canonical_owner(legacy, canonical):
-    assert importlib.import_module(legacy) is importlib.import_module(canonical)
+@pytest.mark.parametrize("name", REMOVED)
+def test_removed_namespace_fails_explicitly(name):
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(name)
+    assert name not in sys.modules
 
 
-def test_legacy_pickle_names_and_public_capture_are_unchanged():
+@pytest.mark.parametrize("name", [
+    "harness.capture.records", "harness.capture.endpoint", "harness.capture.producer",
+    "harness.capture.legacy_batches", "harness._native.configuration",
+    "harness._native.invocation", "harness._native.evidence", "harness._native.process",
+    "harness._native.container_runtime", "integrations.apollo.adapter",
+    "workflows.setup.components", "measurement.observations",
+])
+def test_canonical_module_does_not_register_legacy_alias(name):
+    module = importlib.import_module("alphadiana." + name)
+    assert module.__name__ == "alphadiana." + name
+    assert not any(old in sys.modules for old in REMOVED)
+
+
+def test_canonical_pickle_names_and_public_capture():
     from alphadiana.harness.capture import TrainingCapture
     from alphadiana.harness.capture.records import PolicyIdentity
     from alphadiana.integrations.apollo import ApolloAgent
-    from alphadiana.harness.apollo import ApolloAgent as LegacyApollo
 
-    assert ApolloAgent is LegacyApollo
-    assert ApolloAgent.__module__ == "alphadiana.harness.apollo"
-    assert TrainingCapture.__module__ == "alphadiana.harness._internal.capture_records"
+    assert ApolloAgent.__module__ == "alphadiana.integrations.apollo.adapter"
+    assert TrainingCapture.__module__ == "alphadiana.harness.capture.records"
     value = PolicyIdentity("a" * 64, "b" * 64, "c" * 64)
     restored = pickle.loads(pickle.dumps(value))
     assert type(restored) is PolicyIdentity and restored == value
@@ -46,9 +53,8 @@ def test_legacy_pickle_names_and_public_capture_are_unchanged():
 def test_registration_is_owned_below_workflow_composition(monkeypatch):
     from alphadiana.harness.registry import AgentRegistry, register_agent
     from alphadiana.workflows.setup import components
-    from alphadiana.engine.components import AgentRegistry as LegacyRegistry
 
-    assert AgentRegistry is components.AgentRegistry is LegacyRegistry
+    assert AgentRegistry is components.AgentRegistry
     marker = type("Subject", (), {})
     monkeypatch.setitem(AgentRegistry._registry, "layout-test", marker)
     assert components.AgentRegistry.get("layout-test") is marker
@@ -56,41 +62,73 @@ def test_registration_is_owned_below_workflow_composition(monkeypatch):
     assert AgentRegistry.register.__code__.co_filename.endswith("harness/registry.py")
 
 
-@pytest.mark.parametrize("legacy_first", [False, True])
-def test_cold_optional_adapter_and_facade_imports(legacy_first):
-    modules = ["alphadiana.harness.apollo", "alphadiana.integrations.apollo.adapter"]
-    if not legacy_first:
-        modules.reverse()
-    code = f"""import importlib,sys
+def test_cold_optional_adapter_and_public_capture_reflection():
+    code = '''import inspect,typing,pickle,sys
 import alphadiana.integrations.apollo
 assert 'alphaapollo' not in sys.modules
-first=importlib.import_module({modules[0]!r})
-second=importlib.import_module({modules[1]!r})
-assert first is second
+from alphadiana.integrations.apollo import ApolloAgent
 assert 'alphaapollo' not in sys.modules
-"""
-    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
-
-
-def test_cold_public_capture_reflection_and_type_hints():
-    code = """import inspect,typing,pickle,sys
 from alphadiana.harness.capture import TrainingCapture
 from alphadiana.harness.capture.records import PolicyIdentity
 assert inspect.getfile(TrainingCapture).endswith('harness/capture/records.py')
 assert typing.get_type_hints(TrainingCapture)['policy'] is PolicyIdentity
 assert pickle.loads(pickle.dumps(TrainingCapture)) is TrainingCapture
-from alphadiana.harness._internal import capture_records
-assert capture_records is sys.modules[TrainingCapture.__module__]
-"""
+assert 'alphadiana.harness._internal' not in sys.modules
+'''
     subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
 
 
-def test_cold_capability_registry_reflection_keeps_historical_pickle_reads():
-    code = """import inspect,pickle,sys
+def test_cold_capability_registry_has_canonical_pickle_owner():
+    code = '''import inspect,pickle,sys
 from alphadiana.harness.registry import AgentRegistry
 assert inspect.getfile(AgentRegistry).endswith('harness/registry.py')
-assert 'alphadiana.workflows.components' not in sys.modules
-assert pickle.loads(b'calphadiana.workflows.components\\nAgentRegistry\\n.') is AgentRegistry
+assert 'alphadiana.workflows.setup.components' not in sys.modules
 assert pickle.loads(pickle.dumps(AgentRegistry)) is AgentRegistry
-"""
+try:
+    pickle.loads(b'calphadiana.workflows.components\\nAgentRegistry\\n.')
+except ModuleNotFoundError:
+    pass
+else:
+    raise AssertionError('Removed pickle path silently redirected')
+'''
     subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
+
+
+def test_capabilities_do_not_import_runtime_workflow_composition():
+    root = Path(__file__).parents[2] / "alphadiana"
+    for owner in ("harness", "scorer", "measurement", "results", "benchmarks", "data_preprocess", "analysis"):
+        for path in (root / owner).rglob("*.py"):
+            if "skills" in path.parts:
+                continue
+            tree = ast.parse(path.read_text())
+            # Configuration annotations may describe a composition input without
+            # importing its owner at runtime. Actual composition imports may not.
+            for node in ast.walk(tree):
+                if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+                    node.body = []
+            for node in ast.walk(tree):
+                names = ([node.module or ""] if isinstance(node, ast.ImportFrom) else
+                         [item.name for item in node.names] if isinstance(node, ast.Import) else [])
+                for name in names:
+                    assert not name.startswith(("alphadiana.workflows", "alphadiana.evaluation_service")), (path, name)
+
+
+def test_concrete_rescore_never_loads_workflow_or_subject_composition(tmp_path):
+    code = '''import importlib.abc,json,sys
+from pathlib import Path
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith(('alphadiana.workflows', 'alphadiana.evaluation_service',
+                                'alphadiana.harness.direct_llm', 'alphadiana.harness.environments')):
+            raise AssertionError('Unexpected composition import: ' + fullname)
+sys.meta_path.insert(0, Guard())
+from alphadiana.results.artifacts import Artifacts
+from alphadiana.scorer.numeric import NumericScorer
+path = Path(sys.argv[1]) / 'source.jsonl'
+path.write_text(json.dumps({'task_id':'t','problem':'1+1','ground_truth':'2','expected':'2','predicted':'2','sample_index':0,'score':1,'correct':True})+'\\n')
+original = path.read_bytes()
+result = Artifacts(path).rescore(NumericScorer())
+assert result.records()[0]['correct'] is True
+assert path.read_bytes() == original
+'''
+    subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)], check=True, timeout=20)

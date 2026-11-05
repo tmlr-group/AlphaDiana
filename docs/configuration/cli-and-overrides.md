@@ -1,7 +1,7 @@
 # CLI & Overrides
 
 The `alphadiana` command-line tool is a [Click](https://click.palletsclick.com/) group
-(`main` in `alphadiana/cli/commands.py`). Every workflow, from a single
+(`main` in `alphacore_cli/evaluation/commands.py`). Every workflow, from a single
 run to a batch sweep, goes through one of its subcommands. This page documents those
 subcommands, the `-o` dotted-override syntax, and the `run_id` / `num_samples` conventions
 that govern where results land and how many samples each task produces.
@@ -97,7 +97,7 @@ alphadiana batch configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.ya
 
 These commands make real provider requests but bound each input to one task.
 Without the overrides, both configs load their full selected split. The
-`BatchRunner` (`alphadiana/engine/batch_runner.py`) runs each config with its own
+`BatchRunner` (`alphadiana/workflows/batch_runner.py`) runs each config with its own
 `Runner` and `setup`/`run`/`teardown` lifecycle. Sequential mode isolates failures (a failed
 config yields `None` and the others continue); `--parallel` uses a `ThreadPoolExecutor`.
 
@@ -125,7 +125,7 @@ and its expected scorer/runtime contract.
 
 Any config field can be overridden on the command line with `-o a.b.c=value`. The flag is
 repeatable; each override is parsed into a nested dict by `parse_override` and merged with
-`deep_merge` (both in `alphadiana/engine/config/experiment_config.py`). The merge happens
+`deep_merge` (both in `alphadiana/workflows/config/experiment_config.py`). The merge happens
 after the YAML is loaded, so overrides win.
 
 ```bash
@@ -136,7 +136,7 @@ alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b
 ```
 
 Values are **auto-cast** by `parse_override()` in
-`alphadiana/engine/config/experiment_config.py`: `true`/`false` become booleans,
+`alphadiana/workflows/config/experiment_config.py`: `true`/`false` become booleans,
 integer-looking strings become `int`, decimal strings become `float`, everything else stays
 a string. To force a string, supply a non-numeric value.
 

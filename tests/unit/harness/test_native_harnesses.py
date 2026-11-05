@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness._internal import podman_agent as native
+from alphadiana.harness._native import invocation as native
 from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 from alphadiana.harness.pi.agent import PiAgent
 
@@ -74,8 +74,8 @@ def test_output_budget_does_not_impose_an_implicit_context_window():
 
 @pytest.mark.parametrize("agent_name", ["pi", "deepseek_harness"])
 def test_experiment_validation_applies_harness_window_scope(agent_name):
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     config = ExperimentConfig(
         agent_name=agent_name, agent_version="fixture", benchmark_name="custom",
@@ -272,7 +272,7 @@ def test_teardown_does_not_remove_sibling_samples(monkeypatch):
 
 
 def test_transient_mount_cleanup_retries_but_other_failures_do_not(monkeypatch):
-    from alphadiana.engine.container_runtime.podman_cli import PodmanError, PodmanResult
+    from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
 
     calls = []
 

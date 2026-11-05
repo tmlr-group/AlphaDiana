@@ -4,10 +4,11 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry as BenchmarkRegistr
 from alphadiana.benchmarks.registry import register_benchmark as register_benchmark
 from alphadiana.harness.registry import AgentRegistry as AgentRegistry
 from alphadiana.harness.registry import register_agent as register_agent
-from alphadiana.engine.sandbox.registry import SandboxRegistry as SandboxRegistry
-from alphadiana.engine.sandbox.registry import register_sandbox as register_sandbox
+from alphadiana.harness.environments.registry import SandboxRegistry as SandboxRegistry
+from alphadiana.harness.environments.registry import register_sandbox as register_sandbox
 from alphadiana.scorer.registry import ScorerRegistry as ScorerRegistry
 from alphadiana.scorer.registry import register_scorer as register_scorer
+from alphadiana.scorer.registry import load_builtin_scorers
 from alphadiana.measurement.registry import MetricRegistry as MetricRegistry
 from alphadiana.measurement.registry import register_metric as register_metric
 
@@ -59,28 +60,12 @@ def load_builtin_agent_validators() -> None:
 
 
 def load_builtin_sandboxes() -> None:
-    import alphadiana.engine.sandbox.local  # noqa: F401
-    import alphadiana.engine.sandbox.podman  # noqa: F401
-    import alphadiana.engine.sandbox.rock  # noqa: F401
-    import alphadiana.engine.sandbox.swebench_container  # noqa: F401
+    import alphadiana.harness.environments.local  # noqa: F401
+    import alphadiana.harness.environments.podman  # noqa: F401
+    import alphadiana.harness.environments.rock  # noqa: F401
+    import alphadiana.harness.environments.swebench_container  # noqa: F401
 
 
-def load_builtin_scorers() -> None:
-    import alphadiana.benchmarks.ale_bench  # noqa: F401
-    import alphadiana.benchmarks.evox_problems  # noqa: F401
-    import alphadiana.benchmarks.hle_verified  # noqa: F401
-    import alphadiana.scorer.prepared  # noqa: F401
-    import alphadiana.benchmarks.math_optimization.scorer  # noqa: F401
-    import alphadiana.benchmarks.imo.verify  # noqa: F401
-    import alphadiana.benchmarks.evox.scorer  # noqa: F401
-    import alphadiana.benchmarks.swe_bench.scorer  # noqa: F401
-    import alphadiana.benchmarks.terminal_bench2.scorer  # noqa: F401
-    import alphadiana.scorer.exact_match  # noqa: F401
-    import alphadiana.scorer.llm_judge  # noqa: F401
-    import alphadiana.scorer.math_verify_scorer  # noqa: F401
-    import alphadiana.scorer.native_episode  # noqa: F401
-    import alphadiana.scorer.numeric  # noqa: F401
-    import alphadiana.scorer.integer  # noqa: F401
 
 
 def load_builtin_metrics() -> None:

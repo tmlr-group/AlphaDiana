@@ -52,7 +52,7 @@ only after reviewing the model, output, timeout, and concurrency contract.
 ## DirectLLM
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml \
   -o run_id=hle_directllm_smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -71,7 +71,7 @@ docker build --network host \
 ```
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml \
   -o run_id=hle_opencode_smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -108,7 +108,7 @@ each. A follow-up image-backed smoke,
 ## OpenClaw
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml \
   -o run_id=hle_openclaw_smoke
 ```
 
@@ -144,7 +144,7 @@ source scripts/rock_env.sh
 If another branch is already using ROCK, edit `scripts/.rock_ports.env` before startup so this worktree gets isolated admin/proxy/redis/ray ports.
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_zeroclaw_qwen35_27b.yaml \
   -o run_id=hle_zeroclaw_smoke
 ```
 
@@ -202,9 +202,9 @@ export OPENAI_API_KEY=sk-...
 Command:
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml
 ```
 
 Config note:
