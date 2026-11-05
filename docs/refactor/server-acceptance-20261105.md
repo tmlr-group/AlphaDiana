@@ -14,6 +14,39 @@ attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
+## Actual native Pi capture milestone
+
+Diana's preserved `native-gpu-actual01` run passed the bounded original-FP8
+native-capture profile: **two real generation requests, 40 completion tokens**,
+one real tool call returning `5`, and final answer `5`. The live serving instance
+reported `CachedQwen2Tokenizer` with the exact snapshot template and
+`processed_logprobs`; native token alignment and model identity checks passed.
+Policy attestation is **declared**, not published-policy or training acceptance.
+
+Canonical installed Core/Diana provenance and the complete dependency inventory
+were identical before/after. Both full snapshot checks verified **81 files,
+30,890,049,597 bytes** against the frozen hashes. Owned native processes, leases
+and listeners closed; the model process group was absent, its port was free and
+both approved GPUs returned idle. Historical failed attempts remain preserved.
+
+This result does **not** prove issue #141's fresh-nonce observation requirement:
+the arithmetic answer `5` is insufficient evidence of an unpredictable tool
+observation. A separate bounded two-call follow-up is planned. Actual Hebe parser
+handoff, ordinary non-capture Pi execution and Diana evaluation through the
+installed Apollo public adapter also remain separate acceptance rows.
+
+All training and Codex-specific work remain owner-deferred. Container execution
+still lacks CPU-controller delegation; Hebe's proposed 32,768-token context
+profile awaits a decision. Hosted CI and offline runner artifact staging remain
+unresolved. No full Linux acceptance, final main merge or issue closure is claimed.
+
+Evidence paths below are relative to `server-s10/20261105-a100-02`.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `diana-native-pi-profile/native-gpu-actual01/runtime.json` | `e9e9f72e9d9f1f1a7579da60a5c71b3e6856e910a68a1d038849546b66f01cfd` |
+| `diana-native-pi-profile/native-gpu-actual01/native/receipt.json` | `cf9cf49243d2c73bfe63f18d23c96c263603c6b2ddfd03e62747fcea98fc7e87` |
+
 ## Successor76 affected Linux CPU qualification
 
 The offline combination with manifest SHA-256
