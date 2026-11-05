@@ -28,8 +28,8 @@ directory names and the inherited `tb2_` aliases remain accepted. Omitting
 
 Set `AD_MATH_TASKS_DIR`, `AD_MATH_LOGS_DIR`, `AD_MATH_RESULTS_DIR`,
 `AD_OPENCODE_IMAGE`, and the usual `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`,
-`OPENAI_API_KEY`. Use `configs/macro_runs/math_optimization_opencode.yaml` with
-`alphadiana run configs/macro_runs/math_optimization_opencode.yaml`. Existing OpenCode/OpenClaw/ZeroClaw TB2 container
+`OPENAI_API_KEY`. Use `configs/experiments/macro_runs/math_optimization_opencode.yaml` with
+`alphadiana run configs/experiments/macro_runs/math_optimization_opencode.yaml`. Existing OpenCode/OpenClaw/ZeroClaw TB2 container
 agents own image building, agent execution, verifier invocation, and snapshots.
 The local task images install Python 3.12, NumPy 2.2.6 and SciPy 1.14.1. Tool/model
 access is a harness choice; the problem does not mandate a solver library.

@@ -647,7 +647,7 @@ class SandboxManager:
                 f"\n"
                 f"  cd {PROJECT_ROOT}\n"
                 f"  conda activate {_conda_env}\n"
-                f"  bash scripts/setup/quickstart.sh   # if services are not started yet\n"
+                f"  bash install/setup/quickstart.sh   # if services are not started yet\n"
                 f"  source scripts/rock_env.sh\n"
                 f"  source scripts/.rock_ports.env\n"
                 f"  # Then restart the dashboard so it inherits these values."

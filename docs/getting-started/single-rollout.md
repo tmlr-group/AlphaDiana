@@ -162,7 +162,7 @@ verifies that orphan cleanup removes only its execution, including on retry:
 
 ```bash
 ALPHADIANA_LIFECYCLE_IMAGE=sha256:<installed-image-with-sleep> \
-  python -m pytest tests/engine/test_native_cleanup_runtime.py -q
+  python -m pytest tests/unit/engine/test_native_cleanup_runtime.py -q
 ```
 
 This tests the real cleanup primitive, not a killed Pi process or a live model.

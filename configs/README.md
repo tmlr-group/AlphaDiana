@@ -4,8 +4,8 @@ Release configs are organized by experiment scale. Ordinary YAML files use the s
 
 | Path | Purpose |
 | --- | --- |
-| `macro_runs/` | End-to-end benchmark × harness experiments |
-| `micro_runs/` | Paper-aligned Tool/Skill ablations plus a separately labeled Memory extension |
+| `experiments/macro_runs/` | End-to-end benchmark × harness experiments |
+| `experiments/micro_runs/` | Paper-aligned Tool/Skill ablations plus a separately labeled Memory extension |
 | `schema.yaml` | Annotated `ExperimentConfig` reference |
 | `PROMPTS.md` | Canonical benchmark prompts |
 
@@ -17,9 +17,9 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 export OPENAI_BASE_URL=http://127.0.0.1:8011/v1
 export OPENAI_API_KEY=sk-EMPTY
 
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=smoke_aime_directllm \
   -o benchmark.config.max_tasks=1 --redo-all
 ```
@@ -31,3 +31,7 @@ The sole `_campaign.yaml` file is intentionally different: it is a SWE-agent rol
 See the [release validation matrix](../docs/configuration/release-validation.md) for the latest config-validation and real-smoke evidence.
 
 Single-task controller commands are documented in [the single-rollout examples](examples/single_rollout/README.md).
+
+See [experiment provenance and path compatibility](experiments/README.md).
+Acceptance profiles live in [acceptance/](acceptance/); executable Python examples
+live in [../examples/](../examples/README.md).

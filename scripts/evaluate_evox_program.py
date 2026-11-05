@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import alphadiana as ad
-from alphadiana.engine.components import register_agent
+from alphadiana.harness.registry import register_agent
 from alphadiana.harness.base import Agent, AgentResponse
 
 

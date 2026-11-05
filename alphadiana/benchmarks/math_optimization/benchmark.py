@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from alphadiana.benchmarks.terminal_bench2.benchmark import TerminalBench2Benchmark
-from alphadiana.workflows.components import register_benchmark
+from alphadiana.benchmarks.registry import register_benchmark
 from .evaluate import VERSION
 
 

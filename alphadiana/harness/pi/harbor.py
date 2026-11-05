@@ -24,7 +24,7 @@ from alphadiana.harness.pi.harbor_results import (
     validate_pi_harbor_experiment_config,
 )
 from alphadiana.harness.base import Agent, AgentResponse
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 
 if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig

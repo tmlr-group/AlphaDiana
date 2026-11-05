@@ -146,7 +146,7 @@ $DIRECTLLM_SWE_VERIFIED_ROOT/
 
 ## 3. Campaign manifest
 
-Already checked in at `configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`:
+Already checked in at `configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`:
 
 ```yaml
 campaign_id: "swe_verified_mini"
@@ -187,16 +187,16 @@ path_templates:
 ```bash
 # Sanity (prints the expanded run list)
 python -m alphadiana.cli.campaign summary \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+  --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
 
 # Env + docker preflight (non-zero exit on error)
 python -m alphadiana.cli.campaign preflight \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
+  --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
   --probe-vllm --check-docker
 
 # Materialize the run script
 python -m alphadiana.cli.campaign materialize \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
+  --manifest configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
   --output-dir generated/swe_verified_mini
 
 # Execute in tmux (50 tasks @ max_concurrent=10 → ~8-15h wall)

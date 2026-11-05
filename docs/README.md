@@ -59,3 +59,11 @@ AlphaDiana **evaluates**; it does not train. It runs inference-time agents and s
 See [Python API and analysis](getting-started/python-api.md) for execution, rescoring, extensible analysis, and vector figure exports.
 
 See [Package paths](../alphadiana/README.md#path-migration) and [Analysis imports](../alphadiana/analysis/README.md#import-migration) for import migrations.
+
+## Developer navigation
+
+- [Package ownership](../alphadiana/README.md)
+- [Executable examples](../examples/README.md)
+- [Installation workflows](../install/README.md)
+- [Test taxonomy](../tests/README.md)
+- [Final layout migration](migrations/issue-139-final-layout.md)

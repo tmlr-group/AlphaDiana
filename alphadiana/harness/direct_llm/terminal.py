@@ -7,7 +7,7 @@ import time
 from typing import Any, Optional
 
 from alphadiana.harness.base import Agent, AgentResponse
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 from alphadiana.engine.sandbox.terminal_bench2 import (
     TerminalBench2ContainerMixin,
 )

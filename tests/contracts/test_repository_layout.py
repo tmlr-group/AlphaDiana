@@ -1,0 +1,36 @@
+"""Functional repository/resource boundaries after the final ownership move."""
+
+from pathlib import Path
+import runpy
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("family", ["macro_runs", "micro_runs", "robotics"])
+def test_historical_config_path_is_same_content(family):
+    legacy = ROOT / "configs" / family
+    canonical = ROOT / "configs/experiments" / family
+    assert legacy.is_symlink() and legacy.resolve() == canonical
+    for path in canonical.rglob("*.yaml"):
+        assert path.read_bytes() == (legacy / path.relative_to(canonical)).read_bytes()
+
+
+def test_native_bridge_is_available_from_installed_owner():
+    from importlib.resources import files
+
+    owner = files("alphadiana.harness._native")
+    assert "native" in owner.joinpath("deploy/bridge.py").read_text()
+    assert owner.joinpath("deploy/package-lock.json").is_file()
+    assert owner.joinpath("deploy/requirements.txt").is_file()
+
+
+def test_public_example_runs_real_scoring_and_resume(tmp_path):
+    example = runpy.run_path(str(ROOT / "examples/evaluate_local.py"))
+    assert example["run"](tmp_path / "example") == {
+        "records": 1,
+        "correct": 1,
+        "subject_calls": 1,
+        "resume_unchanged": True,
+    }

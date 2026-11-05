@@ -30,10 +30,10 @@ override before `imo_answerbench` could load at all.
 
 | Mode | Status | Config |
 |---|---|---|
-| `direct_llm` | macro config available | `configs/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml` |
-| `opencode` | macro config available | `configs/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml` |
-| `openclaw` | macro config available | `configs/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml` |
-| `zeroclaw` | macro config available | `configs/macro_runs/imo_answerbench_zeroclaw_qwen35_27b.yaml` |
+| `direct_llm` | macro config available | `configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml` |
+| `opencode` | macro config available | `configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml` |
+| `openclaw` | macro config available | `configs/experiments/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml` |
+| `zeroclaw` | macro config available | `configs/experiments/macro_runs/imo_answerbench_zeroclaw_qwen35_27b.yaml` |
 
 ## Full Runs
 
@@ -75,7 +75,7 @@ canary-only override; benchmark defaults still keep reasoning enabled unless
 you explicitly change them.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml \
   -o run_id=imo_directllm_smoke
 ```
 
@@ -88,7 +88,7 @@ export HF_ENDPOINT=https://hf-mirror.com
 export QWEN_VLLM_API_BASE=http://127.0.0.1:8011/v1
 export QWEN_VLLM_API_KEY=EMPTY
 
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml \
   -o run_id=full_20260422_imo_answerbench_direct_llm_qwen35_27b_localvllm_mc20_r1 \
   -o output_dir=./results/full_20260422_imo_answerbench_direct_llm_qwen35_27b_localvllm_mc20_r1 \
   -o max_concurrent=20 \
@@ -106,7 +106,7 @@ override only after reviewing the run contract.
 
 On current main, `direct_llm` captures logprobs by default. For a local-vLLM
 Qwen pilot, use
-`configs/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml`.
+`configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml`.
 
 ## OpenCode
 
@@ -123,14 +123,14 @@ docker build --network host \
 ```
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \
   -o run_id=imo_opencode_smoke
 ```
 
 Local-vLLM Qwen logprob smoke:
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \
   --redo-all \
   -o run_id=phase11_opencode_imo_answerbench_qwen35_27b_logprobs_smoke \
   -o output_dir=./results \
@@ -168,7 +168,7 @@ chat-completions warmup by default on benchmark runs because that warmup could
 pollute the first task with a leftover `READY`/bootstrap response.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml \
   -o run_id=imo_openclaw_smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -189,14 +189,14 @@ Unlike the AIME quickstart in the main `README.md`, the formal benchmark smoke h
 Start ROCK first:
 
 ```bash
-bash scripts/setup/start_zeroclaw.sh
+bash install/setup/start_zeroclaw.sh
 source scripts/rock_env.sh
 ```
 
 If another branch is already using ROCK, edit `scripts/.rock_ports.env` before startup so this worktree gets isolated admin/proxy/redis/ray ports.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_zeroclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_zeroclaw_qwen35_27b.yaml \
   -o run_id=imo_zeroclaw_smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -227,9 +227,9 @@ export OPENAI_API_KEY=sk-...
 Commands:
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_openclaw_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml
 ```
 
 Observed on April 18/19/20, 2026:
