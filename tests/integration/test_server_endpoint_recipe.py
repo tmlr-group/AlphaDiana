@@ -120,10 +120,58 @@ def test_wrong_actual_answer_fails_despite_valid_scored_record(
     assert report["status"] == "failed" and len(calls) == 1
 
 
-def test_actual_model_requires_admitted_port(recipe, endpoint):
-    options, _, _ = endpoint
-    options["evidence_kind"] = "actual-model"
+def test_actual_model_requires_admitted_port(recipe, tmp_path):
+    options = {
+        "api_base": "http://127.0.0.1:19643/v1",
+        "model": "admitted-model",
+        "evidence_kind": "actual-model",
+        "runtime_record": str(tmp_path / "runtime.json"),
+    }
     with pytest.raises(ValueError, match="19641"):
+        recipe.profile(options)
+
+
+@pytest.mark.parametrize("port", [19641, 19642])
+def test_actual_profile_binds_explicit_endpoint_and_model_to_runtime_record(
+    recipe, tmp_path, port
+):
+    record = tmp_path / "runtime.json"
+    options = {
+        "api_base": f"http://127.0.0.1:{port}/v1",
+        "model": "admitted-model",
+        "evidence_kind": "actual-model",
+        "runtime_record": str(record),
+    }
+    record.write_text(
+        json.dumps({"api_base": options["api_base"], "model": options["model"]})
+    )
+    assert recipe.profile(options) == options
+
+
+@pytest.mark.parametrize(
+    "runtime",
+    [
+        {"api_base": "http://127.0.0.1:19641/v1", "model": "admitted-model"},
+        {"api_base": "http://127.0.0.1:19642/v1", "model": "another-model"},
+        {},
+        [],
+    ],
+)
+def test_actual_admission_mismatch_fails_before_request(
+    recipe, tmp_path, monkeypatch, runtime
+):
+    record = tmp_path / "runtime.json"
+    record.write_text(json.dumps(runtime))
+    options = {
+        "api_base": "http://127.0.0.1:19642/v1",
+        "model": "admitted-model",
+        "evidence_kind": "actual-model",
+        "runtime_record": str(record),
+    }
+    monkeypatch.setattr(
+        recipe, "build_opener", lambda *args: pytest.fail("No HTTP request allowed")
+    )
+    with pytest.raises(ValueError, match="match the runtime admission record"):
         recipe.profile(options)
 
 
@@ -133,6 +181,7 @@ def test_actual_model_requires_admitted_port(recipe, endpoint):
         "http://example.com/v1",
         "http://127.0.0.1:19641/v1?token=x",
         "http://user:secret@127.0.0.1:19641/v1",
+        "http://127.0.0.1:0/v1",
     ],
 )
 def test_profiles_refuse_nonlocal_or_credential_urls(recipe, endpoint, url):
