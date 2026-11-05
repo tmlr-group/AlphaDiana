@@ -30,7 +30,7 @@ No CLI or service caller can omit the validation/preflight steps inside
 API and fresh-run requirement. `alphadiana.engine.campaign_api` version `1` exposes
 ordered `select_runs` and `materialize_runs`, as well as existing campaign queries
 and renderers. The manifest default remains
-`configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`, relative
+`configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`, relative
 to the caller's working directory. Materialization defaults to
 `generated/rollout_campaigns/<campaign_id>`, writes executable scripts, and retains
 the prior overwrite behavior. Preflight still evaluates the full manifest.

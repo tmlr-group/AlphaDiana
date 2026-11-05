@@ -11,8 +11,8 @@ From the Diana checkout:
 
 ```bash
 podman build -t localhost/diana-native:1 \
-  -f alphadiana/harness/_internal/deploy/Containerfile \
-  alphadiana/harness/_internal/deploy
+  -f alphadiana/harness/_native/deploy/Containerfile \
+  alphadiana/harness/_native/deploy
 podman image inspect localhost/diana-native:1 --format '{{.Id}}'
 ```
 
@@ -293,17 +293,17 @@ this execution policy consistently for baseline and candidate runs.
 python -m pytest -c pyproject.toml tests -q -rs
 ALPHADIANA_NATIVE_IMAGE="$HARNESS_IMAGE" \
 ALPHADIANA_LIFECYCLE_IMAGE="$HARNESS_IMAGE" \
-  python -m pytest tests/harness/test_native_runtime.py \
-    tests/engine/test_native_cleanup_runtime.py -q
+  python -m pytest tests/unit/harness/test_native_runtime.py \
+    tests/unit/engine/test_native_cleanup_runtime.py -q
 ```
 
 To exercise an installed Pi executable in process mode:
 
 ```bash
 ALPHADIANA_PI_BIN=/absolute/path/to/pi \
-  python -m pytest tests/harness/test_native_process.py \
-    tests/harness/test_pi_context_window.py tests/harness/test_pi_bash_timeout.py \
-    tests/harness/test_pi_turn_budget.py -q
+  python -m pytest tests/unit/harness/test_native_process.py \
+    tests/unit/harness/test_pi_context_window.py tests/unit/harness/test_pi_bash_timeout.py \
+    tests/unit/harness/test_pi_turn_budget.py -q
 ```
 
 Put the executable's Node runtime on `PATH`. These process tests run the actual

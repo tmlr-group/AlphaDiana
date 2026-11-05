@@ -38,7 +38,7 @@ from alphadiana.harness.proxies.preservation import (
 )
 from alphadiana.harness.zeroclaw.runtime import _resolve_zeroclaw_provider
 from alphadiana.harness.zeroclaw.trace import normalize_trace
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
 

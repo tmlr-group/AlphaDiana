@@ -79,7 +79,8 @@ class ConfigValidator:
                 errors.append("max_concurrent must be >= 1")
             if max_concurrent > 64:
                 errors.append("max_concurrent should be <= 64 to avoid resource exhaustion")
-        from alphadiana.workflows.components import BenchmarkRegistry, load_builtin_benchmarks
+        from alphadiana.benchmarks.registry import BenchmarkRegistry
+        from alphadiana.workflows.setup.components import load_builtin_benchmarks
 
         load_builtin_benchmarks()
         try:
@@ -113,7 +114,7 @@ class ConfigValidator:
             )
 
         if config.agent_name in {"pi", "deepseek_harness"}:
-            from alphadiana.harness._internal.podman_agent import validate_config
+            from alphadiana.harness._native.invocation import validate_config
             try:
                 validate_config(config.agent_config, harness=config.agent_name)
             except (ValueError, TypeError, OSError) as exc:
@@ -274,8 +275,8 @@ class ConfigValidator:
         if task_retries is not None and task_retries < 0:
             errors.append("task_retries must be >= 0")
 
-        from alphadiana.workflows.components import AgentRegistry
-        from alphadiana.workflows.components import load_builtin_agent_validators
+        from alphadiana.harness.registry import AgentRegistry
+        from alphadiana.workflows.setup.components import load_builtin_agent_validators
 
         load_builtin_agent_validators()
         try:

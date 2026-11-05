@@ -23,7 +23,7 @@ from alphadiana.workflows.config.experiment_config import (
 from alphadiana.engine.sandbox.base import session_failure_reason
 from alphadiana.engine.sandbox.rock_ports import resolve_rock_ports_from_env
 from alphadiana.workflows.task_dispatcher import TaskDispatcher
-from alphadiana.workflows.observations import measure_observations
+from alphadiana.measurement.observations import measure_observations
 from alphadiana.harness.openclaw.gateway_pool import (
     OpenClawGatewayPool,
     is_openclaw_autodeploy,
@@ -33,12 +33,10 @@ from alphadiana.harness.openclaw.integrity import (
     OpenClawResponseRejected,
     integrity_guard_reason,
 )
-from alphadiana.workflows.components import (
-    AgentRegistry,
-    BenchmarkRegistry,
-    SandboxRegistry,
-    ScorerRegistry,
-)
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
+from alphadiana.engine.sandbox.registry import SandboxRegistry
+from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
@@ -53,7 +51,7 @@ if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.engine.sandbox.base import Sandbox
     from alphadiana.harness.base import Agent
-    from alphadiana.workflows.observations import EvaluationMetric
+    from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
 
 logger = logging.getLogger(__name__)
@@ -461,7 +459,7 @@ class Runner:
         try:
             _validate_stateful_run_policy(self.config)
             stabilize_gateway_token(self.config)
-            from alphadiana.workflows.components import register_builtin_components
+            from alphadiana.workflows.setup.components import register_builtin_components
 
             register_builtin_components()
 
@@ -491,7 +489,7 @@ class Runner:
             self.scorer = scorer_cls()
             self.scorer.setup(self.config.scorer_config)
 
-            from alphadiana.workflows.components import MetricRegistry
+            from alphadiana.measurement.registry import MetricRegistry
 
             self.metrics = []
             for metric_spec in self.config.metrics:
@@ -701,7 +699,7 @@ class Runner:
         ):
             try:
                 import alphadiana.engine.sandbox.rock  # noqa: F401 — trigger registration
-                from alphadiana.workflows.components import SandboxRegistry
+                from alphadiana.engine.sandbox.registry import SandboxRegistry
                 rock_cls = SandboxRegistry.get("rock")
                 _auto_sandbox = rock_cls()
                 # Build sandbox config from agent config, with gateway-friendly defaults.

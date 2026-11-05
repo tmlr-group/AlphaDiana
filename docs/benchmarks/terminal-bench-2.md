@@ -19,9 +19,9 @@ below.
 
 | Mode | Checked-in smoke config |
 |---|---|
-| `opencode` | `configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml` |
-| `openclaw` | `configs/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml` |
-| `zeroclaw` | `configs/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml` |
+| `opencode` | `configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml` |
+| `openclaw` | `configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml` |
+| `zeroclaw` | `configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml` |
 
 All three paths use the same local AlphaDiana `terminal_bench2` benchmark loader and scorer.
 This checkout does not ship a Terminal-Bench 2 full-run config.
@@ -35,7 +35,7 @@ official TerminalBench2 pilot.
 Entry points:
 
 - Config:
-  `configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml`
+  `configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml`
 - Runner:
   `scripts/validation/run_podman_terminal_bench2_readiness.sh`
 
@@ -434,30 +434,30 @@ For the native agents:
 Validate the smoke configs first:
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml
-python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml
+python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml
+python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml
+python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml
 ```
 
 Run the three smoke configs:
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml --redo-all
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml --redo-all
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml --redo-all
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml --redo-all
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml --redo-all
 ```
 
 April 19 OpenRouter/Qwen 3-task pilot commands:
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
+python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
   -o benchmark.config.max_tasks=3 \
   -o agent.config.model_name=qwen/qwen3.5-27b
 
-python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_opencode_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -467,7 +467,7 @@ python -m alphadiana.cli validate configs/macro_runs/terminal_bench2_opencode_qw
   -o agent.config.streaming=true \
   -o max_concurrent=2
 
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -475,7 +475,7 @@ python -m alphadiana.cli run configs/macro_runs/terminal_bench2_openclaw_qwen35_
   -o agent.config.model_name=qwen/qwen3.5-27b \
   2>&1 | tee logs/pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3.log
 
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_opencode_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -576,7 +576,7 @@ post-fix reproducer
 
 ## Current Config Semantics
 
-The three release configs live under `configs/macro_runs/`, use
+The three release configs live under `configs/experiments/macro_runs/`, use
 `TERMINAL_BENCH2_DIR`, and pin the same small task set for a reproducible first
 run. Override `benchmark.config.task_ids` in a separately named config when
 running a different task set.
@@ -614,7 +614,7 @@ docker pull zeroclaw-reasoning:0.6.9
 Run the smoke:
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml \
   -o run_id=smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2 \
   -o output_dir=./results/smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2
 ```

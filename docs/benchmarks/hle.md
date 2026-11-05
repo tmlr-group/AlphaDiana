@@ -30,10 +30,10 @@ OpenCode Docker controller.
 
 | Mode | Status | Config |
 |---|---|---|
-| `direct_llm` | macro config available | `configs/macro_runs/hle_directllm_qwen35_27b.yaml` |
-| `opencode` | macro config available | `configs/macro_runs/hle_opencode_qwen35_27b.yaml` |
-| `openclaw` | macro config available | `configs/macro_runs/hle_openclaw_qwen35_27b.yaml` |
-| `zeroclaw` | macro config available | `configs/macro_runs/hle_zeroclaw_qwen35_27b.yaml` |
+| `direct_llm` | macro config available | `configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml` |
+| `opencode` | macro config available | `configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml` |
+| `openclaw` | macro config available | `configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml` |
+| `zeroclaw` | macro config available | `configs/experiments/macro_runs/hle_zeroclaw_qwen35_27b.yaml` |
 
 The checked-in configs exercise the HLE `multipleChoice` subset. Other HLE
 answer types are not included in the current exact-match scoring path.
@@ -52,12 +52,12 @@ only after reviewing the model, output, timeout, and concurrency contract.
 ## DirectLLM
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/hle_directllm_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml \
   -o run_id=hle_directllm_smoke -o benchmark.config.max_tasks=1
 ```
 
 On current main, `direct_llm` captures logprobs by default. For a local-vLLM
-Qwen run, use `configs/macro_runs/hle_directllm_qwen35_27b.yaml` and add a
+Qwen run, use `configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml` and add a
 bounded selection before the first smoke.
 
 ## OpenCode
@@ -71,7 +71,7 @@ docker build --network host \
 ```
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/hle_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml \
   -o run_id=hle_opencode_smoke -o benchmark.config.max_tasks=1
 ```
 
@@ -108,7 +108,7 @@ each. A follow-up image-backed smoke,
 ## OpenClaw
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/hle_openclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml \
   -o run_id=hle_openclaw_smoke
 ```
 
@@ -137,14 +137,14 @@ Unlike the AIME quickstart in the main `README.md`, the formal benchmark smoke h
 Start ROCK first:
 
 ```bash
-bash scripts/setup/start_zeroclaw.sh
+bash install/setup/start_zeroclaw.sh
 source scripts/rock_env.sh
 ```
 
 If another branch is already using ROCK, edit `scripts/.rock_ports.env` before startup so this worktree gets isolated admin/proxy/redis/ray ports.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/hle_zeroclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_zeroclaw_qwen35_27b.yaml \
   -o run_id=hle_zeroclaw_smoke
 ```
 
@@ -202,9 +202,9 @@ export OPENAI_API_KEY=sk-...
 Command:
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/hle_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/hle_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/hle_opencode_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_directllm_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/hle_opencode_qwen35_27b.yaml
 ```
 
 Config note:

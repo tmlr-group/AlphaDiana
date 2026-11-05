@@ -1,6 +1,6 @@
 """Score a completed native episode; an incomplete one is never a measured zero."""
 
-from alphadiana.workflows.components import register_scorer
+from alphadiana.scorer.registry import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
 # Written by alphadiana.harness.direct_vla.worker (RESULT_SCHEMA_VERSION).

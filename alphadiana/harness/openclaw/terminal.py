@@ -14,7 +14,7 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.engine.sandbox.terminal_bench2 import (
     _proxy_bypass_hosts_from_urls,
 )
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness._native.container_runtime import (
     IN_CONTAINER_AGENT_PROMPT,
     TerminalBench2InContainerMixin,
 )
@@ -34,7 +34,7 @@ from alphadiana.harness.proxies.logprob_proxy import (
     resolve_logprob_proxy_advertise_host,
 )
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
 

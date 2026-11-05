@@ -20,7 +20,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
-from alphadiana.harness._internal.podman_agent import tree_digest
+from alphadiana.harness._native.invocation import tree_digest
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.pi.agent import PiAgent
 from alphadiana.results.store import ResultStore
@@ -430,7 +430,7 @@ class MeasurementJudge:
                     finally:
                         agent.teardown()
             except Exception as exc:
-                from alphadiana.harness._internal.deploy.bridge import pi_messages
+                from alphadiana.harness._native.deploy.bridge import pi_messages
 
                 events = list(server.events)
                 messages = [
@@ -453,7 +453,7 @@ class MeasurementJudge:
                 )
                 raise failure from exc
             if response.finish_reason == "timeout" and server.events:
-                from alphadiana.harness._internal.deploy.bridge import pi_messages
+                from alphadiana.harness._native.deploy.bridge import pi_messages
 
                 events = list(server.events)
                 messages = [

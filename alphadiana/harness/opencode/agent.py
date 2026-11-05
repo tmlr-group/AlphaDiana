@@ -42,7 +42,7 @@ from alphadiana.harness.proxies.preservation import (
     build_event_trajectories,
     build_runtime_trace_summary,
 )
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
 

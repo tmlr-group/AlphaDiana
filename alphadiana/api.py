@@ -121,13 +121,13 @@ class EvaluationRunner:
     ) -> Artifacts:
         """Execute and persist evidence, releasing resources even on failure."""
         from alphadiana.results.artifacts import Artifacts
-        from alphadiana.workflows.components import BenchmarkRegistry
-        from alphadiana.workflows.components import register_builtin_components
+        from alphadiana.benchmarks.registry import BenchmarkRegistry
+        from alphadiana.workflows.setup.components import register_builtin_components
         from alphadiana.workflows.config.validator import ConfigValidator
         from alphadiana.workflows.runner import Runner
-        from alphadiana.workflows.components import SandboxRegistry
-        from alphadiana.workflows.components import AgentRegistry
-        from alphadiana.workflows.components import ScorerRegistry
+        from alphadiana.engine.sandbox.registry import SandboxRegistry
+        from alphadiana.harness.registry import AgentRegistry
+        from alphadiana.scorer.registry import ScorerRegistry
 
         config = self.configuration(agent=agent, data=data, scorer=scorer)
         register_builtin_components()

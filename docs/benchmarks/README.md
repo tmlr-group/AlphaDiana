@@ -107,7 +107,7 @@ HF-backed loaders honor the HF mirror via `export HF_ENDPOINT=https://hf-mirror.
 
 ## Smoke vs full convention
 
-Configs under `configs/macro_runs/` are release experiment definitions. They default to one sample and one worker, but their benchmark selection may still cover a full split. Add `-o benchmark.config.max_tasks=1` for a first smoke and use a fresh `run_id`.
+Configs under `configs/experiments/macro_runs/` are release experiment definitions. They default to one sample and one worker, but their benchmark selection may still cover a full split. Add `-o benchmark.config.max_tasks=1` for a first smoke and use a fresh `run_id`.
 
 > Smoke-test success means the evaluation path loads tasks, invokes the selected agent mode, and writes scored results. It does not mean the model answered correctly.
 

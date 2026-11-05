@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from alphadiana.workflows.components import register_scorer
+from alphadiana.scorer.registry import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
 from . import _codec

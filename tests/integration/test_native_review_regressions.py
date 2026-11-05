@@ -25,7 +25,7 @@ CONFIG = {
 
 
 def bridge_response(tmp_path, monkeypatch, *, stderr="", config=None):
-    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    path = Path(__file__).parents[2] / "alphadiana/harness/_native/deploy/bridge.py"
     spec = importlib.util.spec_from_file_location("bridge_regression", path)
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
@@ -200,7 +200,7 @@ def test_native_import_does_not_initialize_optional_dataset_runtime():
 
 
 def test_captured_deepseek_usage_and_tools_survive_persistence(tmp_path):
-    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    path = Path(__file__).parents[2] / "alphadiana/harness/_native/deploy/bridge.py"
     spec = importlib.util.spec_from_file_location("bridge_events", path)
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
@@ -257,7 +257,7 @@ def test_token_limit_is_scored_instead_of_protocol_error(tmp_path, monkeypatch, 
 
 
 def test_deepseek_cached_prompt_usage_matches_observed_sdk_accounting():
-    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    path = Path(__file__).parents[2] / "alphadiana/harness/_native/deploy/bridge.py"
     spec = importlib.util.spec_from_file_location("bridge_cached_usage", path)
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
@@ -319,7 +319,7 @@ def test_native_protocol_failure_keeps_redacted_partial_evidence(tmp_path, monke
 def test_observed_deepseek_max_tokens_translates_only_known_sdk_reason(tmp_path, monkeypatch, native_reason, accepted):
     from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 
-    path = Path(__file__).parents[2] / "alphadiana/harness/_internal/deploy/bridge.py"
+    path = Path(__file__).parents[2] / "alphadiana/harness/_native/deploy/bridge.py"
     spec = importlib.util.spec_from_file_location("bridge_sdk_finish", path)
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
