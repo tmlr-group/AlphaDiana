@@ -14,6 +14,34 @@ attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
+## Conda execution and owner-deferred Codex scope
+
+The owner has deferred all Codex-specific Linux tests. No Codex CLI or
+code-mode-host binary is admitted or downloaded for this round. The ten Codex
+rows in Hebe's original checklist remain deferred, not passed. BF16 conversion
+and SFT/GRPO training remain separately deferred; no issue is closed.
+
+The actual fixed Miniforge 25.3.1-0 runtime, Python 3.12.11 and hash-verified
+NumPy 2.2.6 passed the two unchanged Linux Conda-layout canaries: one Diana and
+one Hebe test, with zero failures, errors or skips. The 56/57-distribution
+controller environments and canonical first-party identities stayed unchanged.
+All 26,535 original runtime members were preserved during preparation; all
+27,507 resulting entries were identical before and after the canaries. All
+15 recorded commands passed and no owned child remained.
+
+Hebe's original 26-case ledger is now **15 passed, 10 Codex owner-deferred,
+and one Pi case pending**. These counts exclude separate capture-consumer,
+model-flow and numeric-optimization suites. Pi installation, actual container
+execution, native producer capture and full original-FP8 integration remain
+open; new successor wheels still require their own Linux installed checks.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Conda installation receipt | `909786fa4b091283291c94c21433ae001ea1065317a9c911d261dc2281fbba3b` |
+| Conda science preparation receipt | `1daf96c03b8b1c950f18553661174855b25e69928a49134c55237f9f59f93df3` |
+| Two original Conda canaries receipt | `a3b0c822e5f9e32be44617ce542b2c3bac28c85217321f9db465482d90bda8ac` |
+| `conda-canaries-actual-audit.json` | `61aa9afff2f72a475394bb7c95ba2ffb0a3783338224a36798119865109d262a` |
+
 ## Corrected Robotics and successor artifact checkpoint
 
 Robotics prompt commit `4cf8ce12c1e225c18cfea44add084d17d91e3fab` explains how to
@@ -114,8 +142,9 @@ historical identity, not relabeled.
   environment without reinstalling and explicitly carried the earlier four-case
   receipt; those four were not counted as newly executed.
 - Across the standalone four, namespace eight and separately integrated science
-  two, **14 distinct cases from the original 26-case Hebe checklist have passed**
-  on the current wheel. The remaining 12 Pi/Codex/Conda cases remain open.
+  two, **14 distinct cases from the original 26-case Hebe checklist passed at that checkpoint**.
+  The later Conda result brings the current total to 15; ten Codex cases are
+  owner-deferred and the separate Pi case remains pending.
   Canonical installed archive/RECORD provenance, exact dependency inventories,
   runtime/library fingerprints and input hashes passed before/after. Every
   command and owned cleanup in the successful namespace run passed; its copied Python prefix
@@ -159,7 +188,7 @@ historical identity, not relabeled.
 | `apollo-original-fp8-bio-robotics-02/bio/report.json` (passed subset) | `3ec524bf1d81b7470d37d6d545682086144abc4f0da7e98fcd9311b80b34ec5f` |
 | `apollo-original-fp8-bio-robotics-02/robotics/report.json` (failed subset) | `2a8c92b1c2f73a1df3d856d412c7d3fd72452af0182f9a8d2b2ece2d2f811ced` |
 
-Remaining native/provider rows, Pi/container/Conda prerequisites and hosted CI
+Remaining native/provider rows, Pi/container prerequisites and hosted CI
 remain separate open work. No
 training, final merge, issue closure or full Linux acceptance is claimed.
 
@@ -254,9 +283,9 @@ runtime downloads into task-owned directories. Provisioning is in progress;
 authorization and network availability are not execution passes. Docker Hub and
 its earlier mirror failed; an accessible official image source is being checked
 against the unchanged digest. Math's source-level endpoint mismatch is repaired,
-but actual isolated engine/image compatibility remains required. Linux Codex CLI
-and its same-version companion need separately admitted immutable binaries.
-No ordinary venv is reported as a Conda-layout pass.
+but actual isolated engine/image compatibility remains required. Codex-specific Linux
+tests and their binary downloads are now owner-deferred. Actual Conda-layout
+execution passed as recorded above; ordinary venvs are not substituted.
 
 The Hebe namespace lane exposed a portability defect during source
 and host-layout inspection: its default library root assumes `/usr/lib64`, while
@@ -264,7 +293,7 @@ the supplied Ubuntu host puts libseccomp and Python dependencies in its multiarc
 library directory. The product fix, fresh Mac wheel qualification and actual
 eight-case Linux namespace execution are now complete at the candidate identity
 above. This resolves that bounded portability gate; it does not qualify the
-remaining Pi/Codex/Conda or model-flow gates.
+remaining Pi or model-flow gates, or the owner-deferred Codex rows.
 
 Apollo/Hebe automatic GHCR CI fallbacks were removed while retaining existing
 jobs and tests. Hosted runners still need the approved offline bundle staged.
