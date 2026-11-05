@@ -4,7 +4,7 @@ Run these commands from the repository root. Source `scripts/activate.sh` when u
 
 | Directory | Purpose | Starting point |
 | --- | --- | --- |
-| `setup/` | Create the environment and start native dependencies | `bash scripts/setup/quickstart.sh` |
+| `../install/setup/` | Canonical environment and native dependency setup | `bash install/setup/quickstart.sh` |
 | `validation/` | Preflight, smoke tests, and evaluator audits | `python scripts/validation/validate_api_matrix.py --help` |
 
-Setup continues to store local environment state in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`. Runtime analysis implementation belongs to `alphadiana/analysis/`; these directories contain setup and validation workflows.
+Setup continues to store local environment state in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`. Runtime analysis implementation belongs to `alphadiana/analysis/`; `setup/` contains compatibility launchers; canonical setup lives in `install/`. Validation lives here.

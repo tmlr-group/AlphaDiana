@@ -32,8 +32,8 @@ from alphadiana.harness.proxies.preservation import (
     build_runtime_trace_summary,
     parse_jsonl_records,
 )
-from alphadiana.workflows.components import AgentRegistry
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.harness._native.container_runtime import (
     IN_CONTAINER_AGENT_PROMPT,
     TerminalBench2InContainerMixin,
 )

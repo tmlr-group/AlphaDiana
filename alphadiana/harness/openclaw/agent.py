@@ -73,7 +73,7 @@ from alphadiana.harness.proxies.logprob_proxy import (
     resolve_logprob_proxy_advertise_host,
 )
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 
 logger = logging.getLogger(__name__)

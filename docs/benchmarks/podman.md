@@ -78,7 +78,7 @@ it:
 ```bash
 export OPENCLAW_GATEWAY_TOKEN="$(python3 -c \
   'import secrets; print(secrets.token_urlsafe(32))')"
-python scripts/setup/security_guard.py --check
+python install/setup/security_guard.py --check
 ```
 
 ## Network choices

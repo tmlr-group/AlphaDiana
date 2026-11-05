@@ -70,12 +70,19 @@ def test_action_prompt_bytes_match_packaged_source():
 
 def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypatch):
     """Exercise the HTTP and persistence boundaries without starting a solver."""
+    import sys
     import threading
     import alphadiana
 
     pytest.importorskip("fastapi")
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
+    # The legacy ASGI module constructs its application at import time. Set
+    # owned paths first so parallel interpreters never claim repository results.
+    monkeypatch.setenv("ALPHADIANA_RESULTS_DIR", str(tmp_path / "selected-results"))
+    monkeypatch.setenv("ALPHADIANA_CONFIGS_DIR", str(tmp_path / "selected-configs"))
+    owns_legacy_app = "alphadiana.dashboard.backend.main" not in sys.modules
 
     from alphadiana.dashboard.backend import api
     from alphadiana.dashboard.backend.job_manager import JobManager
@@ -85,12 +92,15 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     # The legacy entry resolves defaults from its installed package location.
     # Source checkouts and wheel installations need not share the tests' root.
     assert PROJECT_ROOT == Path(alphadiana.__file__).resolve().parent.parent
-    monkeypatch.setenv("ALPHADIANA_RESULTS_DIR", str(tmp_path / "selected-results"))
-    monkeypatch.setenv("ALPHADIANA_CONFIGS_DIR", str(tmp_path / "selected-configs"))
     assert default_dashboard_paths() == (
         tmp_path / "selected-results", tmp_path / "selected-configs"
     )
-    assert "/api/jobs" in app.openapi()["paths"]
+    if owns_legacy_app:
+        # Exercise its lifespan to close only the application created here.
+        with TestClient(app):
+            assert "/api/jobs" in app.openapi()["paths"]
+    else:
+        assert "/api/jobs" in app.openapi()["paths"]
     results = tmp_path / "results"
     manager = JobManager(str(results), str(tmp_path / "configs"))
     done = threading.Event()

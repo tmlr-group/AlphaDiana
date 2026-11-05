@@ -4,7 +4,7 @@ Existing wire identifiers and trusted historical pickle globals remain valid.
 New consumers use the versioned public capture port or their explicit owner.
 """
 
-from alphadiana.harness._internal.capture_records import (
+from alphadiana.harness.capture.records import (
     PolicyIdentity as PolicyIdentity,
     ModelIdentity as ModelIdentity,
     SamplingPlan as SamplingPlan,
@@ -28,20 +28,20 @@ from alphadiana.harness._internal.capture_records import (
     _SHA256 as _SHA256,
     _TRAINING_KEYS as _TRAINING_KEYS,
 )
-from alphadiana.harness._internal.native_capture import (
+from alphadiana.harness.capture.producer import (
     _tool_identity as _tool_identity,
     _identity_from_response as _identity_from_response,
     _weights_digest_from_response as _weights_digest_from_response,
     NativeCapture as NativeCapture,
 )
-from alphadiana.harness._internal.capture_endpoint import (
+from alphadiana.harness.capture.endpoint import (
     _completion_url as _completion_url,
     _aggregate_sse as _aggregate_sse,
     completion_sse as completion_sse,
     Backend as Backend,
     TokenCaptureEndpoint as TokenCaptureEndpoint,
 )
-from alphadiana.harness._internal.training_batches import (
+from alphadiana.harness.capture.legacy_batches import (
     TrainingSample as TrainingSample,
     TrainingBatch as TrainingBatch,
     TrainingCollectionError as TrainingCollectionError,

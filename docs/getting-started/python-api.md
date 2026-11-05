@@ -80,7 +80,7 @@ Model service setup and container installation remain explicit prerequisites.
 For a local pipeline check, run:
 
 ```bash
-python -m pytest -q tests/api/test_api_pipeline_demo.py
+python -m pytest -q tests/unit/api/test_api_pipeline_demo.py
 ```
 
 This uses the actual DirectLLM client against a local HTTP fixture with three

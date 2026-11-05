@@ -39,7 +39,7 @@ key from config first, then from environment variables. For a local vLLM server
 set:
 
 ```bash
-# These names match configs/macro_runs/aime2026_directllm_qwen35_27b.yaml and the loader fallbacks.
+# These names match configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml and the loader fallbacks.
 export OPENAI_MODEL_NAME="Qwen/Qwen3.5-27B"
 export OPENAI_BASE_URL="http://127.0.0.1:8011/v1"
 export OPENAI_API_KEY="sk-EMPTY"
@@ -55,7 +55,7 @@ endpoint, select or adapt a [configuration](../configuration/).
 ## 2. Write (or point to) a config
 
 A ready-made example ships at
-`configs/macro_runs/aime2026_directllm_qwen35_27b.yaml`. Its essential fields
+`configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml`. Its essential fields
 are shown below; use the checked-in file as the source of truth:
 
 ```yaml
@@ -139,7 +139,7 @@ anything. It blocks on hard errors (missing `agent.name`, an `agent.version`
 with no digit, `max_concurrent` out of range, a scorer mismatch, and so on):
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1
 ```
 
@@ -153,14 +153,14 @@ You can layer overrides on either `validate` or `run`. Each `-o a.b.c=value` is
 parsed into a nested dict and auto-cast to bool/int/float:
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=20
 ```
 
 ## 4. Run
 
 ```bash
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=quickstart_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 \
   -o num_samples=1
@@ -177,7 +177,7 @@ checkpoint-complete rather than retried. To ignore the checkpoint and
 recompute everything:
 
 ```bash
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
+alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
   -o run_id=quickstart_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 \
   -o num_samples=1

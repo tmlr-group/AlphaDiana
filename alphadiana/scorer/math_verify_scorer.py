@@ -19,7 +19,7 @@ from alphadiana.scorer.answers import (
     normalize_math_text,
     parse_numeric_answer,
 )
-from alphadiana.workflows.components import register_scorer
+from alphadiana.scorer.registry import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
 

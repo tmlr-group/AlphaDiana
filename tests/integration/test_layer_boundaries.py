@@ -43,7 +43,7 @@ def test_agent_discovery_does_not_load_concrete_datasets():
 import sys
 from alphadiana.engine.components import load_builtin_agents
 load_builtin_agents()
-assert not any(name.startswith('alphadiana.benchmarks.') and name != 'alphadiana.benchmarks.base'
+assert not any(name.startswith('alphadiana.benchmarks.') and name not in {'alphadiana.benchmarks.base', 'alphadiana.benchmarks.registry'}
                for name in sys.modules)
 assert not any(name in sys.modules for name in ('harbor', 'sweagent', 'swebench'))
 """

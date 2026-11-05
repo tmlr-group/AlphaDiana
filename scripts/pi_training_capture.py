@@ -22,8 +22,8 @@ if __package__ in {None, ""}:
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.engine.config.experiment_config import ExperimentConfig
 from alphadiana.harness.pi.agent import PiAgent
-from alphadiana.harness._internal.capture_records import SamplingPlan
-from alphadiana.harness._internal.training_batches import NativeTrainingCollector
+from alphadiana.harness.capture.records import SamplingPlan
+from alphadiana.harness.capture.legacy_batches import NativeTrainingCollector
 
 
 def _parser() -> argparse.ArgumentParser:

@@ -11,7 +11,7 @@ except ModuleNotFoundError:
     import tomli
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.workflows.components import BenchmarkRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
 
 logger = logging.getLogger(__name__)
 

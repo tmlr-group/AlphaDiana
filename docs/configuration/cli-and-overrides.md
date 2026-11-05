@@ -25,7 +25,7 @@ commands additionally accept run-control flags.
 ### `compute`
 
 ```bash
-alphadiana compute configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml
+alphadiana compute configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml
 ```
 
 `compute` builds the override dict, loads the config with `ExperimentConfig.from_yaml`, runs the
@@ -38,13 +38,13 @@ completed/total counts, exiting 1 when `strict_report` is set and the strict che
 To ignore the checkpoint and re-run every task:
 
 ```bash
-alphadiana compute configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml --redo-all
+alphadiana compute configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml --redo-all
 ```
 
 ### `validate`
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml
+alphadiana validate configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml
 ```
 
 Loads the config and runs the same `ConfigValidator` as `compute`, printing `Config is valid.`
@@ -89,9 +89,9 @@ directly from the JSONL result store, without re-running any tasks.
 ### `batch`
 
 ```bash
-alphadiana batch configs/macro_runs/aime2026_directllm_qwen35_27b.yaml configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+alphadiana batch configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o data.config.max_tasks=1 -o num_samples=1
-alphadiana batch configs/macro_runs/aime2026_directllm_qwen35_27b.yaml configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+alphadiana batch configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   --parallel -o data.config.max_tasks=1 -o num_samples=1
 ```
 
@@ -129,7 +129,7 @@ repeatable; each override is parsed into a nested dict by `parse_override` and m
 after the YAML is loaded, so overrides win.
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o agent.config.temperature=0.6 \
   -o data.config.max_tasks=1 \
   -o max_concurrent=2
@@ -160,7 +160,7 @@ The dotted path mirrors the YAML structure exactly:
 ### `--redo-all`
 
 ```bash
-alphadiana compute configs/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
+alphadiana compute configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
   -o run_id=redo_demo_aime_directllm_t1_k1 \
   -o data.config.max_tasks=1 -o num_samples=1
 ```

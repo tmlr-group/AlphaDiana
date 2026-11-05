@@ -1,22 +1,17 @@
-#!/usr/bin/env python3
-from __future__ import annotations
+"""Compatibility entry point for the installation-owned script."""
 
-import os
-
-_bind_host = os.environ.get("ROCK_BIND_HOST") or os.environ.get("ROCK_HTTP_HOST") or "127.0.0.1"
-
-import rock.admin.main as rock_admin_main
-
-_original_uvicorn_run = rock_admin_main.uvicorn.run
-
-
-def _run_with_local_bind(app, *args, **kwargs):
-    kwargs["host"] = _bind_host
-    return _original_uvicorn_run(app, *args, **kwargs)
-
-
-rock_admin_main.uvicorn.run = _run_with_local_bind
-
+from importlib import import_module as _import_module
+from pathlib import Path as _Path
+import runpy as _runpy
+import sys as _sys
 
 if __name__ == "__main__":
-    rock_admin_main.main()
+    _runpy.run_path(
+        str(
+            _Path(__file__).resolve().parents[2]
+            / "install/setup/run_rock_admin_local.py"
+        ),
+        run_name="__main__",
+    )
+else:
+    _sys.modules[__name__] = _import_module("install.setup.run_rock_admin_local")
