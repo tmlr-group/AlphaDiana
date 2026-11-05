@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 from dataclasses import asdict
 from typing import Any, Mapping
 
@@ -75,6 +76,7 @@ class NativeCapture:
         max_calls: int,
         *,
         require_logprobs: bool = False,
+        logprob_format: str = "native",
         attempt_id: str = "capture",
         model_identity: ModelIdentity | None = None,
         require_policy_attestation: bool = False,
@@ -121,6 +123,9 @@ class NativeCapture:
         self.max_calls = max_calls
         self.finalize_at_budget = finalize_at_budget
         self.require_logprobs = bool(require_logprobs)
+        if logprob_format not in ("native", "token-id-content"):
+            raise ValueError("unsupported native capture logprob_format")
+        self.logprob_format = logprob_format
         self.require_policy_attestation = bool(require_policy_attestation)
         self.require_model_attestation = bool(require_model_attestation)
         if self.require_policy_attestation and not plan.policy_publication:
@@ -200,6 +205,7 @@ class NativeCapture:
             "repetition_penalty",
             "chat_template_kwargs",
             "return_token_ids",
+            "return_tokens_as_token_ids",
             "user",
         }
         unsupported = set(request) - allowed
@@ -211,6 +217,11 @@ class NativeCapture:
                     f"{key} is not supported by native training capture and would be "
                     "silently dropped"
                 )
+        if "return_tokens_as_token_ids" in request and (
+            type(request["return_tokens_as_token_ids"]) is not bool
+            or request["return_tokens_as_token_ids"] != (self.logprob_format == "token-id-content")
+        ):
+            raise ValueError("token-ID logprob request differs from configured logprob_format")
         requested_template = request.get("chat_template_kwargs")
         if requested_template is not None and dict(requested_template) != dict(
             self.plan.chat_template_kwargs
@@ -248,6 +259,10 @@ class NativeCapture:
             seed=seed,
             chat_template_kwargs=dict(self.plan.chat_template_kwargs),
         )
+        if self.logprob_format == "token-id-content":
+            # vLLM can label each native logprob entry with its exact token ID.
+            # Decoded token text alone cannot prove alignment and is never retokenized.
+            payload["return_tokens_as_token_ids"] = True
         if (
             self.finalize_at_budget
             and len(self.calls) == self.max_calls - 1
@@ -378,6 +393,24 @@ class NativeCapture:
             # A few serving implementations use a top-level extension for this
             # field; accept it only when it is explicitly aligned to this choice.
             logprobs = response.get("native_log_probs")
+        if self.logprob_format == "token-id-content":
+            labelled = choice.get("logprobs")
+            content = labelled.get("content") if isinstance(labelled, Mapping) else None
+            if not isinstance(content, list) or len(content) != len(tokens):
+                raise ValueError("token-ID logprobs must cover every native response token")
+            observed = []
+            for token, entry in zip(tokens, content):
+                if not isinstance(entry, Mapping) or entry.get("token") != f"token_id:{token}":
+                    raise ValueError("token-ID logprob alignment differs from native response IDs")
+                value = entry.get("logprob")
+                # vLLM's -9999 sentinel/clamping floor is not an exact observed value.
+                if type(value) not in (int, float) or not math.isfinite(value) or not -9999 < value <= 0:
+                    raise ValueError("token-ID logprob is missing, nonfinite, positive or clamped")
+                observed.append(value)
+            for extension in (choice.get("native_log_probs"), response.get("native_log_probs")):
+                if extension is not None and extension != observed:
+                    raise ValueError("native and token-ID logprob fields disagree")
+            logprobs = observed
         if self.require_logprobs and logprobs is None:
             raise ValueError("on-policy capture requires native behavior log probabilities")
         turn = TokenTurn(

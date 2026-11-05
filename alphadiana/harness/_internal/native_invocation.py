@@ -192,6 +192,7 @@ class NativePodmanAgent(Agent):
                         capture_config.model_name,
                         capture_config.max_calls,
                         require_logprobs=capture_config.require_logprobs,
+                        logprob_format=capture_config.logprob_format,
                         attempt_id=capture_config.attempt_id,
                         model_identity=capture_config.plan.model_identity,
                         require_policy_attestation=capture_config.require_policy_attestation,

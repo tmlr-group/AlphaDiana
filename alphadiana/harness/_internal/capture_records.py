@@ -33,6 +33,7 @@ _TRAINING_KEYS = frozenset(
         "max_calls",
         "finalize_at_budget",
         "require_logprobs",
+        "logprob_format",
         "require_policy_attestation",
         "require_model_attestation",
         "proxy_host",
@@ -443,6 +444,7 @@ class CaptureConfig:
     require_policy_attestation: bool = False
     require_model_attestation: bool = True
     finalize_at_budget: bool = False
+    logprob_format: str = "native"
 
     def __post_init__(self) -> None:
         if not isinstance(self.plan, SamplingPlan):
@@ -461,6 +463,8 @@ class CaptureConfig:
         if self.plan.model_identity is not None:
             if self.plan.model_identity.model_name != self.model_name:
                 raise ValueError("sampling plan model identity differs from harness model")
+        if self.logprob_format not in ("native", "token-id-content"):
+            raise ValueError("unsupported native capture logprob_format")
         if self.require_logprobs and self.plan.algorithm != "grpo":
             raise ValueError("native logprob capture is only required for GRPO plans")
         if self.require_policy_attestation and not self.plan.policy_publication:
@@ -491,6 +495,8 @@ class CaptureConfig:
                 "require_model_attestation": self.require_model_attestation,
             }
         )
+        if self.logprob_format != "native":
+            value["logprob_format"] = self.logprob_format
         return value
 
 
@@ -561,6 +567,7 @@ def capture_config_from_dict(
         attempt_id=attempt_id,
         max_calls=max_calls,
         require_logprobs=require_logs,
+        logprob_format=value.get("logprob_format", "native"),
         require_policy_attestation=require_attestation,
         require_model_attestation=require_model_attestation,
         finalize_at_budget=value.get("finalize_at_budget", False),
@@ -594,6 +601,8 @@ def validate_training_config(value: object) -> None:
     if "policy" not in plan or "model_identity" not in plan:
         raise ValueError("training requires policy and model_identity")
     SamplingPlan.from_dict(plan)
+    if value.get("logprob_format", "native") not in ("native", "token-id-content"):
+        raise ValueError("unsupported native capture logprob_format")
     max_calls = value.get("max_calls", 16)
     _integer(max_calls, 1, "max_calls")
     if max_calls > 1024:

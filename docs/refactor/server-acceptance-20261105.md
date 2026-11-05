@@ -8,12 +8,66 @@ pending. This documentation update preserves the frozen runtime test baseline.
 ## Current follow-up results
 
 The active work remains T3/T6 (Linux contracts and defect repair). T4 is partial:
-Diana direct/service and Apollo Bio passed their selected original-FP8 flows;
-Apollo Robotics failed its model stopping/final-answer contract. T7 normal
+Diana direct/service and Apollo Bio/Robotics passed their selected original-FP8
+flows. Robotics passed its corrected stopping profile in a separate preserved
+attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
-The current Hebe candidate manifest is
+## Corrected Robotics and successor artifact checkpoint
+
+Robotics prompt commit `4cf8ce12c1e225c18cfea44add084d17d91e3fab` explains how to
+read the existing tool response and stop on the caller's task-goal observation.
+Its strict raw-JSON parser, independent numeric oracle, four-request limit,
+three-action/300-step limit and 256-token per-response limit remain unchanged.
+The actual corrected Linux original-FP8 run passed three requests: two tool actions
+executed 200 total steps, then the model returned the measured
+`x=0.24987515015643164 m`. The server recorded three natural completions and 97
+generated tokens; no extra request or fabricated final answer was supplied.
+Owned cleanup passed, both GPUs returned idle, all 81 snapshot files and installed
+providers remained unchanged. This uses the prior qualified Apollo wheel and
+frozen recipe, not the newly built Math artifact.
+
+The earlier invocation-only attempt 03 mistakenly used system Python. It failed
+before GPU sampling, service launch or model requests. Its receipt is preserved;
+attempt 04 requires the exact admitted isolated Python interpreter before starting.
+The original model-behavior failure from attempt 02 is also preserved.
+
+Two narrow source fixes now have new offline artifacts:
+
+- Apollo `325c635f3cefa0abef4d3012f4c576d8d4c34464` binds Math preflight and
+  execution to the same explicitly selected local Unix container endpoint,
+  preserving default-context behavior and approval revalidation. Actual Linux
+  Docker-client/Podman-API compatibility remains unqualified.
+- Diana `703de03475bdfe42f99b9eeb66b91d87bc90c65a` adds opt-in token-ID-labelled
+  logprob capture with exact positional ID coverage and finite-value validation.
+  Original responses and mandatory model/policy identity checks remain unchanged.
+  Actual producer identity, native harness and processed sampling probabilities
+  require a separately qualified live profile; this source fix alone is not a
+  native-capture or training pass.
+
+Successor manifest
+`76e39721f2240abf5bae64319d29627004d756bc1349d792a6df0338e95f5df6`
+contains Apollo wheel
+`fbac859faa41d414e6ad78294277e297d65ce7416d1952df9245bda54fedefec`
+and Diana wheel
+`a5f9836344b7fafadc363f6b1d5ded4a731802f92a043455edba5f4dc55f7359`.
+Core, CLI, GUI and Hebe rows are unchanged from the namespace candidate below.
+Fresh offline installed Mac Python 3.10 and 3.13 environments each passed 79
+Apollo and 26 Diana affected tests, with zero failures/errors/skips. Canonical
+six-wheel records, dependencies and inputs remained unchanged. This is affected
+surface qualification, not a repeated full historical suite or Linux acceptance.
+
+| New evidence | SHA-256 |
+| --- | --- |
+| `apollo-original-fp8-robotics-03/runtime.json` (prelaunch refusal) | `55dbcbbac9270ede3a8add8d0389540ed0d4be3a68f1ed1fbd25969312e91b73` |
+| `apollo-original-fp8-robotics-04/runtime.json` | `40cc0e63eb4e04227b14d03922fd789f345921ecc501a7db8e7fcc8fe31a4224` |
+| `apollo-robotics04-actual-independent-audit.json` | `9a4f4e8d50351fac31fc54315ccf24778d436bc35b08eeff5ee9dba1cf944c8c` |
+| `successor-mac-installed-qualification.json` | `e20117c9b558f8655cfb71528bf63df9d659c0978d0dd81b01d122c3b269c950` |
+
+## Prior namespace candidate and other completed subsets
+
+The prior Hebe candidate manifest is
 `23741290d13dcb7e9a7e4c9880fb275231e9506cd431794158878f0fd9459b2c`.
 Its new wheel is
 `3cc5e3f3d7e70f711c13bf8555a54bba7088ea73d7bce2234a900b538acb6d67`,
@@ -194,10 +248,14 @@ refused before native execution. The corrected successor derives the exact
 inventory from authenticated inputs; its separate native-only attempt passed.
 Both failures remain preserved.
 
-The pinned container image is unavailable because Docker Hub/mirror connections
-failed. Math also needs proof that its Podman preflight and Docker-context
-executor target the same admitted isolated engine. Pi's fixed Linux dependency
-closure is prepared; npm downloads are awaiting the owner's separate decision.
+The owner has now authorized existing-lock npm/pnpm downloads with integrity
+verification, fixed-digest container images and fixed-version hash-verified Conda
+runtime downloads into task-owned directories. Provisioning is in progress;
+authorization and network availability are not execution passes. Docker Hub and
+its earlier mirror failed; an accessible official image source is being checked
+against the unchanged digest. Math's source-level endpoint mismatch is repaired,
+but actual isolated engine/image compatibility remains required. Linux Codex CLI
+and its same-version companion need separately admitted immutable binaries.
 No ordinary venv is reported as a Conda-layout pass.
 
 The Hebe namespace lane exposed a portability defect during source
@@ -220,3 +278,8 @@ These are separate gaps, not proof of a source-test failure or billing cause.
 The audit is retained as `ci-progress07-audit.json`; later documentation commits
 need their own current-head CI observation. Missing or failed runs are not passes.
 These results do not close any issue or establish a merged-main acceptance.
+
+The progress-08 Core run audit (`ci-progress08-runner-audit.json`) records 17 jobs
+with empty steps and `runner_id: 0`. Returned check summaries are empty; annotations
+are not exposed through the available connector path. The cause remains unknown,
+and the annotation text has been requested. No CI bypass or normal merge occurred.
