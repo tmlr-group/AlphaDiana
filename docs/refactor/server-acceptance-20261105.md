@@ -27,15 +27,49 @@ historical identity, not relabeled.
   failure tests plus 23 distinct installed CLI/provider/service-owner cases,
   zero failures/errors/skips. The earlier 71-pass/one-missing-CLI result remains
   recorded, and the standalone Diana environment is unchanged.
+- Installed GUI application/client checks passed four cases with zero skips in
+  a fresh 61-distribution Core/Diana/GUI environment. The three frozen HTTP
+  contracts and exact packaged frontend resources passed via TestClient;
+  all seven frontend resource hashes matched the approved GUI wheel. This is
+  application/resource integration, not browser rendering or JavaScript execution.
+- Diana actual original-FP8 service cancellation/drain passed with exactly two
+  model requests. Cancelling the service job while its active HTTP reader was held
+  stopped subsequent dispatch within that job; a short close timed out and retained
+  the result lease until
+  the active worker drained. A replacement service then completed an independently
+  scored recovery request. Both the active and recovery results scored correctly.
+  Attempted-dispatch and successful-request ledgers matched exactly. This profile
+  demonstrates public service drain semantics, not immediate model-engine abort:
+  both provider requests completed naturally, and server abort count was zero.
+  Owned process/listener cleanup passed, both GPUs returned idle, providers stayed
+  unchanged, and all 81 original model files passed the final hash check.
 - A separate Core/Diana/new-Hebe environment passed two original Hebe-owned
   science/private-authority and ignored-constructor tests using the actual Diana
   NativePythonRunner. These do not qualify the Hebe namespace adapter.
 - New-Hebe standalone Linux checks passed the original four cases with exact
-  Core/Hebe-only installation. Namespace runtime assembly then refused a host
-  `sitecustomize.py` symlink outside the standard-library root; the eight namespace
-  cases did not start. A separate assembly correction is being prepared because
-  this runner already uses isolated Python with site initialization disabled.
-  Other escaping aliases remain forbidden; no product assertion is relaxed.
+  Core/Hebe-only installation. The subsequent namespace attempt passed all eight
+  original cases with zero failures/errors/skips, including actual host-file,
+  network/process and runtime-write denial, source/service composition, resource
+  limits and owner-death cleanup. It reused the verified 56-distribution
+  environment without reinstalling and explicitly carried the earlier four-case
+  receipt; those four were not counted as newly executed.
+- Across the standalone four, namespace eight and separately integrated science
+  two, **14 distinct cases from the original 26-case Hebe checklist have passed**
+  on the current wheel. The remaining 12 Pi/Codex/Conda cases remain open.
+  Canonical installed archive/RECORD provenance, exact dependency inventories,
+  runtime/library fingerprints and input hashes passed before/after. Every
+  command and owned cleanup in the successful namespace run passed; its copied Python prefix
+  and all 705 runtime files were verified. No model or GPU work occurred in these
+  CPU lanes.
+- Both failed namespace preparations remain preserved. Attempt 01 refused an
+  external `sitecustomize.py` alias before copying. Attempt 02 copied the runtime
+  but refused intermediate directories created as `0775` under the host umask.
+  The successful attempt 03 omits only root-level host startup hooks disabled by
+  the product's existing `-I -S` invocation and creates every new directory with
+  explicit `0755` permissions inside its private root. Other escaping aliases
+  and unsafe permissions remain forbidden. These assembly corrections changed
+  neither product code, wheel, selectors nor assertions. Both failed receipts
+  and the attempt 02 runtime tree are retained separately.
 - Apollo's first actual Bio attempt failed because the model wrapped JSON in
   Markdown fences. Recipe commit `c6dd710ef7b8e45e5a14ee6c0559e6fdd0668137`
   made the existing raw-JSON requirement explicit. Strict parsing, numerical
@@ -51,14 +85,21 @@ historical identity, not relabeled.
 | Follow-up evidence | SHA-256 |
 | --- | --- |
 | `diana-cpu-failure-02/receipt.json` | `ea9ea5b16b2237b256e5dc424045315d1d40a7069ca263240dfedb75100087a1` |
+| `gui-client-cpu-01/receipt.json` | `37bfce7f5c8607bde8c10241dbef922e919b10f352e3ed33172e55aa2640e6aa` |
+| `diana-original-fp8-service-cancel-01/runtime.json` | `a05a53d861c4f310027c8783f3d4bf96df09ad28be4b5c89c246eb6b54bb053d` |
+| `diana-original-fp8-service-cancel-01/evaluation/receipt.json` | `038ebf89657014bc01670ed675bafd17620ce21306059af12a672097e61ae930` |
 | `hebe-diana-science-01/receipt.json` | `3eba7e3264e2660bb7793ee3216b5f46a0df702a3dc6090b15a3372977e27c95` |
 | `hebe-namespace-linux-01/receipt.json` | `42a4694b614052a36f142b964442fdea67b05f9217e44dff1af26e4d7026ca35` |
+| `hebe-namespace-linux-02/receipt.json` (failed assembly) | `6272ac1b1f953733fbd6334db2b1b78ed3f9811af978f4d92a68b69b654b6821` |
+| `hebe-namespace-linux-03/receipt.json` | `fc804d834a6aa45b4d8167f069d92ca23571a93db8acac46179802dc8ba16ec3` |
+| `hebe-namespace-linux-03/hebe-namespace-eight.xml` | `60a53aad23adeac34089737391c62384166a9888722eace88acedef1e8963e0a` |
+| `hebe-namespace-linux-03/runtime-inventory.json` | `9d7840db7ef635f29add47e3d7c88d5c02ccab59369f89fc9058515c969981ac` |
 | `apollo-original-fp8-bio-robotics-02/runtime.json` (failed campaign) | `f8ae26cbf48f3273363890117462d58c23665adaa06e55258250e751d6dd50d1` |
 | `apollo-original-fp8-bio-robotics-02/bio/report.json` (passed subset) | `3ec524bf1d81b7470d37d6d545682086144abc4f0da7e98fcd9311b80b34ec5f` |
 | `apollo-original-fp8-bio-robotics-02/robotics/report.json` (failed subset) | `2a8c92b1c2f73a1df3d856d412c7d3fd72452af0182f9a8d2b2ece2d2f811ced` |
 
-GUI HTTP preparation, namespace qualification, remaining native/provider rows,
-Pi/container/Conda prerequisites and hosted CI remain separate open work. No
+Remaining native/provider rows, Pi/container/Conda prerequisites and hosted CI
+remain separate open work. No
 training, final merge, issue closure or full Linux acceptance is claimed.
 
 ## Earlier frozen execution baseline
@@ -101,10 +142,11 @@ offline wheels; fixed third-party PyPI downloads are hash-checked.
   idle and the 81 original model files remained unchanged. This qualifies the
   external comparison only, not native token capture or all server issue rows.
 
-- Hebe selected standalone Linux isolation passed **4 of the 26 frozen cases,
+- The earlier Hebe wheel's selected standalone Linux isolation passed **4 of the 26 frozen cases,
   zero skips**. Only Core/Hebe are installed; exact ordinary dependency versions,
   canonical archive/RECORD provenance and all input hashes remained verified.
-  The other 22 cases retain their separate runtime/integration prerequisites.
+  That historical receipt remains unchanged; the current wheel's 14 distinct
+  passing cases and remaining 12 are recorded in the follow-up above.
 
 - Apollo native CPU preflight passed real RDKit caffeine descriptors and exactly
   300 headless MuJoCo steps, ending at x=0.24999877639003532 m with the episode
@@ -151,15 +193,23 @@ executor target the same admitted isolated engine. Pi's fixed Linux dependency
 closure is prepared; npm downloads are awaiting the owner's separate decision.
 No ordinary venv is reported as a Conda-layout pass.
 
-The remaining Hebe namespace lane exposed a portability defect during source
+The Hebe namespace lane exposed a portability defect during source
 and host-layout inspection: its default library root assumes `/usr/lib64`, while
 the supplied Ubuntu host puts libseccomp and Python dependencies in its multiarch
-library directory. The product fix and fresh Mac wheel qualification are complete; actual namespace
-execution remains pending as described above. The existing four-case result does not qualify that namespace lane or
-a subsequent changed wheel.
+library directory. The product fix, fresh Mac wheel qualification and actual
+eight-case Linux namespace execution are now complete at the candidate identity
+above. This resolves that bounded portability gate; it does not qualify the
+remaining Pi/Codex/Conda or model-flow gates.
 
 Apollo/Hebe automatic GHCR CI fallbacks were removed while retaining existing
 jobs and tests. Hosted runners still need the approved offline bundle staged.
-The last inspected Core/Hebe failed runs had no assigned runner and zero steps;
-the underlying cause is unconfirmed. Missing or failed CI runs are not passes.
+The progress-06-head audit found 23 Core/Hebe jobs with no returned execution
+steps and unavailable representative logs; the connector does not expose enough
+runner or annotation data to determine the cause. Apollo had no returned PR run
+for its head or synthetic merge despite a declared PR trigger. Diana's exact
+head declares only a manual/main-push artifact-verification workflow, with no PR
+test workflow. Offline bundle staging on hosted runners is also unestablished.
+These are separate gaps, not proof of a source-test failure or billing cause.
+The audit is retained as `ci-progress07-audit.json`; later documentation commits
+need their own current-head CI observation. Missing or failed runs are not passes.
 These results do not close any issue or establish a merged-main acceptance.
