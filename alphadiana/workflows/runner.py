@@ -334,7 +334,9 @@ def _sandbox_config_provenance_metadata(config: "ExperimentConfig") -> dict:
                 resolve_podman_docker_api_version,
             )
 
-            docker_api_version = resolve_podman_docker_api_version(docker_api_version or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION"))
+            docker_api_version = resolve_podman_docker_api_version(
+                docker_api_version or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
+            )
             podman_socket = podman_socket_env(podman_socket or None)["DOCKER_HOST"]
         except Exception:
             logger.debug("Failed to resolve Podman provenance metadata", exc_info=True)

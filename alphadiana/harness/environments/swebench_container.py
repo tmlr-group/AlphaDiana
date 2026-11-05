@@ -344,7 +344,10 @@ class SWEBenchContainerSandbox(Sandbox):
             )
         self._podman_socket_path = str(config.get("podman_socket", "") or "").strip()
         self._docker_api_version = str(
-            resolve_podman_docker_api_version(config.get("docker_api_version") or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION"))
+            resolve_podman_docker_api_version(
+                str(config.get("docker_api_version") or "").strip()
+                or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
+            )
             if self._container_engine == "podman"
             else (config.get("docker_api_version") or "")
         ).strip()

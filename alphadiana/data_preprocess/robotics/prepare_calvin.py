@@ -10,7 +10,6 @@ its recorded symbolic initial condition, exactly as upstream does.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import quote
 

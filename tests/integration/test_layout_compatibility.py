@@ -70,9 +70,7 @@ def test_action_prompt_bytes_match_packaged_source():
 
 def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypatch):
     """Exercise the HTTP and persistence boundaries without starting a solver."""
-    import sys
     import threading
-    import alphadiana
 
     pytest.importorskip("fastapi")
     from fastapi import FastAPI
