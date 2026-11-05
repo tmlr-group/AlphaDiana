@@ -14,6 +14,58 @@ attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
+## Pi runtime, failed numeric attempt and container blockers
+
+The exact locked Pi SDK passed real Linux offline installation in an owned user
+and network namespace, followed by genuine Node import and runtime validation.
+All 14,097 runtime inventory entries were bound to the receipt. The remaining
+original Pi Linux canary then passed unchanged: the deliberately invalid preload
+was rejected before candidate import or any model request. No test was skipped;
+canonical providers, dependencies and SDK files remained unchanged.
+
+Hebe's original 26-case ledger is **16 passed and ten Codex owner-deferred**.
+This completes the currently active subset of that isolation checklist, not the
+separate fixed/adaptive numeric or native-capture model acceptance.
+
+The first actual fixed numeric profile failed after one request. Its configured
+1024-token output limit became `max_completion_tokens: 1` on the genuine Pi wire;
+the service returned one generated token and `finish_reason: length`. The pinned
+SDK reserves 4096 context tokens. A pure SDK calculation from the recorded initial
+request estimates 5161 input tokens and reproduces the clamp at an 8192 context.
+A proposed separate 32768-context profile restores the initial 1024-token cap in
+that calculation, but requires the owner's budget decision and new real execution;
+it is not a full-history fit or optimizer pass. No SDK source, output oracle,
+request limit or product dependency was modified. The failed attempt is retained.
+Owned service/process cleanup passed, both GPUs returned idle, installed providers
+stayed unchanged, and both full checks verified all 81 original model files.
+
+The fixed Node image and Python 3.12.11 image bytes are downloaded and digest
+verified. Actual container startup remains blocked: the user's delegated cgroup
+exposes memory and pids, but no CPU controller, so required `--cpus=1` fails before
+container execution. No limit was dropped and no host/admin setting was changed.
+The owner has been asked to arrange CPU-controller delegation or explicitly defer
+that scope. A separate Docker 29.6 metadata query against an owned Podman 3.4.4
+Unix API passed in a positively verified task-only store; it does not prove
+container create/start or isolation behavior.
+
+An earlier image load incorrectly relied on a storage environment setting that
+this rootless Podman did not apply to its effective graph/run roots. Inspection
+found the image in the user's default store. The failed owned container was
+removed, but the image is retained because prior image absence in that exact
+store was not conclusively recorded; no broad cleanup or unrelated deletion was
+performed. Subsequent operations use explicit paths and verify effective storage
+before mutation. This placement limitation remains documented, not hidden by the
+successful metadata-only check.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Actual Pi runtime receipt | `4eae8a2a3d13a8417ab39a9da91597de01b7a45eebd329dcf4099d28c139a888` |
+| Original Pi Linux canary receipt | `b7df01777a769bf52eb18afdf2ad9573e474c093d2b90a22013fa48f541f834e` |
+| Failed fixed numeric runtime | `e813426c437e6c1cbcf391d72c6643857555390039ace12bd1cdd9c41932abd8` |
+| Pure SDK context-budget calculation | `0221538805c0a0c3d5b45858e7d7bd9daf4a9f070ee62624cef1029221e8053c` |
+| Failed container runtime receipt | `4c81614caa072d875082452dcf1c9b2c0f8484ee3b39d9c5a569c618080e06a8` |
+| Verified task-store API metadata receipt | `4656a6812cc62f1f37654718160aa96c525d1c3aaf9580d33488427952318c3d` |
+
 ## Conda execution and owner-deferred Codex scope
 
 The owner has deferred all Codex-specific Linux tests. No Codex CLI or
@@ -29,9 +81,9 @@ All 26,535 original runtime members were preserved during preparation; all
 27,507 resulting entries were identical before and after the canaries. All
 15 recorded commands passed and no owned child remained.
 
-Hebe's original 26-case ledger is now **15 passed, 10 Codex owner-deferred,
-and one Pi case pending**. These counts exclude separate capture-consumer,
-model-flow and numeric-optimization suites. Pi installation, actual container
+At the Conda checkpoint, Hebe's original ledger was **15 passed, 10 Codex
+owner-deferred, and one Pi case pending**; the later Pi result above supersedes it. These counts exclude separate capture-consumer,
+model-flow and numeric-optimization suites. Pi installation is now complete. Actual container
 execution, native producer capture and full original-FP8 integration remain
 open; new successor wheels still require their own Linux installed checks.
 
@@ -143,8 +195,8 @@ historical identity, not relabeled.
   receipt; those four were not counted as newly executed.
 - Across the standalone four, namespace eight and separately integrated science
   two, **14 distinct cases from the original 26-case Hebe checklist passed at that checkpoint**.
-  The later Conda result brings the current total to 15; ten Codex cases are
-  owner-deferred and the separate Pi case remains pending.
+  The later Conda and Pi results bring the current total to 16; ten Codex
+  cases are owner-deferred.
   Canonical installed archive/RECORD provenance, exact dependency inventories,
   runtime/library fingerprints and input hashes passed before/after. Every
   command and owned cleanup in the successful namespace run passed; its copied Python prefix
@@ -188,7 +240,7 @@ historical identity, not relabeled.
 | `apollo-original-fp8-bio-robotics-02/bio/report.json` (passed subset) | `3ec524bf1d81b7470d37d6d545682086144abc4f0da7e98fcd9311b80b34ec5f` |
 | `apollo-original-fp8-bio-robotics-02/robotics/report.json` (failed subset) | `2a8c92b1c2f73a1df3d856d412c7d3fd72452af0182f9a8d2b2ece2d2f811ced` |
 
-Remaining native/provider rows, Pi/container prerequisites and hosted CI
+Remaining native/provider rows, actual container execution and hosted CI
 remain separate open work. No
 training, final merge, issue closure or full Linux acceptance is claimed.
 
@@ -293,7 +345,7 @@ the supplied Ubuntu host puts libseccomp and Python dependencies in its multiarc
 library directory. The product fix, fresh Mac wheel qualification and actual
 eight-case Linux namespace execution are now complete at the candidate identity
 above. This resolves that bounded portability gate; it does not qualify the
-remaining Pi or model-flow gates, or the owner-deferred Codex rows.
+remaining model-flow gates or the owner-deferred Codex rows.
 
 Apollo/Hebe automatic GHCR CI fallbacks were removed while retaining existing
 jobs and tests. Hosted runners still need the approved offline bundle staged.
