@@ -46,6 +46,12 @@ historical identity, not relabeled.
 - A separate Core/Diana/new-Hebe environment passed two original Hebe-owned
   science/private-authority and ignored-constructor tests using the actual Diana
   NativePythonRunner. These do not qualify the Hebe namespace adapter.
+- Hebe's 30 unchanged capture reader/projection contracts passed on Linux with
+  zero skips, reusing the already verified 57-distribution Core/Diana/new-Hebe
+  environment without installation or downloads. Canonical provider identity,
+  exact dependencies, input hashes and owned cleanup passed before/after.
+  These constructed-input cases are separate from the 26-case Linux isolation
+  checklist; they do not qualify actual native capture, model flows or training.
 - New-Hebe standalone Linux checks passed the original four cases with exact
   Core/Hebe-only installation. The subsequent namespace attempt passed all eight
   original cases with zero failures/errors/skips, including actual host-file,
@@ -88,6 +94,7 @@ historical identity, not relabeled.
 | `gui-client-cpu-01/receipt.json` | `37bfce7f5c8607bde8c10241dbef922e919b10f352e3ed33172e55aa2640e6aa` |
 | `diana-original-fp8-service-cancel-01/runtime.json` | `a05a53d861c4f310027c8783f3d4bf96df09ad28be4b5c89c246eb6b54bb053d` |
 | `diana-original-fp8-service-cancel-01/evaluation/receipt.json` | `038ebf89657014bc01670ed675bafd17620ce21306059af12a672097e61ae930` |
+| `hebe-capture-consumer-01/receipt.json` | `4acc1217e5b9600087408e0dec3469c24e8169b8290022f88c824147155fdf8c` |
 | `hebe-diana-science-01/receipt.json` | `3eba7e3264e2660bb7793ee3216b5f46a0df702a3dc6090b15a3372977e27c95` |
 | `hebe-namespace-linux-01/receipt.json` | `42a4694b614052a36f142b964442fdea67b05f9217e44dff1af26e4d7026ca35` |
 | `hebe-namespace-linux-02/receipt.json` (failed assembly) | `6272ac1b1f953733fbd6334db2b1b78ed3f9811af978f4d92a68b69b654b6821` |
