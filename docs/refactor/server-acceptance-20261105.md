@@ -14,6 +14,47 @@ attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
+## Successor76 affected Linux CPU qualification
+
+The offline combination with manifest SHA-256
+`76e39721f2240abf5bae64319d29627004d756bc1349d792a6df0338e95f5df6`
+now passed **105 distinct affected Linux CPU contracts: Diana 26 and Apollo 79**,
+with zero failures, errors or skips. The actual XML case sets match the unchanged
+Mac-qualified selection. This supersedes the earlier pending successor CPU gate;
+it does not promote the combination to full Linux acceptance.
+
+Diana completed its 26 cases in CPU03 with exactly 56 installed distributions
+(the approved ordinary 54 plus Core/Diana). **The global CPU03 receipt remains
+failed**: the subsequent Apollo test collection omitted its required GUI artifact.
+The separate Diana component receipt binds that failed global record, the passing
+26-case XML, and both canonical/inventory records. Its result is carried without
+rerunning the tests or changing the global failure status.
+
+Apollo then passed the unchanged 79 cases in CPU04 with exactly 76 distributions:
+its existing approved ordinary 73 plus Core/Apollo/GUI. The GUI workbench uses the
+standard-library HTTP transport; no additional third-party dependency was needed.
+Canonical wheel provenance, installed member hashes and complete inventories were
+identical before/after both completed suites. All 20 commands belonging to these
+two completed components passed without timeout; no owned child remained.
+
+Earlier transfer, fixture, input-path, receipt-serialization and dependency
+preparation failures remain preserved. Byte-copy transport reconstructed the two
+new wheels to their approved whole-file SHA-256 values; it did not build new
+artifacts. No old environment, product source, lock or acceptance criterion was
+changed. These constructed CPU contracts do not establish actual model, GPU,
+container, native-producer or training acceptance, and no issue is closed.
+
+Evidence paths are relative to the retained `server-s10/20261105-a100-02` set.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `successor76-cpu-03/receipt.json` (global failure retained) | `84832e04b8375b448cf7f303cc9001d8c22d284c7e499565e15b328faa2d366b` |
+| `diana-successor76-component.json` (Diana 26 passed) | `975557466e54db5fc4a93038c8e5ecdbd810848e7b9e41b5f59aae68f96869a2` |
+| `successor76-cpu-03/alphadiana.xml` | `25d88a9d21eee78d2eac5ce1ff9dbcd1346aad9f4146f40e0b0ddd74878d3270` |
+| `successor76-cpu-04/receipt.json` (Apollo 79 passed) | `cfcfcc700615a762bbaf28044c3297ec92dba21447dffd51e853f64a7bf1c478` |
+| `successor76-cpu-04/alphaapollo.xml` | `833053de47c7884d35ddf93de4aa6f801f37fa10730f32c8b7c903ca071387b3` |
+| `successor76-cpu-final-audit.json` | `5cbef06432996fe4a012f52a186e8d0fbb6258ad97cb13db8c88264dd39fabdf` |
+
 ## Pi runtime, failed numeric attempt and container blockers
 
 The exact locked Pi SDK passed real Linux offline installation in an owned user
