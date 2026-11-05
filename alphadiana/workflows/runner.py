@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import logging
 import re
 import threading
@@ -17,11 +19,11 @@ from alphadiana.scorer.answers import (
     parse_numeric_answer,
 )
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.workflows.config.experiment_config import (
+from alphadiana.harness.settings import (
     coerce_config_bool as _coerce_config_bool,
 )
-from alphadiana.engine.sandbox.base import session_failure_reason
-from alphadiana.engine.sandbox.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.environments.base import session_failure_reason
+from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
 from alphadiana.workflows.task_dispatcher import TaskDispatcher
 from alphadiana.measurement.observations import measure_observations
 from alphadiana.harness.openclaw.gateway_pool import (
@@ -35,7 +37,7 @@ from alphadiana.harness.openclaw.integrity import (
 )
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.benchmarks.registry import BenchmarkRegistry
-from alphadiana.engine.sandbox.registry import SandboxRegistry
+from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 from alphadiana.results.attempts import (
@@ -49,7 +51,7 @@ from alphadiana.results.store import ResultStore, ResultViewWriteError
 if TYPE_CHECKING:
     from alphadiana.benchmarks.base import Benchmark
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
-    from alphadiana.engine.sandbox.base import Sandbox
+    from alphadiana.harness.environments.base import Sandbox
     from alphadiana.harness.base import Agent
     from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
@@ -327,12 +329,12 @@ def _sandbox_config_provenance_metadata(config: "ExperimentConfig") -> dict:
     podman_socket = str(sandbox_config.get("podman_socket", "") or "").strip()
     if container_engine.lower() == "podman":
         try:
-            from alphadiana.engine.container_runtime.podman_socket import (
+            from alphacore.execution.container_runtime.podman_socket import (
                 podman_socket_env,
                 resolve_podman_docker_api_version,
             )
 
-            docker_api_version = resolve_podman_docker_api_version(docker_api_version)
+            docker_api_version = resolve_podman_docker_api_version(docker_api_version or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION"))
             podman_socket = podman_socket_env(podman_socket or None)["DOCKER_HOST"]
         except Exception:
             logger.debug("Failed to resolve Podman provenance metadata", exc_info=True)
@@ -665,7 +667,7 @@ class Runner:
         # Initialize plain-text dashboard.
         dashboard = None
         try:
-            from alphadiana.engine.dashboard import PlainTextDashboard
+            from alphadiana.results.progress import PlainTextDashboard
             status_dir = self.result_store.output_dir / self.config.run_id / "status"
             status_dir.mkdir(parents=True, exist_ok=True)
             dashboard = PlainTextDashboard(
@@ -698,8 +700,8 @@ class Runner:
             and _needs_auto_rock_sandbox(self.config)
         ):
             try:
-                import alphadiana.engine.sandbox.rock  # noqa: F401 — trigger registration
-                from alphadiana.engine.sandbox.registry import SandboxRegistry
+                import alphadiana.harness.environments.rock  # noqa: F401 — trigger registration
+                from alphadiana.harness.environments.registry import SandboxRegistry
                 rock_cls = SandboxRegistry.get("rock")
                 _auto_sandbox = rock_cls()
                 # Build sandbox config from agent config, with gateway-friendly defaults.
@@ -818,7 +820,7 @@ class Runner:
             and sandbox_supports_pooling
             and self.config.agent_name != "openclaw"
         ):
-            from alphadiana.engine.sandbox.pool import SandboxPool
+            from alphadiana.harness.environments.pool import SandboxPool
             pool_size = effective_max_concurrent
             logger.info("Creating SandboxPool with %d sessions", pool_size)
             pool = SandboxPool(self.sandbox, pool_size)

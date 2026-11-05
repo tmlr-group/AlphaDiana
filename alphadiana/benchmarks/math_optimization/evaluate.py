@@ -160,14 +160,3 @@ def evaluate_files(task: str, cases_path: Path, program: Path, report_path: Path
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
     return report
-
-
-def main(argv=None):
-    """Compatibility operator entrypoint; exported packs use their fixed worker."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module("math_evaluate").main(argv)
-
-
-if __name__ == "__main__":
-    main()

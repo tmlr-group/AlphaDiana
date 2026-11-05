@@ -343,23 +343,25 @@ Use `-o key=value` to override configuration values, for example `-o max_concurr
 
 ```text
 alphadiana/
-  cli/           # command-line entry points
-  engine/        # execution, configuration, and rollout campaigns
+  workflows/     # execution, configuration, and rollout campaigns
+  evaluation_service/ # job lifecycle and application operations
   harness/       # agent implementations and runtime skills
   benchmarks/    # task loaders and official verifier integrations
   scorer/        # answer evaluation and scorer interfaces
   results/       # persistence, traces, score status, and sample statistics
   analysis/      # measurement plugins, Analyzer composition, and exports
-  dashboard/     # React frontend and FastAPI backend
+  integrations/apollo/ # optional subject adapter
+install/         # environment and dependency setup
 scripts/
-  setup/         # environment and dependency setup
   validation/    # preflight, smoke tests, and evaluator audits
-tests/           # grouped by analysis, API, engine, harness, and benchmark
+tests/           # unit, contract, and integration suites
 configs/         # experiment configurations
 docs/            # guides, contracts, and documentation assets
 ```
 
 </details>
+
+The 0.2 release removes legacy Python forwarding paths. CLI and GUI are separate Core applications. See [the breaking migration](docs/migrations/0.2-canonical-layout.md).
 
 ## Citation and acknowledgement
 If you find the project helpful, please cite:

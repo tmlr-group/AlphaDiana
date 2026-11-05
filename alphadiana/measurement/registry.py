@@ -23,8 +23,3 @@ class MetricRegistry(_Registry["EvaluationMetric"]):
 def register_metric(name: str):
     """Register a metric implementation under its stable configuration key."""
     return MetricRegistry.decorator(name)
-
-
-
-# Historical workflow/engine pickle globals still resolve through setup re-exports.
-# Canonical reflection uses this existing capability module without importing workflows.

@@ -9,8 +9,8 @@
 | `setup/find_rock_ports.py`, `cleanup_rock_ports.sh`, `run_rock_admin_local.py` | Explicit ROCK operator helpers |
 | `setup/security_guard.py`, `start_openclaw.sh`, `start_zeroclaw.sh` | Existing native service preparation and checks |
 
-Run from the repository root: `bash install/develop.sh`. `installation.sh` and
-`scripts/setup/*` forward to these canonical entries and preserve their original
+Run from the repository root: `bash install/develop.sh`. `install/develop.sh` and
+`install/setup/*` forward to these canonical entries and preserve their original
 arguments, exit status and sourceable shell functions. Environment state remains
 in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`; activation remains
 `scripts/activate.sh` and `scripts/rock_env.sh`.

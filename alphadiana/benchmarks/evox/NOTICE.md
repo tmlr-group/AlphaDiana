@@ -3,7 +3,7 @@
 The original-verifier adapter, data-only RPC codec, catalog provenance and
 preparation logic were migrated from tmlr-group/AlphaHebe commit
 `af51334e63cbc09cca8f70ca6516509b0976c89d` under Apache-2.0. The candidate-only
-runtime under `alphadiana.engine.native_runtime` has the same source attribution.
+runtime under `alphadiana.harness.native_program` has the same source attribution.
 Both repositories use Apache-2.0; the repository LICENSE remains applicable.
 
 Upstream SkyDiscover/EvoX evaluator, seed and data assets are not vendored here.

@@ -12,18 +12,18 @@ import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from alphadiana.engine.sandbox.base import Sandbox
+    from alphadiana.harness.environments.base import Sandbox
 
 from pathlib import Path
 
 import httpx
 
-from alphadiana.engine.sandbox.rock import (
+from alphadiana.harness.environments.rock import (
     DEFAULT_SANDBOX_IMAGE,
     configure_rock_runtime_for_image,
     is_prebuilt_image,
 )
-from alphadiana.engine.sandbox.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
 
 logger = logging.getLogger(__name__)
 

@@ -224,7 +224,7 @@ def test_python_and_yaml_configuration_parity(tmp_path, data_key, env_key):
 
     import yaml
 
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -385,8 +385,8 @@ def test_failed_attempt_retains_binary_inputs_for_reopening(tmp_path):
 def test_python_agent_env_defaults_match_yaml_and_preserve_gateways(
     tmp_path, monkeypatch
 ):
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     monkeypatch.setenv("OPENAI_MODEL_NAME", "execution-model")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://execution.example/v1")
@@ -427,7 +427,7 @@ def test_python_agent_env_defaults_match_yaml_and_preserve_gateways(
 @pytest.mark.parametrize("override_key", ["data", "benchmark"])
 def test_component_override_aliases_merge_before_loading(tmp_path, base_key, override_key):
     import yaml
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump({
@@ -454,7 +454,7 @@ def test_component_override_aliases_merge_before_loading(tmp_path, base_key, ove
 @pytest.mark.parametrize("in_overrides", [False, True])
 def test_conflicting_component_names_are_rejected(tmp_path, public, legacy, in_overrides):
     import yaml
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
     path = tmp_path / "config.yaml"
     conflict = {public: {"name": "first"}, legacy: {"name": "second"}}
@@ -467,7 +467,7 @@ def test_conflicting_component_names_are_rejected(tmp_path, public, legacy, in_o
 def test_cli_and_api_compute_real_runner_artifacts(custom, tmp_path, command):
     import yaml
     from click.testing import CliRunner
-    from alphadiana.cli import main
+    from alphacore_cli.evaluation.commands import main
 
     config = tmp_path / "cli.yaml"
     config.write_text(yaml.safe_dump({

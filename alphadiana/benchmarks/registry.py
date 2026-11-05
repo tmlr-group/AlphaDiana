@@ -23,8 +23,3 @@ class BenchmarkRegistry(_Registry["Benchmark"]):
 def register_benchmark(name: str):
     """Register a benchmark implementation under its stable configuration key."""
     return BenchmarkRegistry.decorator(name)
-
-
-
-# Historical workflow/engine pickle globals still resolve through setup re-exports.
-# Canonical reflection uses this existing capability module without importing workflows.

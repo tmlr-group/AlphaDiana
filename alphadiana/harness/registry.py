@@ -23,8 +23,3 @@ class AgentRegistry(_Registry["Agent"]):
 def register_agent(name: str):
     """Register a agent implementation under its stable configuration key."""
     return AgentRegistry.decorator(name)
-
-
-
-# Historical workflow/engine pickle globals still resolve through setup re-exports.
-# Canonical reflection uses this existing capability module without importing workflows.

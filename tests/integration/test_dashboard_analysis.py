@@ -21,17 +21,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import alphadiana as ad
-from alphadiana.dashboard.backend import analysis_api
-from alphadiana.dashboard.backend.analysis_jobs import AnalysisJobs
-from alphadiana.dashboard.backend.models import CreateAnalysisRequest
+from alphacore_gui.evaluation.analysis_api import create_router
+from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
+from alphadiana.evaluation_service.models import CreateAnalysisRequest
 
 
 @pytest.fixture
 def dashboard(tmp_path, monkeypatch):
     jobs = AnalysisJobs(tmp_path)
-    monkeypatch.setattr(analysis_api, "analysis_jobs", jobs)
     app = FastAPI()
-    app.include_router(analysis_api.router)
+    app.include_router(create_router(jobs))
     with TestClient(app) as client:
         yield client, jobs
     jobs.close()
@@ -205,7 +204,7 @@ def test_judge_configuration_is_validated_before_launch(
 
 def test_worker_crash_and_shutdown_are_visible(dashboard, tmp_path, monkeypatch):
     import subprocess
-    from alphadiana.dashboard.backend import analysis_jobs
+    from alphadiana.evaluation_service import analysis_jobs
 
     client, jobs = dashboard
     saved_run(tmp_path)
@@ -251,13 +250,13 @@ if {stage!r} == 'startup':
     ready.touch()
     while not release.exists():
         time.sleep(0.01)
-runpy.run_module('alphadiana.dashboard.backend.analysis_jobs', run_name='__main__')
+runpy.run_module('alphadiana.evaluation_service.analysis_jobs', run_name='__main__')
 """
     owner_code = f"""
 import json, subprocess, time
 from pathlib import Path
-from alphadiana.dashboard.backend.analysis_jobs import AnalysisJobs
-from alphadiana.dashboard.backend.models import CreateAnalysisRequest
+from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
+from alphadiana.evaluation_service.models import CreateAnalysisRequest
 popen = subprocess.Popen
 def worker(args, **kwargs):
     return popen([args[0], '-c', {worker_code!r}, *args[3:]], **kwargs)

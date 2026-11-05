@@ -196,14 +196,3 @@ cp /logs/verifier/metrics.json /logs/verifier/reward.txt
             if p.is_file()
         },
     )
-
-
-def main(argv=None):
-    """Compatibility command for the Core math pack exporter."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module("math_pack").main(argv)
-
-
-if __name__ == "__main__":
-    main()

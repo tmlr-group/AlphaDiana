@@ -295,7 +295,7 @@ def test_registered_without_optional_geometry_import():
     code = """import sys
 import alphadiana.benchmarks.math_optimization.benchmark
 import alphadiana.benchmarks.math_optimization.scorer
-from alphadiana.engine.components import BenchmarkRegistry, ScorerRegistry
+from alphadiana.workflows.setup.components import BenchmarkRegistry, ScorerRegistry
 assert 'math_optimization' in BenchmarkRegistry.list()
 assert 'math_optimization' in ScorerRegistry.list()
 assert 'scipy' not in sys.modules
@@ -344,8 +344,8 @@ def test_full_scale_routing_feedback():
 
 
 def test_configuration_requires_metric_scorer_and_container():
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
-    from alphadiana.engine.config.validator import ConfigValidator
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
 
     config = ExperimentConfig(
         agent_name="direct_llm",

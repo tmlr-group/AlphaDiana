@@ -13,7 +13,7 @@ execution = pytest.importorskip("alphaapollo.execution")
 from alphaapollo.workflows.setup import runtime
 from alphadiana.benchmarks.aime.benchmark import AIMEBenchmark
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.apollo import ApolloAgent
+from alphadiana.integrations.apollo.adapter import ApolloAgent
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.integer import IntegerAnswerScorer

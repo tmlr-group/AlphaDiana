@@ -11,11 +11,11 @@ import pytest
 import yaml
 
 from alphadiana.benchmarks.evox.catalog import _tree_digest
-from alphadiana.cli.single_rollout import run_single
-from alphadiana.engine.components import AgentRegistry, BenchmarkRegistry
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.config.validator import ConfigValidator
-from alphadiana.engine.runner import Runner
+from alphacore_cli.evaluation.single_rollout import run_single
+from alphadiana.workflows.setup.components import AgentRegistry, BenchmarkRegistry
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
+from alphadiana.workflows.runner import Runner
 from alphadiana.harness.base import Agent, AgentResponse
 
 
@@ -218,7 +218,7 @@ class Refuse(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {'alphahebe','alphaapollo','psutil','numpy','scipy','pandas'}:
             raise AssertionError('Forbidden eager dependency: '+fullname)
 sys.meta_path.insert(0, Refuse())
-from alphadiana.engine.components import load_builtin_benchmarks, load_builtin_scorers, BenchmarkRegistry, ScorerRegistry
+from alphadiana.workflows.setup.components import load_builtin_benchmarks, load_builtin_scorers, BenchmarkRegistry, ScorerRegistry
 load_builtin_benchmarks()
 load_builtin_scorers()
 assert BenchmarkRegistry.get('evox_native')
@@ -234,10 +234,10 @@ assert ScorerRegistry.get('evox_native')
 def test_public_task_preserves_training_identity_without_private_metadata(
     fixture_recipe, single_task
 ):
-    from alphadiana.cli.single_rollout import _SingleTaskBenchmark
-    from alphadiana.engine.components import load_builtin_benchmarks
-    from alphadiana.engine.runner import _bind_runtime_task
-    from alphadiana.harness._internal.training import capture_config_from_dict
+    from alphacore_cli.evaluation.single_rollout import _SingleTaskBenchmark
+    from alphadiana.workflows.setup.components import load_builtin_benchmarks
+    from alphadiana.workflows.runner import _bind_runtime_task
+    from alphadiana.harness.capture.records import capture_config_from_dict
 
     load_builtin_benchmarks()
     benchmark = BenchmarkRegistry.get("evox_native")()
@@ -295,8 +295,8 @@ def test_public_task_preserves_training_identity_without_private_metadata(
 
 
 def test_single_task_view_keeps_benchmark_projection(fixture_recipe):
-    from alphadiana.cli.single_rollout import _SingleTaskBenchmark
-    from alphadiana.engine.components import load_builtin_benchmarks
+    from alphacore_cli.evaluation.single_rollout import _SingleTaskBenchmark
+    from alphadiana.workflows.setup.components import load_builtin_benchmarks
 
     load_builtin_benchmarks()
     benchmark = BenchmarkRegistry.get("evox_native")()

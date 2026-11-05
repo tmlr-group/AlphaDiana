@@ -58,7 +58,7 @@ def test_remote_image_skips_builds_and_preserves_patch_context(
 def test_remote_sandbox_uses_image_cache_or_pull(tmp_path, monkeypatch, cached, force):
     from unittest.mock import Mock
 
-    from alphadiana.engine.sandbox.swebench_container import SWEBenchContainerSandbox
+    from alphadiana.harness.environments.swebench_container import SWEBenchContainerSandbox
 
     class MissingImage(Exception):
         pass
@@ -87,7 +87,7 @@ def test_remote_sandbox_uses_image_cache_or_pull(tmp_path, monkeypatch, cached, 
 @pytest.mark.parametrize("engine", ["docker", "podman"])
 @pytest.mark.parametrize("configured", [None, 240])
 def test_container_start_can_exceed_sdk_default_timeout(tmp_path, owner, engine, configured):
-    from alphadiana.engine.sandbox.swebench_container import SWEBenchContainerSandbox
+    from alphadiana.harness.environments.swebench_container import SWEBenchContainerSandbox
 
     settings = {"container_engine": engine, "docker_api_version": "1.40", "log_dir": str(tmp_path)}
     if configured is not None:

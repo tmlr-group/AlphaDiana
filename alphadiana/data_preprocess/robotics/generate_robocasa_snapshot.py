@@ -167,14 +167,3 @@ def build_catalog(*, source_root: Path | None = None, source_revision: str = ROB
     output = output or SNAPSHOT_PATHS[source_revision]
     write_catalog(output, rows, registry_digest, source_revision)
     return output
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_generate_robocasa_snapshot').main(argv)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from alphacore_cli.evaluation.data_robotics_prepare_libero import main
 
 from alphadiana.data_preprocess.robotics.protocols.libero import LIBERO_REVISION
 from alphadiana.data_preprocess import read_prepared
@@ -15,7 +16,6 @@ from alphadiana.data_preprocess.robotics.prepare_libero import (
     LIBERO_ENVIRONMENT_VERSION,
     LIBERO_SUITES,
     PINNED_LIBERO_REVISION,
-    main,
     prepare,
 )
 

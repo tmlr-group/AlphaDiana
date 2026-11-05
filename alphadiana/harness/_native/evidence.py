@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 from alphadiana.harness.base import AgentResponse
 
@@ -40,11 +38,3 @@ def _partial_response(payload, *, runtime_metadata, isolation, elapsed, credenti
         metadata={**runtime_metadata, "native_partial": True},
         sandbox_metadata={"isolation_mode": isolation},
     )
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-_partial_response.__module__ = 'alphadiana.harness._internal.native_evidence'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.native_evidence'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'native_evidence', _sys.modules[__name__])

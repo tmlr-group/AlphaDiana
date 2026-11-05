@@ -228,14 +228,3 @@ def prepare(
         source_rows={"test": rows},
         build_options={"sources": sources, "evaluation_status": "grader_not_integrated"},
     )
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_prepare_deep_research_datasets').main(argv)
-
-
-if __name__ == "__main__":
-    main()

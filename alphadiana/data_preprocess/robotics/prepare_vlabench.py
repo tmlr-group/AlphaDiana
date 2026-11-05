@@ -104,14 +104,3 @@ def prepare(
         source_rows={"test": rows},
         build_options={"source_revision": REVISION, "track_sha256": digest, "protocol": "openpi"},
     )
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_prepare_vlabench').main(argv)
-
-
-if __name__ == "__main__":
-    main()

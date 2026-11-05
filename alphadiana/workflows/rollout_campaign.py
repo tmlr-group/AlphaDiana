@@ -14,7 +14,7 @@ import yaml
 
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
-from alphadiana.engine.sandbox.rock_ports import (
+from alphadiana.harness.environments.rock_ports import (
     check_rock_services,
     resolve_rock_ports_from_env,
 )
@@ -399,7 +399,7 @@ def _render_alphadiana_cli(command: str, run: ConcreteRun) -> str:
         raise ValueError("AlphaDiana run is missing config_path")
 
     cli_parts = [
-        "python -m alphadiana.cli",
+        "python -m alphacore_cli.evaluation.commands",
         command,
         shlex.quote(run.path.config_path),
     ]

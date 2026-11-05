@@ -11,7 +11,7 @@ import pytest
 def test_dataset_and_scorer_discovery_does_not_import_agents(discover):
     code = f"""
 import sys
-from alphadiana.engine.components import {discover}
+from alphadiana.workflows.setup.components import {discover}
 {discover}()
 assert not any(name.startswith((
     'alphadiana.harness.container_patch', 'alphadiana.harness.terminus2', 'alphadiana.harness.sweagent', 'alphadiana.harness.direct_llm.agent',
@@ -33,7 +33,14 @@ def test_benchmark_and_harness_imports_cross_only_the_task_contract():
                 names = ([node.module or ""] if isinstance(node, ast.ImportFrom) else
                          [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
                 for name in names:
-                    if name == "alphadiana.benchmarks.base":
+                    if name in {
+                        "alphadiana.benchmarks.base",
+                        "alphadiana.benchmarks.swe_bench.tasks",
+                        # Evaluation replay/verifier contracts, not subject adapters.
+                        "alphadiana.harness.native_program",
+                        "alphadiana.harness.environments.terminal_bench2",
+                        "alphadiana.harness.environments.container_runtime.swebench_build",
+                    }:
                         continue
                     assert not name.startswith(forbidden), (path, name)
 
@@ -41,7 +48,7 @@ def test_benchmark_and_harness_imports_cross_only_the_task_contract():
 def test_agent_discovery_does_not_load_concrete_datasets():
     code = """
 import sys
-from alphadiana.engine.components import load_builtin_agents
+from alphadiana.workflows.setup.components import load_builtin_agents
 load_builtin_agents()
 assert not any(name.startswith('alphadiana.benchmarks.') and name not in {'alphadiana.benchmarks.base', 'alphadiana.benchmarks.registry'}
                for name in sys.modules)

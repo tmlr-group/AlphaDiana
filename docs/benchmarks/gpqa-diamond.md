@@ -19,7 +19,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 For ROCK-backed configurations only, check service health:
 
 ```bash
-python -m alphadiana.cli env
+python -m alphacore_cli.evaluation.commands env
 ```
 
 `HF_TOKEN` is optional for this dataset, but setting it avoids anonymous Hub
@@ -45,8 +45,8 @@ after reviewing the model contract, output location, and concurrency.
 Config: `configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
@@ -60,8 +60,8 @@ skips the OpenClaw chat-completions warmup by default on benchmark runs because
 that warmup could contaminate the first question's default session.
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
@@ -70,8 +70,8 @@ python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_openclaw_qwen35
 Config: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
@@ -100,8 +100,8 @@ source scripts/rock_env.sh
 Then validate and run:
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml \
   -o run_id=gpqa_zeroclaw_smoke
 ```
 

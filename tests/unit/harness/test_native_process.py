@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 import psutil
 
-from alphadiana.harness._internal.native_process import run_native
+from alphadiana.harness._native.process import run_native
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness._internal import podman_agent
+from alphadiana.harness._native import invocation as podman_agent
 from alphadiana.harness.pi.agent import PiAgent
 
 
@@ -252,7 +252,7 @@ def test_process_rejects_two_executable_authorities(tmp_path):
 @pytest.mark.parametrize("detached", [False, True])
 @linux_process_runtime
 def test_outer_cleanup_after_group_leader_exits(tmp_path, owned, detached):
-    from alphadiana.harness._internal.native_process import (
+    from alphadiana.harness._native.process import (
         cleanup_execution,
         _process_lease,
     )
@@ -307,7 +307,7 @@ time.sleep(120)
 
 
 def test_cleanup_rejects_reused_pid_and_preserves_other_invocations(tmp_path):
-    from alphadiana.harness._internal.native_process import (
+    from alphadiana.harness._native.process import (
         _process_lease,
         cleanup_execution,
     )
@@ -331,7 +331,7 @@ def test_cleanup_rejects_reused_pid_and_preserves_other_invocations(tmp_path):
 
 @pytest.mark.parametrize("legacy", [False, True])
 def test_cleanup_uses_recorded_leader_identity(tmp_path, legacy):
-    from alphadiana.harness._internal.native_process import (
+    from alphadiana.harness._native.process import (
         _process_lease, _start_ticks, cleanup_execution,
     )
     if legacy and sys.platform != "linux":
@@ -354,7 +354,7 @@ def test_cleanup_uses_recorded_leader_identity(tmp_path, legacy):
 
 
 def test_malformed_lease_fails_before_any_process_is_killed(tmp_path):
-    from alphadiana.harness._internal.native_process import (
+    from alphadiana.harness._native.process import (
         _process_lease,
         cleanup_execution,
     )
@@ -400,7 +400,7 @@ def test_normal_cleanup_preserves_another_invocation_in_same_execution(tmp_path)
 @pytest.mark.parametrize("leader_exited", [False, True])
 @linux_process_runtime
 def test_outer_cleanup_reclaims_real_pi_detached_shell(tmp_path, leader_exited):
-    from alphadiana.harness._internal.native_process import cleanup_execution
+    from alphadiana.harness._native.process import cleanup_execution
     from scripts.validation.native_model_fixture import model_server
 
     root = tmp_path / "processes"
@@ -515,7 +515,7 @@ def test_installed_pi_process_loads_candidate_from_caller_directory(tmp_path, mo
 def test_installed_pi_process_executes_tools_and_captures_native_tokens(tmp_path, finalize):
     from scripts.validation.native_model_fixture import model_server
     from tests.unit.harness.test_pi_training import plan
-    from alphadiana.harness._internal.training import CaptureConfig
+    from alphadiana.harness.capture.records import CaptureConfig
 
     root = tmp_path / "processes"
     root.mkdir(mode=0o700)

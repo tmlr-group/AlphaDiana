@@ -31,7 +31,7 @@ from pathlib import Path
 project_root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(project_root))
 
-from alphadiana.engine.sandbox.rock_ports import default_checkout_env_name
+from alphadiana.harness.environments.rock_ports import default_checkout_env_name
 
 print(default_checkout_env_name(project_root))
 PYEOF
@@ -106,7 +106,7 @@ from pathlib import Path
 project_root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(project_root))
 
-from alphadiana.engine.sandbox.rock_ports import check_rock_service_ownership, resolve_rock_ports_from_env
+from alphadiana.harness.environments.rock_ports import check_rock_service_ownership, resolve_rock_ports_from_env
 
 results = check_rock_service_ownership(resolve_rock_ports_from_env(), expected_project_root=project_root)
 foreign = {
@@ -357,7 +357,7 @@ if ! docker image inspect "${ZEROCLAW_IMAGE}" >/dev/null 2>&1; then
     echo "         docker build -f alphadiana/harness/zeroclaw/deploy/Dockerfile -t ${ZEROCLAW_IMAGE} ."
     exit 1
 fi
-"${PYTHON}" -m alphadiana.cli validate "${ZEROCLAW_CONFIG}"
+"${PYTHON}" -m alphacore_cli.evaluation.commands validate "${ZEROCLAW_CONFIG}"
 
 _missing_env=()
 for _key in OPENAI_BASE_URL OPENAI_API_KEY OPENAI_MODEL_NAME; do

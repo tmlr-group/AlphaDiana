@@ -10,7 +10,7 @@ The task contract is a general `solver.py`, not a cached solution for one instan
 
 ```bash
 python -m pip install -e '.[math-optimization]'
-python -m alphadiana.benchmarks.math_optimization.pack --output /absolute/path/math-tasks
+python -m alphacore_cli.evaluation.math_pack --output /absolute/path/math-tasks
 ```
 
 The output contains `non_obtuse_mesh/` and `robot_routing/`, each with

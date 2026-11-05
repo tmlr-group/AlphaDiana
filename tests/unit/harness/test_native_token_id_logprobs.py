@@ -3,14 +3,14 @@
 import copy
 from dataclasses import asdict
 import pytest
-from alphadiana.harness._internal.capture_records import (
+from alphadiana.harness.capture.records import (
     ModelIdentity,
     PolicyIdentity,
     SamplingPlan,
     capture_config_from_dict,
     validate_training_config,
 )
-from alphadiana.harness._internal.native_capture import NativeCapture
+from alphadiana.harness.capture.producer import NativeCapture
 
 
 @pytest.fixture
@@ -188,7 +188,7 @@ def test_bad_format_refuses_before_runtime(plan, value):
 def test_endpoint_forwards_explicit_wire_mode_and_keeps_original_response(plan):
     import json
     from urllib.request import Request, urlopen
-    from alphadiana.harness._internal.capture_endpoint import (
+    from alphadiana.harness.capture.endpoint import (
         Backend,
         TokenCaptureEndpoint,
     )

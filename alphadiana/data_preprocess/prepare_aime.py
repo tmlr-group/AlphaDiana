@@ -153,16 +153,3 @@ def prepare(
         builder_name=BUILDER_NAME,
         builder_version=BUILDER_VERSION,
     )
-
-
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_prepare_aime').main(argv)
-
-
-if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI
-    raise SystemExit(main())

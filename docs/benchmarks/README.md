@@ -54,14 +54,14 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 The CLI also provides a quick diagnostic list:
 
 ```bash
-python -m alphadiana.cli list-benchmarks
+python -m alphacore_cli.evaluation.commands list-benchmarks
 ```
 
-This command calls `load_builtin_benchmarks()` from `alphadiana/engine/components.py`, the same loader used during Runner setup. It lists the complete built-in benchmark registry.
+This command calls `load_builtin_benchmarks()` from `alphadiana/workflows/setup/components.py`, the same loader used during Runner setup. It lists the complete built-in benchmark registry.
 
 ## How a benchmark is selected
 
-Registration is import-side-effect driven. Importing the package does not auto-load every loader, so `register_builtin_components()` in `alphadiana/engine/components.py` explicitly loads benchmark, scorer, and harness registrations. `Runner.setup()` then resolves the class:
+Registration is import-side-effect driven. Importing the package does not auto-load every loader, so `register_builtin_components()` in `alphadiana/workflows/setup/components.py` explicitly loads benchmark, scorer, and harness registrations. `Runner.setup()` then resolves the class:
 
 ```python
 BenchmarkRegistry.get(self.config.benchmark_name)
@@ -127,12 +127,12 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 Run a benchmark and (optionally) produce a report:
 
 ```bash
-python -m alphadiana.cli run <config.yaml> \
+python -m alphacore_cli.evaluation.commands run <config.yaml> \
   -o run_id=my_run -o output_dir=./results/my_run -o num_samples=1
 alphadiana report ./results/my_run
 ```
 
-For most macro configs, switching backends only requires changing the three standard environment variables before `python -m alphadiana.cli run ...`. Some micro configs pin the model in YAML; for those, override `agent.config.model` / `agent.config.api_base` / `agent.config.api_key` with `-o`.
+For most macro configs, switching backends only requires changing the three standard environment variables before `python -m alphacore_cli.evaluation.commands run ...`. Some micro configs pin the model in YAML; for those, override `agent.config.model` / `agent.config.api_base` / `agent.config.api_key` with `-o`.
 
 ## A note on `memory_mode`
 

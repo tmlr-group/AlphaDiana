@@ -23,7 +23,7 @@ from math import ceil
 from pathlib import Path
 from typing import Any
 
-from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
 from alphadiana.harness._native.invocation import remove_container
 
 _IMAGE = r"^(?:sha256:|[^\s]+@sha256:)[0-9a-f]{64}$"

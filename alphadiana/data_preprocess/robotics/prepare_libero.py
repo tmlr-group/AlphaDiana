@@ -136,16 +136,3 @@ def prepare(
         },
         source_rows={split_name: rows},
     )
-
-
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_prepare_libero').main(argv)
-
-
-if __name__ == "__main__":  # pragma: no cover - exercised through the module CLI
-    raise SystemExit(main())

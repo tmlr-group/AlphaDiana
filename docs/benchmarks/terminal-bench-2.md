@@ -283,13 +283,13 @@ uv tool install harbor          # installs the `harbor` binary
 
 No official Terminal-Bench 2 campaign manifest is checked into this checkout.
 Use Harbor directly for that leaderboard path, or add and review a campaign
-manifest before invoking `alphadiana.cli.campaign`.
+manifest before invoking `alphacore_cli.evaluation.campaign`.
 
 The intended campaign command runs `harbor run --dataset terminal-bench@2.0 --agent
 terminus-2 --model openai/qwen3.5-27b ...` at `temperature=0.0`,
 `reasoning_effort=high`, `top_p=0.95`, `max_tokens=131072`, `--n-concurrent 10`
 (pass@1). Outputs land in `$DIRECTLLM_TB2_ROOT/jobs/<run_id>/`. Renderer and
-dispatch live in `alphadiana/engine/rollout_campaign.py`
+dispatch live in `alphadiana/workflows/rollout_campaign.py`
 (`_render_official_tb2_command`, `render_run_command`); Harbor upstream is
 [github.com/laude-institute/harbor](https://github.com/laude-institute/harbor).
 
@@ -434,30 +434,30 @@ For the native agents:
 Validate the smoke configs first:
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml
-python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml
 ```
 
 Run the three smoke configs:
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml --redo-all
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml --redo-all
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml --redo-all
 ```
 
 April 19 OpenRouter/Qwen 3-task pilot commands:
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
   -o benchmark.config.max_tasks=3 \
   -o agent.config.model_name=qwen/qwen3.5-27b
 
-python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_opencode_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -467,7 +467,7 @@ python -m alphadiana.cli validate configs/experiments/macro_runs/terminal_bench2
   -o agent.config.streaming=true \
   -o max_concurrent=2
 
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_openclaw_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -475,7 +475,7 @@ python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_open
   -o agent.config.model_name=qwen/qwen3.5-27b \
   2>&1 | tee logs/pilot_20260419_qwen35_27b_terminal_bench2_openclaw_t3.log
 
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_opencode_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_terminal_bench2_opencode_t3 \
   -o output_dir=./results \
   -o benchmark.config.tasks_dir="$TERMINAL_BENCH2_PILOT_ROOT" \
@@ -614,7 +614,7 @@ docker pull zeroclaw-reasoning:0.6.9
 Run the smoke:
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml \
   -o run_id=smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2 \
   -o output_dir=./results/smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2
 ```

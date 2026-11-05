@@ -26,8 +26,8 @@ in the run summary so the client can display the result before returning failure
 No CLI or service caller can omit the validation/preflight steps inside
 `run_experiment`. These APIs do not add filesystem isolation to solver execution.
 
-`alphadiana.engine.single_rollout.run_single` preserves the previous single-task
-API and fresh-run requirement. `alphadiana.engine.campaign_api` version `1` exposes
+`alphadiana.workflows.single_rollout.run_single` preserves the previous single-task
+API and fresh-run requirement. `alphadiana.workflows.campaign_api` version `1` exposes
 ordered `select_runs` and `materialize_runs`, as well as existing campaign queries
 and renderers. The manifest default remains
 `configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`, relative

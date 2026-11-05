@@ -77,7 +77,7 @@ def provider_fixture(recipe, monkeypatch):
     monkeypatch.setattr(
         recipe, "installed_identity", lambda: {"test_only": "source_protocol_fixture"}
     )
-    from alphadiana.workflows.components import AgentRegistry, BenchmarkRegistry
+    from alphadiana.workflows.setup.components import AgentRegistry, BenchmarkRegistry
 
     monkeypatch.setattr(AgentRegistry, "_registry", dict(AgentRegistry._registry))
     monkeypatch.setattr(

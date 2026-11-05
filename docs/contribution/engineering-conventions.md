@@ -70,7 +70,7 @@ git add -u configs/
 ## Use `sk-EMPTY` for local vLLM, never literal `EMPTY`
 
 The validator's `_has_nonempty_value` in
-`alphadiana/engine/config/validator.py` treats `None`, the empty string,
+`alphadiana/workflows/config/validator.py` treats `None`, the empty string,
 the literal `EMPTY` (case-insensitive), and a string that is wholly an
 unresolved `$VAR` / `${VAR}` placeholder as **not populated**. Most agents
 require a non-empty `api_key`, so a literal `EMPTY` fails validation.

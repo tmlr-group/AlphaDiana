@@ -19,8 +19,8 @@ expanded into `(task, sample_index)` work items, and each item runs
 
 ```
 config.yaml
-  → ExperimentConfig.from_yaml      (alphadiana/engine/config/experiment_config.py)
-  → ConfigValidator                 (alphadiana/engine/config/validator.py)
+  → ExperimentConfig.from_yaml      (alphadiana/workflows/config/experiment_config.py)
+  → ConfigValidator                 (alphadiana/workflows/config/validator.py)
   → Runner.setup()  resolves benchmark / agent / scorer from registries
   → Runner.run()    load_tasks → per (task, sample): agent.solve → scorer.score → ResultStore.append
   → ReportGenerator.generate → RunSummary
@@ -28,8 +28,8 @@ config.yaml
   → results/<run_id>.jsonl  (+ results/<run_id>/...)
 ```
 
-The CLI entry point is the Click group `main` in `alphadiana/cli/commands.py`; the
-orchestrator is `Runner` in `alphadiana/engine/runner.py`; results are written by
+The CLI entry point is the Click group `main` in `alphacore_cli/evaluation/commands.py`; the
+orchestrator is `Runner` in `alphadiana/workflows/runner.py`; results are written by
 `ResultStore` in `alphadiana/results/store.py`.
 
 ## 1. Point the agent at a model
