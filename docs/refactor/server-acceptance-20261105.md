@@ -5,7 +5,63 @@ and all SFT/GRPO training are deferred by the owner and have not passed. The six
 refactor/server issues remain open; final integration and actual-main checks are
 pending. This documentation update preserves the frozen runtime test baseline.
 
-## Frozen execution baseline
+## Current follow-up results
+
+The active work remains T3/T6 (Linux contracts and defect repair). T4 is partial:
+Diana direct/service and Apollo Bio passed their selected original-FP8 flows;
+Apollo Robotics failed its model stopping/final-answer contract. T7 normal
+integration and T8 acceptance/closure have not started. These results do not
+qualify all Linux rows or actual main.
+
+The current Hebe candidate manifest is
+`23741290d13dcb7e9a7e4c9880fb275231e9506cd431794158878f0fd9459b2c`.
+Its new wheel is
+`3cc5e3f3d7e70f711c13bf8555a54bba7088ea73d7bce2234a900b538acb6d67`,
+built reproducibly from `9dee678b3c141917f63fd0a808d3b2e36f4bbc8f`.
+All five other provider rows are unchanged. Fresh Mac Python 3.10/3.13 profiles
+each passed 145 trust checks plus 14 namespace contracts with zero skips.
+This candidate remains unpromoted; the earlier manifest below is retained as
+historical identity, not relabeled.
+
+- A fresh Core/Diana/CLI environment passed the unchanged 72 Diana ownership and
+  failure tests plus 23 distinct installed CLI/provider/service-owner cases,
+  zero failures/errors/skips. The earlier 71-pass/one-missing-CLI result remains
+  recorded, and the standalone Diana environment is unchanged.
+- A separate Core/Diana/new-Hebe environment passed two original Hebe-owned
+  science/private-authority and ignored-constructor tests using the actual Diana
+  NativePythonRunner. These do not qualify the Hebe namespace adapter.
+- New-Hebe standalone Linux checks passed the original four cases with exact
+  Core/Hebe-only installation. Namespace runtime assembly then refused a host
+  `sitecustomize.py` symlink outside the standard-library root; the eight namespace
+  cases did not start. A separate assembly correction is being prepared because
+  this runner already uses isolated Python with site initialization disabled.
+  Other escaping aliases remain forbidden; no product assertion is relaxed.
+- Apollo's first actual Bio attempt failed because the model wrapped JSON in
+  Markdown fences. Recipe commit `c6dd710ef7b8e45e5a14ee6c0559e6fdd0668137`
+  made the existing raw-JSON requirement explicit. Strict parsing, numerical
+  oracles, budgets and installed product bytes stayed unchanged. The second Bio
+  attempt passed two real requests and actual RDKit execution.
+- In that second campaign, Robotics reached the physical target on its second
+  control action but continued requesting tools and exhausted four model turns
+  without a final answer. Only three actions/300 simulator steps ran; the fourth
+  tool request was correctly refused before execution. The whole campaign remains
+  failed. The Bio sub-result is preserved separately, and no answer is synthesized
+  from observations. Owned cleanup passed and all 81 model files stayed unchanged.
+
+| Follow-up evidence | SHA-256 |
+| --- | --- |
+| `diana-cpu-failure-02/receipt.json` | `ea9ea5b16b2237b256e5dc424045315d1d40a7069ca263240dfedb75100087a1` |
+| `hebe-diana-science-01/receipt.json` | `3eba7e3264e2660bb7793ee3216b5f46a0df702a3dc6090b15a3372977e27c95` |
+| `hebe-namespace-linux-01/receipt.json` | `42a4694b614052a36f142b964442fdea67b05f9217e44dff1af26e4d7026ca35` |
+| `apollo-original-fp8-bio-robotics-02/runtime.json` (failed campaign) | `f8ae26cbf48f3273363890117462d58c23665adaa06e55258250e751d6dd50d1` |
+| `apollo-original-fp8-bio-robotics-02/bio/report.json` (passed subset) | `3ec524bf1d81b7470d37d6d545682086144abc4f0da7e98fcd9311b80b34ec5f` |
+| `apollo-original-fp8-bio-robotics-02/robotics/report.json` (failed subset) | `2a8c92b1c2f73a1df3d856d412c7d3fd72452af0182f9a8d2b2ece2d2f811ced` |
+
+GUI HTTP preparation, namespace qualification, remaining native/provider rows,
+Pi/container/Conda prerequisites and hosted CI remain separate open work. No
+training, final merge, issue closure or full Linux acceptance is claimed.
+
+## Earlier frozen execution baseline
 
 | Repository | Tested PR head |
 | --- | --- |
@@ -14,7 +70,7 @@ pending. This documentation update preserves the frozen runtime test baseline.
 | Diana #140 | `5c591025d156129a78e7678c2b582622f23c9bb4` |
 | Hebe #71 | `5bab8f08b1e65ecc0b8087a6f176bea0746fedc6` |
 
-The final runtime candidate manifest is
+The earlier runtime candidate manifest is
 `37335492f8065be88404455fbf936c9b71cd4184b2419762a0096b60f6c7398a`.
 It remains a candidate. Core/Diana CPU tests use their authenticated subset under
 manifest `698b3c6fe6529d176e62c9a67fd5d6800bc59008efd001c247854915e23a36ba`;
@@ -98,8 +154,8 @@ No ordinary venv is reported as a Conda-layout pass.
 The remaining Hebe namespace lane exposed a portability defect during source
 and host-layout inspection: its default library root assumes `/usr/lib64`, while
 the supplied Ubuntu host puts libseccomp and Python dependencies in its multiarch
-library directory. A bounded product fix and fresh wheel qualification are in
-progress. The existing four-case result does not qualify that namespace lane or
+library directory. The product fix and fresh Mac wheel qualification are complete; actual namespace
+execution remains pending as described above. The existing four-case result does not qualify that namespace lane or
 a subsequent changed wheel.
 
 Apollo/Hebe automatic GHCR CI fallbacks were removed while retaining existing
