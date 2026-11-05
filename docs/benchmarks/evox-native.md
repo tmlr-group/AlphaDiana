@@ -9,7 +9,7 @@ successive harness outputs through the same Diana API.
 
 `alphadiana/benchmarks/evox/` contains the built-in benchmark/scorer registered as
 `evox_native`, the catalog loader/preparer and data-only wire codec.
-`alphadiana.engine.native_runtime` owns candidate execution, resource checks and
+`alphadiana.harness.native_program` owns candidate execution, resource checks and
 exact process cleanup. Neither imports AlphaHebe or AlphaApollo.
 
 Original problem statements, seed programs, verifier trees and data remain in a
@@ -53,7 +53,7 @@ From the repository root, after obtaining a clean SkyDiscover checkout:
 
 ```sh
 REVISION=$(git -C ../skydiscover rev-parse HEAD)
-python -m alphadiana.benchmarks.evox.catalog \
+python -m alphacore_cli.evaluation.evox_catalog \
   --repository ../skydiscover --revision "$REVISION" \
   --task circle_packing_square --output benchmark-assets/evox/catalog.json
 ```
@@ -129,7 +129,7 @@ scorer:
 ```
 
 Keep the selected harness's normal `agent` section, then use
-`python -m alphadiana.cli.single_rollout config.yaml` or the normal `run` command.
+`python -m alphacore_cli.evaluation.single_rollout config.yaml` or the normal `run` command.
 Native candidate isolation does not remove an independently selected harness's
 own runtime requirements (for example, Diana's Podman Pi adapter still needs its
 container image). The Hebe Codex/Pi orchestration is not migrated by this task PR.

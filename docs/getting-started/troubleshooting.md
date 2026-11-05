@@ -6,9 +6,9 @@ Face dataset access, proxy variables, provider credentials) or from a backing
 service (ROCK, vLLM) not being reachable.
 
 A quick mental model: a run is defined by one YAML, parsed into
-`ExperimentConfig` (`alphadiana/engine/config/experiment_config.py`), validated
-by `ConfigValidator` (`alphadiana/engine/config/validator.py`), and executed by
-the runner (`alphadiana/engine/runner.py`). Results are written through the
+`ExperimentConfig` (`alphadiana/workflows/config/experiment_config.py`), validated
+by `ConfigValidator` (`alphadiana/workflows/config/validator.py`), and executed by
+the runner (`alphadiana/workflows/runner.py`). Results are written through the
 result store (`alphadiana/results/store.py`). When something breaks,
 the symptom usually points to one of those layers.
 
@@ -248,7 +248,7 @@ Ray head by re-running `bash install/setup/start_zeroclaw.sh` or
 ROCK admin and proxy bind to different ports, and `/start_async` is served by
 the admin. A `404` usually means the request hit the proxy port instead. The
 admin and proxy ports default to `9000` and `9001`
-(`alphadiana/engine/sandbox/rock_ports.py`, overridable via `ROCK_ADMIN_PORT` /
+(`alphadiana/harness/environments/rock_ports.py`, overridable via `ROCK_ADMIN_PORT` /
 `ROCK_PROXY_PORT`). Disambiguate which process owns which port:
 
 ```bash
@@ -275,7 +275,7 @@ existing `.env` or parent-shell `OPENAI_*` value win, so the wrapper silently
 keeps the old provider. For local-model runs, either export `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`, and `OPENAI_MODEL_NAME` explicitly after activation, or unset
 them first before applying local defaults. When in doubt, verify the effective
-provider from the final `alphadiana.cli run ...` argv or `/proc/<pid>/environ`.
+provider from the final `alphacore_cli.evaluation.commands run ...` argv or `/proc/<pid>/environ`.
 
 ### Long-lived services and stale env files
 
@@ -356,7 +356,7 @@ Fixes:
 `configs/experiments/macro_runs/` contains release configs that may load a full selected
 split. Inspect the selectors before launch and add a bounded override for a
 smoke. The `_campaign.yaml` file is a rollout manifest for
-`alphadiana.cli.campaign`, not a generic `alphadiana run` config.
+`alphacore_cli.evaluation.campaign`, not a generic `alphadiana run` config.
 
 ## Quick checklist
 

@@ -3,7 +3,8 @@
 import copy
 
 import pytest
-from alphadiana.harness._internal.training import NativeCapture, TrainingCapture
+from alphadiana.harness.capture.producer import NativeCapture
+from alphadiana.harness.capture.records import TrainingCapture
 from alphadiana.harness.deepseek_harness.training import DeepSeekCapture
 from tests.unit.harness.test_pi_training import completion, plan, request
 

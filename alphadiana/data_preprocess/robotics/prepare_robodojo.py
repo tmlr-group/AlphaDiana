@@ -124,14 +124,3 @@ def prepare(
         raise ValueError("Prepared RoboDojo panel sidecar changed")
     path.write_text(content)
     return result
-
-
-def main(argv=None):
-    """Compatibility command for the Core data preparation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module('data_robotics_prepare_robodojo').main(argv)
-
-
-if __name__ == "__main__":
-    main()

@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from alphacore_cli.evaluation import data_robotics_generate_robocasa_snapshot as cli
 
 from alphadiana.data_preprocess.robotics import generate_robocasa_snapshot as gen
 from alphadiana.data_preprocess.robotics.prepare_robocasa import _snapshot_rows
@@ -68,12 +69,12 @@ def test_catalog_digest_roundtrip_and_source_check(tmp_path: Path, monkeypatch):
     gen.write_catalog(output, rows, "a" * 64)
     assert _snapshot_rows(output, "all") == rows
     monkeypatch.setattr(gen, "generate_rows", lambda source, source_revision: (rows, "a" * 64))
-    assert gen.main(["--check", str(output), "--source-root", str(tmp_path)]) == 0
+    assert cli.main(["--check", str(output), "--source-root", str(tmp_path)]) == 0
     altered = [dict(row) for row in rows]
     altered[0]["horizon"] += 1
     gen.write_catalog(output, altered, "a" * 64)
     with pytest.raises(ValueError, match="official source registry"):
-        gen.main(["--check", str(output), "--source-root", str(tmp_path)])
+        cli.main(["--check", str(output), "--source-root", str(tmp_path)])
 
 
 def test_registry_file_must_match_pinned_git_blob(tmp_path: Path, monkeypatch):
@@ -100,4 +101,4 @@ def test_check_rejects_false_source_registry_digest(tmp_path: Path, monkeypatch)
     gen.write_catalog(output, rows, "b" * 64)
     monkeypatch.setattr(gen, "generate_rows", lambda source, source_revision: (rows, "a" * 64))
     with pytest.raises(ValueError, match="source registry digest"):
-        gen.main(["--check", str(output), "--source-root", str(tmp_path)])
+        cli.main(["--check", str(output), "--source-root", str(tmp_path)])

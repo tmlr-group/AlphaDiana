@@ -18,7 +18,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 For ROCK-backed configurations only, check service health:
 
 ```bash
-python -m alphadiana.cli env
+python -m alphacore_cli.evaluation.commands env
 ```
 
 ## Supported Modes
@@ -128,8 +128,8 @@ The macro configs select the full `vision` split. Add
 Config: `configs/experiments/macro_runs/mmmu_pro_directllm_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/mmmu_pro_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/mmmu_pro_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_directllm_qwen35_27b.yaml \
   -o benchmark.config.data_config=vision \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
@@ -139,8 +139,8 @@ python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_directllm_q
 Config: `configs/experiments/macro_runs/mmmu_pro_openclaw_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/mmmu_pro_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/mmmu_pro_openclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_openclaw_qwen35_27b.yaml \
   -o benchmark.config.data_config=vision \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
@@ -150,8 +150,8 @@ python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_openclaw_qw
 Config: `configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml \
   -o benchmark.config.data_config=vision \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
@@ -200,7 +200,7 @@ export OPENAI_BASE_URL=https://openrouter.ai/api/v1
 export OPENAI_API_KEY=sk-...
 export OPENAI_MODEL_NAME=qwen/qwen3.5-27b
 
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_opencode_qwen35_27b.yaml \
   -o run_id=pilot_20260420_qwen35_27b_mmmu_pro_opencode_t3_vision_docker_default \
   -o benchmark.config.data_config=vision \
   -o benchmark.config.max_tasks=3 \
@@ -230,8 +230,8 @@ source scripts/rock_env.sh
 Then validate and run:
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml \
   -o run_id=mmmu_pro_zeroclaw_smoke
 ```
 
@@ -290,7 +290,7 @@ export OPENAI_BASE_URL=https://openrouter.ai/api/v1
 export OPENAI_API_KEY=sk-...
 export OPENAI_MODEL_NAME=qwen/qwen3.5-27b
 
-python -m alphadiana.cli run configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml \
   -o run_id=pilot_20260419_qwen35_27b_mmmu_pro_zeroclaw_t3_vision_r3 \
   -o benchmark.config.max_tasks=3 \
   -o max_concurrent=1

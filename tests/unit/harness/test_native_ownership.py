@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness._internal import native_configuration, native_evidence
-from alphadiana.harness._internal import native_invocation as canonical
-from alphadiana.harness._internal import podman_agent as legacy
+from alphadiana.harness._native import configuration as native_configuration, evidence as native_evidence
+from alphadiana.harness._native import invocation as canonical
+from alphadiana.harness._native import invocation as legacy
 from alphadiana.harness.pi.agent import PiAgent
 
 
@@ -22,7 +22,7 @@ CONFIG = {
 }
 
 
-def test_legacy_module_classes_and_extracted_objects_keep_identity():
+def test_native_classes_and_extracted_objects_have_canonical_identity():
     assert legacy is canonical
     assert PiAgent.__bases__ == (canonical.NativePodmanAgent,)
     for name in (
@@ -38,14 +38,16 @@ def test_legacy_module_classes_and_extracted_objects_keep_identity():
         assert getattr(legacy, name) is getattr(native_configuration, name)
     assert legacy._partial_response is native_evidence._partial_response
     payload = pickle.dumps(canonical.NativeHarnessError("fixture"), protocol=0)
-    old = payload.replace(b"native_invocation", b"podman_agent")
+    old = payload.replace(b"alphadiana.harness._native.invocation", b"alphadiana.harness._internal.podman_agent")
     assert old != payload
-    restored = pickle.loads(old)
+    with pytest.raises(ModuleNotFoundError, match="alphadiana.harness._internal"):
+        pickle.loads(old)
+    restored = pickle.loads(payload)
     assert type(restored) is canonical.NativeHarnessError
     assert str(restored) == "fixture"
 
 
-def test_legacy_runtime_and_evidence_patches_reach_actual_solve(monkeypatch):
+def test_canonical_runtime_and_evidence_patches_reach_actual_solve(monkeypatch):
     calls = []
 
     class Runtime:
@@ -113,21 +115,21 @@ def test_partial_evidence_keeps_failure_and_redacts_without_mutating_source():
 
 
 @pytest.mark.parametrize("old_first", [False, True])
-def test_native_alias_import_order_and_cold_configuration(old_first):
+def test_native_import_order_and_cold_configuration(old_first):
     code = f"""
 import importlib,importlib.abc,sys
 class Block(importlib.abc.MetaPathFinder):
  def find_spec(self, name, path=None, target=None):
   assert name.split('.')[0] not in {{'alphaapollo','alphahebe','torch','httpx','psutil'}},name
 sys.meta_path.insert(0,Block())
-config=importlib.import_module('alphadiana.harness._internal.native_configuration')
+config=importlib.import_module('alphadiana.harness._native.configuration')
 config.validate_config({CONFIG!r})
-assert 'alphadiana.harness._internal.native_invocation' not in sys.modules
-assert 'alphadiana.engine.container_runtime.podman_cli' not in sys.modules
-names=['podman_agent','native_invocation']
+assert 'alphadiana.harness._native.invocation' not in sys.modules
+assert 'alphacore.execution.container_runtime.podman_cli' not in sys.modules
+names=['configuration','invocation']
 if not {old_first!r}: names.reverse()
-a,b=(importlib.import_module('alphadiana.harness._internal.'+name) for name in names)
-assert a is b and a.validate_config is config.validate_config
+a,b=(importlib.import_module('alphadiana.harness._native.'+name) for name in names)
+assert a.validate_config is b.validate_config is config.validate_config
 assert 'alphadiana.harness._internal.training' not in sys.modules
 """
     result = subprocess.run(

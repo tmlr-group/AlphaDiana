@@ -133,8 +133,8 @@ Verifier behavior for `terminal_bench2_zeroclaw` has additional reward requireme
 Use a validated ROCK- or Podman-backed config for the intended benchmark:
 
 ```bash
-python -m alphadiana.cli validate path/to/zeroclaw-config.yaml
-python -m alphadiana.cli run path/to/zeroclaw-config.yaml
+python -m alphacore_cli.evaluation.commands validate path/to/zeroclaw-config.yaml
+python -m alphacore_cli.evaluation.commands run path/to/zeroclaw-config.yaml
 ```
 
 For long local-Qwen thinking runs, use a named `tmux` supervisor, preserve the raw log with `tee`, and size timeouts from measured token throughput. Checkpoint resume will skip completed scored rows and retry only incomplete work.

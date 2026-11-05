@@ -12,7 +12,7 @@ import pytest
 from alphadiana.benchmarks.math_optimization.benchmark import MathOptimizationBenchmark
 from alphadiana.benchmarks.math_optimization.pack import materialize
 from alphadiana.benchmarks.math_optimization.scorer import MathOptimizationScorer
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness._native.container_runtime import (
     TerminalBench2InContainerMixin,
 )
 from alphadiana.harness.base import AgentResponse

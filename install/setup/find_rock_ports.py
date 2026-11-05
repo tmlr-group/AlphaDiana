@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from alphadiana.engine.sandbox.rock_ports import (
+from alphadiana.harness.environments.rock_ports import (
     DEFAULT_ADMIN_PORT,
     DEFAULT_PROXY_PORT,
     DEFAULT_RAY_CLIENT_SERVER_PORT,

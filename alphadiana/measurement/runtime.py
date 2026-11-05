@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 from alphadiana.harness._native.invocation import tree_digest
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.pi.agent import PiAgent

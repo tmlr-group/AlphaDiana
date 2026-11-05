@@ -5,8 +5,6 @@ Batch calculations over saved runs belong to ``analysis.measurements``.
 """
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import json
 import logging
@@ -119,12 +117,3 @@ def measure_observations(metrics, task, response, score) -> None:
 
 
 # Preserve trusted historical pickle/reflection paths.
-MetricResult.__module__ = "alphadiana.workflows.observations"
-EvaluationMetric.__module__ = "alphadiana.workflows.observations"
-AnswerLengthMetric.__module__ = "alphadiana.workflows.observations"
-measure_observations.__module__ = "alphadiana.workflows.observations"
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.workflows.observations'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.workflows'), 'observations', _sys.modules[__name__])

@@ -35,8 +35,3 @@ class _Registry(Generic[T]):
             return implementation
 
         return decorate
-
-
-
-# Historical workflow/engine pickle globals still resolve through setup re-exports.
-# Canonical reflection uses this existing capability module without importing workflows.

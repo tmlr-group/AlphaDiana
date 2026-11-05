@@ -512,7 +512,7 @@ def test_the_dataset_identity_must_be_stated(tmp_path: Path) -> None:
 
 
 def test_the_cli_refuses_to_guess_the_dataset() -> None:
-    from alphadiana.data_preprocess.prepare_aime import main
+    from alphacore_cli.evaluation.data_prepare_aime import main
 
     with pytest.raises(SystemExit) as exit_info:
         main([])
@@ -542,7 +542,7 @@ def test_custom_data_also_requires_the_dataset_identity(tmp_path: Path) -> None:
 def test_the_custom_data_cli_refuses_to_guess_the_dataset(tmp_path: Path) -> None:
     """The refusal lands in argument parsing, before any source is read."""
 
-    from alphadiana.data_preprocess.prepare_custom_data import main
+    from alphacore_cli.evaluation.data_prepare_custom_data import main
 
     source = _write_jsonl(tmp_path / "custom.jsonl", [{"q": "Q", "a": "A"}])
     argv = [

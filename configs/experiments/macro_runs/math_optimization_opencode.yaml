@@ -1,4 +1,4 @@
-# First export: python -m alphadiana.benchmarks.math_optimization.pack --output /path/to/tasks
+# First export: python -m alphacore_cli.evaluation.math_pack --output /path/to/tasks
 run_id: math_optimization_opencode
 agent:
   name: terminal_bench2_opencode

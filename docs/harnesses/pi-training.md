@@ -170,8 +170,8 @@ export POLICY_TOKENIZER_DIGEST=<sha256>
 export POLICY_TEMPLATE_DIGEST=<sha256>
 export MODEL_REVISION=revision-1
 
-python -m alphadiana.cli run configs/examples/pi_training_sft.yaml
-python -m alphadiana.cli run configs/examples/pi_training_grpo.yaml
+python -m alphacore_cli.evaluation.commands run configs/examples/pi_training_sft.yaml
+python -m alphacore_cli.evaluation.commands run configs/examples/pi_training_grpo.yaml
 ```
 
 The GRPO config uses `num_samples: 2`; Runner binds each sample index to a

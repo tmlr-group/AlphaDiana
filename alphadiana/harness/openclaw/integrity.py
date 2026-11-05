@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from alphadiana.engine.sandbox.base import response_evidence_text
+from alphadiana.harness.environments.base import response_evidence_text
 
 if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig

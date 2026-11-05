@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from alphadiana.harness import capture
-from alphadiana.harness._internal.training import NativeCapture
+from alphadiana.harness.capture.producer import NativeCapture
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.deepseek_harness.training import DeepSeekCapture
 from tests.unit.harness.test_deepseek_training import wire_request
@@ -34,7 +34,7 @@ assert capture.NATIVE_CAPTURE_API_VERSION == 1
 assert 'alphadiana.harness._internal.training' not in sys.modules
 assert 'httpx' not in sys.modules
 from alphadiana.harness.capture import TrainingCapture
-from alphadiana.harness._internal.training import TrainingCapture as Canonical
+from alphadiana.harness.capture.records import TrainingCapture as Canonical
 assert TrainingCapture is Canonical
 assert capture.__all__ == ['NATIVE_CAPTURE_API_VERSION', 'TrainingCapture']
 """

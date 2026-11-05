@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import hashlib
 import logging
@@ -17,16 +15,16 @@ from pathlib import Path
 from typing import Any
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.sandbox.terminal_bench2 import (
+from alphadiana.harness.environments.terminal_bench2 import (
     LocalCommandResult,
     TerminalBench2ContainerMixin,
     TerminalBench2RuntimeContext,
 )
-from alphadiana.engine.container_runtime.podman_cli import (
+from alphacore.execution.container_runtime.podman_cli import (
     PodmanError,
     normalize_podman_image_ref,
 )
-from alphadiana.engine.sandbox.rock import PREBUILT_SANDBOX_IMAGE
+from alphadiana.harness.environments.rock import PREBUILT_SANDBOX_IMAGE
 
 logger = logging.getLogger(__name__)
 
@@ -571,13 +569,3 @@ COPY --from=runtime /usr/local/bin/zeroclaw /usr/local/bin/zeroclaw
         task_text = task.problem if not task_note else f"{task.problem.rstrip()}\n\n{task_note}\n"
         prompt_text = f"{IN_CONTAINER_AGENT_PROMPT}\n\n--- Task ---\n{task_text}\n"
         return task_text, prompt_text
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-_safe_fragment.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
-_is_transient_podman_exec_error.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
-TerminalBench2InContainerMixin.__module__ = 'alphadiana.harness._internal.container_agent_runtime'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.container_agent_runtime'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'container_agent_runtime', _sys.modules[__name__])

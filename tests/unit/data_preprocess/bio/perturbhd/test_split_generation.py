@@ -30,7 +30,7 @@ from alphadiana.data_preprocess.bio.perturbhd import (
     load_source_registry,
     unit_id,
 )
-from alphadiana.data_preprocess.bio.perturbhd.cli import main as perturbhd_main
+from alphacore_cli.evaluation.bio_perturbhd import main as perturbhd_main
 from alphadiana.data_preprocess.bio.perturbhd.source_and_splits import (
     validate_owned_split_reference,
     write_json_atomic,

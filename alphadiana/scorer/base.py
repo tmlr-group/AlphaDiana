@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+@dataclass(frozen=True)
+class ScorerSpec:
+    name: str
+    config: dict[str, Any] = field(default_factory=dict)
+
+
 @dataclass
 class ScoreResult:
     """Result of scoring an agent response against the expected answer."""

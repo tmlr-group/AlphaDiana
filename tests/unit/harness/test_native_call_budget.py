@@ -4,9 +4,8 @@ from copy import deepcopy
 
 import pytest
 
-from alphadiana.harness._internal.training import (
-    CaptureConfig, NativeCapture, capture_config_from_dict, validate_training_config,
-)
+from alphadiana.harness.capture.records import CaptureConfig, capture_config_from_dict, validate_training_config
+from alphadiana.harness.capture.producer import NativeCapture
 from tests.unit.harness.test_pi_training import completion, plan, request
 
 

@@ -338,7 +338,7 @@ class EvoXNativeScorer(Scorer):
     name = NAME
 
     def setup(self, config):
-        from alphadiana.engine.native_runtime import (
+        from alphadiana.harness.native_program import (
             NativeProgramConfig,
             NativePythonRunner,
         )

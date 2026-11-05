@@ -9,7 +9,7 @@ import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.swe_bench.tasks import build_swebench_instance
-from alphadiana.engine.container_runtime import swebench_build as build
+from alphadiana.harness.environments.container_runtime import swebench_build as build
 
 
 def test_task_projection_preserves_official_fields_and_test_lists():

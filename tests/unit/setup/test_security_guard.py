@@ -2,7 +2,7 @@
 
 import pytest
 
-from scripts.setup import security_guard as guard
+from install.setup import security_guard as guard
 
 
 @pytest.mark.parametrize("severity,expected", [("CRITICAL", False), ("HIGH", False), ("WARN", True)])

@@ -1,13 +1,13 @@
 # Single-Task Rollout
 
-`alphadiana.cli.single_rollout` runs exactly one task with one agent and prints a
+`alphacore_cli.evaluation.single_rollout` runs exactly one task with one agent and prints a
 compact JSON result. It is meant for external controllers such as AlphaHebe that
 schedule individual rollouts themselves. It wraps the normal `Runner`, so
 harnesses, benchmarks, scorers, and result files behave exactly as in
 `alphadiana run`.
 
 ```bash
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
   --import alphahebe.integrations.diana.benchmarks.hle_verified \
   --output result.json
 ```
@@ -102,11 +102,11 @@ For Pi, run each template as a separate rollout (set the prerequisites below
 first). These commands are examples, not claims of a live end-to-end run:
 
 ```bash
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
   --import alphahebe.integrations.diana.benchmarks.hle_verified --output hle-result.json
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_ale_bench.yaml \
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_ale_bench.yaml \
   --import alphahebe.integrations.diana.benchmarks.ale_bench --output ale-result.json
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_evox_problems.yaml \
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_evox_problems.yaml \
   --import alphahebe.integrations.diana.benchmarks.evox_problems --output evox-result.json
 ```
 
@@ -150,7 +150,7 @@ ownership label, not the Runner's separate task execution ID. After stopping
 the worker (and its process group), the supervisor can call:
 
 ```bash
-python -c 'import sys; from alphadiana.harness._internal.podman_agent import cleanup_execution; cleanup_execution(sys.argv[1])' "$execution_id"
+python -c 'import sys; from alphadiana.harness._native.invocation import cleanup_execution; cleanup_execution(sys.argv[1])' "$execution_id"
 ```
 
 Retrying this cleanup is safe. Never clean another live execution's label or
@@ -162,7 +162,7 @@ verifies that orphan cleanup removes only its execution, including on retry:
 
 ```bash
 ALPHADIANA_LIFECYCLE_IMAGE=sha256:<installed-image-with-sleep> \
-  python -m pytest tests/unit/engine/test_native_cleanup_runtime.py -q
+  python -m pytest tests/unit/harness/environments/test_native_cleanup_runtime.py -q
 ```
 
 This tests the real cleanup primitive, not a killed Pi process or a live model.

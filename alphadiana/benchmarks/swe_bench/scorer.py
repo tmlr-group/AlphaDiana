@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import json
 import logging
 import uuid
@@ -12,11 +14,11 @@ from alphadiana.benchmarks.swe_bench.tasks import (
     build_swebench_instance,
     infer_instance_id,
 )
-from alphadiana.engine.container_runtime.podman_socket import (
+from alphacore.execution.container_runtime.podman_socket import (
     podman_socket_env,
     resolve_podman_docker_api_version,
 )
-from alphadiana.engine.container_runtime.swebench_build import (
+from alphadiana.harness.environments.container_runtime.swebench_build import (
     ensure_swebench_build_network_mode,
     harden_test_spec_repo_clone,
     qualify_swebench_test_spec_for_podman,
@@ -165,7 +167,10 @@ class SWEBenchScorer(Scorer):
             self._git_clone_filter = str(config.get("git_clone_filter", self._git_clone_filter) or "").strip()
         self._podman_socket_path = str(config.get("podman_socket", "") or "").strip()
         self._docker_api_version = str(
-            resolve_podman_docker_api_version(config.get("docker_api_version"))
+            resolve_podman_docker_api_version(
+                str(config.get("docker_api_version") or "").strip()
+                or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
+            )
             if self._container_engine == "podman"
             else (config.get("docker_api_version") or "")
         ).strip()

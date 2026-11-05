@@ -72,7 +72,7 @@ These are the values the validator and registries accept. Unknown keys inside an
 | `strict_report`, `strict_isolation` | `false` | stricter reporting / isolation gates |
 | `metadata` | `{}` | free-form `author` / `gpu` / `notes` tags |
 
-`ExperimentConfig` lives in `alphadiana/engine/config/experiment_config.py`; `ConfigValidator` lives at `alphadiana/engine/config/validator.py`. Result files are written and read through `alphadiana/results/store.py`.
+`ExperimentConfig` lives in `alphadiana/workflows/config/experiment_config.py`; `ConfigValidator` lives at `alphadiana/workflows/config/validator.py`. Result files are written and read through `alphadiana/results/store.py`.
 
 ## agent.config: the open pass-through
 

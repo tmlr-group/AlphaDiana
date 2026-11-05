@@ -33,7 +33,7 @@ Every harness implements the same contract: the `Agent` abstract base class in
 `setup(config: dict)`, `solve(task: BenchmarkTask, sandbox=None) -> AgentResponse`,
 and a no-op `teardown()`, plus class attributes `name` and `version`. The engine
 sets `agent.version`, then calls `setup()` once and `solve()` per task
-(`alphadiana/engine/runner.py`). The uniform response contract makes comparison
+(`alphadiana/workflows/runner.py`). The uniform response contract makes comparison
 possible, but swapping harnesses is not generally a one-line edit: endpoint
 keys, controller/sandbox runtime, prompts, retries, and timeout controls can
 differ. Report and match those fields before associating an accuracy gap with a
@@ -130,8 +130,8 @@ agent:
 ```
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=concept_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```

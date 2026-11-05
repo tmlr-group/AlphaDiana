@@ -13,21 +13,10 @@ from urllib.request import Request, urlopen
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness._internal.training import (
-    Backend,
-    ModelIdentity,
-    NativeCapture,
-    NativeTrainingCollector,
-    PolicyIdentity,
-    SamplingPlan,
-    TokenCaptureEndpoint,
-    TokenTurn,
-    TrainingBatch,
-    TrainingCollectionError,
-    TrainingSample,
-    TrainingCapture,
-    capture_config_from_dict,
-)
+from alphadiana.harness.capture.endpoint import Backend, TokenCaptureEndpoint
+from alphadiana.harness.capture.records import ModelIdentity, PolicyIdentity, SamplingPlan, TokenTurn, TrainingCapture, capture_config_from_dict
+from alphadiana.harness.capture.producer import NativeCapture
+from alphadiana.harness.capture.legacy_batches import NativeTrainingCollector, TrainingBatch, TrainingCollectionError, TrainingSample
 
 
 DIGEST = "a" * 64
@@ -563,7 +552,7 @@ def test_native_pi_agent_routes_real_container_requests_through_capture_proxy(
 ):
     """The host proxy sees the request emitted by the disposable runtime."""
 
-    from alphadiana.harness._internal import podman_agent as native
+    from alphadiana.harness._native import invocation as native
     from alphadiana.harness.pi.agent import PiAgent
 
     requests = []
@@ -940,7 +929,7 @@ def test_legacy_diana_batch_schema_is_still_readable():
 
 
 def test_reasoning_and_training_cannot_be_enabled_together():
-    from alphadiana.harness._internal.podman_agent import validate_config
+    from alphadiana.harness._native.invocation import validate_config
 
     base = {
         "image": "sha256:" + DIGEST,

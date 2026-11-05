@@ -7,8 +7,8 @@ from dataclasses import asdict
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
-from alphadiana.harness._internal import native_invocation as native
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
+from alphadiana.harness._native import invocation as native
 from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 from alphadiana.harness.pi.agent import PiAgent
 
@@ -117,7 +117,7 @@ def test_network_preflight_preserves_task_deadline_contract(
 def test_training_network_deadline_preserves_capture_admission(
     monkeypatch, agent_class, enabled
 ):
-    from alphadiana.harness._internal import capture_endpoint
+    from alphadiana.harness.capture import endpoint as capture_endpoint
     from tests.unit.harness.test_pi_training import plan
 
     def endpoint(*args, **kwargs):

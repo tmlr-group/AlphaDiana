@@ -16,7 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import alphadiana as ad
-from alphadiana.engine.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 def execute(config: ExperimentConfig):
@@ -84,7 +84,7 @@ def task_fingerprint(task, fixture: dict) -> str:
 
 def validate_inputs(config, cell: dict, fixture: dict) -> dict:
     from alphadiana.benchmarks.registry import BenchmarkRegistry
-    from alphadiana.engine.components import register_builtin_components
+    from alphadiana.workflows.setup.components import register_builtin_components
 
     register_builtin_components()
     tasks = BenchmarkRegistry.get(config.benchmark_name)().load_tasks(

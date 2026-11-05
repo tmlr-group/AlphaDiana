@@ -12,7 +12,7 @@ This section gets you from a fresh checkout to a scored evaluation run: how to i
 
 AlphaDiana is a measurement system for LLM-based agents on verifiable reasoning tasks. A single YAML file fully defines a run: which agent (harness), benchmark, sandbox, and scorer to use, plus top-level controls like `run_id`, `max_concurrent`, and `num_samples`. The CLI parses that YAML into an `ExperimentConfig` dataclass and the `Runner` orchestrates loading, solving, scoring, and persistence.
 
-The harnesses live under `alphadiana/harness/`; the [harness index](../harnesses/) covers DirectLLM, OpenClaw, OpenCode, ZeroClaw, SWE-Agent, Terminus2, and additional native executors. The engine (runner, dispatcher, sandboxes, config) lives under `alphadiana/engine/`, and scored records are written by the result store at `alphadiana/results/store.py`.
+The harnesses live under `alphadiana/harness/`; the [harness index](../harnesses/) covers DirectLLM, OpenClaw, OpenCode, ZeroClaw, SWE-Agent, Terminus2, and additional native executors. The engine (runner, dispatcher, sandboxes, config) lives under `alphadiana/workflows/`, and scored records are written by the result store at `alphadiana/results/store.py`.
 
 ### Evaluation flow
 
@@ -38,7 +38,7 @@ results/<run_id>.jsonl  +  results/<run_id>/{tasks,artifacts,lifecycle}/
 
 ## How to Run
 
-A run is launched with the `alphadiana` CLI, a Click group defined in `alphadiana/cli/commands.py` (the console entry point maps to `alphadiana.cli:main`). From a local checkout the equivalent module form is `python -m alphadiana.cli`.
+A run is launched with the `alphadiana` CLI, a Click group defined in `alphacore_cli/evaluation/commands.py` (the console entry point maps to `alphacore_cli.evaluation.commands:main`). From a local checkout the equivalent module form is `python -m alphacore_cli.evaluation.commands`.
 
 ```bash
 # Validate first; prints "Config is valid." or lists "  - <error>" lines and exits 1.
@@ -74,7 +74,7 @@ alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
 Use `-o` (long form `--override`) with a dotted key path to override any config field without editing the YAML. It is repeatable and merges deeply. Values are auto-coerced in order: `true`/`false` to bool, then int, then float, else string.
 
 ```bash
-python -m alphadiana.cli run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=getting_started_aime_directllm_concurrency_t1_k1 \
   -o agent.config.temperature=0.5 \
   -o benchmark.config.max_tasks=1 \
@@ -86,7 +86,7 @@ A blank `run_id` is auto-filled with `uuid.uuid4().hex[:12]`, and any `/` in a `
 
 ## Config Shape
 
-A config is parsed into `ExperimentConfig` (`alphadiana/engine/config/experiment_config.py`). The standard YAML shape is:
+A config is parsed into `ExperimentConfig` (`alphadiana/workflows/config/experiment_config.py`). The standard YAML shape is:
 
 ```yaml
 run_id: 20260423-gpqa_diamond-directllm-qwen35_27b-v01

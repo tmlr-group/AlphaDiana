@@ -13,7 +13,7 @@ RPC and platform overhead and are not paper-hardware comparisons.
 | `benchmark.py` | Public prompt and seed, private scorer binding, public-only agent projection. |
 | `scorer.py` | Trusted original verifier imports, candidate RPC proxy, score/error attribution. |
 | `_codec.py` | Fixed data-only wire types; copied into the untrusted candidate process. |
-| `alphadiana.engine.native_runtime` | Candidate-only isolation, bounded RPC and owned process cleanup. |
+| `alphadiana.harness.native_program` | Candidate-only isolation, bounded RPC and owned process cleanup. |
 
 Candidate code never runs in the verifier process. The public task has no gold,
 private metadata, attachments, catalog paths, evaluator locations or private
@@ -61,7 +61,7 @@ directory. Other prepared task catalogs are accepted by the loader; their data
 and interfaces must be prepared separately without reducing original cases.
 
 ```sh
-python -m alphadiana.benchmarks.evox.catalog \
+python -m alphacore_cli.evaluation.evox_catalog \
   --repository /absolute/clean/SkyDiscover \
   --revision EXACT_40_CHARACTER_COMMIT \
   --task circle_packing_square \
@@ -100,7 +100,7 @@ This unit was migrated from AlphaHebe commit
 `EvoXNativeScorer.setup` accepts an optional `control_root` path alongside `native`
 and `runtime_identity`. A supervisor that can terminate the scorer worker must
 retain this private registry and call
-`alphadiana.engine.native_runtime.cleanup_native_processes(control_root)` in its
+`alphadiana.harness.native_program.cleanup_native_processes(control_root)` in its
 own cleanup path. The runtime registers exact process creation identities before
 candidate import, including candidates that detach on macOS. The registry path
 is not part of the public runtime identity, and candidate processes cannot read it.

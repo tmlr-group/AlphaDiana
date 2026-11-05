@@ -6,7 +6,7 @@ staged snapshot inside the no-network sandbox.
 
 Run it directly:
 
-    python -m alphadiana.data_preprocess.bio.build_evidence_snapshot \\
+    python -m alphacore_cli.evaluation.bio_snapshot \\
         --candidate STAT1 --candidate IRF1 --out snapshot.jsonl
 """
 
@@ -242,14 +242,3 @@ def build_snapshot_files(
         json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return provenance
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Compatibility entrypoint for the Core Bio snapshot command."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module("bio_snapshot").main(argv)
-
-
-if __name__ == "__main__":  # pragma: no cover - operator entry point
-    raise SystemExit(main())

@@ -7,8 +7,8 @@ import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.prepared import PreparedBenchmark
 from alphadiana.data_preprocess.prepare_custom_data import prepare
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.runner import Runner
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.runner import Runner
 from alphadiana.harness.base import AgentResponse
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.store import ResultStore

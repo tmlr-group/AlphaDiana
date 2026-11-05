@@ -12,13 +12,10 @@ import sys
 import pytest
 
 from alphadiana.harness import capture
-from alphadiana.harness._internal import (
-    capture_endpoint,
-    capture_records,
-    native_capture,
-)
-from alphadiana.harness._internal import training as legacy
-from alphadiana.harness._internal import training_batches
+from alphadiana.harness.capture import endpoint as capture_endpoint
+from alphadiana.harness.capture import records as capture_records
+from alphadiana.harness.capture import producer as native_capture
+from alphadiana.harness.capture import legacy_batches as training_batches
 from tests.unit.harness.test_pi_training import completion, plan, request
 
 
@@ -37,11 +34,10 @@ from tests.unit.harness.test_pi_training import completion, plan, request
         ),
     ],
 )
-def test_legacy_records_and_historical_pickle_globals_keep_exact_owner(owner, names):
+def test_canonical_records_have_direct_pickle_owners(owner, names):
     for name in names.split():
         canonical = getattr(owner, name)
-        assert getattr(legacy, name) is canonical
-        trusted_global = f"calphadiana.harness._internal.training\n{name}\n.".encode()
+        trusted_global = f"c{owner.__name__}\n{name}\n.".encode()
         assert pickle.loads(trusted_global) is canonical
     assert capture.TrainingCapture is capture_records.TrainingCapture
 
@@ -56,9 +52,9 @@ class Guard(importlib.abc.MetaPathFinder):
             raise AssertionError(fullname)
         if fullname.startswith(('alphadiana.scorer', 'alphadiana.benchmarks')) or fullname in (
             'alphadiana.harness._internal.training',
-            'alphadiana.harness._internal.native_capture',
-            'alphadiana.harness._internal.capture_endpoint',
-            'alphadiana.harness._internal.training_batches',
+            'alphadiana.harness.capture.producer',
+            'alphadiana.harness.capture.endpoint',
+            'alphadiana.harness.capture.legacy_batches',
             'alphadiana.harness.capture.producer',
             'alphadiana.harness.capture.endpoint',
             'alphadiana.harness.capture.legacy_batches',
@@ -67,9 +63,9 @@ class Guard(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Guard())
 if {order!r} == 'public-first':
     from alphadiana.harness.capture import TrainingCapture
-    from alphadiana.harness._internal.capture_records import TrainingCapture as Owned
+    from alphadiana.harness.capture.records import TrainingCapture as Owned
 else:
-    from alphadiana.harness._internal.capture_records import TrainingCapture as Owned
+    from alphadiana.harness.capture.records import TrainingCapture as Owned
     from alphadiana.harness.capture import TrainingCapture
 assert TrainingCapture is Owned
 """
@@ -97,14 +93,17 @@ def test_actual_native_capture_round_trip_and_batch_are_distinct():
         capture.TrainingCapture.from_dict(batch.to_dict())
 
 
-def test_frozen_pre_move_capture_and_batch_pickle_keep_wire_bytes():
+def test_historical_json_survives_while_old_python_pickle_requires_old_environment():
     # Trusted repository fixture produced by the exact pre-move implementation.
     fixture = json.loads(
         (Path(__file__).parent / "fixtures/capture_legacy_pickle.json").read_text()
     )
     raw = base64.b64decode(fixture["pickle_base64"], validate=True)
     assert hashlib.sha256(raw).hexdigest() == fixture["pickle_sha256"]
-    observed, batch = pickle.loads(raw)
+    with pytest.raises(ModuleNotFoundError, match="alphadiana.harness._internal"):
+        pickle.loads(raw)
+    observed = capture.TrainingCapture.from_dict(fixture["capture"])
+    batch = training_batches.TrainingBatch.from_dict(fixture["batch"])
     assert type(observed) is capture.TrainingCapture
     assert type(batch) is training_batches.TrainingBatch
     assert json.loads(json.dumps(observed.to_dict())) == fixture["capture"]
@@ -116,7 +115,7 @@ def test_endpoint_dependency_failure_is_owned_by_transport(monkeypatch):
     # A supported dependency failure is injected at the new actual lookup owner.
     monkeypatch.setattr(capture_endpoint, "httpx", None)
     with pytest.raises(RuntimeError, match="agents.*httpx"):
-        legacy.TokenCaptureEndpoint(legacy.Backend("http://unused"), object(), 1)
+        capture_endpoint.TokenCaptureEndpoint(capture_endpoint.Backend("http://unused"), object(), 1)
 
 
 def test_existing_native_consumers_select_the_canonical_capture_owner():
@@ -124,5 +123,5 @@ def test_existing_native_consumers_select_the_canonical_capture_owner():
 
     assert DeepSeekCapture.__bases__ == (native_capture.NativeCapture,)
     assert importlib.import_module(
-        "alphadiana.harness._internal.training"
+        "alphadiana.harness.capture.producer"
     ).NativeCapture is (native_capture.NativeCapture)
