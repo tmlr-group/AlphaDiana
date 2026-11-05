@@ -6,6 +6,7 @@ import hashlib
 import json
 
 import pytest
+from alphacore_cli.evaluation import bio_snapshot as cli
 
 from alphadiana.data_preprocess.bio import build_evidence_snapshot as builder
 
@@ -39,7 +40,7 @@ def test_empty_capture_cli_preserves_output_files(source, tmp_path, capsys, exis
         output.write_bytes(b"previous snapshot")
         provenance.write_bytes(b"previous provenance")
 
-    assert builder.main(["--candidate", "STAT1", "--out", str(output)]) == 2
+    assert cli.main(["--candidate", "STAT1", "--out", str(output)]) == 2
 
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -63,7 +64,7 @@ def test_source_failure_is_not_classified_as_empty_capture(source, tmp_path, res
     source([response])
     output = tmp_path / "snapshot.jsonl"
     with pytest.raises(RuntimeError, match="public source"):
-        builder.main(["--candidate", "STAT1", "--out", str(output)])
+        cli.main(["--candidate", "STAT1", "--out", str(output)])
     assert not output.exists()
     assert not output.with_suffix(".provenance.json").exists()
 
@@ -78,7 +79,7 @@ def test_partial_matches_publish_only_acquired_records(source, tmp_path, capsys)
     )
     output = tmp_path / "snapshot.jsonl"
     assert (
-        builder.main(
+        cli.main(
             ["--candidate", "ABSENT", "--candidate", "STAT1", "--out", str(output)]
         )
         == 0
@@ -111,7 +112,7 @@ def test_bad_summary_is_not_published_as_evidence(source, tmp_path, entry):
     source([{"esearchresult": {"idlist": ["123"]}}, {"result": {"123": entry}}])
     output = tmp_path / "snapshot.jsonl"
     with pytest.raises(RuntimeError, match="public source"):
-        builder.main(["--candidate", "STAT1", "--out", str(output)])
+        cli.main(["--candidate", "STAT1", "--out", str(output)])
     assert not output.exists()
     assert not output.with_suffix(".provenance.json").exists()
 

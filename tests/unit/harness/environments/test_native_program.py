@@ -39,7 +39,7 @@ _READONLY_WRITE_ERRNOS = _HIDDEN_FILE_ERRNOS + (
 
 
 def test_public_api_exports_the_single_runtime_implementation():
-    from alphadiana.workflows import native_runtime
+    from alphadiana.harness import native_program as native_runtime
     from alphadiana.harness.native_program import program
 
     for name in native_runtime.__all__:

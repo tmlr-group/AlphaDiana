@@ -36,7 +36,7 @@ class Session:
 
 
 def test_scorer_uses_runtime_owned_private_registry_and_teardown(tmp_path, monkeypatch):
-    from alphadiana.workflows import native_runtime as native_program
+    from alphadiana.harness import native_program
 
     monkeypatch.chdir(tmp_path)
     captured = {}
@@ -63,7 +63,7 @@ def test_scorer_uses_runtime_owned_private_registry_and_teardown(tmp_path, monke
 
 
 def test_scorer_forwards_supervisor_registry_without_changing_identity(tmp_path, monkeypatch):
-    from alphadiana.workflows import native_runtime
+    from alphadiana.harness import native_program as native_runtime
 
     captured = {}
     identity = {"runtime": "same-executable-and-worker"}
@@ -86,7 +86,7 @@ def test_scorer_forwards_supervisor_registry_without_changing_identity(tmp_path,
 def test_setup_preflights_and_freezes_optional_matching_runtime_identity(
     monkeypatch, declared
 ):
-    from alphadiana.workflows import native_runtime
+    from alphadiana.harness import native_program as native_runtime
 
     calls = []
     actual = {"synthetic": 1}
@@ -127,7 +127,7 @@ def test_setup_preflights_and_freezes_optional_matching_runtime_identity(
 def test_setup_refuses_invalid_or_conflicting_configuration_before_runtime(
     monkeypatch, config
 ):
-    from alphadiana.workflows import native_runtime
+    from alphadiana.harness import native_program as native_runtime
 
     def unexpected(config):
         raise AssertionError("Invalid scorer configuration started a runtime")
