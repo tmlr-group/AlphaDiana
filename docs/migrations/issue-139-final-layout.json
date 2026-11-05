@@ -944,21 +944,21 @@
     },
     {
       "path": "configs/macro_runs",
-      "kind": "relative directory symlink",
+      "kind": "regular-file compatibility snapshot",
       "canonical": "configs/experiments/macro_runs",
-      "reason": "Preserve exact paper/experiment YAML bytes and existing command paths without duplicated configs."
+      "reason": "Preserve historical YAML commands and paper references with byte-identical copies enforced by contract tests. The approved source-archive validator rejects symlinks; original README provenance is retained."
     },
     {
       "path": "configs/micro_runs",
-      "kind": "relative directory symlink",
+      "kind": "regular-file compatibility snapshot",
       "canonical": "configs/experiments/micro_runs",
-      "reason": "Preserve exact paper/experiment YAML bytes and existing command paths without duplicated configs."
+      "reason": "Preserve historical YAML commands and paper references with byte-identical copies enforced by contract tests. The approved source-archive validator rejects symlinks; original README provenance is retained."
     },
     {
       "path": "configs/robotics",
-      "kind": "relative directory symlink",
+      "kind": "regular-file compatibility snapshot",
       "canonical": "configs/experiments/robotics",
-      "reason": "Preserve exact paper/experiment YAML bytes and existing command paths without duplicated configs."
+      "reason": "Preserve historical YAML commands and paper references with byte-identical copies enforced by contract tests. The approved source-archive validator rejects symlinks; original README provenance is retained."
     },
     {
       "path": "alphadiana/harness/native.py",

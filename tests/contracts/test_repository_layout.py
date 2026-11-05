@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_historical_config_path_is_same_content(family):
     legacy = ROOT / "configs" / family
     canonical = ROOT / "configs/experiments" / family
-    assert legacy.is_symlink() and legacy.resolve() == canonical
+    assert legacy.is_dir() and not legacy.is_symlink()
+    assert {p.relative_to(legacy) for p in legacy.rglob("*.yaml")} == {
+        p.relative_to(canonical) for p in canonical.rglob("*.yaml")
+    }
     for path in canonical.rglob("*.yaml"):
         assert path.read_bytes() == (legacy / path.relative_to(canonical)).read_bytes()
 
