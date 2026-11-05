@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from alphadiana.benchmarks.evox.catalog import _tree_digest
-from alphacore_cli.evaluation.single_rollout import run_single
+from alphadiana.workflows.single_rollout import run_single
 from alphadiana.workflows.setup.components import AgentRegistry, BenchmarkRegistry
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
@@ -234,7 +234,7 @@ assert ScorerRegistry.get('evox_native')
 def test_public_task_preserves_training_identity_without_private_metadata(
     fixture_recipe, single_task
 ):
-    from alphacore_cli.evaluation.single_rollout import _SingleTaskBenchmark
+    from alphadiana.workflows.single_rollout import _SingleTaskBenchmark
     from alphadiana.workflows.setup.components import load_builtin_benchmarks
     from alphadiana.workflows.runner import _bind_runtime_task
     from alphadiana.harness.capture.records import capture_config_from_dict
@@ -295,7 +295,7 @@ def test_public_task_preserves_training_identity_without_private_metadata(
 
 
 def test_single_task_view_keeps_benchmark_projection(fixture_recipe):
-    from alphacore_cli.evaluation.single_rollout import _SingleTaskBenchmark
+    from alphadiana.workflows.single_rollout import _SingleTaskBenchmark
     from alphadiana.workflows.setup.components import load_builtin_benchmarks
 
     load_builtin_benchmarks()

@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from alphacore_cli.evaluation import data_robotics_prepare_liberopro as cli
 
 from alphadiana.data_preprocess.robotics import prepare_liberopro as pro
 from alphadiana.data_preprocess.robotics._prepare_libero import catalog
@@ -142,7 +143,7 @@ def test_cli_prepares_assets_without_loading_states(published_cell, monkeypatch,
         pytest.fail("asset preparation must never load initial states")
 
     monkeypatch.setattr(pro, "_initial_state_count", forbidden_load)
-    assert pro.main(["--asset-root", str(assets), "--prepare-assets"]) == 0
+    assert cli.main(["--asset-root", str(assets), "--prepare-assets"]) == 0
     assert capsys.readouterr().out.strip() == str(assets / "manifest.json")
     assert (assets / "manifest.json").is_file()
 

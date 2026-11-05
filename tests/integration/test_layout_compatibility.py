@@ -45,14 +45,15 @@ def test_source_analysis_entry_points_accept_optional_measurement_summary(tmp_pa
 
     cli = import_module("alphacore_cli.evaluation." + {"analyze_behavior_insights": "analysis_behavior_insights", "analyze_gpqa_trajectories": "analysis_gpqa_trajectories"}[module_name])
     assert cli._build_parser().parse_args([]).measurement_summary is None
-    assert cli._load_measurement_summary(None) is None
-    assert cli._load_measurement_summary(tmp_path / "missing.json") is None
+    analysis = import_module("alphadiana.analysis.commands." + {"analyze_behavior_insights": "behavior_insights", "analyze_gpqa_trajectories": "gpqa_trajectories"}[module_name])
+    assert analysis._load_measurement_summary(None) is None
+    assert analysis._load_measurement_summary(tmp_path / "missing.json") is None
 
     summary = {"paired_net_gain": [{"harness": "fixture", "paired_net_gain": 2}]}
     path = tmp_path / "measurement_summary.json"
     path.write_text(json.dumps(summary))
     args = cli._build_parser().parse_args(["--measurement-summary", str(path)])
-    assert cli._load_measurement_summary(args.measurement_summary) == summary
+    assert analysis._load_measurement_summary(args.measurement_summary) == summary
 
 
 def test_action_prompt_bytes_match_packaged_source():
@@ -91,7 +92,8 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     with TestClient(app):
         assert "/api/jobs" in app.openapi()["paths"]
     results = tmp_path / "results"
-    manager = JobManager(str(results), str(tmp_path / "configs"))
+    service = DashboardService(results, tmp_path / "configs")
+    manager = service.job_manager
     done = threading.Event()
     observed = []
 
@@ -102,9 +104,6 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
         done.set()
 
     monkeypatch.setattr(manager, "_run_job", finish_job)
-    service = DashboardService(results, tmp_path / "configs")
-    service.job_manager.close()
-    service.job_manager = manager
     test_app = FastAPI()
     test_app.include_router(create_router(service))
     with TestClient(test_app) as client:

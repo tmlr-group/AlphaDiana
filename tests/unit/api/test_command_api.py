@@ -33,8 +33,7 @@ import sys
 import alphadiana.command_api
 import alphadiana.measurement.commands
 from alphadiana.workflows.single_rollout import run_single
-from alphacore_cli.evaluation.single_rollout import run_single as legacy_run_single
-assert run_single is legacy_run_single
+assert run_single.__module__ == 'alphadiana.workflows.single_rollout'
 assert not any(name.startswith(('alphacore_cli.evaluation.commands', 'alphacore_cli', 'click', 'fastapi',
     'alphadiana.workflows.runner', 'alphadiana.measurement.runtime')) for name in sys.modules)
 """

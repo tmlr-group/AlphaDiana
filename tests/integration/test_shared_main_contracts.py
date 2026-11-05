@@ -21,7 +21,7 @@ from alphadiana.results.artifacts import Artifacts
 FAMILIES = [
     ("benchmarks", "Benchmark", "benchmark"),
     ("harness", "Agent", "agent"),
-    ("engine.sandbox", "Sandbox", "sandbox"),
+    ("harness.environments", "Sandbox", "sandbox"),
     ("scorer", "Scorer", "scorer"),
     ("engine.components", "Metric", "metric"),
 ]
