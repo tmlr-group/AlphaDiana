@@ -738,6 +738,11 @@ class JobManager:
             },
         }
 
+        # Preserve historical generated IDs for the existing one-retry default.
+        # Explicitly different retry policies must not share that identity.
+        if req.task_retries != 1:
+            key_parts["task_retries"] = req.task_retries
+
         metadata = req.metadata if isinstance(req.metadata, dict) else {}
         if req.agent_name == "openclaw":
             sandbox_id = metadata.get("sandbox_id")
@@ -1019,6 +1024,7 @@ class JobManager:
                 sandbox_name=req.sandbox_name,
                 sandbox_config=req.sandbox_config,
                 max_concurrent=req.max_concurrent,
+                task_retries=req.task_retries,
                 output_dir=self._results_dir,
                 redo_all=req.redo_all,
                 num_samples=req.num_samples,
@@ -1191,6 +1197,7 @@ class JobManager:
                     "config": getattr(config, "scorer_config", {}),
                 },
                 "max_concurrent": config.max_concurrent,
+                "task_retries": config.task_retries,
                 "num_samples": getattr(config, "num_samples", 1),
                 "redo_all": getattr(config, "redo_all", False),
                 "metadata": getattr(config, "metadata", {}),
