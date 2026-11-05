@@ -203,7 +203,12 @@ controller, and the Pi container never receives ground truth through its input.
   attestation.
 * Tool calls are supported only when the next Pi request preserves the complete
   previous context and matching tool/result IDs. Post-generation tool-call
-  filtering and context compaction are rejected.
+  filtering and context compaction are rejected. The Pi bridge disables automatic
+  compaction for enabled training capture, including when `enabled` is omitted.
+  This prevents summary calls after the terminal answer from exhausting the
+  capture budget or poisoning the completed trajectory. Context, token, turn,
+  and model-call limits remain unchanged. Ordinary Pi evaluation and explicitly
+  disabled training retain their existing compaction settings.
 * Apollo, optimizer state, checkpoint mutation, and evaluator gold data stay in
   AlphaHebe or the private evaluator boundary.
 
@@ -231,3 +236,21 @@ existing reasoning behavior. No token reconstruction or generic single-turn
 fallback is used. Reasoning-enabled, multimodal and compacted training episodes
 remain unsupported. SFT/GRPO model updates and final held-out scoring are separate
 from container capture tests.
+
+### Token-ID-labelled standard logprobs
+
+The default `training.logprob_format: native` preserves the existing
+`native_log_probs` response extension. A compatible serving backend can instead
+use the explicit `training.logprob_format: token-id-content` setting. Diana then
+requests `return_tokens_as_token_ids: true` alongside native token IDs and
+logprobs. Every `choices[0].logprobs.content` entry must contain the exact
+`token_id:<integer>` label matching the same-position native completion token ID.
+Decoded text, missing entries, nonfinite/positive values and the vLLM `-9999`
+sentinel/clamping floor are rejected. Conflicting native-extension values are
+also rejected. Diana retains the original response and derives the turn's
+logprob tuple from those observed entries; it never retokenizes generated text.
+
+This format setting does not provide model, tokenizer, template or policy
+attestation. Required identity checks remain active. It does not certify a
+serving runtime or authorize training; actual native-producer acceptance still
+requires an admitted harness and independently established serving identity.

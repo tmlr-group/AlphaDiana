@@ -59,9 +59,15 @@ provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
 DeepSeek rejects these Pi-only settings.
 
 - Set `context_window` below the provider's model limit to account for tokenizer
-  differences. It must exceed `max(max_tokens, 16384) + 4096`. Pi keeps its native
-  16,384-token compaction reserve even when the solver has a larger output budget;
-  recent context retention shrinks for smaller windows.
+  differences. For ordinary evaluation, a window above
+  `max(max_tokens, 16384) + 4096` provides recommended compaction headroom; the
+  validator requires only a positive integer. Pi keeps its native 16,384-token
+  compaction reserve even when the solver has a larger output budget; recent
+  context retention shrinks for smaller windows. Ordinary windows at or below
+  that reserve can trigger compaction as soon as context is present. Enabled
+  training disables automatic compaction to preserve the captured trajectory
+  and model-call budget. This does not increase the configured context or token
+  limits; training tasks must still fit the serving model's context limit.
 - `presence_penalty` is an optional finite number from -2 to 2, forwarded to each
   OpenAI-compatible request. Omit it to keep the provider default. Do not combine
   it with enabled `training`, whose capture policy owns the sampling parameters.
@@ -96,8 +102,12 @@ and numeric reasoning budgets from `settings.json`. The bridge forwards
 `model_compat` as the model's `compat`, `thinking_level_map` as
 `thinkingLevelMap`, and `thinking_budget` into the requested level's
 `thinkingBudgets` entry. Pi reads xhigh's numeric budget from the **high** key;
-the effort sent to the provider remains xhigh. Existing settings, including
-compaction and other levels' budgets, are retained.
+the effort sent to the provider remains xhigh. Existing settings and other
+levels' budgets are retained, except that enabled training sets
+`compaction.enabled` to `false` even when inherited settings enable it. Other
+compaction fields remain intact. Omitted `training.enabled` means enabled;
+ordinary evaluation and explicitly disabled training retain their existing
+compaction behavior.
 
 For a provider that accepts effort in chat-template kwargs and a separate
 `thinking_token_budget` request field, use this fragment inside Pi's `config`:
@@ -232,8 +242,19 @@ The driver passes problem and public attachments only. Attachments are copied
 under the task workspace: `/work/attachments` in Podman, or `work/attachments` in
 the temporary process directory. Ground truth and task metadata are never serialized.
 No host checkout, evaluator output directory or container socket is mounted.
-Model networking uses slirp4netns; local model services can use
-`host.containers.internal`. This is container filesystem/process isolation, not
+Native model networking reads the connected Podman server version before
+creating the task workspace or container: positive majors below 6 retain
+`slirp4netns:allow_host_loopback=true`, and major 6 uses isolated `pasta`.
+Unreadable, failed, zero or future-major version detection refuses before
+dispatch. The client version does not override the remote server version. The query is
+bounded by the remaining task deadline; expiration refuses before workspace or
+container creation.
+Local model services can use `host.containers.internal`; response runtime
+metadata records the actual selected `podman_network`. Explicit measurement
+transport policies remain unchanged, with `pasta` additionally available via
+`MeasurementConfig(transport_network="pasta", ...)`. See the
+[compatibility validation](../refactor/issue-139-podman6-transport.md).
+This is container filesystem/process isolation, not
 a network egress filter. A malicious plugin can access its container's model
 credential; use evaluation-scoped credentials.
 

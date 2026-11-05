@@ -106,6 +106,23 @@ def _redact_workspace_content(content: str) -> str:
     return _redact_text(content)
 
 
+class ResultViewWriteError(RuntimeError):
+    """A JSONL row was committed, but its derived per-task view was not saved.
+
+    This is an operation failure, not a failed subject attempt. Callers must not
+    append a contradictory result or repeat the subject to repair this view.
+    """
+
+    def __init__(self, result_path: str, task_id: str, sample_index: int) -> None:
+        self.result_path = result_path
+        self.task_id = task_id
+        self.sample_index = sample_index
+        super().__init__(
+            f"Result committed to {result_path}, but the derived task view failed "
+            f"for {task_id!r}, sample {sample_index}"
+        )
+
+
 class ResultStore:
     """Append-only JSONL result storage.
 
@@ -127,6 +144,7 @@ class ResultStore:
         self.artifacts_dir = self.output_dir / run_id / "artifacts"
         self._dirs_created = False
         self._write_lock = threading.Lock()
+        self._committed_attempt_ids: set[str] = set()
         # Per-key locks for artifact writes to avoid concurrent overwrites.
         self._artifact_locks: dict[str, threading.Lock] = {}
         self._artifact_locks_guard = threading.Lock()
@@ -163,6 +181,7 @@ class ResultStore:
         score: ScoreResult,
         *,
         sample_index: int = 0,
+        attempt_id: str | None = None,
     ) -> None:
         """Append a single result record to the JSONL file."""
         self._ensure_dirs()
@@ -233,10 +252,14 @@ class ResultStore:
             }
             record = _redact_for_persistence(record)
             record["score_status"] = infer_score_status(record)
+            if attempt_id is not None:
+                record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
                 with open(self.path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(record) + "\n")
-            self._save_per_task_json(task.task_id, record)
+                if attempt_id is not None:
+                    self._committed_attempt_ids.add(attempt_id)
+            self._save_committed_task_view(task.task_id, record)
 
     def append_error(
         self,
@@ -245,6 +268,7 @@ class ResultStore:
         error: dict,
         response: AgentResponse | None = None,
         sample_index: int = 0,
+        attempt_id: str | None = None,
     ) -> None:
         """Append a failed task attempt with preserved runtime artifacts."""
         self._ensure_dirs()
@@ -317,10 +341,29 @@ class ResultStore:
             }
             record = _redact_for_persistence(record)
             record["score_status"] = infer_score_status(record)
+            if attempt_id is not None:
+                record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
                 with open(self.path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(record) + "\n")
-            self._save_per_task_json(task.task_id, record)
+                if attempt_id is not None:
+                    self._committed_attempt_ids.add(attempt_id)
+            self._save_committed_task_view(task.task_id, record)
+
+    def has_committed_attempt(self, attempt_id: str) -> bool:
+        """Whether this store instance completed the canonical write and close."""
+        with self._write_lock:
+            return attempt_id in self._committed_attempt_ids
+
+    def _save_committed_task_view(self, task_id: str, record: dict) -> None:
+        # Called only after the authoritative JSONL write and close succeeded.
+        # Pre-commit failures must not be mislabeled as committed outcomes.
+        try:
+            self._save_per_task_json(task_id, record)
+        except Exception as exc:
+            raise ResultViewWriteError(
+                self.path, task_id, record.get("sample_index", 0)
+            ) from exc
 
     def _archive_attempt(
         self, manifest: dict, logprob_sidecars: dict

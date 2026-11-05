@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "status": "focused_source_checks_passed",
+  "baseline_revision": "ca38b7c8bf790ff50e86080c4f1f9347381864f8",
+  "source_files": {
+    "alphadiana/dashboard/backend/job_manager.py": "c9f451c1f0d41a23a028f81c7adb114b09cacb89106b2713caeed6764371523e",
+    "alphadiana/dashboard/backend/models.py": "348183d204428673c92dbdd2b618798170b5befe776b086cfdf0efc16572d40a",
+    "alphadiana/dashboard/backend/service.py": "aab41c2212185bf78e3d69d2978da16a322017004e911ce2d01d66740f1deb0a",
+    "tests/engine/test_service_ownership.py": "31a8848fb4a5bec220b03bd5772ca83b73168fdd850882e09cf83cf069fde79e",
+    "tests/engine/test_run_ownership.py": "e6f530eeccac2371ea2dfe71bdd21bdb33e3dd0366773fefc26d03112062a70f",
+    "tests/integration/test_layout_compatibility.py": "e9a14f358f9458af63f894d3acc19503f372fb5d54460a23d8c6da5d6a1e98e2"
+  },
+  "receipts": [
+    {
+      "path": ".refactor/evidence/diana-139/service-admission-baseline/report.json",
+      "sha256": "fd5919fd63035ee7e527d34e1f45e93ff13e5d87c4620a60b4c223ee09d7132a"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T112839095693Z-service-admission-baseline/result.json",
+      "sha256": "b514763d7551c4f955f1a567775bc380e1c9c9ea3a2a276aaff36a25f0d19c19"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T113350405470Z-service-owner-first-py313/result.json",
+      "sha256": "6c26091b99d2e7d133626c835f683dbc2ff64212a945b4db65cdf013899cac70"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T113441963158Z-service-owner-focused-py313/result.json",
+      "sha256": "704a353f6a78c6c29e5f31f6a6261f892bf7f06eb8ed5c844914b9d5fae11c55"
+    },
+    {
+      "path": ".refactor/evidence/diana-139/20261104T113641611482Z-service-owner-final-focused-py313/result.json",
+      "sha256": "eb563f679fdbc485845c78886ced2ed508d0a19aa421a95cbd128528e641b2e1"
+    }
+  ],
+  "final_selection": {
+    "passed": 46,
+    "failed": 0,
+    "skipped": 0,
+    "new_service_tests": 13
+  },
+  "independent_review": {
+    "reviewer": "hebe_audit",
+    "mode": "Read-only complete admission/close/recovery paths and new tests; accepted via team message; no independent execution."
+  },
+  "remaining": [
+    "Exact installed Core GUI shutdown hook with this Diana provider",
+    "Unknown interrupted subject-attempt recovery and explicit retry policy",
+    "Transactional historical-job replacement",
+    "No remote/native cleanup inference from joined Python workers",
+    "No new full-matrix or real model acceptance claim"
+  ]
+}

@@ -1,1 +1,1 @@
-"""Native Pi harness. Shared capture contracts live in harness._internal.training."""
+"""Native Pi harness. Consumer records use the public harness.capture port."""

@@ -17,6 +17,14 @@ one approved combination. The shared fetcher verifies its manifest, canonical
 validator, wheel hashes, metadata and RECORD before installation. No private
 Alpha dependency is resolved from a public package index.
 
+The current approved provider selection is `652-foundation`. This refactor uses
+its offline bundle; no registry access or permission grant is required. The
+bundle still contains its explicitly pinned historical Diana artifact. It does
+not qualify the current Diana source candidate, which has separate tests and
+will receive a separately validated candidate combination. Automated main
+pushes verify artifacts without publishing to GHCR; registry publication needs
+an explicit manual dispatch with `publish_registry=true`.
+
 Run from a checkout of this repository. For an offline installation, obtain the
 approved bundle containing `manifest.json`, `package_combination.py` and `wheels/`:
 
