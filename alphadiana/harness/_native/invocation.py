@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import copy
 import json
@@ -14,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-from alphadiana.engine.container_runtime.podman_cli import PodmanCLI, PodmanError
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
 from alphadiana.harness._native.process import (
     run_bridge,
     validate_process_settings as validate_process_settings,
@@ -458,15 +456,3 @@ class NativePodmanAgent(Agent):
         for name in tuple(getattr(self, "_containers", ())):
             remove_container(self.runtime, name)
             self._containers.discard(name)
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-remove_container.__module__ = 'alphadiana.harness._internal.native_invocation'
-cleanup_execution.__module__ = 'alphadiana.harness._internal.native_invocation'
-_TaskBudgetExpired.__module__ = 'alphadiana.harness._internal.native_invocation'
-NativeHarnessError.__module__ = 'alphadiana.harness._internal.native_invocation'
-NativePodmanAgent.__module__ = 'alphadiana.harness._internal.native_invocation'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.native_invocation'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'native_invocation', _sys.modules[__name__])

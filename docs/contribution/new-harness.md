@@ -41,7 +41,7 @@ class MyAgent(Agent):
 Set the two class attributes `name: str` and `version: str`. The `name` is the
 registry key that a config selects via `agent.name`. The runner instantiates the
 class, assigns `agent.version` from the config, then calls `setup()` once and
-`solve()` per task in `alphadiana/engine/runner.py`.
+`solve()` per task in `alphadiana/workflows/runner.py`.
 
 ### `setup(config)`
 
@@ -112,12 +112,12 @@ AgentRegistry.register("myagent", MyAgent)
 
 Registration is **import-triggered, not auto-discovered**. The module-level
 `register()` call runs when the module is imported.
-`load_builtin_agents()` in `alphadiana/engine/components.py` imports each
+`load_builtin_agents()` in `alphadiana/workflows/setup/components.py` imports each
 built-in agent module. Runner setup calls this loader through
 `register_builtin_components()`. Add your module to that list:
 
 ```python
-# alphadiana/engine/components.py, in load_builtin_agents()
+# alphadiana/workflows/setup/components.py, in load_builtin_agents()
 import alphadiana.harness.direct_llm.agent        # noqa: F401
 import alphadiana.harness.openclaw.agent    # noqa: F401
 import alphadiana.harness.opencode.agent    # noqa: F401
@@ -148,8 +148,8 @@ agent:
 Validate, then run:
 
 ```bash
-python -m alphadiana.cli validate <config.yaml>
-python -m alphadiana.cli run <config.yaml>
+python -m alphacore_cli.evaluation.commands validate <config.yaml>
+python -m alphacore_cli.evaluation.commands run <config.yaml>
 ```
 
 Consumers that supervise Diana's existing Pi or DeepSeek runtimes should use

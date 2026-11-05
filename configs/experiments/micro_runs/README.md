@@ -58,7 +58,7 @@ For Kimi-K2.6, use a compatible OpenAI-style provider endpoint. For ZeroClaw + K
 ```bash
 find configs/micro_runs -name '*.yaml' -print0 | sort -z | \
   while IFS= read -r -d '' config; do
-    python -m alphadiana.cli validate "$config" || exit 1
+    python -m alphacore_cli.evaluation.commands validate "$config" || exit 1
   done
 ```
 
@@ -67,7 +67,7 @@ find configs/micro_runs -name '*.yaml' -print0 | sort -z | \
 Full Harness points directly at `OPENAI_BASE_URL`:
 
 ```bash
-python -m alphadiana.cli run \
+python -m alphacore_cli.evaluation.commands run \
   configs/experiments/micro_runs/Tool/aime2026_zeroclaw_qwen35_27b_tool_full.yaml \
   --redo-all
 ```
@@ -80,7 +80,7 @@ python -m alphadiana.harness.proxies.tool_filter_proxy \
   --block '.*' --harness-strip zeroclaw
 export TOOL_FILTER_BASE_URL=http://HOST_REACHABLE_FROM_SANDBOX:9050/v1
 
-python -m alphadiana.cli run \
+python -m alphacore_cli.evaluation.commands run \
   configs/experiments/micro_runs/Tool/aime2026_zeroclaw_qwen35_27b_tool_minimal.yaml \
   --redo-all
 ```
@@ -90,11 +90,11 @@ Use `--harness-strip opencode` for OpenCode. Do not omit `--block '.*'`: `--harn
 ## Run paper Skill conditions
 
 ```bash
-python -m alphadiana.cli run \
+python -m alphacore_cli.evaluation.commands run \
   configs/experiments/micro_runs/Skill/aime2026_zeroclaw_qwen35_27b_skill_math.yaml \
   --redo-all
 
-python -m alphadiana.cli run \
+python -m alphacore_cli.evaluation.commands run \
   configs/experiments/micro_runs/Skill/aime2026_zeroclaw_qwen35_27b_skill_general.yaml \
   --redo-all
 ```

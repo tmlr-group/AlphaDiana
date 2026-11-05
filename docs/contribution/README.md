@@ -18,10 +18,10 @@ Each registry exposes the same classmethod API:
 - `get(name)` — look up by name; raises `KeyError` with the available names embedded in the message when missing.
 - `list()` — sorted list of registered names.
 
-The key thing to understand is that **registration is not auto-discovery**. A class is only registered when its module is imported and the module-level `register(...)` call (or `@register_*` decorator) actually runs. Deferred load functions in `alphadiana/engine/components.py` import built-in modules for this side effect. `Runner.setup()` calls `register_builtin_components()` before resolving config keys:
+The key thing to understand is that **registration is not auto-discovery**. A class is only registered when its module is imported and the module-level `register(...)` call (or `@register_*` decorator) actually runs. Deferred load functions in `alphadiana/workflows/setup/components.py` import built-in modules for this side effect. `Runner.setup()` calls `register_builtin_components()` before resolving config keys:
 
 ```python
-# alphadiana/engine/components.py: each family has its own load function
+# alphadiana/workflows/setup/components.py: each family has its own load function
 # benchmarks: load_builtin_benchmarks()
 import alphadiana.benchmarks.aime.benchmark   # noqa: F401
 import alphadiana.benchmarks.gpqa.benchmark   # noqa: F401
@@ -66,7 +66,7 @@ class MyBenchmark(Benchmark):
 BenchmarkRegistry.register("my_bench", MyBenchmark)
 ```
 
-The built-in benchmarks call `BenchmarkRegistry.register(...)` directly at the bottom of each implementation module; a `register_benchmark(name)` decorator also exists in `alphadiana/engine/components.py`. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
+The built-in benchmarks call `BenchmarkRegistry.register(...)` directly at the bottom of each implementation module; a `register_benchmark(name)` decorator also exists in `alphadiana/workflows/setup/components.py`. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
 
 ## Add a harness
 
@@ -130,4 +130,4 @@ The runner reads `scorer.name` into `scorer_name` and resolves it with `ScorerRe
 
 ## Don't forget the import line
 
-Whichever component you add, register the class **and** add its `# noqa: F401` import to the matching load function in `alphadiana/engine/components.py`. Without that import line the module never loads, the `register(...)` call never runs, and `get(name)` raises `KeyError` listing only the components that were imported.
+Whichever component you add, register the class **and** add its `# noqa: F401` import to the matching load function in `alphadiana/workflows/setup/components.py`. Without that import line the module never loads, the `register(...)` call never runs, and `get(name)` raises `KeyError` listing only the components that were imported.

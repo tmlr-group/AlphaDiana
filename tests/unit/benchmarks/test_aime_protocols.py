@@ -98,7 +98,7 @@ def test_prepared_aime_preserves_id_priority_and_projects_public_input(tmp_path,
 
 
 def test_aime_replay_keeps_denominators_failures_and_resume_identity(tmp_path, monkeypatch):
-    from alphadiana.engine.runner import Runner
+    from alphadiana.workflows.runner import Runner
 
     def forbidden_solver(*args, **kwargs):
         raise AssertionError("scoring replay must never invoke the solver")

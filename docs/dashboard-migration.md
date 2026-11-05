@@ -1,6 +1,6 @@
 # Evaluation dashboard ownership and validation
 
-The public `alphadiana.dashboard.api` version 1 is the provider contract for the
+The public `alphadiana.evaluation_service.api` version 1 is the provider contract for the
 Core evaluation application. `DashboardService` retains the existing result,
 configuration, job, resume, credential-reference and deployment decisions.
 `AnalysisJobs` retains canonical analysis workers and completed exports.

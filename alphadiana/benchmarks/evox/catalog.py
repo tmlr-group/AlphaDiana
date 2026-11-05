@@ -527,14 +527,3 @@ def prepare_catalog(repository: Path, revision: str, task: str, output: Path) ->
 
 def supported_catalog_tasks() -> tuple[str, ...]:
     return (_TASK,)
-
-
-def main(argv=None):
-    """Compatibility catalog command for the Core evaluation app."""
-    from alphadiana._cli_compat import cli_module
-
-    return cli_module("evox_catalog").main(argv)
-
-
-if __name__ == "__main__":
-    main()

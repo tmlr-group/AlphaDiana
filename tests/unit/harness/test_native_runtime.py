@@ -6,13 +6,9 @@ from pathlib import Path
 
 import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness._internal.podman_agent import NativeHarnessError, tree_digest
-from alphadiana.harness._internal.training import (
-    ModelIdentity,
-    NativeTrainingCollector,
-    PolicyIdentity,
-    SamplingPlan,
-)
+from alphadiana.harness._native.invocation import NativeHarnessError, tree_digest
+from alphadiana.harness.capture.records import ModelIdentity, PolicyIdentity, SamplingPlan
+from alphadiana.harness.capture.legacy_batches import NativeTrainingCollector
 from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 from alphadiana.harness.pi.agent import PiAgent
 
@@ -29,7 +25,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.parametrize("scenario", ["compaction", "shell_timeout"])
 def test_real_pi_compaction_sampling_and_shell_budget(scenario):
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 
     compact = scenario == "compaction"
     command = "printf '%49000s' X" if compact else "printf START; sleep 3; printf TOO_LATE"
@@ -183,7 +179,7 @@ def test_real_baseline_and_plugin(tmp_path, agent_class):
 
 @pytest.mark.parametrize("agent_class", [PiAgent, DeepSeekHarnessAgent])
 def test_real_timeout_cleanup(agent_class):
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 
     agent = agent_class()
     agent.setup(
@@ -324,7 +320,7 @@ def test_real_native_training_capture_uses_native_ids_and_policy_attestation(
             response = agent.solve(BenchmarkTask("training", "Read marker.", None))
             capture = response.metadata["training_capture"]
             from alphadiana.results.store import ResultStore
-            from alphadiana.harness._internal.training import TrainingCapture
+            from alphadiana.harness.capture.records import TrainingCapture
             from alphadiana.scorer.numeric import NumericScorer
 
             persisted_task = BenchmarkTask("training", "Read marker.", "0")

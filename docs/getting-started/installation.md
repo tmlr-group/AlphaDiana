@@ -70,7 +70,7 @@ unchanged.
 For library-only work, use `install_alpha_system_wheels '' python -m pip`, then
 `python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[analysis,benchmarks,agents]'`.
 The Python API works without Core CLI or GUI. Historical `alphadiana` and
-`python -m alphadiana.cli` commands require `cli`.
+`python -m alphacore_cli.evaluation.commands` commands require `cli`.
 
 To add the Dashboard, select `cli,dashboard` in the helper and install
 `'.[cli,dashboard,analysis]'` with the same constraint. To use the optional Apollo
@@ -128,7 +128,7 @@ The preflight rejects public Redis/ROCK bindings and HIGH/CRITICAL findings.
 Fix reported issues before rerunning. The activation script selects the
 checkout-derived environment, loads ROCK ports, and sources `.env`.
 
-The alternative `bash installation.sh` creates a Conda environment named by
+The alternative `bash install/develop.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
 that environment directly. It uses the same verified bundle or registry selection,
@@ -293,7 +293,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 > export OPENAI_API_KEY=<provider-key>
 > export OPENAI_MODEL_NAME=<provider-model>
 >
-> python -m alphadiana.cli run configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
+> python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
 >   -o run_id=endpoint_demo_openclaw_aime_t1_k1 \
 >   -o benchmark.config.max_tasks=1 -o num_samples=1
 > ```
@@ -304,7 +304,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 
 
 > [!NOTE] **Use `sk-EMPTY`, not literal `EMPTY`, for local vLLM**
-> The config validator (`alphadiana/engine/config/validator.py`,
+> The config validator (`alphadiana/workflows/config/validator.py`,
 > `ConfigValidator`) treats `None`, the empty string, the case-insensitive literal
 > `EMPTY`, and a string that is wholly an unresolved `${VAR}` placeholder as
 > **missing**. A local vLLM server ignores the key value, so use any non-`EMPTY`
@@ -342,10 +342,10 @@ alphadiana report results/
 
 | Component | Path |
 |---|---|
-| CLI entry point | Core `alphacore_cli.evaluation`; Diana compatibility console `alphadiana` and module `python -m alphadiana.cli` |
+| CLI entry point | Core `alphacore_cli.evaluation`; Diana compatibility console `alphadiana` and module `python -m alphacore_cli.evaluation.commands` |
 | Public command operations | `alphadiana.command_api` (version 1) |
-| Config dataclass + loader | `alphadiana/engine/config/experiment_config.py` (`ExperimentConfig`) |
-| Config validator | `alphadiana/engine/config/validator.py` (`ConfigValidator`) |
+| Config dataclass + loader | `alphadiana/workflows/config/experiment_config.py` (`ExperimentConfig`) |
+| Config validator | `alphadiana/workflows/config/validator.py` (`ConfigValidator`) |
 | Annotated core config shape | `configs/schema.yaml` |
 | Harness implementations | `alphadiana/harness/` (`direct_llm/agent.py`, `openclaw/`, `opencode/`, `zeroclaw/`) |
 | Result store | `alphadiana/results/store.py` |

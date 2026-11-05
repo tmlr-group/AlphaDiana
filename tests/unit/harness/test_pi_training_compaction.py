@@ -7,13 +7,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.harness._internal.capture_records import (
+from alphadiana.harness.capture.records import (
     ModelIdentity,
     PolicyIdentity,
     SamplingPlan,
 )
 from alphadiana.harness._native.deploy import bridge
-from alphadiana.harness._internal.native_configuration import validate_config
+from alphadiana.harness._native.configuration import validate_config
 
 
 def configuration():

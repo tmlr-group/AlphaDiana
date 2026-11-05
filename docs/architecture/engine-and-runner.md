@@ -11,9 +11,11 @@
 5. The report generator reads persisted records and the run manifest to produce `RunSummary` and Markdown output.
 6. After owned work drains, `Runner.teardown()` releases agent and sandbox resources and the run lease. A torn-down Runner is terminal; create a new Runner for later supported work.
 
-The `engine.*` workflow paths remain exact compatibility aliases. Runtime
-mechanisms under `engine/sandbox` and `engine/container_runtime` retain their
-existing ownership; the move does not imply that every engine module moved.
+Version 0.2 removes the `engine.*` namespace. Evaluation-specific environment
+policy lives under `harness/environments`; generic container and workspace
+mechanisms delegate to Core. Candidate-only Python evaluation uses
+`harness/native_program`. Official verifier/replay consumers use these explicit
+evaluation contracts without importing concrete agent adapters.
 The service owns admission and directory lifetime separately through
 `evaluation_service`; cancellation records a request and drains active work
 before releasing ownership. It does not infer remote-effect termination.
@@ -65,7 +67,7 @@ before Runner invokes the scorer.
 
 SWE task projection lives in `benchmarks/swe_bench/tasks.py`. Both the sandbox and
 the scorer use that schema. Container build hooks live in
-`engine/container_runtime/swebench_build.py`; official SWE-bench runtime imports
+`harness/environments/container_runtime/swebench_build.py`; official SWE-bench runtime imports
 remain deferred until a build is requested. `utils/swebench.py` and
 `utils/rollout_campaign.py` are replaced by these owners and
 `workflows/rollout_campaign.py` respectively.
@@ -98,18 +100,18 @@ The runner emits bounded, redacted lifecycle events for task start, progress, re
 ## CLI entry points
 
 ```bash
-python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_seq \
   -o benchmark.config.max_tasks=1 -o num_samples=1
-python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_concurrent \
   -o benchmark.config.max_tasks=1 -o num_samples=1 -o max_concurrent=2
-python -m alphadiana.cli report results
-python -m alphadiana.cli list-benchmarks
+python -m alphacore_cli.evaluation.commands report results
+python -m alphacore_cli.evaluation.commands list-benchmarks
 ```
 
-Use the exact command syntax shown by `python -m alphadiana.cli --help` in the current checkout if a subcommand changes. Environment and runtime setup are covered by the Getting Started and benchmark runbooks.
+Use the exact command syntax shown by `python -m alphacore_cli.evaluation.commands --help` in the current checkout if a subcommand changes. Environment and runtime setup are covered by the Getting Started and benchmark runbooks.
 
 ## See also
 
@@ -120,8 +122,8 @@ Use the exact command syntax shown by `python -m alphadiana.cli --help` in the c
 ## Shared runtime and evidence owners
 
 - `workflows/config/experiment_config.py` resolves provider fields for DirectLLM, OpenCode and ZeroClaw. Their explicit value, EMPTY and environment precedence remains unchanged.
-- `engine/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
-- `engine/sandbox/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
+- `harness/environments/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
+- `harness/environments/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
 - `harness/base.py` resolves runtime skill folders against the packaged `harness/skills/` bundle.
 - `harness/openclaw/trace.py` parses saved sessions and recovers partial response/reasoning/error evidence.
 - `harness/openclaw/security.py` owns gateway token creation and validation; `integrity.py` checks response completeness and request identity.
@@ -145,7 +147,7 @@ Execution adapters live under the executor that runs them: `harness/openclaw/`,
 and its resources live in `harness/container_patch/`. Native agent image preparation and in-container execution
 are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
-`engine/sandbox/terminal_bench2.py`. Official replay uses that owner directly and
+`harness/environments/terminal_bench2.py`. Official replay uses that owner directly and
 never imports solver adapters. Controller Dockerfiles live in each agent's
 `deploy/` directory because those images also serve reasoning and SWE tasks.
 
@@ -153,11 +155,11 @@ never imports solver adapters. Controller Dockerfiles live in each agent's
 flowchart LR
     B["benchmarks: dataset → BenchmarkTask"] --> R["Runner"]
     R --> H["harness: task → AgentResponse"]
-    H --> E["engine/sandbox: task container"]
+    H --> E["harness/environments: task container"]
     S["benchmark scorer / official replay"] --> E
     H --> R
     R --> S
-    S --> O["engine/observations: per-task observations"]
+    S --> O["measurement/observations: per-task observations"]
     O --> D["results: saved evidence"]
     D --> M["analysis/measurements: batch tables and figures"]
 ```
@@ -182,16 +184,16 @@ Old internal entrypoints were removed; update callers as follows:
 | `alphadiana.benchmarks.swe_bench.harness` | `alphadiana.harness.container_patch.agent` |
 | `alphadiana.benchmarks.swe_bench.sweagent` | `alphadiana.harness.sweagent` |
 | `alphadiana.benchmarks.terminal_bench2.harness.<adapter>` | `alphadiana.harness.<executor>.terminal` (OpenClaw/OpenCode/ZeroClaw), `direct_llm.terminal`, `terminus2.agent`, or `pi.harbor` |
-| TB2 `harness.common` and `snapshot` | `alphadiana.engine.sandbox.terminal_bench2` |
-| Snapshot functions imported from TB2 `replay` | `alphadiana.engine.sandbox.terminal_bench2` |
-| `alphadiana.metrics.base` / `answer_length` | `alphadiana.engine.observations` |
-| `alphadiana.metrics.registry` | `alphadiana.engine.components` |
+| TB2 `harness.common` and `snapshot` | `alphadiana.harness.environments.terminal_bench2` |
+| Snapshot functions imported from TB2 `replay` | `alphadiana.harness.environments.terminal_bench2` |
+| `alphadiana.metrics.base` / `answer_length` | `alphadiana.measurement.observations` |
+| `alphadiana.metrics.registry` | `alphadiana.measurement.registry` |
 
 For example:
 
 ```python
-from alphadiana.engine.observations import EvaluationMetric, MetricResult
-from alphadiana.engine.components import register_metric
+from alphadiana.measurement.observations import EvaluationMetric, MetricResult
+from alphadiana.measurement.registry import register_metric
 ```
 
 Custom plugins keep their registry names and configuration. External deep-import

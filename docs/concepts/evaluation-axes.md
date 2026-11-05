@@ -139,7 +139,7 @@ The separate transfer protocol is data-driven: each task carries `metadata.memor
 ### Running a memory experiment
 
 ```bash
-python -m alphadiana.cli run \
+python -m alphacore_cli.evaluation.commands run \
   configs/experiments/micro_runs/Memory/cross_task/aime2026_zeroclaw_qwen35_27b.yaml \
   --redo-all
 ```
@@ -175,7 +175,7 @@ pass@k estimates.
 
 Memory results land through the result store at
 `alphadiana/results/store.py`; the run loop lives under
-`alphadiana/engine/` (`alphadiana/engine/runner.py`). The plots and the scope
+`alphadiana/workflows/` (`alphadiana/workflows/runner.py`). The plots and the scope
 ladder are regenerated from the recorded results.
 
 Report the configured sample count, run IDs, and uncertainty with every result.

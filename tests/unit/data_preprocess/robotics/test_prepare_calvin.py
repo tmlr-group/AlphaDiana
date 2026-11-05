@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from alphacore_cli.evaluation.data_robotics_prepare_calvin import main
 
 from alphadiana.data_preprocess import read_prepared
 from alphadiana.data_preprocess.robotics import prepare_calvin as preparer
@@ -32,7 +33,6 @@ from alphadiana.data_preprocess.robotics._prepare_calvin.rows import (
 from alphadiana.data_preprocess.robotics.prepare_calvin import (
     PINNED_CALVIN_ENV_REVISION,
     PINNED_CALVIN_REVISION,
-    main,
     prepare,
 )
 

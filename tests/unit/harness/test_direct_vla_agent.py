@@ -6,8 +6,8 @@ from copy import deepcopy
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.config.experiment_config import ExperimentConfig
-from alphadiana.engine.config.validator import ConfigValidator
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
 from alphadiana.harness.direct_vla import agent as agent_module
 from alphadiana.harness.direct_vla.agent import DirectVLAAgent
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys as _sys
-from importlib import import_module as _import_module
 
 import copy
 import json
@@ -618,24 +616,3 @@ def validate_training_config(value: object) -> None:
     ):
         if key in value and type(value[key]) is not bool:
             raise TypeError(f"{key} must be a boolean")
-
-# Retain historical trusted pickle and reflection paths through the compatibility alias.
-_nonempty.__module__ = 'alphadiana.harness._internal.capture_records'
-_integer.__module__ = 'alphadiana.harness._internal.capture_records'
-_digest.__module__ = 'alphadiana.harness._internal.capture_records'
-_json_bytes.__module__ = 'alphadiana.harness._internal.capture_records'
-_legacy_sampling_plan.__module__ = 'alphadiana.harness._internal.capture_records'
-_first.__module__ = 'alphadiana.harness._internal.capture_records'
-PolicyIdentity.__module__ = 'alphadiana.harness._internal.capture_records'
-ModelIdentity.__module__ = 'alphadiana.harness._internal.capture_records'
-SamplingPlan.__module__ = 'alphadiana.harness._internal.capture_records'
-TokenTurn.__module__ = 'alphadiana.harness._internal.capture_records'
-TrainingCapture.__module__ = 'alphadiana.harness._internal.capture_records'
-CaptureConfig.__module__ = 'alphadiana.harness._internal.capture_records'
-capture_config_from_dict.__module__ = 'alphadiana.harness._internal.capture_records'
-validate_training_config.__module__ = 'alphadiana.harness._internal.capture_records'
-
-# The historical module must exist even when its canonical owner is imported first.
-# This preserves cold inspect/type-hint lookup as well as trusted pickle globals.
-_sys.modules['alphadiana.harness._internal.capture_records'] = _sys.modules[__name__]
-setattr(_import_module('alphadiana.harness._internal'), 'capture_records', _sys.modules[__name__])

@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from alphadiana.scorer.answers import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.workflows.config.experiment_config import resolve_agent_setting
+from alphadiana.harness.settings import resolve_agent_setting
 from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
 from alphadiana.harness.proxies.logprob_capture import (
     extract_openai_logprob_records,

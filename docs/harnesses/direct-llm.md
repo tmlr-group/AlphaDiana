@@ -63,8 +63,8 @@ agent:
 Validate and run through the project CLI:
 
 ```bash
-python -m alphadiana.cli validate path/to/config.yaml
-python -m alphadiana.cli run path/to/config.yaml
+python -m alphacore_cli.evaluation.commands validate path/to/config.yaml
+python -m alphacore_cli.evaluation.commands run path/to/config.yaml
 ```
 
 Use a checked-in benchmark config or the benchmark runbook for a concrete command. A successful config validation proves schema compatibility, not provider reachability or support; inspect the real task record and raw run log.

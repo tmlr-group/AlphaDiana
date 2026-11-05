@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.sandbox.terminal_bench2 import (
+from alphadiana.harness.environments.terminal_bench2 import (
     _proxy_bypass_hosts_from_urls,
 )
 from alphadiana.harness._native.container_runtime import (

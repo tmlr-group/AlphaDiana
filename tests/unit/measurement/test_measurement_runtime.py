@@ -480,7 +480,7 @@ def test_real_pi_provider_error_trace_and_unavailable_usage(tmp_path, status, re
 
 @pytest.mark.skipif(not IMAGE, reason="Set ALPHAHEBE_MEASUREMENT_IMAGE for real Pi/container tests")
 def test_real_pi_outer_deadline_cancels_active_python_and_keeps_partial_trace(tmp_path):
-    from alphadiana.engine.container_runtime.podman_cli import PodmanCLI
+    from alphacore.execution.container_runtime.podman_cli import PodmanCLI
 
     cli = PodmanCLI()
     before = set(cli.list_ids(labels={"alphahebe.measurement": "python-tool"}))

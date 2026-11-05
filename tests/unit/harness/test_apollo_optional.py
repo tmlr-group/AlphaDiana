@@ -13,8 +13,8 @@ class Forbid(importlib.abc.MetaPathFinder):
         if fullname.split(".")[0] in {"alphaapollo", "alphahebe"}:
             raise AssertionError("optional dependency imported: " + fullname)
 sys.meta_path.insert(0, Forbid())
-from alphadiana.harness.apollo import ApolloAgent
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.integrations.apollo.adapter import ApolloAgent
+from alphadiana.workflows.setup.components import AgentRegistry
 assert AgentRegistry.get("apollo") is ApolloAgent
 '''
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)

@@ -123,13 +123,12 @@ class Artifacts:
         It must be explicitly opted into; cached rewards are never fresh verifier
         evidence. Existing source files and original judgments are not changed.
         """
-        from alphadiana.api import ScorerSpec
-        from alphadiana.workflows.setup.components import register_builtin_components
+        from alphadiana.scorer.base import ScorerSpec
         from alphadiana.scorer.base import Scorer
-        from alphadiana.scorer.registry import ScorerRegistry
+        from alphadiana.scorer.registry import ScorerRegistry, load_builtin_scorers
 
-        register_builtin_components()
         if isinstance(scorer, ScorerSpec):
+            load_builtin_scorers()
             implementation = ScorerRegistry.get(scorer.name)()
             implementation.setup(scorer.config)
         elif isinstance(scorer, Scorer):
