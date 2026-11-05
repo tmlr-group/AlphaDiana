@@ -28,7 +28,7 @@ integer equality, including unscoreable `None` verdicts. For example, raw
 `0204` normalizes to 204 in the checker, but the legacy full-answer extraction
 does not select a bare four-digit line. Explicit `{"answer":"0204"}` is selected.
 These policies are preserved, not silently unified with the tolerant `numeric`
-scorer. Constructed golden cases live in `tests/benchmarks/test_aime_protocols.py`.
+scorer. Constructed golden cases live in `tests/unit/benchmarks/test_aime_protocols.py`.
 
 ## Additional migrated data families
 

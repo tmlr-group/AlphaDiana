@@ -27,10 +27,10 @@ evaluation contract.
 
 | Mode | Status | Config |
 |---|---|---|
-| `direct_llm` | AIME 2026 macro config | `configs/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
-| `openclaw` | AIME 2026 macro config | `configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
-| `opencode` | AIME 2026 macro config | `configs/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
-| `zeroclaw` | AIME 2026 macro config | `configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
+| `direct_llm` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
+| `openclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
+| `opencode` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
+| `zeroclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
 
 The opt-in [Podman runtime runbook](./podman.md) covers the separate
 scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
@@ -40,8 +40,8 @@ scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
 Validate the selected year/config pair, then run it:
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphadiana.cli validate configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
 ```
 
 Start ROCK and export its URLs first as described in the

@@ -46,9 +46,9 @@ scale a full run by raising `benchmark.config.max_tasks`.
 
 | Harness | How the agent runs in the task container | Smoke config |
 | --- | --- | --- |
-| `openclaw` | starts an `openclaw` gateway in the container; AlphaDiana drives it over the OpenAI-compatible API | `configs/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml` |
-| `opencode` | runs `opencode run` directly; the patch is taken from `git diff HEAD` | `configs/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml` |
-| `zeroclaw` | runs the `zeroclaw` CLI in the container | `configs/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml` |
+| `openclaw` | starts an `openclaw` gateway in the container; AlphaDiana drives it over the OpenAI-compatible API | `configs/experiments/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml` |
+| `opencode` | runs `opencode run` directly; the patch is taken from `git diff HEAD` | `configs/experiments/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml` |
+| `zeroclaw` | runs the `zeroclaw` CLI in the container | `configs/experiments/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml` |
 
 Provider context overflows and transport errors are preserved as explicit
 failure records rather than empty patches. They indicate an unsuccessful model
@@ -86,7 +86,7 @@ scorer:
 
 ## OpenClaw
 
-`configs/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml` sets `runtime: swebench_container` and
+`configs/experiments/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml` sets `runtime: swebench_container` and
 `openclaw_config_path: alphadiana/harness/openclaw/deploy/openclaw_swe_bench.runtime.json`.
 At run time the harness installs and starts an `openclaw` gateway inside each
 task container, injects the three `OPENAI_*` variables into the runtime JSON, and
@@ -94,30 +94,30 @@ talks to the gateway over `/v1/chat/completions`. Artifacts include the OpenClaw
 session trajectory and gateway logs.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_openclaw_qwen35_27b.yaml \
   -o run_id=swebench-openclaw-smoke -o benchmark.config.max_tasks=1
 ```
 
 ## OpenCode
 
-`configs/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml` runs `opencode run` directly in the
+`configs/experiments/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml` runs `opencode run` directly in the
 container (no gateway) and extracts the final patch with `git diff HEAD`. It
 reads the model endpoint from the three `OPENAI_*` variables and writes the
 provider config to `opencode.json` inside the container. For a Linux-local
 provider bound to `127.0.0.1`, add `-o sandbox.config.network_mode=host`.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_opencode_qwen35_27b.yaml \
   -o run_id=swebench-opencode-smoke -o benchmark.config.max_tasks=1
 ```
 
 ## ZeroClaw
 
-`configs/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml` runs the `zeroclaw` CLI in the task
+`configs/experiments/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml` runs the `zeroclaw` CLI in the task
 container; artifacts include `zeroclaw_output.txt` and `zeroclaw_stderr.log`.
 
 ```bash
-python -m alphadiana.cli run configs/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/swe_bench_verified_zeroclaw_qwen35_27b.yaml \
   -o run_id=swebench-zeroclaw-smoke -o benchmark.config.max_tasks=1
 ```
 

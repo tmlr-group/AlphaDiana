@@ -47,7 +47,7 @@ of the trusted computing base.
 
 ## Configuration
 
-Start from `configs/macro_runs/terminal_bench2_pi_harbor.yaml`:
+Start from `configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml`:
 
 ```yaml
 agent:
@@ -95,8 +95,8 @@ export PI_EXTENSION_PATH=/path/to/candidate.ts
 export ALPHADIANA_PI_HARBOR_JOBS_DIR=/path/to/harbor-jobs
 export OPENAI_API_KEY=<model-endpoint-key>
 
-alphadiana validate configs/macro_runs/terminal_bench2_pi_harbor.yaml
-alphadiana run configs/macro_runs/terminal_bench2_pi_harbor.yaml
+alphadiana validate configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml
+alphadiana run configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml
 ```
 
 If `candidate_path` is omitted or an environment placeholder resolves to an

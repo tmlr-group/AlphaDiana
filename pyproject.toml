@@ -81,7 +81,7 @@ include = ["alphadiana*"]
 "alphadiana.benchmarks.evox" = ["README.md", "NOTICE.md"]
 "alphadiana.analysis.actions" = ["action_prompt.md"]
 "alphadiana.harness.pi" = ["assets/*.ts", "deploy/*.yaml"]
-"alphadiana.harness._internal" = ["deploy/*"]
+"alphadiana.harness._native" = ["deploy/*"]
 
 "alphadiana.harness.openclaw" = ["deploy/*.json", "deploy/*.yaml", "deploy/*.js", "deploy/Dockerfile*"]
 "alphadiana.harness.opencode" = ["deploy/Containerfile*", "deploy/Dockerfile*"]

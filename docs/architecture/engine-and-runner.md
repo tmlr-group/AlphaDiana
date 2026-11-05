@@ -6,7 +6,7 @@
 
 1. `ExperimentConfig.from_yaml()` loads YAML, expands environment references, applies `-o` overrides, and constructs typed component blocks.
 2. `ConfigValidator.validate()` checks component compatibility and numeric constraints.
-3. `Runner.setup()` acquires the physical result-directory lease before mutation, checks tracked attempts for uncertain outcomes, then calls `register_builtin_components()` from `workflows/components.py`, resolves components and creates the result store and report generator.
+3. `Runner.setup()` acquires the physical result-directory lease before mutation, checks tracked attempts for uncertain outcomes, then calls `register_builtin_components()` from `workflows/setup/components.py`, resolves components and creates the result store and report generator.
 4. `Runner.run()` loads benchmark tasks, expands them by `num_samples`, removes checkpoint-complete samples, dispatches the remaining work, scores responses, and persists each outcome.
 5. The report generator reads persisted records and the run manifest to produce `RunSummary` and Markdown output.
 6. After owned work drains, `Runner.teardown()` releases agent and sandbox resources and the run lease. A torn-down Runner is terminal; create a new Runner for later supported work.
@@ -18,7 +18,7 @@ The service owns admission and directory lifetime separately through
 `evaluation_service`; cancellation records a request and drains active work
 before releasing ownership. It does not infer remote-effect termination.
 
-Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `workflows/components.py` so its registration call executes. See [Registries](./registries.md).
+Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `workflows/setup/components.py` so its registration call executes. See [Registries](./registries.md).
 
 ## Core config
 
@@ -98,11 +98,11 @@ The runner emits bounded, redacted lifecycle events for task start, progress, re
 ## CLI entry points
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphadiana.cli validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
+python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_seq \
   -o benchmark.config.max_tasks=1 -o num_samples=1
-python -m alphadiana.cli run configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphadiana.cli run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_concurrent \
   -o benchmark.config.max_tasks=1 -o num_samples=1 -o max_concurrent=2
 python -m alphadiana.cli report results
@@ -136,14 +136,14 @@ Former internal `utils.*` imports migrate to these owners. No forwarding package
 `benchmarks/` owns dataset loading, task projection, and benchmark-specific
 scoring/replay. `harness/` owns agent execution and response projection. Both use
 `BenchmarkTask` from `benchmarks/base.py`; that contract does not discover any
-concrete dataset. `workflows/components.py` explicitly loads each registry family.
+concrete dataset. `workflows/setup/components.py` explicitly loads each registry family.
 The `benchmarks` package no longer registers GPQA/MMMU merely on import.
 
 Execution adapters live under the executor that runs them: `harness/openclaw/`,
 `harness/opencode/`, `harness/zeroclaw/`, `harness/pi/`, `harness/direct_llm/`,
 `harness/terminus2/`, and `harness/sweagent.py`. The shared Docker patch controller
 and its resources live in `harness/container_patch/`. Native agent image preparation and in-container execution
-are shared in `harness/_internal/container_agent_runtime.py`. TB2 task-container startup,
+are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
 `engine/sandbox/terminal_bench2.py`. Official replay uses that owner directly and
 never imports solver adapters. Controller Dockerfiles live in each agent's

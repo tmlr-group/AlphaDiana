@@ -20,7 +20,7 @@ from alphadiana.engine.sandbox.rock_ports import (
 )
 
 DEFAULT_MANIFEST_PATH = Path(
-    "configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml"
+    "configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml"
 )
 
 _BLOCKED_OPENCLAW_BENCHMARKS = {"terminal_bench2"}

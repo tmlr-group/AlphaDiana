@@ -76,11 +76,11 @@ Set `LIBEROPRO_PYTHON` or `ROBOCASA_PYTHON` to the simulator interpreter and
 `*_POLICY_VERSION` to the deployed model runtime, then:
 
 ```bash
-python -m alphadiana.cli validate configs/robotics/liberopro_direct.yaml
-python -m alphadiana.cli run configs/robotics/liberopro_direct.yaml
+python -m alphadiana.cli validate configs/experiments/robotics/liberopro_direct.yaml
+python -m alphadiana.cli run configs/experiments/robotics/liberopro_direct.yaml
 ```
 
-The RoboCasa example (`configs/robotics/robocasa_direct.yaml`) works the same
+The RoboCasa example (`configs/experiments/robotics/robocasa_direct.yaml`) works the same
 way. The LIBERO-PRO example through the Python API:
 
 ```python

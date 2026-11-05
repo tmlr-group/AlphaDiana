@@ -36,7 +36,7 @@ installation and private-worker verification. The [independent package
 installation profiles](../../README.md#1-install) explain the base API,
 optional first-party adapters and shared combination procedure.
 
-`tests/harness/test_native_api.py` covers import independence, real candidate
+`tests/unit/harness/test_native_api.py` covers import independence, real candidate
 files and modes, validation failures, container cleanup protocol calls and
 owned process lease behavior. The actual Podman/platform integration suites
 remain separate qualification gates; an injected runtime test is not evidence

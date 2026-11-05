@@ -7,7 +7,7 @@ from importlib.resources import files
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.robotics._catalogs import PREPARED_CATALOGS, catalog_bytes
-from alphadiana.workflows.components import BenchmarkRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
 
 LIBEROPRO_HORIZONS = {
     "libero_goal": 300,

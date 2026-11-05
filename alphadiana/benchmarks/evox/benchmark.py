@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.workflows.components import register_benchmark
+from alphadiana.benchmarks.registry import register_benchmark
 
 from .catalog import CANDIDATE_INPUT_CONTRACT, load_catalog_task, validate_native_task
 

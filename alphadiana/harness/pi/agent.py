@@ -1,7 +1,7 @@
 """Pi JSON CLI in a disposable Podman task container."""
 
-from alphadiana.harness._internal.native_invocation import NativePodmanAgent
-from alphadiana.workflows.components import AgentRegistry
+from alphadiana.harness._native.invocation import NativePodmanAgent
+from alphadiana.harness.registry import AgentRegistry
 
 
 class PiAgent(NativePodmanAgent):

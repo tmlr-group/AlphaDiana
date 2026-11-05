@@ -229,7 +229,8 @@ def environment_status() -> EnvironmentStatus:
 
 
 def registered_benchmarks() -> list[str]:
-    from alphadiana.workflows.components import BenchmarkRegistry, load_builtin_benchmarks
+    from alphadiana.benchmarks.registry import BenchmarkRegistry
+    from alphadiana.workflows.setup.components import load_builtin_benchmarks
 
     load_builtin_benchmarks()
     return BenchmarkRegistry.list()

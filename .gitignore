@@ -52,12 +52,17 @@ dump.rdb
 !/configs/README.md
 !/configs/PROMPTS.md
 !/configs/schema.yaml
+!/configs/macro_runs
 !/configs/macro_runs/
 !/configs/macro_runs/**
+!/configs/micro_runs
 !/configs/micro_runs/
 !/configs/micro_runs/**
+!/configs/experiments/
+!/configs/experiments/**
 !/configs/acceptance/
 !/configs/acceptance/**
+!/configs/robotics
 !/configs/robotics/
 !/configs/robotics/**
 # Keep launcher documentation while ignoring generated example configs.

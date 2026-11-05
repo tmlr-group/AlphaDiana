@@ -21,7 +21,7 @@ combination. From the Diana checkout, install the domain and analysis extras:
 source .venv/bin/activate
 # Use the approved offline bundle; omit this variable for authenticated GHCR retrieval.
 export ALPHADIANA_ARTIFACT_BUNDLE=/absolute/path/to/approved-bundle
-source scripts/setup/system_wheels.sh
+source install/setup/system_wheels.sh
 install_alpha_system_wheels dashboard python -m pip
 python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[dashboard,analysis]'
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs

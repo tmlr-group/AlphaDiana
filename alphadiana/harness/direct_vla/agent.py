@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.workflows.components import register_agent
-from alphadiana.harness._internal.native_process import run_native
+from alphadiana.harness.registry import register_agent
+from alphadiana.harness._native.process import run_native
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.scorer.native_episode import validate_episode_result
 
