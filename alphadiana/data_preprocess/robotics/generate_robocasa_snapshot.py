@@ -24,7 +24,6 @@ import ast
 import hashlib
 import json
 import subprocess
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
