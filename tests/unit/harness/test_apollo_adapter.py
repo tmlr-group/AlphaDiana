@@ -10,7 +10,7 @@ import pytest
 
 execution = pytest.importorskip("alphaapollo.execution")
 
-from alphaapollo.workflows._resources import runtime
+from alphaapollo.workflows.setup import runtime
 from alphadiana.benchmarks.aime.benchmark import AIMEBenchmark
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.apollo import ApolloAgent
@@ -175,7 +175,7 @@ def test_cancel_stops_real_dispatch_and_releases_owned_backend(tmp_path, monkeyp
 
 def test_real_bounded_calculation_preserves_tool_id_result_and_final_55(tmp_path, monkeypatch):
     import hashlib
-    from alphaapollo.common.generation.base import (
+    from alphaapollo.reasoning.agents.model.base import (
         BackendCapabilities, GenerationBackend, GenerationResponse, ToolCall,
     )
 
