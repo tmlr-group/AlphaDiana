@@ -14,38 +14,77 @@ attempt; its earlier failure remains recorded below. T7 normal
 integration and T8 acceptance/closure have not started. These results do not
 qualify all Linux rows or actual main.
 
-## Actual native Pi capture milestone
+## Actual Diana-to-Apollo provider milestone
 
-Diana's preserved `native-gpu-actual01` run passed the bounded original-FP8
-native-capture profile: **two real generation requests, 40 completion tokens**,
-one real tool call returning `5`, and final answer `5`. The live serving instance
-reported `CachedQwen2Tokenizer` with the exact snapshot template and
-`processed_logprobs`; native token alignment and model identity checks passed.
-Policy attestation is **declared**, not published-policy or training acceptance.
+The installed public Apollo adapter passed one bounded real original-FP8 episode:
+**two model requests, 55 completion tokens and one actual calculation tool call**.
+The exact tool observation reached the second request, the final answer was
+scored correctly, and durable result read/rescore made no additional model calls.
+The protected evaluator sentinel stayed out of subject requests and artifacts.
+The test oracle was corrected and independently reviewed before this actual run;
+constructed regression checks reject the earlier substring false positive.
 
-Canonical installed Core/Diana provenance and the complete dependency inventory
-were identical before/after. Both full snapshot checks verified **81 files,
-30,890,049,597 bytes** against the frozen hashes. Owned native processes, leases
-and listeners closed; the model process group was absent, its port was free and
-both approved GPUs returned idle. Historical failed attempts remain preserved.
+All 76 installed distributions and canonical providers remained unchanged;
+both full model checks verified the frozen 81-file snapshot. The owned model
+process group stopped, the listener closed and both GPUs returned idle.
+This is public-adapter execution/scoring/persistence acceptance, not filesystem
+isolation, ordinary Pi, training or complete T5 acceptance.
 
-This result does **not** prove issue #141's fresh-nonce observation requirement:
-the arithmetic answer `5` is insufficient evidence of an unpredictable tool
-observation. A separate bounded two-call follow-up is planned. Actual Hebe parser
-handoff, ordinary non-capture Pi execution and Diana evaluation through the
-installed Apollo public adapter also remain separate acceptance rows.
+Runtime SHA-256: `065f5005e7ee24eeac5faab3d2f4e66ad64f8709b39b63a1459f436313421039`.
+Worker receipt SHA-256: `a5965ea27ea6f2c6c4d3cbe7875b58820370c0ed1dc476682d7bc68daacf3df6`.
+Both are retained under `diana-t5-provider-lanes/apollo-provider-actual01`.
 
-All training and Codex-specific work remain owner-deferred. Container execution
-still lacks CPU-controller delegation; Hebe's proposed 32,768-token context
-profile awaits a decision. Hosted CI and offline runner artifact staging remain
-unresolved. No full Linux acceptance, final main merge or issue closure is claimed.
+## Actual native capture, nonce and reader milestones
+
+The original-FP8 native capture passed in two distinct, preserved profiles.
+The first made **two actual requests and generated 40 tokens**, with a real tool
+result and final answer of `5`. The second independently passed issue #141's
+fresh-observation requirement: its shell-generated nonce was absent from the
+initial request and appeared exactly in the actual tool result, next model
+request and final answer. It made **two actual requests and generated 66 tokens**.
+Combined evidence therefore covers four requests and 106 completion tokens.
+
+Both profiles verified actual `CachedQwen2Tokenizer`, the frozen snapshot chat
+template, processed logprobs and exact token/logprob alignment. All 81 model
+files and canonical installed providers remained unchanged. Owned services and
+process groups stopped, listeners closed and both approved GPUs returned idle.
+The independent nonce audit also rehashed all 41 files of the first profile.
+Policy attestation remains **declared**; this is not training or published-policy
+acceptance.
+
+A fresh independent Core/Diana/Hebe wheel environment then read the first
+profile's actual AgentResponse through Hebe's native-capture integration.
+The full capture and projected capture round-tripped exactly, preserving both
+turns, 40 tokens and declared policy. All 11 preparation/check commands passed,
+the 57-distribution inventory and canonical providers were unchanged, and no
+owned child remained. This proves the actual reader/projection handoff only;
+it does not establish optimizer batch admission or training.
+
+The owner explicitly retained **8192 context** and deferred both ordinary Pi
+and Hebe numeric acceptance. No 32768-context profile is authorized. The failed
+Hebe numeric attempt remains failed, while ordinary Pi remains unlaunched.
+Their incompatible SDK reserve policies are preserved, not bypassed.
+Codex-specific tests, BF16 conversion and SFT/GRPO remain owner-deferred as well.
+Deferred rows are **unpassed** and do not authorize issue closure.
+The unexecuted full Linux Python 3.10/3.13 matrices and separate optional native
+training-stack contracts also remain explicitly unpassed follow-up work; selected
+CPU results do not substitute for those broader rows.
+
+The owner subsequently deferred container Math/Software and strict resource
+isolation as well; the missing CPU-controller delegation remains documented for
+resumption. The owner authorized normal main integration with these explicit
+deferred rows retained in open issues. Hosted CI/offline runner staging remains
+unresolved and must be reported separately. Branch protections remain intact.
+No full Linux acceptance is claimed; actual-main checks follow integration.
 
 Evidence paths below are relative to `server-s10/20261105-a100-02`.
 
 | Evidence | SHA-256 |
 | --- | --- |
 | `diana-native-pi-profile/native-gpu-actual01/runtime.json` | `e9e9f72e9d9f1f1a7579da60a5c71b3e6856e910a68a1d038849546b66f01cfd` |
-| `diana-native-pi-profile/native-gpu-actual01/native/receipt.json` | `cf9cf49243d2c73bfe63f18d23c96c263603c6b2ddfd03e62747fcea98fc7e87` |
+| `diana-native-pi-profile/native-gpu-actual02/runtime.json` | `27133b38aa763e77b5fd57ddf0d1f0b70c35e5bb85e5a8c781d6b2feccfd91ab` |
+| `diana-native-fp8-nonce-independent-audit.json` | `5db26d5c077b70d34acc6deccf8d17d12cd5fd739a95587d1e2bbdb2679bfd13` |
+| `actual-capture-reader-01/receipt.json` | `de955182e62713dfc445f63216852c8605f0269daa8248e27c948ce0954838a2` |
 
 ## Successor76 affected Linux CPU qualification
 
