@@ -122,6 +122,19 @@ live runtime must agree with the catalog's task identity and horizon. LIBERO
 instructions come from the task's BDDL file and RoboCasa instructions from the
 reset observation.
 
+**Explicit LIBERO-Pro subset protocols.** `initial_state_start` selects the first
+initial-state index of a contiguous stream (default 0). The selected range must
+fit the 50 published states. `extra_episode_steps` adds a nonnegative number of
+policy steps to the catalog horizon (default 0); the ten settling actions remain
+separate. For a paired seed/state case in the extended-budget #647 subset, use
+`seed: s`, `episodes: 1`, `initial_state_start: s`, and
+`extra_episode_steps: 1000`. Configure each family separately to avoid selecting
+a Cartesian product of the families' different task indices. Nondefault state
+and horizon settings enter the task identity and native result validation;
+changing them cannot silently reuse a default-protocol result. Default IDs,
+initial states and horizons are unchanged. These options do not themselves
+qualify a runtime or authorize an experiment.
+
 **Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
 `task_retries: 0`, and `redo_all: true`, and both benchmarks need the
 `direct_vla` agent with the `native_episode` scorer. Other combinations are

@@ -509,3 +509,12 @@ def test_robocasa_observation_requires_the_live_instruction(robocasa_runtime):
     stream.task, stream._raw_observation = {"name": "CloseFridge"}, {}
     with pytest.raises(ValueError, match="no live task instruction"):
         stream.observe()
+
+
+def test_libero_initial_state_offset_reaches_actual_reset(libero_settling_episode):
+    episode, calls, record = libero_settling_episode()
+    episode.stream["initial_state_start"] = 2
+    episode.start_episode(0, record)
+    episode.start_episode(1, record)
+    assert calls.episodes == [2, 3]
+    assert calls.steps == 20

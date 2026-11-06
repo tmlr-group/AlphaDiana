@@ -429,3 +429,12 @@ def test_standalone_worker_runs_without_diana_and_reports_bad_requests(
     assert result["task_name"] == request_payload["stream"]["task_name"]
     assert result["completed"] is False and result["episodes"] == []
     assert "KeyError" in result["error"]
+
+
+def test_worker_retains_explicit_protocol_identity(monkeypatch, request_payload):
+    install_runtime(monkeypatch)
+    request_payload["stream"].update(initial_state_start=2, extra_episode_steps=1000)
+    result = worker.run_request(request_payload)
+    assert result["completed"]
+    assert result["episodes"][0]["initial_state_start"] == 2
+    assert result["episodes"][0]["extra_episode_steps"] == 1000

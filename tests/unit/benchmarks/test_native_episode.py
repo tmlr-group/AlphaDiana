@@ -115,3 +115,20 @@ def test_response_answer_cannot_coerce_native_success(native_case, answer):
     response.answer = answer
     with pytest.raises(ValueError, match="observed boolean"):
         NativeEpisodeScorer().score(task, response)
+
+
+@pytest.mark.parametrize(
+    "key,value", [("initial_state_start", 2), ("extra_episode_steps", 1000)]
+)
+def test_explicit_protocol_identity_cannot_be_scored_as_default(
+    native_case, key, value
+):
+    task, response = native_case
+    task.metadata["robotics"][key] = value
+    with pytest.raises(ValueError, match=key):
+        NativeEpisodeScorer().score(task, response)
+    response.response_json[key] = value
+    assert NativeEpisodeScorer().score(task, response).correct
+    response.response_json[key] = float(value)
+    with pytest.raises(ValueError, match=key):
+        NativeEpisodeScorer().score(task, response)
