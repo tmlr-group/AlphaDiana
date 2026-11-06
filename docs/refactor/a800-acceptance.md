@@ -1,5 +1,88 @@
 # Diana issues 139/141: A800 acceptance
 
+## Final Diana acceptance — 2026-11-06
+
+The owner requested completing the acceptance record and closing Diana issues
+139 and 141 after the GRPO execution finished. This section is the current
+closure record; the checkpoints below retain their original versions and status.
+
+The accepted platform is A800 (`gpu002`, ordinary host), with the separately
+authorized ordinary A100 host and GPUs 0/1 for CUDA training. Mac checks are
+excluded. Local CI supplies the acceptance evidence; hosted CI remains separately
+reported. Runtime consistency uses owned inputs, public contracts and behavior.
+Model loading, sampling and ordinary inspection perform no full-weight hashing.
+
+### Published versions and verification scopes
+
+| Component | Exact source / integration | Scope |
+| --- | --- | --- |
+| Diana | Runtime wheel `b4bb38f1a13f5d70e1b0c4cd1c89b84527de21a2`; main integration `7b4e60f0d67626807445a51293ca38ff86d6fefc`, PR 144 | Main's runtime package matches the tested wheel; later test/documentation commits preserve its product bytes |
+| Hebe consumer | Wheel source `13cc26b801f4a75f50eb788a3f3821c22c89cfb3`; main `39dc5420de9823a355d40e0e148eb53c8f525ca1`, PR 75 | Actual main tree matches the combined CPU-tested source; Diana pin and trusted anchor select b4bb38f |
+| Core / optional Apollo | `5669e39dbd8e484996d9a86846a626b4546a171b` / `7991833dc90ac688d67c6575f30d557d069af00c` | Independently installed immutable task providers; no Core/Apollo main integration is inferred |
+| Core CLI/GUI | `52d7288081beff0e84cfab0d33f7854c323b3ddd` | Existing application wheels; their actual test scopes remain separate |
+| A100 GRPO | Runtime `233b23c4fcfc7c2a7a7c2549dc91afc115f6b316`; published completion record `3b4daee53eb0a6a87b14a1e545de9f519d25ad69` | Separate training profile, with its recorded Core 0d6430b / Diana 3bf52eb providers; not relabeled as a GPU run of the CPU combination above |
+
+### Requirement, owner, public entry and result
+
+Evidence paths below are relative to `/workspace/diana-a800-runs` on A800.
+The training report links its exact A100 evidence paths. Raw protected captures,
+credentials and model files remain outside GitHub.
+
+| Requirement / owner | Public entry and evidence | Accepted observation |
+| --- | --- | --- |
+| S1–S8 architecture and compatibility / Diana and Core | Canonical-only PR 143, coordinated Core PR 14; PR 144; workflows, evaluation_service, results, analysis and capture | Canonical ownership delivered; supported JSON/wire histories retained; retired Python paths remain removed |
+| Independent actual evaluation / workflows and evaluation_service | `check_installed_subject.py`, `post-audit-live-01` | Installed external non-Apollo adapter, Apollo/Hebe absent; direct and service each make one real Qwen request, score correctly, persist/read and resume without another call |
+| Evidence and analysis / Analyzer and Artifacts | `post-audit-live-01/{direct,service}/analysis` | SVG/JSON exports, unchanged original results, zero additional model/network calls and weight reads |
+| Lifecycle, single writer and protection / evaluation_service | `post-audit-cancel-01`, its fresh-recovery receipt and cleanup check; full contract regressions | Actual active HTTP child drains; early close/competing writer/unsafe resume refused; fresh recovery succeeds; controlled fault cases retain their distinct outcomes |
+| Linux isolation / native_program | `post-audit-linux7-01/linux7-{310,313}.xml` | Seven actual namespace/seccomp/science/Node/Conda cases per Python; zero failures, errors or skips |
+| Ordinary native observation / PiAgent | `post-audit-native-01` | Two actual calls, 56 tokens, exact token/logprob alignment and real nonce feedback; observer closed, no retained native lease |
+| Training capture and consumer / public capture API and Hebe projection | `capture-handoff-03`; `hebe-main-integration-01/logs/capture-consumer-replay.json` | Original two-call, 57-token capture has owned publication and actual tool observation; current consumer reproduces the one-sample/two-turn batch, rejects malformed records, and performs no new model call or weight read |
+| Optional installed agent / ApolloAgent | `post-audit-apollo-01` | One actual Qwen call, answer 55, authoritative score and unchanged durable rescore |
+| CPU regression and installation / provider owners | Audit matrix and `hebe-main-integration-01` | Diana 2456 passed / 57 skips per Python; Core 937 / 17 per Python; combined Hebe 3043 / 277 on 3.10 and 3045 / 275 on 3.13; two fresh six-wheel installation/provenance gates and pip checks passed |
+| Containers and applications / Core plus consumers | Existing rootless Docker/Pi/math records; measurement 36; CLI/GUI records; final CLI history 23 | Required scoped resource/lifecycle checks executed; application contracts passed; no browser-rendering or unselected simulator campaign is inferred |
+| Actual main verification / Diana and Hebe | PRs 144 and 75; `main-delivery.json` | Main integrations verified against tested trees; Diana 36 and Hebe 11 post-merge cases passed without skips; merged invalid branches cleaned |
+| Downstream CUDA handoff / Hebe | Published A100 training and numerical reports linked below | Tiny SFT/GRPO and 27B SFT passed; original-budget 27B GRPO executed both rounds, passed numerical gates, exported/reloaded and cleaned owned resources |
+
+The full Diana matrices retain their candidate-06 Core provider. The final Core
+delta only moves workspace staging/backup; Core full suites and affected Apollo
+consumers were rerun. Final installed Linux, standalone, native and analysis
+paths use Core 5669e39 / Diana b4bb38f. Source suites, installed selections,
+historical captures and CUDA profiles keep their actual scope; counts overlap.
+All skips retain their recorded external-runtime, asset or platform disposition.
+
+### Completed GRPO execution and downstream learning status
+
+The published [A100 training report](https://github.com/tmlr-group/AlphaHebe/blob/3b4daee53eb0a6a87b14a1e545de9f519d25ad69/docs/validation/refactor/a100-training.md)
+and [final installed-wheel result](https://github.com/tmlr-group/AlphaHebe/blob/3b4daee53eb0a6a87b14a1e545de9f519d25ad69/docs/validation/refactor/a100-grpo-numerics.md#final-installed-wheel-result)
+record both original-budget rounds. Maximum likelihood errors are
+0.000014692545 and 0.000015422702, below the unchanged 0.05 threshold. All original
+trajectories remain; exact-match rescoring and independent advantage checks agree.
+The candidate changes 496 merged target weights; 578 non-target weights match
+the base. Fresh FP32 candidate/baseline loads have finite logits. The run and
+reload fit the 1650/1800-second limits; 22 recorded process identities are absent
+and both GPUs return to 1 MiB and zero utilization.
+
+**Hebe's learning qualification remains failed:** round two has zero within-group
+reward variance, zero advantages and zero gradient. Its optimizer-state weight
+changes do not establish a second effective learning round. This outcome remains
+tracked under [Hebe issue 72](https://github.com/tmlr-group/AlphaHebe/issues/72),
+with failed attempts and original trajectories preserved. No reroll, score change
+or weakened numerical threshold is used for this closure.
+
+### Closure disposition
+
+The owner's current closure instruction accepts the Diana architecture,
+evaluation, isolation, evidence and producer/consumer handoff delivered here.
+Hebe owns learning algorithms and their effectiveness gate. Broader Apollo
+simulator/provider campaigns remain under [Apollo issue 655](https://github.com/tmlr-group/AlphaApollo/issues/655);
+optional Codex/native training-stack variants retain their scope under Hebe 72.
+Local Codex namespace/syntax/behavior checks passed 14 cases, with one explicit
+installation-layout skip. Deferred variants are retained as such, rather than
+marked executed. This closes the accepted Diana scope and leaves the independent
+Apollo/Hebe acceptance issues under their owners.
+
+## Historical execution checkpoints
+
 ## Scope and candidate
 
 The owner authorized A800 (`gpu002`, confirmed not to be DAAI) as the acceptance
