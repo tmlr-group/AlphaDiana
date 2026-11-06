@@ -266,7 +266,7 @@ class NativePythonRunner:
         for path in sorted(sites[0].glob("*.pth")):
             for line in path.read_text().splitlines():
                 if line.startswith("/"):
-                    dependency = Path(line).resolve(strict=True)
+                    dependency = Path(line).resolve()
                     if dependency.name != "site-packages" or not dependency.is_dir():
                         # Source/editable paths are deliberately not runtime grants.
                         continue

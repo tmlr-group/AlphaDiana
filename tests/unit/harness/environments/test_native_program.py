@@ -46,6 +46,25 @@ def test_public_api_exports_the_single_runtime_implementation():
         assert getattr(native_runtime, name) is getattr(program, name)
 
 
+def test_missing_pth_directory_is_ignored_without_granting_source_paths(tmp_path):
+    environment = tmp_path / "environment"
+    executable = environment / "bin/python"
+    executable.parent.mkdir(parents=True)
+    executable.symlink_to(Path(sys.executable).resolve())
+    site = environment / "lib/python-test/site-packages"
+    site.mkdir(parents=True)
+    missing = tmp_path / "removed-runtime/site-packages"
+    source = tmp_path / "checkout"
+    source.mkdir()
+    (site / "old-layout.pth").write_text(f"{missing}\n{source}\n")
+
+    runner = NativePythonRunner(NativeProgramConfig(str(executable)))
+    try:
+        assert runner.site_packages == [site]
+    finally:
+        runner.close()
+
+
 def test_owned_process_mechanisms_are_core_functions_with_diana_contracts(tmp_path):
     from alphacore import process as core
     from alphadiana.harness.native_program import program

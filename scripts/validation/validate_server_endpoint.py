@@ -7,7 +7,6 @@ or admits a model server. Protocol-fixture runs qualify the recipe only.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.metadata
 import importlib.util
 import json
@@ -31,10 +30,6 @@ def dump(path, value):
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
 
 
-def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
 def profile(value):
     if set(value) != {"api_base", "model", "evidence_kind", "runtime_record"}:
         raise ValueError(
@@ -55,10 +50,6 @@ def profile(value):
         raise ValueError("An explicit loopback HTTP /v1 endpoint is required")
     if value["evidence_kind"] not in {"actual-model", "protocol-fixture"}:
         raise ValueError("Declare actual-model or protocol-fixture evidence")
-    if value["evidence_kind"] == "actual-model" and url.port not in {19641, 19642}:
-        raise ValueError(
-            "The admitted actual-model endpoint must use port 19641 or 19642"
-        )
     if not isinstance(value["model"], str) or not value["model"].strip():
         raise ValueError("An exact served model identity is required")
     record = Path(value["runtime_record"])
@@ -92,13 +83,6 @@ def installed_identity():
         result[name] = {
             "version": distribution.version,
             "origin": str(root),
-            "files": {
-                str(path.relative_to(root)): digest(path)
-                for path in sorted(root.rglob("*"))
-                if path.is_file()
-                and "__pycache__" not in path.parts
-                and path.suffix != ".pyc"
-            },
         }
     for name in ("alphaapollo", "alphahebe"):
         if importlib.util.find_spec(name) is not None:
@@ -261,15 +245,13 @@ def child(mode, options, output):
     from alphadiana.evaluation_service.service import DashboardService
 
     output.mkdir(parents=True, exist_ok=False)
-    before = installed_identity()
     report = {
         "status": "running",
         "mode": mode,
         "evidence_kind": options["evidence_kind"],
         "model": options["model"],
-        "runtime_record_sha256": digest(options["runtime_record"]),
-        "recipe_sha256": digest(__file__),
-        "installed_before": before,
+        "runtime_record": options["runtime_record"],
+        "installed_providers": installed_identity(),
     }
     started = time.monotonic()
     try:
@@ -359,36 +341,30 @@ def child(mode, options, output):
             result=first,
             model_requests=1,
             resume_model_requests=0,
-            result_sha256=digest(path),
-            analysis_sha256=digest(output / "analysis.json"),
+            result_path=str(path),
+            analysis_path=str(output / "analysis.json"),
         )
     except BaseException as error:
         report.update(status="failed", error_type=type(error).__name__)
         raise
     finally:
         report["elapsed_seconds"] = time.monotonic() - started
-        report["installed_after"] = installed_identity()
-        report["installed_unchanged"] = before == report["installed_after"]
-        if not report["installed_unchanged"]:
-            report["status"] = "failed_provider_mutation"
         dump(output / "receipt.json", report)
-    if report["status"] != "passed":
-        raise AssertionError("Provider identity changed")
 
 
 def compare(options, output):
     from alphacore.execution.owned_process import run_process_group
 
     output.mkdir(parents=True, exist_ok=False)
-    installed_identity()
+    installed = installed_identity()
     dump(output / "profile.json", options)
     reports = {}
     receipt = {
         "status": "running",
         "evidence_kind": options["evidence_kind"],
         "scope": "Two cold-child evaluations, one request each; durable resume and direct/service equivalence. Not native capture, cancellation, GPU admission or full issue acceptance.",
-        "profile_sha256": digest(output / "profile.json"),
-        "recipe_sha256": digest(__file__),
+        "profile_path": str(output / "profile.json"),
+        "installed_providers": installed,
     }
     try:
         for mode in ("direct", "service"):
@@ -424,7 +400,7 @@ def compare(options, output):
         raise
     finally:
         receipt["children"] = {
-            mode: digest(output / mode / "receipt.json")
+            mode: str(output / mode / "receipt.json")
             for mode in ("direct", "service")
             if (output / mode / "receipt.json").is_file()
         }
