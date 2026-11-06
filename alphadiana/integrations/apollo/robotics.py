@@ -8,12 +8,14 @@ planner's answer nor a cached scalar score can establish simulator success.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import math
 import os
 import re
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 from alphadiana.harness._native.process import run_native
@@ -115,6 +117,10 @@ def verified_episode(task, root: Path):
 
 
 def validate_config(config: dict) -> None:
+    try:
+        importlib.import_module("psutil")
+    except ImportError as exc:
+        raise ValueError("apollo_robotics requires alphadiana[native-process]") from exc
     if not isinstance(config, dict) or set(config) != {
         "python_executable",
         "config_paths",
@@ -236,6 +242,11 @@ class ApolloRoboticsAgent(Agent):
                 "artifact_root": str(artifact_root),
             },
         )
+        environment = dict(os.environ)
+        environment["ALPHADIANA_PROCESS_INVOCATION"] = uuid.uuid4().hex
+        response.metadata["process_invocation"] = environment[
+            "ALPHADIANA_PROCESS_INVOCATION"
+        ]
         started = time.monotonic()
         try:
             run_native(
@@ -247,7 +258,7 @@ class ApolloRoboticsAgent(Agent):
                     str(request_path),
                 ],
                 cwd=directory,
-                env=dict(os.environ),
+                env=environment,
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
             )
