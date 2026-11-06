@@ -54,7 +54,13 @@ class EpisodeRecord:
 
 
 def _identity(stream: dict) -> dict:
-    return {key: stream.get(key) for key in ("benchmark", "suite", "task_name", "seed")}
+    identity = {
+        key: stream.get(key) for key in ("benchmark", "suite", "task_name", "seed")
+    }
+    for key in ("initial_state_start", "extra_episode_steps"):
+        if key in stream:
+            identity[key] = stream[key]
+    return identity
 
 
 def _episode_result(stream: dict, index: int) -> dict:

@@ -106,14 +106,33 @@ class LiberoProBenchmark(Benchmark):
         task_indices: upstream task indices 0-9 within each cell (default: all)
         episodes: episodes per task, run in order from 0 (default: 1, at most 50)
         seed: simulator seed (default: 7)
+        initial_state_start: first state of the contiguous stream (default: 0)
+        extra_episode_steps: policy steps added to the native horizon (default: 0)
     """
 
     name = "liberopro"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         seed, episodes = _stream_settings(
-            config, {"suites", "task_indices"}, LIBEROPRO_EPISODES_PER_TASK
+            config,
+            {"suites", "task_indices", "initial_state_start", "extra_episode_steps"},
+            LIBEROPRO_EPISODES_PER_TASK,
         )
+        initial_state_start = config.get("initial_state_start", 0)
+        if (
+            type(initial_state_start) is not int
+            or initial_state_start < 0
+            or initial_state_start + episodes > LIBEROPRO_EPISODES_PER_TASK
+        ):
+            raise ValueError(
+                "benchmark.config.initial_state_start must select consecutive "
+                "initial states within 0..49"
+            )
+        extra_steps = config.get("extra_episode_steps", 0)
+        if type(extra_steps) is not int or extra_steps < 0:
+            raise ValueError(
+                "benchmark.config.extra_episode_steps must be a nonnegative integer"
+            )
         suites = _selection(config, "suites", LIBEROPRO_SUITES)
         indices = _selection(config, "task_indices", tuple(range(10)))
         # The worker refuses a runtime whose task files differ from these.
@@ -129,13 +148,19 @@ class LiberoProBenchmark(Benchmark):
             stream = {
                 "benchmark": self.name,
                 **row,
-                "horizon": LIBEROPRO_HORIZONS[base],
+                "horizon": LIBEROPRO_HORIZONS[base] + extra_steps,
                 "seed": seed,
                 "asset_sha256": assets[row["suite"], row["task_index"]],
             }
             stream_id = (
                 f"liberopro-{row['suite']}-task-{row['task_index']:03d}-seed-{seed}"
             )
+            if initial_state_start:
+                stream["initial_state_start"] = initial_state_start
+                stream_id += f"-initial-{initial_state_start:03d}"
+            if extra_steps:
+                stream["extra_episode_steps"] = extra_steps
+                stream_id += f"-horizon-{stream['horizon']}"
             # Not the policy prompt: perturbed BDDL language can differ from the
             # task name, so the worker reads it at reset.
             problem = (

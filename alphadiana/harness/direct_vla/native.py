@@ -257,13 +257,16 @@ class LiberoTaskStream:
         return _libero_task_files(self.task["task_obj"])
 
     def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
-        """Reset to initial state ``index`` on the same environment, then settle.
+        """Reset to the explicitly selected initial state, then settle.
 
         A state that is already successful, or a settling step that terminates
         or succeeds, invalidates only this episode: the next one resets anyway.
         """
         task = self._resolve_task() if self.task is None else self.task
-        self.task = {**task, "episode_idx": index}
+        self.task = {
+            **task,
+            "episode_idx": self.stream.get("initial_state_start", 0) + index,
+        }
         asyncio.run(self.benchmark.start_episode(self.task))
         if self._success():
             raise InvalidEpisode("LIBERO-Pro initial state is already successful")

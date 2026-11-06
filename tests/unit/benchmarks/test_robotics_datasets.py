@@ -242,3 +242,44 @@ print(json.dumps([len(LiberoProBenchmark().load_tasks({})), len(RoboCasaBenchmar
         [sys.executable, "-c", code], text=True, capture_output=True, check=True
     )
     assert json.loads(result.stdout) == [160, 50]
+
+
+def test_libero_explicit_initial_state_and_extended_budget_keep_stream_identity():
+    benchmark = LiberoProBenchmark()
+    base = {"suites": ["libero_spatial_task"], "task_indices": [7], "seed": 2}
+    original = benchmark.load_tasks(base)[0]
+    configured = benchmark.load_tasks(
+        {**base, "initial_state_start": 2, "extra_episode_steps": 1000}
+    )[0]
+    episode = configured.metadata["robotics"]
+    assert episode["horizon"] == 1220
+    assert episode["initial_state_start"] == 2
+    assert episode["episode_index"] == 0
+    assert episode["seed"] == 2
+    assert configured.task_id != original.task_id
+    assert "initial_state_start" not in original.metadata["robotics"]
+    assert original.metadata["robotics"]["horizon"] == 220
+    assert (
+        benchmark.load_tasks(
+            {**base, "initial_state_start": 0, "extra_episode_steps": 0}
+        )[0]
+        == original
+    )
+
+
+@pytest.mark.parametrize(
+    "config,match",
+    [
+        ({"initial_state_start": True}, "initial_state_start"),
+        ({"initial_state_start": -1}, "initial_state_start"),
+        ({"initial_state_start": 50}, "initial_state_start"),
+        ({"initial_state_start": 49, "episodes": 2}, "initial_state_start"),
+        ({"initial_state_start": 1.5}, "initial_state_start"),
+        ({"extra_episode_steps": True}, "extra_episode_steps"),
+        ({"extra_episode_steps": -1}, "extra_episode_steps"),
+        ({"extra_episode_steps": "1000"}, "extra_episode_steps"),
+    ],
+)
+def test_libero_explicit_protocol_rejects_invalid_values(config, match):
+    with pytest.raises(ValueError, match=match):
+        LiberoProBenchmark().load_tasks(config)
