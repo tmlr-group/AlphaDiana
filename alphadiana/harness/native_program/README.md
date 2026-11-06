@@ -42,6 +42,13 @@ and hashes the interpreter, worker, controller, and JSON parser; Linux identity
 also binds the launcher, guard, bubblewrap, kernel, and machine. Diana's new
 schema namespace does not identify earlier Hebe records as equivalent.
 
+An instance binds this admission record once. It owns the worker bytes used by
+every session and the guard built from a private copy of the admitted C source.
+Reading `identity` returns an independent record without rescanning software.
+EvoX preflights each runner at setup; every candidate session still establishes
+the sandbox and completes the worker bootstrap before candidate import. Install
+or runtime updates require a new runner rather than an identity lookup.
+
 An execution owner that can outlive its controller should provide an absolute
 private `control_root`, and call `cleanup_native_processes(control_root)` after
 outer timeout/failure. Cleanup validates ownership, mode, schema, PID, and

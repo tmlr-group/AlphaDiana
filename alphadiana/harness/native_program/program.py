@@ -10,6 +10,7 @@ Numeric thread environment settings are requests to libraries, not a CPU-core al
 
 from __future__ import annotations
 
+import copy
 import errno
 import hashlib
 import json
@@ -28,7 +29,6 @@ from functools import partial
 from pathlib import Path
 
 import psutil
-
 from alphacore import process as owned_process
 from alphacore.identity import component_identity as core_identity
 
@@ -266,7 +266,7 @@ class NativePythonRunner:
         for path in sorted(sites[0].glob("*.pth")):
             for line in path.read_text().splitlines():
                 if line.startswith("/"):
-                    dependency = Path(line).resolve(strict=True)
+                    dependency = Path(line).resolve()
                     if dependency.name != "site-packages" or not dependency.is_dir():
                         # Source/editable paths are deliberately not runtime grants.
                         continue
@@ -285,18 +285,15 @@ class NativePythonRunner:
                 "Native process registry cannot be candidate-readable software"
             )
 
-    @property
-    def identity(self):
-        return {
+        self._worker = Path(__file__).with_name("_worker.py").read_bytes()
+        self._identity = {
             "schema": "alphadiana.native-python.v1",
             "core_component": core_identity(),
             **asdict(self.config),
             "python_resolved": str(self.python),
             "software_roots": [str(path) for path in self.software_roots],
             "python_sha256": hashlib.sha256(self.python.read_bytes()).hexdigest(),
-            "worker_sha256": hashlib.sha256(
-                Path(__file__).with_name("_worker.py").read_bytes()
-            ).hexdigest(),
+            "worker_sha256": hashlib.sha256(self._worker).hexdigest(),
             "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "json_protocol_sha256": hashlib.sha256(
                 Path(_json.__file__).read_bytes()
@@ -311,6 +308,11 @@ class NativePythonRunner:
             "output_protocol": "bounded-untrusted-json-lines",
             "controller_cleanup": "private-pid-creation-registry-before-import-bootstrap-v1",
         }
+
+    @property
+    def identity(self):
+        """Return this owner's admission record without rescanning software."""
+        return copy.deepcopy(self._identity)
 
     def preflight(self):
         with tempfile.TemporaryDirectory(
@@ -446,9 +448,7 @@ class NativeProgramSession:
             (self.scratch / "candidate.py").write_text(source)
             for name, content in helper_sources.items():
                 (self.scratch / name).write_text(content)
-            (self.scratch / "worker.py").write_bytes(
-                Path(__file__).with_name("_worker.py").read_bytes()
-            )
+            (self.scratch / "worker.py").write_bytes(runner._worker)
             (self.scratch / "sandbox.sb").write_text(
                 _profile(runner.python, runner.software_roots, self.scratch)
             )

@@ -804,7 +804,7 @@ def test_task_preflight_and_direct_score_check_candidate_runtime_dependencies(
         scorer.validate_task(task)
         result = scorer.score(task, response)
         assert result.metadata["dependency_versions"] == {"candidate_package": "2.3"}
-        assert calls == ["distributions", "distributions", "runtime", "candidate"]
+        assert calls == ["distributions", "distributions", "candidate"]
     else:
         with pytest.raises(ValueError):
             scorer.validate_task(task)

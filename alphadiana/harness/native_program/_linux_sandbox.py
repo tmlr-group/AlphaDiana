@@ -91,6 +91,9 @@ class LinuxSandbox:
         self._closed = False
         self._library = Path(self._temporary.name) / "restrict.so"
         try:
+            source = _SOURCE.read_bytes()
+            admitted_source = Path(self._temporary.name) / "restrict.c"
+            admitted_source.write_bytes(source)
             compiled = subprocess.run(
                 [
                     compiler,
@@ -104,7 +107,7 @@ class LinuxSandbox:
                     "-Wl,--build-id=none",
                     "-o",
                     str(self._library),
-                    str(_SOURCE),
+                    str(admitted_source),
                     "-ldl",
                 ],
                 stdin=subprocess.DEVNULL,
@@ -134,7 +137,7 @@ class LinuxSandbox:
                 "bwrap_version": version.stdout.decode(
                     "utf-8", errors="replace"
                 ).strip()[:200],
-                "constructor_source_sha256": _digest(_SOURCE),
+                "constructor_source_sha256": hashlib.sha256(source).hexdigest(),
                 "launcher_sha256": _digest(Path(__file__)),
                 "constructor_sha256": _digest(self._library),
                 "machine": platform.machine(),
@@ -148,15 +151,6 @@ class LinuxSandbox:
     def identity(self):
         if self._closed:
             raise RuntimeError("Linux sandbox is closed")
-        if (
-            _digest(self._library) != self._identity["constructor_sha256"]
-            or _digest(self._bwrap) != self._identity["bwrap_sha256"]
-            or _digest(_SOURCE) != self._identity["constructor_source_sha256"]
-            or _digest(Path(__file__)) != self._identity["launcher_sha256"]
-        ):
-            raise RuntimeError(
-                "Linux sandbox implementation changed after identity binding"
-            )
         return dict(self._identity)
 
     def close(self):

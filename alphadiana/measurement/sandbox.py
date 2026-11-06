@@ -2,8 +2,8 @@
 
 This module is deliberately independent from the Pi orchestration.  It can be
 used directly by a runtime or through :class:`ToolServer`.  Every invocation
-creates and removes a rootless Podman container.  The only bind mount is this
-trusted entrypoint, and the container always uses ``--network none``.
+creates and removes a rootless Podman container. The sandbox owns its trusted
+entrypoint source, mounts no host files, and always uses ``--network none``.
 """
 
 from __future__ import annotations
@@ -219,6 +219,7 @@ class PythonSandbox:
         memory: str = "256m",
         pids_limit: int = 128,
         deadline: float | None = None,
+        worker_source: str | None = None,
     ) -> None:
         import re
 
@@ -248,6 +249,12 @@ class PythonSandbox:
         self.memory = memory
         self.pids_limit = pids_limit
         self.deadline = None if deadline is None else float(deadline)
+        self._worker_source = (
+            Path(__file__).with_name("restricted_python.py").read_text()
+            if worker_source is None else worker_source
+        )
+        if not isinstance(self._worker_source, str) or not self._worker_source.strip():
+            raise ValueError("worker_source must be nonempty trusted Python source")
         self._context = _stable_context(request_payload)
         self._records: list[ToolRecord] = []
         self._record_lock = threading.Lock()
@@ -343,7 +350,6 @@ class PythonSandbox:
     ) -> dict[str, object]:
         cli = PodmanCLI(default_timeout=timeout)
         name = f"alphahebe-python-{secrets.token_hex(12)}"
-        script = Path(__file__).with_name("restricted_python.py").resolve()
         payload = json.dumps(
             {"code": code, "context": self._context},
             ensure_ascii=False,
@@ -367,11 +373,11 @@ class PythonSandbox:
                 container = cli.create(
                     self.image,
                     name=name,
-                    command=["/opt/runtime/bin/python", "/tool.py"],
+                    command=["/opt/runtime/bin/python", "-c", self._worker_source],
                     user="1000:1000",
                     workdir="/work",
                     network="none",
-                    volumes=[f"{script}:/tool.py:ro"],
+                    volumes=[],
                     env={
                         "HOME": "/tmp/home",
                         "PYTHONDONTWRITEBYTECODE": "1",
