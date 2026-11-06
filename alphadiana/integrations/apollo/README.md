@@ -34,7 +34,10 @@ steps, ten predicted actions and five replan steps. Planner identity, tools,
 compaction and model-serving settings remain explicit recipe/runtime inputs.
 
 Diana launches an owned subprocess using its existing native-process lifecycle;
-the explicit deadline includes configuration, execution and cleanup. This is
+the explicit deadline covers configuration and execution, followed by bounded
+process-group cleanup. An invocation marker also reclaims same-user detached
+descendants on supported native-process hosts; install `alphadiana[native-process]`.
+This is
 process ownership, not a filesystem sandbox. Worker errors and timeouts retain
 partial artifacts and cannot become native scored zeros. Scoring and offline
 rescoring reopen Apollo's validated plan and episode evidence, including their

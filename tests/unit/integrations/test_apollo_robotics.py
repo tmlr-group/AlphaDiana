@@ -160,6 +160,8 @@ def test_valid_native_failure_is_retained_and_can_be_rescored(paired, monkeypatc
     assert response.answer is False
     assert response.token_usage == {"prompt_tokens": 9, "completion_tokens": 2}
     assert seen[0][0][1] == "-I" and seen[0][1]["timeout"] == 3
+    marker = seen[0][1]["env"]["ALPHADIANA_PROCESS_INVOCATION"]
+    assert len(marker) == 32 and response.metadata["process_invocation"] == marker
     assert "evaluator-private-answer" not in json.dumps(seen[0][2])
     scorer = adapter.ApolloRoboticsScorer()
     assert scorer.score(task, response).score == 0
