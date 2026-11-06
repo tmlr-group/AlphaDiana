@@ -46,6 +46,25 @@ def test_public_api_exports_the_single_runtime_implementation():
         assert getattr(native_runtime, name) is getattr(program, name)
 
 
+def test_missing_pth_directory_is_ignored_without_granting_source_paths(tmp_path):
+    environment = tmp_path / "environment"
+    executable = environment / "bin/python"
+    executable.parent.mkdir(parents=True)
+    executable.symlink_to(Path(sys.executable).resolve())
+    site = environment / "lib/python-test/site-packages"
+    site.mkdir(parents=True)
+    missing = tmp_path / "removed-runtime/site-packages"
+    source = tmp_path / "checkout"
+    source.mkdir()
+    (site / "old-layout.pth").write_text(f"{missing}\n{source}\n")
+
+    runner = NativePythonRunner(NativeProgramConfig(str(executable)))
+    try:
+        assert runner.site_packages == [site]
+    finally:
+        runner.close()
+
+
 def test_owned_process_mechanisms_are_core_functions_with_diana_contracts(tmp_path):
     from alphacore import process as core
     from alphadiana.harness.native_program import program
@@ -715,6 +734,27 @@ def test_identity_does_not_claim_kernel_scratch_quota(runner):
     )
     assert identity["scratch_enforcement"].startswith("reactive-")
     assert identity["scratch_enforcement"].endswith("no-kernel-quota")
+
+
+def test_bound_identity_and_worker_are_owned_without_repeated_code_reads(runner, monkeypatch):
+    from alphadiana.harness.native_program import program
+    from alphadiana.harness.native_program import _linux_sandbox
+
+    original = runner.identity
+    worker = runner._worker
+
+    def unexpected(*args):
+        pytest.fail("a bound runner must not rescan software at identity or launch")
+
+    monkeypatch.setattr(program, "core_identity", unexpected)
+    monkeypatch.setattr(Path, "read_bytes", unexpected)
+    monkeypatch.setattr(_linux_sandbox, "_digest", unexpected)
+    returned = runner.identity
+    returned["core_component"]["changed"] = True
+    assert runner.identity == original
+    assert runner._worker is worker
+    with runner.start("def solve(): return 7") as session:
+        assert session.call({"function": "solve"}).value == 7
 
 
 def test_giant_keyerror_retains_exception_type_message_ends_and_locations(runner):

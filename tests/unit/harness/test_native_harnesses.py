@@ -1,6 +1,7 @@
 """Native harness contracts; real container checks are in test_native_runtime.py."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -50,6 +51,40 @@ def test_candidate_digest_and_symlinks(tmp_path):
     source.symlink_to("/etc/passwd")
     with pytest.raises(ValueError, match="symlinks"):
         native.tree_digest(tmp_path)
+
+
+def test_candidate_mount_uses_owned_admission_after_source_changes(tmp_path, monkeypatch):
+    source = tmp_path / "plugin.ts"
+    source.write_text("original candidate")
+    observed = []
+
+    class Runtime:
+        rootless = lambda self: True
+        image_exists = lambda self, image: True
+        host_loopback_network = lambda self, **kwargs: "none"
+        stop = lambda *args, **kwargs: None
+        rm = lambda *args, **kwargs: None
+
+        def create(self, image, **kwargs):
+            mount, = [v for v in kwargs["volumes"] if v.endswith(":/candidate:ro")]
+            observed.append((Path(mount.removesuffix(":/candidate:ro")) / "plugin.ts").read_text())
+
+        def start_attached(self, *args, **kwargs):
+            return SimpleNamespace(stdout=json.dumps({"answer": "done", "finish_reason": "completed"}))
+
+    monkeypatch.setattr(native, "PodmanCLI", Runtime)
+    agent = PiAgent()
+    agent.setup({**CONFIG, "candidate_root": str(tmp_path), "candidate_entry": "plugin.ts", "candidate_digest": native.tree_digest(tmp_path)})
+    admitted = Path(agent.config["candidate_root"])
+    try:
+        source.write_text("changed external candidate")
+        monkeypatch.setattr("alphadiana.harness._native.configuration.tree_digest", lambda *args: pytest.fail("solve must not rehash candidate code"))
+        for _ in range(2):
+            agent.solve(BenchmarkTask("task", "question", "answer"))
+        assert observed == ["original candidate"] * 2
+    finally:
+        agent.teardown()
+    assert not admitted.exists()
 
 
 def test_context_window_does_not_impose_fixed_output_headroom():

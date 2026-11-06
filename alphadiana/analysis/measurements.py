@@ -48,7 +48,7 @@ def openclaw_session_usage(source: Artifacts, record: dict) -> MeasuredUsage | N
     rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
     evidence = {
         "source": "openclaw_session",
-        "path": str(path),
+        "path": str(source.provenance_path(path)),
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
     if not rows or rows[0].get("type") != "session" or rows[0].get("version") != 3:
@@ -135,7 +135,7 @@ def opencode_event_usage(source: Artifacts, record: dict) -> MeasuredUsage | Non
     evidence = {
         "source": "opencode_output",
         "artifact_key": key,
-        "path": str(path),
+        "path": str(source.provenance_path(path)),
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
     prompt = source.file(record, "prompt_text")
@@ -509,7 +509,7 @@ class EntropyAnalysis:
                     continue
                 counts["sources"].append(
                     {
-                        "path": str(path),
+                        "path": str(source.provenance_path(path)),
                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                     }
                 )
@@ -676,7 +676,7 @@ class RequestEntropy:
                     continue
                 counts["sources"].append(
                     {
-                        "path": str(path),
+                        "path": str(source.provenance_path(path)),
                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                     }
                 )
