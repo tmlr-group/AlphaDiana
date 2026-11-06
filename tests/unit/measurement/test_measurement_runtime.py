@@ -47,8 +47,11 @@ def test_direct_dispatch_uses_admitted_worker_without_source_rescans(tmp_path, m
 
         monkeypatch.setattr(Path, "read_bytes", guarded_bytes)
         monkeypatch.setattr(Path, "read_text", guarded_text)
-        response = judge._direct(request(), 10)
-        assert response.answer == GOOD
+        result = judge.judge(
+            request(), execution_id=uuid.uuid4().hex, output_dir=tmp_path / "owned-worker"
+        )
+        assert result.valid, result.error
+        assert result.verdict == "correct"
         assert len(calls) == 1
 
 
