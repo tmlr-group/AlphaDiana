@@ -736,6 +736,27 @@ def test_identity_does_not_claim_kernel_scratch_quota(runner):
     assert identity["scratch_enforcement"].endswith("no-kernel-quota")
 
 
+def test_bound_identity_and_worker_are_owned_without_repeated_code_reads(runner, monkeypatch):
+    from alphadiana.harness.native_program import program
+    from alphadiana.harness.native_program import _linux_sandbox
+
+    original = runner.identity
+    worker = runner._worker
+
+    def unexpected(*args):
+        pytest.fail("a bound runner must not rescan software at identity or launch")
+
+    monkeypatch.setattr(program, "core_identity", unexpected)
+    monkeypatch.setattr(Path, "read_bytes", unexpected)
+    monkeypatch.setattr(_linux_sandbox, "_digest", unexpected)
+    returned = runner.identity
+    returned["core_component"]["changed"] = True
+    assert runner.identity == original
+    assert runner._worker is worker
+    with runner.start("def solve(): return 7") as session:
+        assert session.call({"function": "solve"}).value == 7
+
+
 def test_giant_keyerror_retains_exception_type_message_ends_and_locations(runner):
     source = """
 def run():

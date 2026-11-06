@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import io
-import json
 import os
 import pickle
 import platform
@@ -188,8 +187,6 @@ def generate_owned_split_manifests(
         repeated_source_report = verify_sources(cache_root, scope="split-generation")
         if repeated_source_report.digest != source_report.digest:
             raise RuntimeError("split-generation sources changed during the owned run")
-        if _environment_digest() != environment_digest:
-            raise RuntimeError("owned split runner environment changed during generation")
         receipt = PerturbHDSplitGenerationReceipt(
             status="passed",
             generator_revision="cell-gears==0.1.2",
@@ -265,24 +262,33 @@ def _environment_digest() -> str:
         "python": platform.python_version(),
     }
     expected_runtime = {
-        key: SPLIT_ENVIRONMENT_IDENTITY[key] for key in ("platform", "machine", "python")
+        key: SPLIT_ENVIRONMENT_IDENTITY[key]
+        for key in ("platform", "machine", "python")
     }
     if observed_runtime != expected_runtime:
-        raise RuntimeError("owned split runner environment does not match the reviewed identity")
+        raise RuntimeError(
+            "owned split runner environment does not match the reviewed identity"
+        )
     try:
         packages = tuple(
-            (name, installed.version, _distribution_tree_digest(name))
-            for name, _expected_version, _expected_digest in SPLIT_ENVIRONMENT_IDENTITY["packages"]
+            (name, installed.version)
+            for name, _expected_version in SPLIT_ENVIRONMENT_IDENTITY["packages"]
             for installed in (distribution(name),)
         )
     except PackageNotFoundError as exc:
         raise RuntimeError(
             "owned split runner environment does not match the reviewed identity"
         ) from exc
-    observed = {**observed_runtime, "packages": packages}
+    observed = {
+        **observed_runtime,
+        "profile": SPLIT_ENVIRONMENT_IDENTITY["profile"],
+        "packages": packages,
+    }
     if observed != SPLIT_ENVIRONMENT_IDENTITY:
-        raise RuntimeError("owned split runner environment does not match the reviewed identity")
-    _verify_distribution_imports(name for name, _version, _digest in packages)
+        raise RuntimeError(
+            "owned split runner environment does not match the reviewed identity"
+        )
+    _verify_distribution_imports(name for name, _version in packages)
     digest = canonical_digest(observed)
     if digest != SPLIT_ENVIRONMENT_DIGEST:
         raise RuntimeError("owned split runner environment digest is inconsistent")
@@ -290,36 +296,17 @@ def _environment_digest() -> str:
 
 
 def _verify_distribution_imports(names) -> None:
+    """Admit each selected module from its installed package without a tree scan."""
     for name in names:
         installed = distribution(name)
-        allowed_files = {
-            Path(installed.locate_file(item)).resolve()
-            for item in installed.files or ()
-            if Path(installed.locate_file(item)).is_file()
-        }
+        package = _IMPORT_BY_DISTRIBUTION[name].split(".")[0]
+        root = Path(installed.locate_file(package)).resolve()
         module = importlib.import_module(_IMPORT_BY_DISTRIBUTION[name])
         module_file = getattr(module, "__file__", None)
-        if module_file is None or Path(module_file).resolve() not in allowed_files:
-            raise RuntimeError("owned split runner imported code outside the reviewed environment")
-
-
-def _distribution_tree_digest(name: str) -> str:
-    installed = distribution(name)
-    rows: list[tuple[str, int, str]] = []
-    for item in sorted(installed.files or (), key=str):
-        relative_path = str(item)
-        if relative_path.endswith((".pyc", ".pyo")) or "/__pycache__/" in relative_path:
-            continue
-        path = Path(installed.locate_file(item))
-        if not path.is_file():
-            continue
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            while chunk := handle.read(1024 * 1024):
-                digest.update(chunk)
-        rows.append((relative_path, path.stat().st_size, digest.hexdigest()))
-    payload = json.dumps(rows, separators=(",", ":"), sort_keys=True).encode()
-    return hashlib.sha256(payload).hexdigest()
+        if module_file is None or not Path(module_file).resolve().is_relative_to(root):
+            raise RuntimeError(
+                "owned split runner imported code outside the reviewed environment"
+            )
 
 
 def _load_gears_resources(

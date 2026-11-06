@@ -27,6 +27,31 @@ GOOD = json.dumps({"verdict": "correct", "rationale": "Computed four", "evidence
 _MISSING = object()
 
 
+def test_direct_dispatch_uses_admitted_worker_without_source_rescans(tmp_path, monkeypatch):
+    import alphadiana.measurement.runtime as runtime
+
+    with model_server() as (endpoint, calls):
+        judge = MeasurementJudge(MeasurementConfig(model="fixture", api_base=endpoint, image=FAKE_IMAGE), arm="direct")
+        root = Path(runtime.__file__).parent
+        read_bytes, read_text = Path.read_bytes, Path.read_text
+
+        def guarded_bytes(path, *args, **kwargs):
+            if path.parent == root and path.suffix in {".py", ".ts"}:
+                pytest.fail("dispatch must use owned code resources")
+            return read_bytes(path, *args, **kwargs)
+
+        def guarded_text(path, *args, **kwargs):
+            if path.parent == root and path.suffix in {".py", ".ts"}:
+                pytest.fail("dispatch must use owned code resources")
+            return read_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_bytes", guarded_bytes)
+        monkeypatch.setattr(Path, "read_text", guarded_text)
+        response = judge._direct(request(), 10)
+        assert response.answer == GOOD
+        assert len(calls) == 1
+
+
 @contextmanager
 def model_server(
     *,

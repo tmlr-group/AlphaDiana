@@ -134,8 +134,8 @@ def canonical_digest(value: object) -> str:
     return f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
 
-SPLIT_RUNNER_REVISION = "sha256:5866bfa7efa7251ea25210c8a037f9d625a74c4d688e2d59989fd074a6cd276b"
-SPLIT_ENVIRONMENT_IDENTITY = {
+LEGACY_SPLIT_RUNNER_REVISION = "sha256:5866bfa7efa7251ea25210c8a037f9d625a74c4d688e2d59989fd074a6cd276b"
+LEGACY_SPLIT_ENVIRONMENT_IDENTITY = {
     "platform": "Linux",
     "machine": "x86_64",
     "python": "3.10.12",
@@ -178,7 +178,24 @@ SPLIT_ENVIRONMENT_IDENTITY = {
         ("tqdm", "4.66.5", "ef1841b6fe829bf3ebdf9c10379eea868d87e67d7713c99f47ece452faaae601"),
     ),
 }
+LEGACY_SPLIT_ENVIRONMENT_DIGEST = canonical_digest(LEGACY_SPLIT_ENVIRONMENT_IDENTITY)
+
+# v2 records the qualified runtime and package versions. Distribution metadata
+# and entire installed trees are not execution inputs or stability guards.
+SPLIT_RUNNER_REVISION = "sha256:ca118c1cbf5b26af44eafbb01fa42a0ae0755c85f135cbb04370820f5f53c224"
+SPLIT_ENVIRONMENT_IDENTITY = {
+    **{
+        key: LEGACY_SPLIT_ENVIRONMENT_IDENTITY[key]
+        for key in ("platform", "machine", "python")
+    },
+    "profile": "perturbhd-split-runtime-v2",
+    "packages": tuple(
+        (name, version)
+        for name, version, _digest in LEGACY_SPLIT_ENVIRONMENT_IDENTITY["packages"]
+    ),
+}
 SPLIT_ENVIRONMENT_DIGEST = canonical_digest(SPLIT_ENVIRONMENT_IDENTITY)
+
 
 
 def file_digest(path: Path) -> str:
@@ -477,7 +494,7 @@ class PerturbHDSplitGenerationUnit(BaseModel):
 class PerturbHDSplitGenerationReceipt(BaseModel):
     model_config = StrictModel
 
-    schema_version: Literal[1] = SCHEMA_VERSION
+    schema_version: Literal[1, 2] = 2
     status: Literal["passed"]
     generator_revision: Literal["cell-gears==0.1.2"]
     runner_revision: Digest
@@ -488,16 +505,29 @@ class PerturbHDSplitGenerationReceipt(BaseModel):
 
     @model_validator(mode="after")
     def units_are_complete_and_unique(self) -> PerturbHDSplitGenerationReceipt:
-        expected = {unit_id(dataset, seed) for dataset in DATASET_IDS for seed in range(1, 4)}
+        expected = {
+            unit_id(dataset, seed) for dataset in DATASET_IDS for seed in range(1, 4)
+        }
         observed = tuple(unit.unit_id for unit in self.units)
         if len(observed) != len(set(observed)):
             raise ValueError("split generation receipt contains duplicate units")
         if set(observed) != expected or len(observed) != 12:
-            raise ValueError("split generation receipt must contain exactly twelve units")
-        if self.runner_revision != SPLIT_RUNNER_REVISION:
-            raise ValueError("split generation receipt does not use the owned runner revision")
-        if self.environment_digest != SPLIT_ENVIRONMENT_DIGEST:
-            raise ValueError("split generation receipt does not use the reviewed environment")
+            raise ValueError(
+                "split generation receipt must contain exactly twelve units"
+            )
+        runner_revision, environment_digest = (
+            (LEGACY_SPLIT_RUNNER_REVISION, LEGACY_SPLIT_ENVIRONMENT_DIGEST)
+            if self.schema_version == 1
+            else (SPLIT_RUNNER_REVISION, SPLIT_ENVIRONMENT_DIGEST)
+        )
+        if self.runner_revision != runner_revision:
+            raise ValueError(
+                "split generation receipt does not use the owned runner revision"
+            )
+        if self.environment_digest != environment_digest:
+            raise ValueError(
+                "split generation receipt does not use the reviewed environment"
+            )
         return self
 
     @property

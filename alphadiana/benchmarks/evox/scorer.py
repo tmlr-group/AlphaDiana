@@ -370,6 +370,8 @@ class EvoXNativeScorer(Scorer):
         options = {} if control_root is None else {"control_root": Path(control_root)}
         runner = NativePythonRunner(NativeProgramConfig(**config["native"]), **options)
         try:
+            # Probe isolation once for this owned runner. Each session still
+            # performs its worker bootstrap before importing candidate code.
             actual = runner.preflight()
             if declared is not None and _canonical_bytes(actual) != _canonical_bytes(
                 declared
@@ -409,10 +411,6 @@ class EvoXNativeScorer(Scorer):
             dependency_versions = validate_runtime_dependencies(
                 bound, self.runtime_identity
             )
-            if _canonical_bytes(self.runner.preflight()) != _canonical_bytes(
-                self.runtime_identity
-            ):
-                raise RuntimeError("Native runtime differs from its declared preflight")
             helpers = {
                 name: Path(path).read_text()
                 for name, path in bound["helper_files"].items()

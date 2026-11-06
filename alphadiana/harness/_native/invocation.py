@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 import copy
 import json
 import re
@@ -13,22 +12,42 @@ import uuid
 from pathlib import Path
 
 from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
-from alphadiana.harness._native.process import (
-    run_bridge,
-    validate_process_settings as validate_process_settings,
-)
+
 from alphadiana.harness._native.configuration import (
     AGENTS as AGENTS,
+)
+from alphadiana.harness._native.configuration import (
     FIELDS as FIELDS,
+)
+from alphadiana.harness._native.configuration import (
     IMAGE as IMAGE,
+)
+from alphadiana.harness._native.configuration import (
     PI_THINKING_LEVELS as PI_THINKING_LEVELS,
+)
+from alphadiana.harness._native.configuration import (
     _validate_pi_thinking as _validate_pi_thinking,
+)
+from alphadiana.harness._native.configuration import (
     relative_file as relative_file,
+)
+from alphadiana.harness._native.configuration import (
+    snapshot_candidate,
+)
+from alphadiana.harness._native.configuration import (
     tree_digest as tree_digest,
+)
+from alphadiana.harness._native.configuration import (
     validate_config as validate_config,
 )
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
+)
+from alphadiana.harness._native.process import (
+    run_bridge,
+)
+from alphadiana.harness._native.process import (
+    validate_process_settings as validate_process_settings,
 )
 from alphadiana.harness.base import Agent, AgentResponse
 
@@ -79,31 +98,44 @@ class NativePodmanAgent(Agent):
         return NativeCapture
 
     def setup(self, config: dict) -> None:
-        validate_config(config, harness=self.name)
+        validate_config(config, harness=self.name, check_candidate=False)
         if config.get("training") is not None and not self.supports_training_capture:
             raise ValueError(
                 "native-token training capture is unsupported by this harness"
             )
-        self.config = dict(config)
+        self.config = copy.deepcopy(config)
         self._containers = set()
+        self._candidate = None
         self.execution_id = config.get("_execution_id") or uuid.uuid4().hex
-        if config.get("runtime") == "process":
-            self.runtime = None
-            return
-        self.runtime = PodmanCLI()
-        if not self.runtime.rootless():
-            raise ValueError("Native harnesses require rootless Podman")
-        if not self.runtime.image_exists(config["image"]):
-            raise ValueError(
-                "Pinned harness image is not installed; build/pull it explicitly"
-            )
+        try:
+            if "candidate_root" in config:
+                self._candidate = tempfile.TemporaryDirectory(prefix="diana-candidate-")
+                root = Path(self._candidate.name)
+                root.chmod(0o755)
+                snapshot_candidate(config, root)
+                self.config["candidate_root"] = str(root)
+            if config.get("runtime") == "process":
+                self.runtime = None
+                return
+            self.runtime = PodmanCLI()
+            if not self.runtime.rootless():
+                raise ValueError("Native harnesses require rootless Podman")
+            if not self.runtime.image_exists(config["image"]):
+                raise ValueError(
+                    "Pinned harness image is not installed; build/pull it explicitly"
+                )
+        except BaseException:
+            if self._candidate is not None:
+                self._candidate.cleanup()
+                self._candidate = None
+            raise
 
     def solve(self, task, sandbox=None) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
                 "This agent owns Podman isolation; an additional sandbox is unsupported"
             )
-        validate_config(self.config, harness=self.name)
+        validate_config(self.config, harness=self.name, check_candidate=False)
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         started = time.monotonic()
         configured_timeout = self.config.get("timeout", 120)
@@ -173,8 +205,11 @@ class NativePodmanAgent(Agent):
                 if k not in {"candidate_root", "_execution_id"}
             }
             if self.config.get("training") is not None:
+                from alphadiana.harness.capture.endpoint import (
+                    Backend,
+                    TokenCaptureEndpoint,
+                )
                 from alphadiana.harness.capture.records import capture_config_from_dict
-                from alphadiana.harness.capture.endpoint import Backend, TokenCaptureEndpoint
 
                 sample_index = task.metadata.get("sample_index", 0)
                 attempt_id = task.metadata.get("execution_id", self.execution_id)
@@ -456,3 +491,6 @@ class NativePodmanAgent(Agent):
         for name in tuple(getattr(self, "_containers", ())):
             remove_container(self.runtime, name)
             self._containers.discard(name)
+        if getattr(self, "_candidate", None) is not None:
+            self._candidate.cleanup()
+            self._candidate = None

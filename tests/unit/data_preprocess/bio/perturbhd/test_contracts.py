@@ -233,6 +233,24 @@ def test_official_split_build_requires_owned_generation_receipt() -> None:
         reference_split_build_digest=SHA_A,
         units=units,
     )
+    from alphadiana.data_preprocess.bio.perturbhd.contracts import (
+        LEGACY_SPLIT_ENVIRONMENT_DIGEST,
+        LEGACY_SPLIT_RUNNER_REVISION,
+        canonical_digest,
+    )
+
+    assert receipt.schema_version == 2
+    historical = {
+        **receipt.model_dump(mode="json"),
+        "schema_version": 1,
+        "runner_revision": LEGACY_SPLIT_RUNNER_REVISION,
+        "environment_digest": LEGACY_SPLIT_ENVIRONMENT_DIGEST,
+    }
+    reopened = PerturbHDSplitGenerationReceipt.model_validate(historical)
+    assert reopened.model_dump(mode="json") == historical
+    assert reopened.digest == canonical_digest(historical)
+    with pytest.raises(ValueError, match="owned runner revision"):
+        PerturbHDSplitGenerationReceipt.model_validate({**historical, "schema_version": 2})
     evidence = tuple(
         SplitManifestEvidence(
             unit_id=unit.unit_id,
