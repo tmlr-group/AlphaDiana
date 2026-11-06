@@ -151,12 +151,15 @@ class MeasurementJudge:
         self._arm = arm
         self._api_key = api_key
         root = Path(__file__).parent
-        self._code = {
-            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(root.iterdir())
-            if p.suffix in {".py", ".ts"}
-        }
+        self._direct_worker = (root / "_direct_worker.py").read_text()
         self._extension = (root / "pi_extension.ts").read_text()
+        self._python_worker = (root / "restricted_python.py").read_text()
+        resources = (
+            {"_direct_worker.py": self._direct_worker}
+            if arm == "direct"
+            else {"pi_extension.ts": self._extension, "restricted_python.py": self._python_worker}
+        )
+        self._code = {name: hashlib.sha256(code.encode()).hexdigest() for name, code in resources.items()}
         self._verified_image = False
 
     @property
@@ -179,7 +182,7 @@ class MeasurementJudge:
             solver_record_digest=request.solver_record_digest,
             arm=self.arm,
             runtime_policy_digest=_digest(
-                {"configuration": asdict(self.config), "code": self._code, "arm": self.arm}
+                {"policy": "owned-resources-v2", "configuration": asdict(self.config), "code": self._code, "arm": self.arm}
             ),
             extension_digest=hashlib.sha256(self._extension.encode()).hexdigest(),
         )
@@ -208,7 +211,6 @@ class MeasurementJudge:
                 raise ValueError(
                     "The first measurement runtime supports text-only requests without attachments"
                 )
-            self._assert_code_unchanged()
             if self.arm == "pi":
                 response, tool_records = self._pi(request, execution_id, started)
             else:
@@ -333,15 +335,6 @@ class MeasurementJudge:
     def _redact(self, text: str) -> str:
         return text.replace(self._api_key, "[REDACTED]") if self._api_key else text
 
-    def _assert_code_unchanged(self) -> None:
-        current = {
-            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in Path(__file__).parent.iterdir()
-            if p.suffix in {".py", ".ts"}
-        }
-        if current != self._code:
-            raise RuntimeError("Measurement source changed after configuration freeze")
-
     def _verify_image(self, remaining: float) -> None:
         if self._verified_image:
             return
@@ -386,6 +379,7 @@ class MeasurementJudge:
             timeout=self.config.tool_timeout_seconds,
             request_payload=_judge_payload(request),
             deadline=started + self.config.timeout_seconds,
+            worker_source=self._python_worker,
         )
         with ToolServer(sandbox, max_calls=self.config.max_tool_calls) as server:
             endpoint = server.url
@@ -482,7 +476,7 @@ class MeasurementJudge:
             },
         }
         process = subprocess.Popen(
-            [sys.executable, "-m", "alphadiana.measurement._direct_worker"],
+            [sys.executable, "-c", self._direct_worker],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

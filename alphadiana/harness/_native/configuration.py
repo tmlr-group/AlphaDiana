@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-
 import hashlib
 import math
 import re
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
+
+from alphacore.storage import read_bytes
 
 from alphadiana.harness._native.process import validate_process_settings
 
@@ -74,7 +75,28 @@ def tree_digest(root: Path) -> str:
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
-def validate_config(config: dict, *, harness: str = "pi") -> None:
+def snapshot_candidate(config: dict, destination: Path) -> None:
+    """Admit external candidate bytes once into the agent's private directory."""
+    source = Path(config["candidate_root"])
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+        if path.is_symlink():
+            raise ValueError("Candidate symlinks are forbidden")
+        target = destination / relative
+        if path.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            target.chmod(0o755)
+        else:
+            # The descriptor reader rejects special files and substituted links.
+            content = read_bytes(source, relative.as_posix(), limit=max(1, path.stat().st_size))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            target.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
+    if tree_digest(destination) != config["candidate_digest"]:
+        raise ValueError("Candidate content identity differs")
+
+
+def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
     runtime = config.get("runtime", "podman")
@@ -199,7 +221,7 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
             raise ValueError("Candidate root/entry is unavailable")
         if (
             not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"])
-            or tree_digest(root) != config["candidate_digest"]
+            or (check_candidate and tree_digest(root) != config["candidate_digest"])
         ):
             raise ValueError("Candidate content identity differs")
     if runtime == "process":

@@ -1,0 +1,45 @@
+"""Plugins share admitted facts while owning independent disposable files."""
+
+import hashlib
+import json
+
+from alphadiana.analysis.measurements import Measurement
+from alphadiana.analysis.pipeline import Analyzer
+
+
+def test_plugins_see_one_snapshot_despite_source_and_projection_mutation(tmp_path):
+    source = tmp_path / "run.jsonl"
+    sidecar = tmp_path / "run" / "artifacts" / "trace.json"
+    sidecar.parent.mkdir(parents=True)
+    sidecar.write_text("original sidecar")
+    row = {
+        "task_id": "original",
+        "artifact_manifest": {"files": {"normalized_trace": "trace.json"}},
+    }
+    content = json.dumps(row) + "\n"
+    source.write_text(content)
+    seen = []
+
+    class Plugin:
+        def __init__(self, name):
+            self.name = name
+
+        def measure(self, artifacts):
+            (artifact,) = artifacts
+            rows = artifact.records()
+            retained = artifact.file(rows[0], "normalized_trace")
+            seen.append((rows[0]["task_id"], retained.read_text(), artifact.path.stem))
+            source.write_text(json.dumps({"task_id": "changed source"}) + "\n")
+            sidecar.write_text("changed source sidecar")
+            artifact.path.write_text(
+                json.dumps({"task_id": "changed projection"}) + "\n"
+            )
+            retained.write_text("changed projection sidecar")
+            return Measurement({}, [], {})
+
+    result = Analyzer(source, plugins=[Plugin("first"), Plugin("second")]).compute()
+    assert seen == [("original", "original sidecar", "run")] * 2
+    assert result["sources"] == [
+        {"path": str(source), "sha256": hashlib.sha256(content.encode()).hexdigest()}
+    ]
+    assert not list(tmp_path.glob("diana-analysis-*"))

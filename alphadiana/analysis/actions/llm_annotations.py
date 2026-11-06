@@ -531,7 +531,7 @@ class ActionAnnotations(CachedJudge):
                     continue
                 sources.append(
                     {
-                        "path": str(path),
+                        "path": str(source.provenance_path(path)),
                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                     }
                 )
@@ -619,7 +619,7 @@ class ActionAnnotations(CachedJudge):
                         )
                     sources.append(
                         {
-                            "path": str(target_path),
+                            "path": str(source.provenance_path(target_path)),
                             "sha256": hashlib.sha256(raw_targets).hexdigest(),
                         }
                     )

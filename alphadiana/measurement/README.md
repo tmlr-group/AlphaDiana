@@ -4,6 +4,12 @@ Diana owns the protected measurement contract, calibration manifests, HLE
 dataset projection, judgment runtime, candidate Python sandbox, scoring, and
 coverage reports. `contracts.py` is safe to import without a running evaluator.
 The worker and `pi_extension.ts` are packaged resources of the same implementation.
+
+Each judge reads its executed worker and extension resources once and owns those
+strings. Child processes and containers execute that admitted source. Dispatch
+does not scan package files. `runtime_policy_digest` uses the explicit
+`owned-resources-v2` policy and those resources; prior judgment identities remain
+historical records rather than being relabeled with the new policy.
 Hebe owns its separate adaptation from these judgments into improvement observations.
 
 Persisted `alphahebe.*` schema identifiers and sandbox cleanup labels intentionally

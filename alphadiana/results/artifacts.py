@@ -37,6 +37,10 @@ class Artifacts:
     def store(self) -> ResultStore:
         return ResultStore(str(self.path.parent), self.path.stem)
 
+    def provenance_path(self, path: Path) -> Path:
+        """Return the retained source name for a possibly projected input file."""
+        return path
+
     def records(self, *, latest: bool = True) -> list[dict[str, Any]]:
         """Latest means last persisted attempt, never preferentially successful."""
         records = []

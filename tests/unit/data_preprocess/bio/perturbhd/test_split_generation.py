@@ -240,23 +240,48 @@ def test_owned_runner_rejects_unreviewed_environment() -> None:
         _environment_digest()
 
 
-def test_owned_runner_rejects_modified_distribution_tree() -> None:
-    versions = {name: version for name, version, _digest in SPLIT_ENVIRONMENT_IDENTITY["packages"]}
+def test_owned_runner_rejects_wrong_package_version_without_tree_scan() -> None:
+    versions = dict(SPLIT_ENVIRONMENT_IDENTITY["packages"])
     with (
         patch("platform.system", return_value="Linux"),
         patch("platform.machine", return_value="x86_64"),
         patch("platform.python_version", return_value="3.10.12"),
         patch(
             "alphadiana.data_preprocess.bio.perturbhd.split_generation.distribution",
-            side_effect=lambda name: SimpleNamespace(version=versions[name]),
-        ),
-        patch(
-            "alphadiana.data_preprocess.bio.perturbhd.split_generation._distribution_tree_digest",
-            return_value="0" * 64,
+            side_effect=lambda name: SimpleNamespace(version=versions[name] + ".changed"),
         ),
         pytest.raises(RuntimeError, match="reviewed identity"),
     ):
         _environment_digest()
+
+
+def test_owned_environment_uses_versions_and_module_origins_without_metadata_hashes(tmp_path):
+    versions = dict(SPLIT_ENVIRONMENT_IDENTITY["packages"])
+    module = tmp_path / "qualified" / "__init__.py"
+    module.parent.mkdir()
+    module.write_text("# selected package")
+
+    class Installed:
+        def __init__(self, name):
+            self.version = versions[name]
+
+        @property
+        def files(self):
+            pytest.fail("environment admission must not enumerate installed trees")
+
+        def locate_file(self, item):
+            return module.parent
+
+    with (
+        patch("platform.system", return_value="Linux"),
+        patch("platform.machine", return_value="x86_64"),
+        patch("platform.python_version", return_value="3.10.12"),
+        patch("alphadiana.data_preprocess.bio.perturbhd.split_generation.distribution", side_effect=Installed),
+        patch("alphadiana.data_preprocess.bio.perturbhd.split_generation.importlib.import_module", return_value=SimpleNamespace(__file__=str(module))),
+    ):
+        assert _environment_digest() == SPLIT_ENVIRONMENT_DIGEST
+        (module.parent / "INSTALLER").write_text("different installer metadata")
+        assert _environment_digest() == SPLIT_ENVIRONMENT_DIGEST
 
 
 def test_owned_runner_rejects_shadow_imported_distribution(tmp_path: Path) -> None:
