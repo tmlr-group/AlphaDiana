@@ -11,9 +11,10 @@ and every episode is its own Diana task and record. As in the official
 evaluator, one worker runs a task's episodes in order as a *task stream*: one
 environment, seeded once and reset between episodes, and one policy connection.
 
-**Scope.** Resume, parallel streams, other VLA profiles, and planner
-integration are not implemented, and a catalog entry is not a claim that the
-task has been validated on a real runtime.
+**Direct VLA scope.** Resume, parallel streams and other VLA profiles are not
+implemented here. LIBERO-Pro planner execution uses the separate
+[Apollo robotics adapter](../../alphadiana/integrations/apollo/README.md#libero-pro-robot-episodes).
+A catalog entry is not a claim that a task has been validated on a real runtime.
 
 ## Components
 
@@ -137,8 +138,10 @@ qualify a runtime or authorize an experiment.
 
 **Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
 `task_retries: 0`, and `redo_all: true`, and both benchmarks need the
-`direct_vla` agent with the `native_episode` scorer. Other combinations are
-rejected before any worker starts. The call for a task's first episode runs the
+`direct_vla` agent with the `native_episode` scorer. LIBERO-Pro additionally
+supports the explicit `apollo_robotics` / `apollo_robotics_episode` pair described
+in the optional integration above; the text adapter remains unsupported for
+robot tasks. Other combinations are rejected before any worker starts. The call for a task's first episode runs the
 whole stream; the calls for its later episodes read the recorded outcomes.
 `agent.config.timeout` is in seconds per episode, so a stream may run for
 `timeout × episodes`. Rerunning a task starts a new stream from episode 0 and
