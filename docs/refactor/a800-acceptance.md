@@ -165,3 +165,54 @@ and A800 still delegates only memory/pids. There are no running task processes
 or remaining independent authorized lanes that can satisfy the outstanding
 gates. Further completion requires the requested owner/administrator inputs;
 the goal meets the blocked threshold rather than the completion criteria.
+
+## Current audit repair and real-flow checkpoint — 2026-11-06
+
+The historical blocked audits above are superseded by the owner's later
+authorization, administrator configuration and completed tests. Main integration
+and issue closure are not authorized by the task-branch publication request.
+
+The current tested runtime combination uses Core `5669e39`, Diana `b4bb38f`,
+Hebe `e02cd3b` and Apollo `7991833`. Diana `9011f48` adds only a regression test;
+later documentation commits leave the selected package bytes unchanged.
+The task-owned candidate-07 manifest and rollback archives remain preserved.
+
+Core now owns safe archive admission, staged restoration and rollback without
+requiring workspace-parent write access. It retains disk snapshots without an
+unbounded archive cache and avoids rereading newly published artifact bytes.
+Diana owns admitted candidate copies, independent analysis views and the actual
+worker resources executed by native/measurement instances. Repeated runtime
+directory hashes and whole-distribution scans are removed. Historical PerturbHD
+receipts retain their old identity; new receipts use its explicit v2 profile.
+
+Latest runtime verification under the existing evidence root:
+
+| Requirement / public owner | Actual entry and evidence | Observed result |
+| --- | --- | --- |
+| Independent subject evaluation / workflows and evaluation_service | `check_installed_subject.py`, `post-audit-live-01` | New environment with Core/Diana and the installed external subject only; one real Qwen call per direct/service route, correct official score, matching counts, zero extra calls on resume |
+| Analysis and original results / Analyzer and Artifacts | `post-audit-live-01/{direct,service}/analysis` | SVG and JSON export; original result bytes unchanged; analysis made zero model/network calls and no weight reads |
+| Native invocation and observation / PiAgent | `check_pi_observation_final.py`, `post-audit-native-01` | Two real requests, 56 generated tokens, fresh nonce enters the next tool observation, exact token-ID/logprob alignment, observer closed and no retained native lease |
+| Cancellation, drain and single writer / evaluation_service | `check_live_cancel_final.py`, `post-audit-cancel-01` | Actual HTTP child active at cancellation; early release and competing owner refused; worker drained, cancelled resume refused, one actual request and no replay |
+| Fresh recovery / evaluation_service | `post-audit-cancel-01/fresh-recovery` | One real request, correct saved/analyzed result, no additional resume call |
+| Installed Linux isolation / native_program | `post-audit-linux7-01/linux7-{310,313}.xml` | Each seven required cases passed with zero skips/errors/failures, explicit Node and genuine Conda layout; Apollo/Hebe absent |
+| CUDA training / optional Hebe consumer | Published `codex/diana-a100-validation` at `903be41` and its A100 validation report | Actual tiny SFT/GRPO and 27B SFT passed. Two-round 27B GRPO remains incomplete while its owner investigates actor/rollout precision |
+
+The new runs use the existing shared Qwen FP8 snapshot
+`017b9c7af6b5689d5dd426a76e0bc077eb5ca20a` and vLLM 0.21.0 at the explicitly
+selected endpoint. Six real requests were made across the four bounded profiles.
+No shared service was configured, started or stopped. The ordinary Pi observation
+is not a new training-policy publication, and cancellation proves evaluator drain
+rather than model-engine abortion. Original failed setup/validation attempts are
+retained; their corrections introduced no additional model requests.
+
+Full CPU matrices remain separately scoped: final Core passed 937 cases each;
+Diana passed 2456 each and Hebe 3031/3033 with the preceding Core provider. The
+last Core delta affects workspace restore only; its full provider and actual
+Apollo consumers were rerun. The latest installed Linux and real-flow checks
+above use the final Core/Diana wheels. See candidate-07's qualification record
+for exact source identities, skip reasons and inherited scopes.
+
+The original Goal is still active. Complete the A100 numerical repair and both
+required GRPO rounds, publish the verified repair, reconcile the final provider
+combination and its affected real paths, then perform the remaining authorized
+delivery steps. No partial numerical check substitutes for actual training.
