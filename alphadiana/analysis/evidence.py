@@ -12,6 +12,14 @@ from pathlib import Path
 from alphadiana.results.artifacts import Artifacts
 
 
+def _relative_file(root: Path, reference: str) -> Path:
+    relative = Path(reference)
+    path = (root / relative).resolve()
+    if relative.is_absolute() or not path.is_relative_to(root):
+        raise ValueError("Evidence reference escapes its artifact directory")
+    return path
+
+
 @dataclass(frozen=True)
 class _ProjectedArtifacts(Artifacts):
     original_paths: dict[Path, Path]
@@ -44,18 +52,25 @@ class EvidenceSnapshot:
         self.files: dict[Path, Path] = {}
         self.references: dict[tuple[int, str, str], Path] = {}
         for index, row in enumerate(self.rows):
-            for key in (row.get("artifact_manifest") or {}).get("files", {}):
+            root = source.artifact_root(row)
+            for key, reference in (
+                (row.get("artifact_manifest") or {}).get("files", {}).items()
+            ):
+                if key == "workspace_files":
+                    for name, value in reference.items():
+                        self._retain(
+                            directory,
+                            index,
+                            "workspace",
+                            name,
+                            _relative_file(root, value),
+                        )
+                    continue
                 path = source.file(row, key)
                 if path is not None:
                     self._retain(directory, index, "files", key, path)
-            root = source.artifact_root(row)
             for key, reference in row.get("task_attachments", {}).items():
-                relative = Path(reference["path"])
-                path = (root / relative).resolve()
-                if relative.is_absolute() or not path.is_relative_to(root):
-                    raise ValueError(
-                        "Attachment reference escapes its artifact directory"
-                    )
+                path = _relative_file(root, reference["path"])
                 self._retain(directory, index, "attachments", key, path)
 
     def _retain(self, directory: Path, index: int, kind: str, key: str, path: Path):
@@ -89,6 +104,13 @@ class EvidenceSnapshot:
         for index, row in enumerate(rows):
             row["artifact_origin"] = str(root)
             for key in (row.get("artifact_manifest") or {}).get("files", {}):
+                if key == "workspace_files":
+                    workspace = row["artifact_manifest"]["files"][key]
+                    for name in workspace:
+                        workspace[name] = copied[
+                            self.references[index, "workspace", name]
+                        ].as_posix()
+                    continue
                 source = self.references.get((index, "files", key))
                 if source is not None:
                     relative = copied[source]
