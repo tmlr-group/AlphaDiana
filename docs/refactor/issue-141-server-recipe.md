@@ -2,6 +2,9 @@
 
 Current execution results: [Linux acceptance checkpoint, 2026-11-05](server-acceptance-20261105.md).
 
+The current owner-authorized platform is A800, with no Mac gate or two-A100
+requirement. See [the current A800 execution record](a800-acceptance.md).
+
 This recipe is a test-only external adapter and evaluator fixture. It uses the
 public workflow and evaluation-service APIs from independently installed
 Diana/Core wheels. It does not start, configure, reserve, or qualify a model
@@ -11,8 +14,8 @@ model identity/revision/quantization, exact runtime stack and resource budget.
 
 ## Seven Linux isolation contracts
 
-Copy the exact committed `tests/engine/test_linux_sandbox.py` into a test-only
-closure, and record its revision and SHA-256. The required selectors are:
+Copy `tests/unit/harness/environments/test_linux_sandbox.py` into a test-only
+closure and record its source revision. The required selectors are:
 
 - `test_python_science_and_private_authority_canaries`
 - `test_node_threads_work_but_processes_network_and_host_reads_do_not`
@@ -42,7 +45,7 @@ for module in (alphadiana,alphacore):
     assert pathlib.Path(module.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix).resolve())
 import pytest
 raise SystemExit(pytest.main(["-q","-ra","-p","no:cacheprovider","--import-mode=importlib",
-"--junitxml="+sys.argv[1],"tests/engine/test_linux_sandbox.py"]))
+"--junitxml="+sys.argv[1],"tests/unit/harness/environments/test_linux_sandbox.py"]))
 ' "$EVIDENCE/diana-linux7.xml"
 ```
 
@@ -52,20 +55,23 @@ A package import or namespace setting alone is not a successful isolation probe.
 
 ## Direct/service equivalence with a real endpoint
 
-Copy `scripts/validation/validate_server_endpoint.py` as the exact test-only
-recipe; record its hash. This file declares and registers its external adapter
+Use `scripts/validation/validate_server_endpoint.py` as the test-only recipe.
+This file declares and registers its external adapter
 in each cold child, instead of relying on a parent process's registry state.
 The installed environment must contain Diana/Core and ordinary dependencies,
 including the service's Pydantic dependency, with Apollo and Hebe absent.
-The script verifies installed locations, rejects editable distributions, and
-hashes provider package members before and after each child. The coordinator
-must independently verify the wheels and their manifest before installation.
+The script verifies installed locations and rejects editable distributions.
+Direct and service routes use the same adapter and public result checks;
+normalized scores, sample accounting and zero-call resume establish equivalence.
+Reports record package versions, locations and output paths without recursively
+fingerprinting packages or hashing each report. Existing distribution integrity
+checks remain the installation procedure's responsibility.
 
 Use a new private evidence directory and an absolute JSON profile:
 
 ```json
 {
-  "api_base": "http://127.0.0.1:19641/v1",
+  "api_base": "http://127.0.0.1:18957/v1",
   "model": "EXACT_ADMITTED_SERVED_MODEL_ID",
   "evidence_kind": "actual-model",
   "runtime_record": "/absolute/path/to/admitted-runtime.json"
@@ -73,16 +79,16 @@ Use a new private evidence directory and an absolute JSON profile:
 ```
 
 The runtime record must include top-level `api_base` and `model` strings exactly
-matching the profile. The actual-model port must be explicitly admitted as 19641
-or 19642; the script never chooses another port automatically. Selecting 19642
-requires its own independent admission, not permission to bypass an occupied
-19641 listener. The runtime record must also contain the admitted source/wheel, model,
-GPU UUID, serving engine/version, tokenizer/template/parser and launch-budget
-identities. The recipe records its hash; it does not treat the existence of JSON
-as GPU/model approval. If the endpoint requires a key, set the explicit
+matching the profile. Select the actual existing loopback service explicitly;
+there is no historical port allowlist and the recipe never starts, selects or
+reconfigures a server. Record the actual package versions, served model/revision,
+quantization, serving engine, relevant parser settings and request budget.
+The existence of JSON alone does not establish service capabilities or resource
+authority. If the endpoint requires a key, set the explicit
 `DIANA_ACCEPTANCE_API_KEY` environment variable. No key is discovered from other
 users' files or included in the profile/receipt. The endpoint must remain
-loopback-bound; an occupied port blocks the run.
+loopback-bound. Shared serving processes are not owned by this recipe and must
+not be stopped during evaluator cleanup.
 
 ```sh
 env -u PYTHONPATH -u PYTHONHOME PYTHONNOUSERSITE=1 \
@@ -104,7 +110,8 @@ metadata canary are retained on the evaluator side, and the adapter refuses
 unprojected protected fields. The actual independent numeric scorer must report
 `valid_scored`, `correct=true`, and `score=1`; a scored wrong answer fails. The
 normalized direct/service result must agree on task, sample, answer, validity
-and score. Analyzer evidence and immutable result hashes are retained.
+and score. Analyzer output and the unchanged completed result bytes are checked;
+the report links to those outputs directly.
 
 `protocol-fixture` profiles permit an explicitly selected temporary loopback
 port for constructed HTTP tests. Their receipts remain labeled protocol fixtures

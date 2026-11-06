@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
@@ -120,15 +121,49 @@ def test_wrong_actual_answer_fails_despite_valid_scored_record(
     assert report["status"] == "failed" and len(calls) == 1
 
 
-def test_actual_model_requires_admitted_port(recipe, tmp_path):
+def test_actual_model_accepts_explicit_existing_service_port(recipe, tmp_path):
+    record = tmp_path / "runtime.json"
     options = {
-        "api_base": "http://127.0.0.1:19643/v1",
+        "api_base": "http://127.0.0.1:18957/v1",
         "model": "admitted-model",
         "evidence_kind": "actual-model",
-        "runtime_record": str(tmp_path / "runtime.json"),
+        "runtime_record": str(record),
     }
-    with pytest.raises(ValueError, match="19641"):
-        recipe.profile(options)
+    record.write_text(
+        json.dumps({"api_base": options["api_base"], "model": options["model"]})
+    )
+    assert recipe.profile(options) == options
+
+
+def test_installed_provider_check_does_not_scan_package_contents(
+    recipe, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(recipe.sys, "prefix", str(tmp_path))
+    origins = {
+        name: tmp_path / "site-packages" / name / "__init__.py"
+        for name in ("alphacore", "alphadiana")
+    }
+    monkeypatch.setattr(
+        recipe.importlib.util,
+        "find_spec",
+        lambda name: (
+            SimpleNamespace(origin=str(origins[name])) if name in origins else None
+        ),
+    )
+    monkeypatch.setattr(
+        recipe.importlib.metadata,
+        "distribution",
+        lambda name: SimpleNamespace(version="test", read_text=lambda _: None),
+    )
+
+    def no_scan(*args, **kwargs):
+        pytest.fail("Acceptance must not recursively fingerprint installed providers")
+
+    monkeypatch.setattr(Path, "rglob", no_scan)
+    assert recipe.installed_identity() == {
+        name: {"version": "test", "origin": str(path.parent)}
+        for name, path in origins.items()
+    }
 
 
 @pytest.mark.parametrize("port", [19641, 19642])

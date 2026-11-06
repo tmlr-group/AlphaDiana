@@ -1,6 +1,7 @@
 """Harbor artifact identities use the installed Core hashing implementation."""
 
 import hashlib
+from importlib.metadata import version
 
 from alphacore.hashing import file_sha256
 from alphacore.identity import component_identity
@@ -19,5 +20,5 @@ def test_artifact_identity_uses_core_and_preserves_wire_fields(tmp_path):
         "access": "read_only_post_run",
     }
     identity = component_identity()
-    assert identity["version"] == "0.1.0"
+    assert identity["version"] == version("alphacore")
     assert identity["package_sha256"]

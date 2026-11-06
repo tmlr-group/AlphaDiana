@@ -1,0 +1,167 @@
+# Diana issues 139/141: A800 acceptance
+
+## Scope and candidate
+
+The owner authorized A800 (`gpu002`, confirmed not to be DAAI) as the acceptance
+platform, replacing the historical two-A100 requirement. No Mac execution or Mac
+completion gate is required. Canonical ownership, public contracts and behavior
+checks establish consistency; no new content-fingerprint system is introduced.
+Existing artifact-distribution and protected-provider trust checks remain separate.
+The owner's subsequent instruction accepts local CI as the CI gate. Hosted
+GitHub Actions availability and account billing are not completion requirements.
+
+The canonical-only migration was already delivered. This candidate preserves it
+and does not restore retired imports. Its production changes are:
+
+- Ignore absent absolute `.pth` directories when assembling native Python software
+  roots, retaining the existing rejection of arbitrary source-directory grants.
+- Let the bounded endpoint recipe use the explicitly configured loopback port,
+  retaining model/admission matching, protected task projection and no-retry limits.
+- Remove recursive package scans and report hashes from that recipe. Record
+  installed versions/origins, output paths and actual behavior instead.
+- Correct a legacy test that hard-coded Core 0.1.0 to check the installed
+  distribution version, preserving its public-owner and wire-field assertions.
+
+| Repository | Source used |
+| --- | --- |
+| Diana | `788f5dc858fba2c97ad41bed15dfb6cf195b59ea` plus this task's isolated diff |
+| Core | `0d6430b581ecb0b17ffd13b3bb0dca02110320c7` |
+| Apollo | `ca99ab9c58775f90b2f96c33c109231675474bbf` |
+| Hebe | `e7ce44650811f818ef2b1a058d6d55840f76a539` plus the capture-loading candidate |
+
+Core/Apollo source remains unchanged. Hebe now has a scoped owned-publication
+loading repair described in its A800 capture report. The original research
+checkouts and running dashboard are unchanged. The task checkout is
+`/data/xuan/diana-a800-acceptance`; environments, wheels, commands and raw evidence
+are in `/data/xuan/diana-a800-runs`. The original Diana wheel remains in `wheels`;
+the candidate is `wheels-repaired/alphadiana-0.2.0-py3-none-any.whl`. It is a local
+candidate, not a newly approved or published release.
+
+## Observed validation
+
+Counts below overlap and must not be added into a combined test total. The full
+source runs retain their original skip counts; separate supplementary passes do
+not relabel those runs.
+
+| Check / evidence under the evidence root | Actual result |
+| --- | --- |
+| `baseline-recipe.xml`, `baseline-pth.xml` | Reproduced old-port refusal, recursive provider scan and absent `.pth` failure before repair |
+| `recipe310.xml` | 15 passed |
+| `source310-final.xml` | Full source matrix: 2451 passed, 57 explicit skips, zero errors/failures |
+| `source313-01.xml` | Full source matrix: 2451 passed, 57 explicit skips, zero errors/failures |
+| `installed310-02.xml`, `installed313.xml` | Each installed workflow/service/native selection: 214 passed, zero skips/errors/failures |
+| `linux7-310-repaired.xml`, `linux7-313.xml` | Each real Linux isolation selection: seven passed, including genuine Conda layout; no skips/errors/failures |
+| `endpoint-actual-final/receipt.json` | Actual installed standalone direct/service: one intended Qwen call per route, correct official scores, matching analysis counts, zero extra calls on resume |
+| `external-installed-01/{direct,service}/summary.json` | Actual out-of-tree subject wheel, explicit cold bootstrap: one call per route, zero resume calls, correct saved/analyzed results; Apollo/Hebe absent |
+| `live-cancel-02/summary.json` | Actual HTTP child active at cancellation; early close and competing writer refused; worker drained; cancelled-job resume refused without generation |
+| `live-cancel-02/fresh-recovery/receipt.json` | Fresh service recovery: one real call, correct committed result and zero resume calls |
+| `pi-observation-01/summary.json` | Actual Pi 0.85.1: two requests, 58 generated tokens; fresh file nonce absent from first request and present in next tool observation; exact token-ID/logprob alignment |
+| `apollo-actual-02/summary.json` | Actual installed Diana-to-Apollo text workflow: one Qwen call, answer 55, official integer score, durable read and unchanged rescore; no tool claim |
+| `apollo-adapter-baseline.xml` | Seven installed optional-adapter contracts passed |
+| `hebe-capture-contracts.xml` | 18 installed public capture/native contracts passed using labeled constructed records |
+| `podman/native310-01.xml`, `podman/native313-01.xml` | Each actual Pi/DeepSeek container and lifecycle selection: 25 passed, zero skips |
+| `podman/math310-01.xml`, `podman/replay310-01.xml` | Two real math-container scoring/replay cases and one verifier restoration case passed |
+| `rootless-docker/core-native-live.xml` | Existing strict Core container test passed: real CPU/memory/PID limits, offline/read-only policy, timeout, overflow, OOM and cleanup; Core checks unchanged |
+| `capture-handoff-03/summary.json` | Installed actual owned Qwen/Pi → Diana capture → Hebe SFT batch: two calls, 57 generated tokens, real nonce observation, exact ID/logprob alignment, verified owned publication, one sample/two turns, zero controller weight reads/hashes |
+| `hebe-full310-02.xml`, `hebe-full313.xml` | Complete Hebe checks with its approved baseline Diana wheel: 2945 passed/271 explicit skips on 3.10; 2947 passed/269 skips on 3.13; no failures |
+| `numeric-fixed-01/report.json` | Actual standalone Core/Hebe + Pi/Qwen fixed numeric job: six trials, nine measurements, 20 requests, objective 14 → 10, x=2, no extra generation on duplicate/read/reconcile |
+
+| `core-apps310-final.xml` | All 187 installed CLI/GUI application cases passed |
+| `consumers313.xml` | All 212 Core application plus Apollo/Hebe contract cases passed |
+| `core-boundaries310.xml` | 119 process/lease/generation cases passed; one Darwin-only kqueue case skipped under A800 scope |
+| `install-entrypoints310.xml` | All 13 existing offline installer contracts passed, including the 11 skipped in the full source run |
+
+The full matrices use system CPython 3.10.12 and Conda CPython 3.13.18. Both opt
+into real Linux namespaces, explicit Node and the locked Pi 0.85.1 executable.
+Installed selections import from site-packages. Independent endpoint profiles
+use their separate CPython 3.10.20 environment, containing Diana/Core, the chosen
+external adapter and ordinary dependencies only.
+
+The shared endpoint was `http://127.0.0.1:18957/v1`, served ID
+`qwen3.8-27b-fp8`, FP8 snapshot `017b9c7af6b5689d5dd426a76e0bc077eb5ca20a`,
+vLLM fingerprint `vllm-0.21.0-56d591c3`. Existing serving processes were never
+reconfigured, restarted or stopped. Requests were bounded and serial within each
+profile. The Pi observation used a frozen non-thinking/512-token policy and the
+existing capture SSE projection; it is not a training-v1 policy publication or a
+strict filesystem-isolation claim. Cancellation proves evaluator drain, not
+immediate model-engine abort. Application tests do not claim browser rendering.
+
+Dependency checks passed in all five final profile environments. Changed Python
+files pass Ruff and the complete diff passes whitespace checks. The full static
+check reports 132 findings in 48 untouched files, none in changed files. The two
+native-program files already fail formatter checks in the original baseline;
+unrelated whole-file formatting is excluded.
+
+## Failure handling and remaining requirements
+
+Original failed attempts and raw logs remain under the evidence root:
+
+- Downloaded portable CPython builds lacked getrandom support. Strict device
+  mounts on bubblewrap 0.6.1 prevented their fallback; system/Conda interpreters
+  resolved admission without changing isolation. A manual build lacking SSL
+  development dependencies was not selected.
+- The first cancellation harness incorrectly expected cancelled-job resume;
+  the actual public refusal was retained, and a fresh recovery was tested.
+- The initial Apollo calculator profile failed preflight before generation. A
+  text-only profile avoids unnecessary file grants and validates the adapter.
+- Core application tests initially needed importlib mode for same-named modules.
+  The host's pre-existing `/tmp/.git` then correctly blocked Hebe materialization;
+  a new task-owned `/var/tmp` directory resolved that setup issue without deleting
+  the marker or weakening destination protection.
+
+Current remaining gates:
+
+1. **Actual CUDA parameter updates:** the capture/consumer handoff above is now
+   complete. It is separate from actual BF16/SFT/GRPO optimizer training. The
+   owner subsequently allocated A100 GPUs 0/1 and requested coordination with
+   Codex thread `01a1aedd-65ba-72c3-9d5f-e1d63e9ed357` on host
+   `remote-ssh-discovered:A100_40G_1`. No A100 execution is claimed here.
+2. **Remaining original external runtimes/assets:** deferred Codex, simulator and
+   training-stack rows retain their own prerequisites and evidence. Completed
+   container and numeric rows above no longer depend on administrator work.
+3. **Candidate delivery and consumer admission:** the owner supplied the Git
+   author and authorized pushing task branches for A100 checkout/testing. The
+   full Hebe runs use its approved baseline Diana bytes; the actual capture uses
+   the task's repaired Diana candidate. A new approved multi-provider combination
+   and required upstream trust-pin publication are distinct from these passes.
+   No pin, merge protection, main branch or issue-closure gate was bypassed.
+
+The original container permission gap is resolved by actual kernel proof. The
+user service now has CPUWeight=100 and AllowedCPUs=0-63, exposing cpu/cpuset;
+rootless Podman is 3.4.4. Its Docker compatibility API adds writable /run and
+/var/tmp mounts, so the Core experiment correctly refused it. That compatibility
+experiment was withdrawn. The unchanged strict Core test passed using a task-only
+native rootless Docker 29.1.3 user service; that service was then stopped.
+
+Native model loading and sampling do not read or hash all weights. The owned
+publication reuses the existing cache's published blob identities and one
+checkpoint object drives loading, sampling, capture and consumer projection.
+A controller audit hook rejects any .safetensors open; the inference engine alone
+reads weights to load the actual model. No file-stat verification cache was
+retained. The explicit artifact audit remains separate from runtime admission.
+
+The two issues are not declared complete while the remaining gates above are
+unpassed. Raw failed attempts retain their own logs and output directories.
+
+Historical hosted-CI diagnostics remain in `diana-ci-annotations.json` and
+`core-ci-annotations.json`: Diana run `42021204766` and Core run `42021197299`
+did not start because of account billing/spending restrictions. Under the owner's
+local-CI instruction, these diagnostics do not block acceptance and require no
+account or workflow change.
+
+The audits below describe the earlier goal state. The owner subsequently cleared
+that goal and accepted local CI; they do not reinstate hosted CI as a gate.
+
+Follow-up audit: the preceding goal turn made implementation and validation
+progress. The next turn re-read both issues (their source requirements were
+unchanged), confirmed the staged candidate and absence of remaining task
+processes, and verified the actual A800 container preconditions above. The
+publication, account and administrator inputs remain unresolved. No live job is
+being waited on, and the goal remains incomplete.
+
+Third consecutive blocking audit: staged changes and evidence remain intact;
+Git author name/email are still unset, no publication record has been supplied,
+and A800 still delegates only memory/pids. There are no running task processes
+or remaining independent authorized lanes that can satisfy the outstanding
+gates. Further completion requires the requested owner/administrator inputs;
+the goal meets the blocked threshold rather than the completion criteria.
