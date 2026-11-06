@@ -14,7 +14,12 @@ def test_plugins_see_one_snapshot_despite_source_and_projection_mutation(tmp_pat
     sidecar.write_text("original sidecar")
     row = {
         "task_id": "original",
-        "artifact_manifest": {"files": {"normalized_trace": "trace.json"}},
+        "artifact_manifest": {
+            "files": {
+                "normalized_trace": "trace.json",
+                "workspace_files": {"runtime.json": "trace.json"},
+            }
+        },
     }
     content = json.dumps(row) + "\n"
     source.write_text(content)
@@ -28,6 +33,12 @@ def test_plugins_see_one_snapshot_despite_source_and_projection_mutation(tmp_pat
             (artifact,) = artifacts
             rows = artifact.records()
             retained = artifact.file(rows[0], "normalized_trace")
+            workspace_ref = rows[0]["artifact_manifest"]["files"]["workspace_files"][
+                "runtime.json"
+            ]
+            assert (
+                artifact.artifact_root(rows[0]) / workspace_ref
+            ).read_text() == "original sidecar"
             seen.append((rows[0]["task_id"], retained.read_text(), artifact.path.stem))
             source.write_text(json.dumps({"task_id": "changed source"}) + "\n")
             sidecar.write_text("changed source sidecar")
