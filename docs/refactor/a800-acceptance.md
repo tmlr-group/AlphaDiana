@@ -195,11 +195,12 @@ Latest runtime verification under the existing evidence root:
 | Cancellation, drain and single writer / evaluation_service | `check_live_cancel_final.py`, `post-audit-cancel-01` | Actual HTTP child active at cancellation; early release and competing owner refused; worker drained, cancelled resume refused, one actual request and no replay |
 | Fresh recovery / evaluation_service | `post-audit-cancel-01/fresh-recovery` | One real request, correct saved/analyzed result, no additional resume call |
 | Installed Linux isolation / native_program | `post-audit-linux7-01/linux7-{310,313}.xml` | Each seven required cases passed with zero skips/errors/failures, explicit Node and genuine Conda layout; Apollo/Hebe absent |
+| Optional agent consumer / ApolloAgent | `check_apollo_actual_final.py`, `post-audit-apollo-01` | Independently installed Core/Diana/Apollo, Hebe absent; one real request returned 55, authoritative score passed, saved result rescored unchanged |
 | CUDA training / optional Hebe consumer | Published `codex/diana-a100-validation` at `903be41` and its A100 validation report | Actual tiny SFT/GRPO and 27B SFT passed. Two-round 27B GRPO remains incomplete while its owner investigates actor/rollout precision |
 
 The new runs use the existing shared Qwen FP8 snapshot
 `017b9c7af6b5689d5dd426a76e0bc077eb5ca20a` and vLLM 0.21.0 at the explicitly
-selected endpoint. Six real requests were made across the four bounded profiles.
+selected endpoint. Seven real requests were made across the five bounded profiles.
 No shared service was configured, started or stopped. The ordinary Pi observation
 is not a new training-policy publication, and cancellation proves evaluator drain
 rather than model-engine abortion. Original failed setup/validation attempts are
