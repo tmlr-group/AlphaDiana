@@ -79,6 +79,10 @@ def _expected_robocasa_episode(raw: dict) -> dict:
 def expected_episode(task) -> dict:
     """Project only execution protocol inputs, excluding evaluator answers."""
     raw = task.metadata.get("robotics")
+    if isinstance(raw, dict) and raw.get("benchmark") == "robodojo":
+        from alphadiana.benchmarks.robotics.robodojo import expected_robodojo_episode
+
+        return expected_robodojo_episode(raw)
     if isinstance(raw, dict) and raw.get("benchmark") == "robocasa":
         return _expected_robocasa_episode(raw)
     if not isinstance(raw, dict) or raw.get("benchmark") != "liberopro":
@@ -132,19 +136,22 @@ def expected_episode(task) -> dict:
     return expected
 
 
-def verified_episode(task, root: Path):
+def verified_episode(task, root: Path, *, driver: str = "agent"):
     """Read the planned identity and complete native evidence through Apollo."""
     from alphaapollo.workflows.robotics import read_episode, read_robotics_episode_plan
 
     manifest, plan = read_robotics_episode_plan(root)
     expected = expected_episode(task)
     if (
-        manifest["method"].get("driver") != "agent"
+        driver not in {"agent", "direct"}
+        or manifest["method"].get("driver") != driver
         or manifest["backend"].get("type")
-        != {"liberopro": "libero", "robocasa": "robocasa"}[expected["benchmark"]]
+        != {"liberopro": "libero", "robocasa": "robocasa", "robodojo": "robodojo"}[
+            expected["benchmark"]
+        ]
     ):
         raise ValueError(
-            "Apollo native evidence requires an agent and real robot backend"
+            "Apollo native evidence requires the selected driver and real robot backend"
         )
     if manifest["method"].get("memory") is not None:
         raise ValueError("Apollo native evidence must be task-isolated without memory")
@@ -171,7 +178,7 @@ def verified_episode(task, root: Path):
     return readback, plan["run_manifest_digest"]
 
 
-def validate_config(config: dict) -> None:
+def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
     try:
         importlib.import_module("psutil")
     except ImportError as exc:
@@ -193,7 +200,9 @@ def validate_config(config: dict) -> None:
     ):
         raise ValueError("python_executable must be an absolute installed interpreter")
     timeout = config["timeout"]
-    if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
+    if not (allow_unbounded and timeout is None) and (
+        type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0
+    ):
         raise ValueError("timeout must be a positive finite episode deadline")
     paths = config["config_paths"]
     if not isinstance(paths, dict) or not paths:
@@ -230,20 +239,23 @@ class ApolloRoboticsAgent(Agent):
     version = "robotics-api.v1"
     owns_task_runtime = True
     runtime_isolation_mode = "apollo_owned_process"
+    driver = "agent"
+    paired_scorer = "apollo_robotics_episode"
+    benchmarks = {"liberopro", "robocasa", "robodojo"}
 
     @classmethod
     def validate_experiment_config(cls, config):
         errors = []
-        if config.benchmark_name not in {"liberopro", "robocasa"}:
-            errors.append("apollo_robotics supports liberopro and robocasa")
+        if config.benchmark_name not in cls.benchmarks:
+            errors.append(f"{cls.name} supports {', '.join(sorted(cls.benchmarks))}")
         if config.benchmark_name == "robocasa":
             episodes = config.benchmark_config.get("episodes", 1)
             if type(episodes) is not int or episodes != 1:
                 errors.append(
                     "apollo_robotics requires one fresh RoboCasa episode per task"
                 )
-        if config.scorer_name != "apollo_robotics_episode":
-            errors.append("apollo_robotics requires scorer 'apollo_robotics_episode'")
+        if config.scorer_name != cls.paired_scorer:
+            errors.append(f"{cls.name} requires scorer '{cls.paired_scorer}'")
         if config.strict_isolation:
             errors.append(
                 "apollo_robotics process ownership is not a filesystem sandbox"
@@ -257,13 +269,13 @@ class ApolloRoboticsAgent(Agent):
             if getattr(config, name) != expected:
                 errors.append(f"apollo_robotics requires {name}={expected}")
         try:
-            validate_config(config.agent_config)
+            validate_config(config.agent_config, allow_unbounded=cls.driver == "direct")
         except (TypeError, ValueError, OSError) as exc:
             errors.append(str(exc))
         return errors
 
     def setup(self, config):
-        validate_config(config)
+        validate_config(config, allow_unbounded=self.driver == "direct")
         self.config = {**config, "config_paths": dict(config["config_paths"])}
 
     def solve(self, task, sandbox=None):
@@ -293,6 +305,8 @@ class ApolloRoboticsAgent(Agent):
             "expected": expected,
             "output_root": str(root),
         }
+        if self.driver != "agent":
+            request["driver"] = self.driver
         request_path = directory / "request.json"
         request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
         response = AgentResponse(
@@ -323,7 +337,7 @@ class ApolloRoboticsAgent(Agent):
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
             )
-            readback, digest = verified_episode(task, root)
+            readback, digest = verified_episode(task, root, driver=self.driver)
             response.answer = readback.projection.correct
             response.finish_reason = readback.projection.terminal_reason
             response.response_json = {
@@ -365,13 +379,14 @@ class ApolloRoboticsAgent(Agent):
 @register_scorer("apollo_robotics_episode")
 class ApolloRoboticsScorer(Scorer):
     name = "apollo_robotics_episode"
+    driver = "agent"
 
     def validate_task(self, task):
         expected_episode(task)
 
-    @staticmethod
-    def _score(task, response, root):
-        readback, digest = verified_episode(task, root)
+    @classmethod
+    def _score(cls, task, response, root):
+        readback, digest = verified_episode(task, root, driver=cls.driver)
         projection = readback.projection
         if (
             type(response.answer) is not bool
@@ -419,3 +434,19 @@ class ApolloRoboticsScorer(Scorer):
         if path is None:
             raise ValueError("Missing saved Apollo episode plan")
         return self._score(task, response, path.parent)
+
+
+@register_agent("apollo_direct_vla")
+class ApolloDirectVLAAgent(ApolloRoboticsAgent):
+    """Planner-free RoboDojo execution through Apollo's public Direct workflow."""
+
+    name = "apollo_direct_vla"
+    driver = "direct"
+    paired_scorer = "apollo_direct_vla_episode"
+    benchmarks = {"robodojo"}
+
+
+@register_scorer("apollo_direct_vla_episode")
+class ApolloDirectVLAScorer(ApolloRoboticsScorer):
+    name = "apollo_direct_vla_episode"
+    driver = "direct"

@@ -8,9 +8,62 @@ import json
 from pathlib import Path
 
 
+def _check_robodojo_episode(expected: dict, episode: dict) -> None:
+    case = expected["case"]
+    wanted = {
+        "suite": "robodojo",
+        "task_index": expected["task_index"],
+        # The Profile names the published evaluation group. The worker's
+        # reset seed is separately bound by the complete native case below.
+        "reset_seed": case["eval_seed"],
+        "initial_state_index": case["layout_id"],
+        "rollout_index": case["rollout_index"],
+        "policy_horizon": expected["horizon"],
+        "settling_steps": 0,
+        "prediction_horizon": 50,
+        "replan_steps": 10,
+        "simulator_seed_scope": "episode",
+    }
+    for key, value in wanted.items():
+        if type(episode.get(key)) is not type(value) or episode[key] != value:
+            raise ValueError(f"Apollo episode {key} differs from the Diana task")
+    task = episode["task"]
+    if (
+        task.get("benchmark") != "robodojo"
+        or task.get("environment_version") != expected["environment_version"]
+    ):
+        raise ValueError("Apollo RoboDojo task environment differs from the Diana task")
+    metadata = task["backend_metadata"]
+    for key in (
+        "suite",
+        "task_index",
+        "task_name",
+        "native_task",
+        "source_revision",
+        "protocol",
+        "panel_sha256",
+        "case",
+    ):
+        actual, value = metadata.get(key), expected[key]
+        if type(actual) is not type(value) or json.dumps(
+            actual, sort_keys=True, allow_nan=False
+        ) != json.dumps(value, sort_keys=True, allow_nan=False):
+            raise ValueError(f"Apollo episode {key} differs from the Diana task")
+    for key, value in {
+        "extra_episode_steps": expected["extra_episode_steps"],
+        "max_episode_steps": expected["horizon"],
+    }.items():
+        actual = metadata.get(key, 0 if key == "extra_episode_steps" else None)
+        if type(actual) is not type(value) or actual != value:
+            raise ValueError(f"Apollo episode {key} differs from the Diana task")
+
+
 def check_episode(expected: dict, episode: dict) -> None:
     """Reject a differently paired episode before starting any live resources."""
     benchmark = expected.get("benchmark")
+    if benchmark == "robodojo":
+        _check_robodojo_episode(expected, episode)
+        return
     if benchmark not in {"liberopro", "robocasa"}:
         raise ValueError("Apollo robotics adapter supports liberopro and robocasa")
     index = (
@@ -84,8 +137,11 @@ def execute(request: dict) -> None:
     config = load_configured_robotics(path)
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
-    if config.driver.type != "agent":
-        raise ValueError("Apollo robotics adapter requires an agent driver")
+    driver = request.get("driver", "agent")
+    if driver not in {"agent", "direct"} or config.driver.type != driver:
+        raise ValueError(
+            f"Apollo robotics adapter requires the selected {driver} driver"
+        )
     if config.execution.resume or config.execution.concurrency != 1:
         raise ValueError("Apollo robotics adapter requires serial, fresh execution")
     if config.memory is not None:

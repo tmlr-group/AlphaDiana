@@ -5,6 +5,13 @@ only the standard library: it downloads no assets and imports no simulator or
 policy package. Configuration and execution are described in
 [docs/benchmarks/robotics.md](../../../docs/benchmarks/robotics.md).
 
+`robodojo.py` registers `robodojo`: it loads a frozen prepared native panel,
+checks its row/sidecar identities and selects one fresh layout-zero case per
+task in its evaluation group. Optional preparation packages are loaded only
+when reading that dataset; no simulator or policy package is imported. See the
+[Apollo integration](../../integrations/apollo/README.md#robodojo-native-cases)
+for the paired Direct/Agent execution and evidence-scoring contracts.
+
 Task IDs include the seed, the episode number, and for RoboCasa the scene split.
 A task's episodes form one task stream that a single worker runs in order. A
 catalog task name is not a policy prompt: the worker reads the LIBERO-Pro

@@ -83,3 +83,41 @@ use an agent driver and a real RoboCasa backend, and keep cross-episode memory d
 The adapter rejects mismatched scenes, versions, horizons and action protocols.
 The ordinary text adapter cannot substitute for this path. Contract validation
 and simulator/model qualification remain separate evidence.
+
+## RoboDojo native cases
+
+`robodojo` reads the integrity-checked `prepare_robodojo` output and frozen
+`private/robodojo_panel.json`. Select its preparation `root`, `dataset_name`
+(default `robodojo_panel60`), `dataset_version` (default `v1`), and optional
+`task_indices`. Each task is one fresh layout-zero case in that dataset's
+evaluation group. Prepare groups 0/1/2 separately; the group, simulator
+initialization seed, policy seed and selected layout are distinct identities.
+The full 60-row prepared panel is checked before selecting layout-zero tasks.
+
+Use `apollo_robotics` / `apollo_robotics_episode` for an Apollo agent recipe
+(including Pi-backed recipes), or `apollo_direct_vla` /
+`apollo_direct_vla_episode` for a planner-free Direct recipe. Both call Apollo's
+public planning/execution/readback API; Direct never invokes a planner. Each
+recipe must select the same prepared task and rollout zero, a real RoboDojo
+backend, no memory, no ensemble and fresh serial execution. The child checks
+the exact panel/case/source, evaluation group, native horizon plus any explicit
+step extension, prediction horizon 50 and replan interval 10 before resources
+start. Native layout skips and their evidence remain owned by Apollo's worker.
+
+```python
+result = ad.runner(redo_all=True, task_retries=0, max_concurrent=1).compute(
+    data=ad.dataset("robodojo", root="/path/to/prepared", task_indices=[5, 6, 8, 9]),
+    agent=ad.agent("apollo_direct_vla", version="robotics-api.v1",
+        python_executable="/path/to/installed/provider/bin/python", timeout=None,
+        config_paths={"PREPARED_TASK_UID": "/path/to/that-case.yaml"}),
+    scorer=ad.scorer.create("apollo_direct_vla_episode"),
+)
+```
+
+Supply one frozen recipe per selected task UID. Direct accepts `timeout=None`
+for a protocol with no episode wall-clock cap; its inference/startup budgets
+remain in the Apollo recipe. Agent recipes retain the finite deadline contract.
+RoboDojo's native cameras/state, server-owned transforms, model warmup and
+continuous grippers remain unchanged. A selected-case diagnostic regression
+does not establish a full official benchmark score or promote incomplete model
+provenance. Native/model installation and GPU acceptance must run separately.
