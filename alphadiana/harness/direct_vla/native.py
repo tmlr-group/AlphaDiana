@@ -156,6 +156,26 @@ class OpenPIPolicy:
     def __init__(self, config: dict[str, Any]) -> None:
         from alphacore.generation.vla.openpi_connection import OpenPIConnection
 
+        if "infer_timeout_s" in config:
+            from alphacore.generation.vla.openpi import BoundedOpenPIClient
+
+            def checked_metadata(actual, expected):
+                require_metadata_subset(actual, expected)
+                return dict(actual)
+
+            self._client = BoundedOpenPIClient(
+                host=config["host"],
+                port=config["port"],
+                expected=config.get("expected_server_metadata", {}),
+                startup_timeout_s=POLICY_CONNECT_TIMEOUT,
+                infer_timeout_s=config["infer_timeout_s"],
+                validate_expected=dict,
+                validate_metadata=checked_metadata,
+                client_identity="alphadiana.direct_vla",
+                client_factory=OpenPIConnection,
+            )
+            self.metadata = self._client.provenance["server_reported"]
+            return
         # Fail an absent server before opening Core's bounded metadata handshake.
         # The stream deadline remains owned by the outer agent.
         wait_for_policy_server(config["host"], config["port"], POLICY_CONNECT_TIMEOUT)
