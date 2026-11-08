@@ -154,12 +154,14 @@ class OpenPIPolicy:
     """One connection to an operator-owned OpenPI server."""
 
     def __init__(self, config: dict[str, Any]) -> None:
-        from openpi_client.websocket_client_policy import WebsocketClientPolicy
+        from alphacore.generation.vla.openpi_connection import OpenPIConnection
 
-        # The client retries a refused connection forever, so check reachability
-        # first: an absent server must fail the stream, not wait out its deadline.
+        # Fail an absent server before opening Core's bounded metadata handshake.
+        # The stream deadline remains owned by the outer agent.
         wait_for_policy_server(config["host"], config["port"], POLICY_CONNECT_TIMEOUT)
-        self._client = WebsocketClientPolicy(host=config["host"], port=config["port"])
+        self._client = OpenPIConnection(
+            host=config["host"], port=config["port"], startup_timeout_s=POLICY_CONNECT_TIMEOUT
+        )
         try:
             self.metadata = self._client.get_server_metadata()
             require_metadata_subset(
@@ -176,9 +178,7 @@ class OpenPIPolicy:
         """Close the connection, never the server; errors propagate."""
         client, self._client = self._client, None
         if client is not None:
-            # openpi_client 0.1.0 has no public close(); its websocket is the
-            # only resource it holds.
-            client._ws.close()
+            client.close()
 
 
 def _native_success(value: Any) -> bool:

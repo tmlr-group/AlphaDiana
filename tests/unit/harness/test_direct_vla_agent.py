@@ -1,6 +1,7 @@
 """Direct VLA configuration rejects unsupported execution before a child starts."""
 
 import sys
+import json
 from copy import deepcopy
 
 import pytest
@@ -43,15 +44,31 @@ def runtime_config():
         ({"unexpected": "value"}, "Unknown direct_vla options"),
     ],
 )
-def test_invalid_runtime_config_does_not_start_worker(
-    runtime_config, monkeypatch, change, match
-):
+def test_invalid_runtime_config_does_not_start_worker(runtime_config, monkeypatch, change, match):
     def forbidden_launch(*args, **kwargs):
         pytest.fail("Configuration validation started a child process")
 
     monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
     with pytest.raises(ValueError, match=match):
         DirectVLAAgent().setup({**runtime_config, **change})
+
+
+@pytest.mark.parametrize("timeout,expected", [(None, None), (10, 30)])
+def test_explicit_unbounded_or_finite_stream_deadline(
+    runtime_config, monkeypatch, tmp_path, timeout, expected
+):
+    agent = DirectVLAAgent()
+    agent.setup({**runtime_config, "timeout": timeout})
+    monkeypatch.setattr(agent, "_record_dir", lambda task: (tmp_path, tmp_path))
+    observed = []
+
+    def run(*args, **kwargs):
+        observed.append(kwargs["timeout"])
+        (tmp_path / "stream.json").write_text(json.dumps({"completed": True}))
+
+    monkeypatch.setattr(agent_module, "run_native", run)
+    result = agent._run_stream(BenchmarkTask("fixture", "public task", None), {"episode_count": 3})
+    assert observed == [expected] and not result.failure
 
 
 @pytest.mark.parametrize(
@@ -86,9 +103,7 @@ def test_policy_contract_is_explicit(runtime_config, change, match):
         ("sandbox_name", "local", "owns"),
     ],
 )
-def test_validator_refuses_incompatible_runner_options(
-    runtime_config, field, value, match
-):
+def test_validator_refuses_incompatible_runner_options(runtime_config, field, value, match):
     config = ExperimentConfig(
         agent_name="direct_vla",
         agent_version="0.1",
@@ -122,18 +137,14 @@ def test_validator_refuses_incompatible_runner_options(
         ),
     ],
 )
-def test_solve_requires_runner_bound_ordered_stream(
-    runtime_config, monkeypatch, metadata, match
-):
+def test_solve_requires_runner_bound_ordered_stream(runtime_config, monkeypatch, metadata, match):
     def forbidden_launch(*args, **kwargs):
         pytest.fail("Invalid task started a child process")
 
     monkeypatch.setattr(agent_module, "run_native", forbidden_launch)
     agent = DirectVLAAgent()
     agent.setup(runtime_config)
-    task = BenchmarkTask(
-        "synthetic-task", "Synthetic fixture", True, deepcopy(metadata)
-    )
+    task = BenchmarkTask("synthetic-task", "Synthetic fixture", True, deepcopy(metadata))
     with pytest.raises(ValueError, match=match):
         agent.solve(task)
 
@@ -156,9 +167,7 @@ def test_solve_accepts_only_the_next_episode_of_the_open_stream(
     agent = DirectVLAAgent()
     agent.setup(runtime_config)
     identity = {"benchmark": "liberopro", "task_name": "fixture", "episode_count": 3}
-    agent._stream = agent_module._StreamRun(
-        identity, tmp_path, tmp_path, {}, "", next_index=1
-    )
+    agent._stream = agent_module._StreamRun(identity, tmp_path, tmp_path, {}, "", next_index=1)
     episode = {**identity, "episode_index": 1, **change}
     task = BenchmarkTask(
         "synthetic-task", "Synthetic fixture", True, {"robotics": episode, **extra}
