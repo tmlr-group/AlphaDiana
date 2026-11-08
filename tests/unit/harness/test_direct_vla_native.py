@@ -17,7 +17,9 @@ def test_metadata_subset_is_type_exact():
         {"model": {"name": "pi05", "extra": 1}}, {"model": {"name": "pi05"}}
     )
     with pytest.raises(ValueError, match="metadata.model.flag"):
-        native.require_metadata_subset({"model": {"flag": 1}}, {"model": {"flag": True}})
+        native.require_metadata_subset(
+            {"model": {"flag": 1}}, {"model": {"flag": True}}
+        )
     with pytest.raises(ValueError, match="missing"):
         native.require_metadata_subset({}, {"model": "pi05"})
 
@@ -66,7 +68,10 @@ def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
         "task_description": "live instruction",
     }
     inputs = native.prepare_policy_inputs(observation, "robocasa")
-    assert inputs["observation/state"].tolist() == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
+    assert (
+        inputs["observation/state"].tolist()
+        == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
+    )
     assert inputs["observation/image"][0, 0, 0] == 1
     assert inputs["observation/wrist_image"][0, 0, 0] == 2
     assert inputs["observation/right_image"][0, 0, 0] == 3
@@ -79,8 +84,12 @@ def test_pro_instruction_comes_from_bddl_not_registry(monkeypatch, tmp_path):
     package.libero = module
     monkeypatch.setitem(sys.modules, "libero", package)
     monkeypatch.setitem(sys.modules, "libero.libero", module)
-    (tmp_path / "task.bddl").write_text('(define (problem name) (:language "Move  The BOWL"))')
-    task = SimpleNamespace(problem_folder="", bddl_file="task.bddl", init_states_file="task.init")
+    (tmp_path / "task.bddl").write_text(
+        '(define (problem name) (:language "Move  The BOWL"))'
+    )
+    task = SimpleNamespace(
+        problem_folder="", bddl_file="task.bddl", init_states_file="task.init"
+    )
     assert native._published_instruction(task) == "move the bowl"
 
 
@@ -196,6 +205,7 @@ def test_libero_preserves_apollo_neutral_gripper():
     )
     episode = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     episode.benchmark = SimpleNamespace(_env=environment)
+    episode.stream, episode._policy_step = {"horizon": 220}, 0
     [action] = native.executable_actions(np.zeros((10, 7)), "liberopro", limit=1)
     assert episode.step(action) is False
     assert submitted == [[0.0] * 7]
@@ -215,11 +225,18 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
             }
         ],
         start_episode=start,
-        _env=SimpleNamespace(check_success=lambda: True),
+        _env=SimpleNamespace(
+            env=SimpleNamespace(horizon=1000), check_success=lambda: True
+        ),
     )
     stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     stream.benchmark = benchmark
-    stream.stream = {"task_index": 0, "suite": "libero_10_task", "task_name": "example"}
+    stream.stream = {
+        "task_index": 0,
+        "suite": "libero_10_task",
+        "task_name": "example",
+        "horizon": 520,
+    }
     stream.task = None
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
     with pytest.raises(native.InvalidEpisode, match="already successful"):
@@ -250,6 +267,7 @@ def libero_settling_episode(monkeypatch):
             "task_index": 0,
             "suite": "libero_10_task",
             "task_name": "example",
+            "horizon": 1520,
         }
         episode.task, episode._raw_observation = None, None
         episode.benchmark = SimpleNamespace(
@@ -261,7 +279,11 @@ def libero_settling_episode(monkeypatch):
                 }
             ],
             start_episode=start,
-            _env=SimpleNamespace(step=step, check_success=check_success),
+            _env=SimpleNamespace(
+                env=SimpleNamespace(horizon=1000),
+                step=step,
+                check_success=check_success,
+            ),
         )
         return episode, calls, record
 
@@ -280,14 +302,18 @@ def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
     episode, calls, record = libero_settling_episode(
         success_steps=success_steps, terminal_steps=terminal_steps
     )
-    with pytest.raises(native.InvalidEpisode, match="settling step 2 must not terminate"):
+    with pytest.raises(
+        native.InvalidEpisode, match="settling step 2 must not terminate"
+    ):
         episode.start_episode(0, record)
 
     assert calls.steps == 2
     assert calls.oracle_checks == [0, 1, 2]
     assert episode._raw_observation == {"step": 2}
     assert calls.recordings == [
-        (phase, index, [0.0] * 6 + [-1.0]) for index in (1, 2) for phase in ("attempt", "completed")
+        (phase, index, [0.0] * 6 + [-1.0])
+        for index in (1, 2)
+        for phase in ("attempt", "completed")
     ]
 
 
@@ -312,6 +338,37 @@ def test_libero_episodes_reuse_the_environment(libero_settling_episode):
     # vla_eval keeps one environment per task and loads initial state episode_idx.
     assert calls.episodes == [0, 1]
     assert calls.steps == 20
+
+
+@pytest.mark.parametrize("horizon", [1220, 1280, 1520])
+def test_libero_native_horizon_allows_the_full_extended_policy_budget(
+    libero_settling_episode, horizon
+):
+    episode, calls, record = libero_settling_episode()
+    episode.stream["horizon"] = horizon
+    environment = episode.benchmark._env
+
+    def bounded_step(action):
+        if calls.steps >= environment.env.horizon:
+            raise ValueError("executing action in terminated episode")
+        calls.steps += 1
+        return {}, 0.0, calls.steps == environment.env.horizon, {}
+
+    environment.step = bounded_step
+    episode.start_episode(0, record)
+    for _ in range(horizon):
+        assert episode.step(np.zeros(7)) is False
+    assert calls.steps == horizon + 10
+
+
+def test_libero_rejects_native_termination_before_the_policy_budget(
+    libero_settling_episode,
+):
+    episode, _, record = libero_settling_episode(terminal_steps=(12,))
+    episode.start_episode(0, record)
+    assert episode.step(np.zeros(7)) is False
+    with pytest.raises(native.InvalidEpisode, match="termination before"):
+        episode.step(np.zeros(7))
 
 
 def test_policy_server_wait_fails_fast_without_a_listener():
@@ -366,7 +423,11 @@ def test_policy_uses_core_transport_and_closes_after_metadata_rejection(monkeypa
             {"host": "127.0.0.1", "port": 8000, "expected_server_metadata": {"seed": 7}}
         )
     assert calls == [
-        {"host": "127.0.0.1", "port": 8000, "startup_timeout_s": native.POLICY_CONNECT_TIMEOUT},
+        {
+            "host": "127.0.0.1",
+            "port": 8000,
+            "startup_timeout_s": native.POLICY_CONNECT_TIMEOUT,
+        },
         "closed",
     ]
 

@@ -294,6 +294,7 @@ def test_settling_success_is_unscored_and_preserves_executed_steps(
         ],
         start_episode=start,
         _env=SimpleNamespace(
+            env=SimpleNamespace(horizon=1000),
             step=step,
             check_success=lambda: state["steps"] == 2,
             close=lambda: state.update(closed=True),

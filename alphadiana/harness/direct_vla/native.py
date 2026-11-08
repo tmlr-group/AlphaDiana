@@ -160,7 +160,9 @@ class OpenPIPolicy:
         # The stream deadline remains owned by the outer agent.
         wait_for_policy_server(config["host"], config["port"], POLICY_CONNECT_TIMEOUT)
         self._client = OpenPIConnection(
-            host=config["host"], port=config["port"], startup_timeout_s=POLICY_CONNECT_TIMEOUT
+            host=config["host"],
+            port=config["port"],
+            startup_timeout_s=POLICY_CONNECT_TIMEOUT,
         )
         try:
             self.metadata = self._client.get_server_metadata()
@@ -268,6 +270,13 @@ class LiberoTaskStream:
             "episode_idx": self.stream.get("initial_state_start", 0) + index,
         }
         asyncio.run(self.benchmark.start_episode(self.task))
+        # vla_eval's max_steps bounds its evaluator, not Robosuite itself.
+        # Keep the native environment alive for the separately counted settling
+        # steps and the entire policy budget, as the independent launcher does.
+        self.benchmark._env.env.horizon = (
+            self.stream["horizon"] + _LIBERO_SETTLING_STEPS
+        )
+        self._policy_step = 0
         if self._success():
             raise InvalidEpisode("LIBERO-Pro initial state is already successful")
         for step in range(1, _LIBERO_SETTLING_STEPS + 1):
@@ -299,9 +308,15 @@ class LiberoTaskStream:
 
     def step(self, action: np.ndarray) -> bool:
         """Execute one policy action and return native task success."""
-        self._execute(action)
+        done = self._execute(action)
+        self._policy_step += 1
         # Ask the native success oracle, not upstream's done-based get_result().
-        return self._success()
+        success = self._success()
+        if done and not success and self._policy_step < self.stream["horizon"]:
+            raise InvalidEpisode(
+                "LIBERO-Pro native termination before the policy budget"
+            )
+        return success
 
     def close(self) -> None:
         environment, self.benchmark._env = self.benchmark._env, None
