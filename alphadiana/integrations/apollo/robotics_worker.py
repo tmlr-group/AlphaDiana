@@ -10,9 +10,14 @@ from pathlib import Path
 
 def check_episode(expected: dict, episode: dict) -> None:
     """Reject a differently paired episode before starting any live resources."""
-    if expected.get("benchmark") != "liberopro":
-        raise ValueError("Apollo robotics adapter currently supports liberopro only")
-    index = expected["initial_state_start"] + expected["episode_index"]
+    benchmark = expected.get("benchmark")
+    if benchmark not in {"liberopro", "robocasa"}:
+        raise ValueError("Apollo robotics adapter supports liberopro and robocasa")
+    index = (
+        expected["initial_state_start"] + expected["episode_index"]
+        if benchmark == "liberopro"
+        else 0
+    )
     wanted = {
         "suite": expected["suite"],
         "task_index": expected["task_index"],
@@ -20,8 +25,8 @@ def check_episode(expected: dict, episode: dict) -> None:
         "initial_state_index": index,
         "rollout_index": index,
         "policy_horizon": expected["horizon"],
-        "settling_steps": 10,
-        "prediction_horizon": 10,
+        "settling_steps": 10 if benchmark == "liberopro" else 0,
+        "prediction_horizon": 10 if benchmark == "liberopro" else 50,
         "replan_steps": 5,
     }
     for key, value in wanted.items():
@@ -33,9 +38,34 @@ def check_episode(expected: dict, episode: dict) -> None:
     metadata = task["backend_metadata"]
     if metadata["task_name"] != expected["task_name"]:
         raise ValueError("Apollo episode task_name differs from the Diana task")
-    for name in ("bddl", "init_states"):
-        if metadata.get(f"asset_{name}_sha256") != expected["asset_sha256"][name]:
-            raise ValueError(f"Apollo episode {name} asset differs from the Diana task")
+    if benchmark == "liberopro":
+        for name in ("bddl", "init_states"):
+            if metadata.get(f"asset_{name}_sha256") != expected["asset_sha256"][name]:
+                raise ValueError(
+                    f"Apollo episode {name} asset differs from the Diana task"
+                )
+    else:
+        for key, value in {
+            "suite": expected["suite"],
+            "task_index": expected["task_index"],
+            "action_format": "robocasa365_12d",
+            "protocol": "openpi",
+            "split": expected["split"],
+            "source_revision": expected["source_revision"],
+            "robosuite_revision": expected["robosuite_revision"],
+            "max_episode_steps": expected["horizon"],
+            "extra_episode_steps": expected["extra_episode_steps"],
+        }.items():
+            actual = metadata.get(key, 0 if key == "extra_episode_steps" else None)
+            if type(actual) is not type(value) or actual != value:
+                raise ValueError(f"Apollo episode {key} differs from the Diana task")
+        environment_version = f"robocasa-{expected['source_revision']}+robosuite-{expected['robosuite_revision']}"
+        if task.get("environment_version") != environment_version:
+            raise ValueError(
+                "Apollo episode environment_version differs from the Diana task"
+            )
+        if episode.get("simulator_seed_scope") != "task_environment":
+            raise ValueError("Apollo RoboCasa requires task_environment seeding")
 
 
 def execute(request: dict) -> None:

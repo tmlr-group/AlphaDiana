@@ -137,9 +137,9 @@ initial states and horizons are unchanged. These options do not themselves
 qualify a runtime or authorize an experiment.
 
 **Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
-`task_retries: 0`, and `redo_all: true`, and both benchmarks need the
-`direct_vla` agent with the `native_episode` scorer. LIBERO-Pro additionally
-supports the explicit `apollo_robotics` / `apollo_robotics_episode` pair described
+`task_retries: 0`, and `redo_all: true`, and Direct runs use the
+`direct_vla` agent with the `native_episode` scorer. Both benchmarks additionally
+support the explicit `apollo_robotics` / `apollo_robotics_episode` pair described
 in the optional integration above; the text adapter remains unsupported for
 robot tasks. Other combinations are rejected before any worker starts. The call for a task's first episode runs the
 whole stream; the calls for its later episodes read the recorded outcomes.
@@ -191,3 +191,26 @@ and [#82](https://github.com/tmlr-group/AlphaDiana/pull/82), Apollo
 [#585](https://github.com/tmlr-group/AlphaApollo/pull/585) and
 [#572](https://github.com/tmlr-group/AlphaApollo/pull/572), and the
 [upstream evaluation harness](https://github.com/allenai/vla-evaluation-harness).
+
+### Explicit RoboCasa subset protocols
+
+`source_revision` selects either the current prepared catalog or the supported
+issue613 revision `921c9a5736a8d0ea5589657898aadcfa55a6a195`. Omitting it keeps the
+current catalog and existing task IDs. An explicit revision enters task identity
+and native result validation; the Direct worker requires that exact clean source
+checkout, retaining the other pinned runtime requirements.
+
+`extra_episode_steps` adds a nonnegative number of steps to each task's native
+registry horizon, without an additional multiplier. It defaults to zero and
+enters nondefault task IDs and result validation. For the legacy issue647
+subset, explicitly pair source revision, `split="target"`, seed 0/1/2,
+`episodes=1` and `extra_episode_steps=1000` with the historical records. The six
+extended budgets are OpenCabinet 2050, PickPlaceDrawerToCounter 1750,
+SetUpCuttingStation 3400, WashLettuce 2650, ArrangeTea 3250 and
+CuttingToolSelection 2200. These are per-task budgets, not suite ceilings.
+
+Planner execution also supports the paired
+[Apollo RoboCasa adapter](../../alphadiana/integrations/apollo/README.md#robocasa-robot-episodes).
+Each task starts a fresh seeded environment at rollout 0; multiple episodes per
+Apollo task are rejected. Compaction and planner settings remain the Apollo
+recipe's responsibility. These options do not qualify a GPU runtime by themselves.

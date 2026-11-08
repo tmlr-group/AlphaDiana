@@ -132,3 +132,18 @@ def test_explicit_protocol_identity_cannot_be_scored_as_default(
     response.response_json[key] = float(value)
     with pytest.raises(ValueError, match=key):
         NativeEpisodeScorer().score(task, response)
+
+
+def test_explicit_source_revision_is_bound_on_native_rescore(native_case):
+    task, response = native_case
+    revision = "921c9a5736a8d0ea5589657898aadcfa55a6a195"
+    task.metadata["robotics"]["source_revision"] = revision
+    with pytest.raises(ValueError, match="source_revision"):
+        NativeEpisodeScorer().score(task, response)
+    response.response_json["source_revision"] = revision
+    assert NativeEpisodeScorer().score(task, response).correct
+    response.response_json["source_revision"] = (
+        "b4684e6ee37d377cc392e98302a6b916d588b415"
+    )
+    with pytest.raises(ValueError, match="source_revision"):
+        NativeEpisodeScorer().score(task, response)

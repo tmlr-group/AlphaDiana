@@ -283,3 +283,45 @@ def test_libero_explicit_initial_state_and_extended_budget_keep_stream_identity(
 def test_libero_explicit_protocol_rejects_invalid_values(config, match):
     with pytest.raises(ValueError, match=match):
         LiberoProBenchmark().load_tasks(config)
+
+
+ISSUE613_ROBOCASA_REVISION = "921c9a5736a8d0ea5589657898aadcfa55a6a195"
+
+
+def test_robocasa_issue647_subset_keeps_native_per_task_horizons():
+    names = {
+        "OpenCabinet": ("atomic_seen", 2050),
+        "PickPlaceDrawerToCounter": ("atomic_seen", 1750),
+        "SetUpCuttingStation": ("composite_seen", 3400),
+        "WashLettuce": ("composite_seen", 2650),
+        "ArrangeTea": ("composite_unseen", 3250),
+        "CuttingToolSelection": ("composite_unseen", 2200),
+    }
+    tasks = RoboCasaBenchmark().load_tasks(
+        {
+            "task_names": list(names),
+            "source_revision": ISSUE613_ROBOCASA_REVISION,
+            "extra_episode_steps": 1000,
+            "split": "target",
+            "seed": 2,
+        }
+    )
+    assert len(tasks) == len({task.task_id for task in tasks}) == 6
+    for task in tasks:
+        raw = task.metadata["robotics"]
+        assert (raw["suite"], raw["horizon"]) == names[raw["task_name"]]
+        assert raw["source_revision"] == ISSUE613_ROBOCASA_REVISION
+        assert raw["seed"] == 2 and raw["episode_index"] == 0
+        assert raw["extra_episode_steps"] == 1000 and raw["split"] == "target"
+
+
+@pytest.mark.parametrize("value", [True, -1, 1.5, "1000", None])
+def test_robocasa_extra_steps_rejects_invalid_values(value):
+    with pytest.raises(ValueError, match="extra_episode_steps"):
+        RoboCasaBenchmark().load_tasks({"extra_episode_steps": value})
+
+
+@pytest.mark.parametrize("value", [True, "", "0" * 40, None])
+def test_robocasa_only_accepts_explicit_supported_catalog_revisions(value):
+    with pytest.raises(ValueError, match="source_revision"):
+        RoboCasaBenchmark().load_tasks({"source_revision": value})

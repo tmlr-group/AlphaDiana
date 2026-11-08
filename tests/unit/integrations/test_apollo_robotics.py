@@ -305,3 +305,195 @@ def test_config_pairing_keeps_text_adapter_out_of_robotics(paired, tmp_path):
     )
     config.agent_name = "apollo"
     assert any("must use agent" in e for e in ConfigValidator().validate(config))
+
+
+@pytest.fixture(
+    params=[
+        "OpenCabinet",
+        "PickPlaceDrawerToCounter",
+        "SetUpCuttingStation",
+        "WashLettuce",
+        "ArrangeTea",
+        "CuttingToolSelection",
+    ]
+)
+def robocasa_pair(request):
+    """Use the actual Apollo plan producer, not a hand-retyped episode shape."""
+    pytest.importorskip("alphaapollo")
+    from alphadiana.benchmarks.robotics.benchmark import RoboCasaBenchmark
+    from alphaapollo.domains.robotics.planning.planning import (
+        EvaluationCoverage,
+        EvaluationPlanRequest,
+        PreparedRobotRow,
+        build_episode_plan,
+    )
+    from alphaapollo.domains.robotics.planning.profile import (
+        RobotEvaluationProfile,
+        RobotSuiteProfile,
+    )
+
+    task = RoboCasaBenchmark().load_tasks(
+        {
+            "task_names": [request.param],
+            "seed": 2,
+            "split": "target",
+            "source_revision": "921c9a5736a8d0ea5589657898aadcfa55a6a195",
+            "extra_episode_steps": 1000,
+        }
+    )[0]
+    task.ground_truth = "evaluator-private-answer"
+    task.metadata["private_test"] = "not-for-the-worker"
+    expected = adapter.expected_episode(task)
+    metadata = {
+        key: expected[key]
+        for key in (
+            "suite",
+            "task_index",
+            "task_name",
+            "source_revision",
+            "robosuite_revision",
+            "split",
+            "extra_episode_steps",
+        )
+    }
+    metadata.update(
+        protocol="openpi",
+        action_format="robocasa365_12d",
+        max_episode_steps=expected["horizon"],
+        task_order_index=0,
+    )
+    version = f"robocasa-{expected['source_revision']}+robosuite-{expected['robosuite_revision']}"
+    profile = RobotEvaluationProfile(
+        profile_id="constructed-robocasa-contract",
+        authority_revision="constructed",
+        benchmark="robocasa",
+        benchmark_revision=expected["source_revision"],
+        rollouts_per_task=1,
+        numpy_seed=2,
+        simulator_seed=2,
+        simulator_seed_scope="task_environment",
+        camera_height=256,
+        camera_width=256,
+        settling_action=(0.0,) * 12,
+        settling_steps=0,
+        prediction_horizon=50,
+        replan_steps=5,
+        invalid_episode_retries=0,
+        initial_state_selection="task_stream",
+        success_metric="backend_task_success",
+        suites=(
+            RobotSuiteProfile(
+                expected["suite"],
+                task_count=18 if expected["suite"] == "atomic_seen" else 16,
+                policy_horizon=expected["horizon"],
+            ),
+        ),
+    )
+    row = PreparedRobotRow(
+        input_id="constructed-case",
+        problem=request.param,
+        instruction=request.param,
+        benchmark="robocasa",
+        environment_version=version,
+        backend_metadata=metadata,
+    )
+    [episode] = build_episode_plan(
+        EvaluationPlanRequest(
+            run_id="constructed",
+            requested_scope="diagnostic",
+            profile=profile,
+            coverage=EvaluationCoverage(suites=(expected["suite"],), rollouts=(0,)),
+            rows=(row,),
+            driver_identity="constructed-native-agent",
+            formal_execution=False,
+        )
+    )
+    return task, episode.to_dict()
+
+
+def test_robocasa_actual_producer_is_bound_to_the_diana_case(robocasa_pair):
+    task, episode = robocasa_pair
+    expected = adapter.expected_episode(task)
+    worker.check_episode(expected, episode)
+    assert "ground_truth" not in expected and "private_test" not in expected
+    assert "evaluator-private-answer" not in json.dumps(expected)
+    assert episode["initial_state_index"] == episode["rollout_index"] == 0
+    assert episode["reset_seed"] == 2 and episode["prediction_horizon"] == 50
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("split", "pretrain"),
+        ("source_revision", "0" * 40),
+        ("robosuite_revision", "0" * 40),
+        ("max_episode_steps", 1050),
+        ("extra_episode_steps", 0),
+        ("task_index", 99),
+        ("protocol", "legacy"),
+        ("action_format", "libero_7d"),
+    ],
+)
+def test_robocasa_mismatched_scene_or_runtime_is_rejected(robocasa_pair, field, value):
+    task, episode = robocasa_pair
+    episode["task"]["backend_metadata"][field] = value
+    with pytest.raises(ValueError, match=field):
+        worker.check_episode(adapter.expected_episode(task), episode)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("seed", True),
+        ("episode_index", 1),
+        ("episode_count", 2),
+        ("initial_state_start", 1),
+        ("horizon", 1),
+        ("source_revision", "0" * 40),
+    ],
+)
+def test_robocasa_invalid_case_cannot_cross_the_worker_boundary(
+    robocasa_pair, field, value
+):
+    task, _ = robocasa_pair
+    task.metadata["robotics"][field] = value
+    with pytest.raises(ValueError):
+        adapter.expected_episode(task)
+
+
+def test_robocasa_readback_requires_native_backend_and_retains_failure(
+    robocasa_pair, monkeypatch
+):
+    task, episode = robocasa_pair
+    readback, manifest, _ = provider_readback(monkeypatch, episode)
+    manifest["backend"]["type"] = "robocasa"
+    actual, _ = adapter.verified_episode(task, Path("constructed"))
+    assert actual is readback and actual.projection.correct is False
+    manifest["backend"]["type"] = "libero"
+    with pytest.raises(ValueError, match="real robot backend"):
+        adapter.verified_episode(task, Path("constructed"))
+
+
+def test_robocasa_config_requires_paired_scorer_and_one_fresh_rollout(paired, tmp_path):
+    _, _, _, settings = paired
+    config = ExperimentConfig(
+        agent_name="apollo_robotics",
+        agent_version="robotics-api.v1",
+        agent_config=settings,
+        benchmark_name="robocasa",
+        benchmark_config={"task_names": ["OpenCabinet"]},
+        scorer_name="apollo_robotics_episode",
+        redo_all=True,
+        task_retries=0,
+        output_dir=str(tmp_path / "robocasa-results"),
+    )
+    assert ConfigValidator().validate(config) == []
+    config.scorer_name = "native_episode"
+    assert any(
+        "apollo_robotics_episode" in e for e in ConfigValidator().validate(config)
+    )
+    config.scorer_name = "apollo_robotics_episode"
+    config.benchmark_config["episodes"] = 2
+    assert any(
+        "one fresh RoboCasa episode" in e for e in ConfigValidator().validate(config)
+    )

@@ -473,7 +473,13 @@ class RoboCasaTaskStream:
             )
         if tasks[0]["suite"] != self.stream["suite"]:
             raise ValueError("RoboCasa task group differs from the requested catalog")
-        if int(get_task_horizon(self.stream["task_name"])) != self.stream["horizon"]:
+        extra = self.stream.get("extra_episode_steps", 0)
+        if type(extra) is not int or extra < 0:
+            raise ValueError("RoboCasa extra_episode_steps must be nonnegative")
+        if (
+            int(get_task_horizon(self.stream["task_name"])) + extra
+            != self.stream["horizon"]
+        ):
             raise ValueError(
                 "RoboCasa runtime horizon differs from the requested catalog"
             )
