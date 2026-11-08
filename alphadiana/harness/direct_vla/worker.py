@@ -5,8 +5,9 @@ Usage: python /absolute/path/worker.py --request request.json --output stream.js
 A stream is the official evaluator's sequence of episodes for one task: one
 environment and one policy connection, reset between episodes. The agent writes
 the request from validated configuration and reads the result. Diana is not
-installed in simulator interpreters, so this script imports only its sibling
-``native`` and ``provenance`` modules, NumPy, and the standard library.
+installed in simulator interpreters. This script uses its sibling ``native``
+and ``provenance`` modules, NumPy, the standard library, and Core's optional
+OpenPI transport when connecting the policy.
 """
 
 from __future__ import annotations

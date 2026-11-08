@@ -17,9 +17,7 @@ def test_metadata_subset_is_type_exact():
         {"model": {"name": "pi05", "extra": 1}}, {"model": {"name": "pi05"}}
     )
     with pytest.raises(ValueError, match="metadata.model.flag"):
-        native.require_metadata_subset(
-            {"model": {"flag": 1}}, {"model": {"flag": True}}
-        )
+        native.require_metadata_subset({"model": {"flag": 1}}, {"model": {"flag": True}})
     with pytest.raises(ValueError, match="missing"):
         native.require_metadata_subset({}, {"model": "pi05"})
 
@@ -68,10 +66,7 @@ def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
         "task_description": "live instruction",
     }
     inputs = native.prepare_policy_inputs(observation, "robocasa")
-    assert (
-        inputs["observation/state"].tolist()
-        == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
-    )
+    assert inputs["observation/state"].tolist() == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
     assert inputs["observation/image"][0, 0, 0] == 1
     assert inputs["observation/wrist_image"][0, 0, 0] == 2
     assert inputs["observation/right_image"][0, 0, 0] == 3
@@ -84,12 +79,8 @@ def test_pro_instruction_comes_from_bddl_not_registry(monkeypatch, tmp_path):
     package.libero = module
     monkeypatch.setitem(sys.modules, "libero", package)
     monkeypatch.setitem(sys.modules, "libero.libero", module)
-    (tmp_path / "task.bddl").write_text(
-        '(define (problem name) (:language "Move  The BOWL"))'
-    )
-    task = SimpleNamespace(
-        problem_folder="", bddl_file="task.bddl", init_states_file="task.init"
-    )
+    (tmp_path / "task.bddl").write_text('(define (problem name) (:language "Move  The BOWL"))')
+    task = SimpleNamespace(problem_folder="", bddl_file="task.bddl", init_states_file="task.init")
     assert native._published_instruction(task) == "move the bowl"
 
 
@@ -289,18 +280,14 @@ def test_libero_stops_at_invalid_settling_step_and_keeps_evidence(
     episode, calls, record = libero_settling_episode(
         success_steps=success_steps, terminal_steps=terminal_steps
     )
-    with pytest.raises(
-        native.InvalidEpisode, match="settling step 2 must not terminate"
-    ):
+    with pytest.raises(native.InvalidEpisode, match="settling step 2 must not terminate"):
         episode.start_episode(0, record)
 
     assert calls.steps == 2
     assert calls.oracle_checks == [0, 1, 2]
     assert episode._raw_observation == {"step": 2}
     assert calls.recordings == [
-        (phase, index, [0.0] * 6 + [-1.0])
-        for index in (1, 2)
-        for phase in ("attempt", "completed")
+        (phase, index, [0.0] * 6 + [-1.0]) for index in (1, 2) for phase in ("attempt", "completed")
     ]
 
 
@@ -339,11 +326,13 @@ def test_policy_server_wait_fails_fast_without_a_listener():
     assert time.monotonic() - started < 5
 
 
-def test_policy_checks_the_server_before_the_retrying_client(monkeypatch):
+def test_policy_checks_the_server_before_opening_the_client(monkeypatch):
+    from alphacore.generation.vla import openpi_connection
+
     clients = []
-    module = ModuleType("openpi_client.websocket_client_policy")
-    module.WebsocketClientPolicy = lambda **kwargs: clients.append(kwargs)
-    monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(
+        openpi_connection, "OpenPIConnection", lambda **kwargs: clients.append(kwargs)
+    )
 
     def unreachable(host, port, timeout):
         raise ConnectionError(f"policy server {host}:{port} accepted no connection")
@@ -351,8 +340,35 @@ def test_policy_checks_the_server_before_the_retrying_client(monkeypatch):
     monkeypatch.setattr(native, "wait_for_policy_server", unreachable)
     with pytest.raises(ConnectionError, match="127.0.0.1:8000"):
         native.OpenPIPolicy({"host": "127.0.0.1", "port": 8000})
-    # openpi_client would otherwise retry a refused connection forever.
+    # No policy socket is constructed after the reachability check fails.
     assert clients == []
+
+
+def test_policy_uses_core_transport_and_closes_after_metadata_rejection(monkeypatch):
+    from alphacore.generation.vla import openpi_connection
+
+    calls = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def get_server_metadata(self):
+            return {"seed": 0}
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(openpi_connection, "OpenPIConnection", Client)
+    monkeypatch.setattr(native, "wait_for_policy_server", lambda *args: None)
+    with pytest.raises(ValueError, match="seed"):
+        native.OpenPIPolicy(
+            {"host": "127.0.0.1", "port": 8000, "expected_server_metadata": {"seed": 7}}
+        )
+    assert calls == [
+        {"host": "127.0.0.1", "port": 8000, "startup_timeout_s": native.POLICY_CONNECT_TIMEOUT},
+        "closed",
+    ]
 
 
 @pytest.fixture

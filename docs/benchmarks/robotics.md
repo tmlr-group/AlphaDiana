@@ -147,6 +147,12 @@ whole stream; the calls for its later episodes read the recorded outcomes.
 `timeout × episodes`. Rerunning a task starts a new stream from episode 0 and
 keeps earlier attempts in the attempt archive.
 
+An explicit `timeout: null` omits the wall-clock deadline while retaining native
+step limits; an omitted timeout keeps the existing default. This is useful for
+reproducing a reference launcher without a wall-clock cap. Direct policy sockets
+use Core's bounded startup and public close, with heartbeat disabled so a
+synchronous cold JIT call is not cut off by an unrelated ping deadline.
+
 ## Results
 
 Native success scores 1; reaching the policy horizon scores 0. LIBERO's ten
