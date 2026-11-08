@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from alphacore.environments.robotics.schemas import RobotActionComponent, RobotActionLayout
+from alphacore.environments.robotics.schemas import (
+    RobotActionComponent,
+    RobotActionLayout,
+)
 from alphadiana.data_preprocess.robotics.sources import VERSIONS
 
 ROBODOJO_REVISION = VERSIONS["robodojo"]
@@ -24,7 +27,11 @@ TASK_HORIZONS = {
     "fold_clothes": 500,
     "put_bottles_into_dustbin": 700,
 }
-GENERALIZATION_TASKS = {"arrange_largest_number", "pack_objects_into_box", "fold_clothes"}
+GENERALIZATION_TASKS = {
+    "arrange_largest_number",
+    "pack_objects_into_box",
+    "fold_clothes",
+}
 ACTION_LAYOUT = RobotActionLayout(
     layout_id="robodojo_arx_x5_joint_14d_v1",
     action_kind="joint_position",
@@ -38,7 +45,12 @@ ACTION_LAYOUT = RobotActionLayout(
                 f"{arm}_joints", 6, "absolute_joint_position", "rad", "robot_joint"
             ),
             RobotActionComponent(
-                f"{arm}_gripper", 1, "continuous_opening", "normalized", "gripper", (0, 1)
+                f"{arm}_gripper",
+                1,
+                "continuous_opening",
+                "normalized",
+                "gripper",
+                (0, 1),
             ),
         )
     ),
@@ -51,7 +63,14 @@ def validate_robodojo_task(task):
     """Check every prepared case before acquiring an expensive worker."""
     from . import robodojo_memory as memory_panel
 
+    extra_steps = task.backend_metadata.get("extra_episode_steps", 0)
+    if type(extra_steps) is not int or extra_steps < 0:
+        raise ValueError("RoboDojo extra_episode_steps must be a nonnegative integer")
     if task.backend_metadata.get("protocol") == memory_panel.PROTOCOL:
+        if extra_steps:
+            raise ValueError(
+                "extra_episode_steps is not supported by the memory comparison"
+            )
         return memory_panel.validate_task(task)
     meta = task.backend_metadata
     if (
@@ -94,9 +113,12 @@ def validate_robodojo_task(task):
     if (
         meta.get("task_name") != name
         or meta.get("native_task") != expected["runtime_task"]
-        or meta.get("max_episode_steps") != TASK_HORIZONS[name]
+        or type(meta.get("max_episode_steps")) is not int
+        or meta["max_episode_steps"] != TASK_HORIZONS[name] + extra_steps
     ):
-        raise ValueError("RoboDojo task name or native horizon differs from the catalog")
+        raise ValueError(
+            "RoboDojo task name or native horizon differs from the catalog"
+        )
     for key in ("panel_sha256",):
         digest = meta.get(key)
         if (
