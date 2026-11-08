@@ -50,7 +50,8 @@ def test_libero_input_preserves_harness_image_orientation(image_tools_fixture):
         native.prepare_policy_inputs(observation, "liberopro")
 
 
-def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
+@pytest.mark.parametrize("state_dtype", [np.float32, np.float64])
+def test_robocasa_state_order_and_three_cameras(image_tools_fixture, state_dtype):
     image = np.zeros((256, 256, 3), dtype=np.uint8)
     observation = {
         "images": {
@@ -59,15 +60,18 @@ def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
             "video.robot0_agentview_right": image + 3,
         },
         "state": {
-            "state.end_effector_position_relative": np.ones(3),
-            "state.end_effector_rotation_relative": np.full(4, 2),
-            "state.base_position": np.full(3, 3),
-            "state.base_rotation": np.full(4, 4),
-            "state.gripper_qpos": np.full(2, 5),
+            "state.end_effector_position_relative": np.ones(3, dtype=state_dtype),
+            "state.end_effector_rotation_relative": np.full(4, 2, dtype=state_dtype),
+            "state.base_position": np.full(3, 3, dtype=state_dtype),
+            "state.base_rotation": np.full(4, 4, dtype=state_dtype),
+            "state.gripper_qpos": np.full(2, 5, dtype=state_dtype),
         },
         "task_description": "live instruction",
     }
     inputs = native.prepare_policy_inputs(observation, "robocasa")
+    # Apollo's public RoboCasa adapter sends float64, including when native
+    # sensors return float32. Matching values alone misses this wire contract.
+    assert inputs["observation/state"].dtype == np.float64
     assert (
         inputs["observation/state"].tolist()
         == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
