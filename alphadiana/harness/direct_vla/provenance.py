@@ -26,6 +26,17 @@ class RuntimeMismatch(RuntimeError):
     """The simulator runtime differs from the supported reference."""
 
 
+def _reference(benchmark: str, source_revision: str | None) -> dict:
+    if source_revision is None:
+        return REFERENCE[benchmark]
+    if benchmark == "robocasa":
+        for name in ("robocasa", "robocasa_issue613"):
+            reference = REFERENCE[name]
+            if source_revision == reference["robocasa"]["revision"]:
+                return reference
+    raise RuntimeMismatch("unsupported explicit simulator source_revision")
+
+
 def _git(directory: Path, *arguments: str) -> str | None:
     """Return Git's output inside ``directory``, or None if Git cannot answer."""
     try:
@@ -114,20 +125,28 @@ def _file(path: Path) -> dict[str, str]:
     return {"path": str(path), "sha256": digest.hexdigest()}
 
 
-def measure(benchmark: str, files: dict[str, Path]) -> dict[str, Any]:
+def measure(
+    benchmark: str, files: dict[str, Path], *, source_revision: str | None = None
+) -> dict[str, Any]:
     """Measure the benchmark's reference packages and the task's own files."""
     return {
-        "packages": {name: _package(name) for name in REFERENCE[benchmark]},
+        "packages": {
+            name: _package(name) for name in _reference(benchmark, source_revision)
+        },
         "files": {role: _file(path) for role, path in files.items()},
     }
 
 
 def mismatches(
-    benchmark: str, measured: dict[str, Any], expected_files: dict[str, str]
+    benchmark: str,
+    measured: dict[str, Any],
+    expected_files: dict[str, str],
+    *,
+    source_revision: str | None = None,
 ) -> list[str]:
     """Every difference between the measured runtime and the supported one."""
     problems = []
-    for name, expected in REFERENCE[benchmark].items():
+    for name, expected in _reference(benchmark, source_revision).items():
         found = measured["packages"][name]
         if "error" in found:
             problems.append(f"{name}: {found['error']}")

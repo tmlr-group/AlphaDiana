@@ -56,3 +56,30 @@ resulting native plan. A seed alone does not select a native initial state.
 The adapter checks the plan before execution and again during scoring; it
 does not replay a discarded prefix or weaken the default contiguous stream
 contract.
+
+## RoboCasa robot episodes
+
+The same `apollo_robotics` / `apollo_robotics_episode` pair accepts one fresh
+RoboCasa episode per task. Diana binds the prepared task name/index, scene split,
+simulator seed, exact RoboCasa/robosuite revisions and per-task step budget to
+Apollo's plan before execution. RoboCasa uses rollout 0, no settling actions,
+50×12 policy predictions and at most five actions before replanning. It reads
+the instruction sampled by the environment; a catalog name is not a replacement
+for that instruction.
+
+For the issue647 legacy subset, select the catalog explicitly:
+
+```python
+data = ad.dataset(
+    "robocasa", task_names=["OpenCabinet"], seed=s, episodes=1,
+    source_revision="921c9a5736a8d0ea5589657898aadcfa55a6a195",
+    split="target", extra_episode_steps=1000,
+)
+```
+
+Prepare the matching Apollo dataset with the same source revision, scene split
+and extra steps. The Apollo recipe must select exactly that task and rollout 0,
+use an agent driver and a real RoboCasa backend, and keep cross-episode memory disabled.
+The adapter rejects mismatched scenes, versions, horizons and action protocols.
+The ordinary text adapter cannot substitute for this path. Contract validation
+and simulator/model qualification remain separate evidence.

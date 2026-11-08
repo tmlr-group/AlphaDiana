@@ -595,3 +595,13 @@ def test_libero_initial_state_offset_reaches_actual_reset(libero_settling_episod
     episode.start_episode(1, record)
     assert calls.episodes == [2, 3]
     assert calls.steps == 20
+
+
+def test_robocasa_extended_budget_still_checks_the_native_registry(robocasa_runtime):
+    stream = native.create_stream(
+        {**ROBOCASA_STREAM, "horizon": 1900, "extra_episode_steps": 1000}
+    )
+    assert stream._resolve_task()["name"] == "CloseFridge"
+    stream.stream["horizon"] = 1899
+    with pytest.raises(ValueError, match="horizon differs"):
+        stream._resolve_task()

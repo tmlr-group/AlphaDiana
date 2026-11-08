@@ -58,7 +58,7 @@ def _identity(stream: dict) -> dict:
     identity = {
         key: stream.get(key) for key in ("benchmark", "suite", "task_name", "seed")
     }
-    for key in ("initial_state_start", "extra_episode_steps"):
+    for key in ("initial_state_start", "extra_episode_steps", "source_revision"):
         if key in stream:
             identity[key] = stream[key]
     return identity
@@ -215,11 +215,18 @@ def _run_episode(
 
 def _verify_runtime(environment, stream: dict, record_dir: Path) -> None:
     """Record the runtime the stream uses; refuse any but the supported one."""
-    measured = provenance.measure(stream["benchmark"], environment.asset_files())
+    options = (
+        {"source_revision": stream["source_revision"]}
+        if "source_revision" in stream
+        else {}
+    )
+    measured = provenance.measure(
+        stream["benchmark"], environment.asset_files(), **options
+    )
     with (record_dir / "runtime.json").open("x", encoding="utf-8") as file:
         json.dump(measured, file, indent=2, allow_nan=False)
     problems = provenance.mismatches(
-        stream["benchmark"], measured, stream.get("asset_sha256", {})
+        stream["benchmark"], measured, stream.get("asset_sha256", {}), **options
     )
     if problems:
         raise provenance.RuntimeMismatch(

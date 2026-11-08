@@ -27,11 +27,64 @@ from alphadiana.scorer.registry import register_scorer
 from .robotics_worker import check_episode
 
 
+def _expected_robocasa_episode(raw: dict) -> dict:
+    from alphadiana.benchmarks.robotics.benchmark import robocasa_catalog
+
+    if "source_revision" in raw and not isinstance(raw["source_revision"], str):
+        raise ValueError("Invalid RoboCasa source_revision")
+    revision, catalog = robocasa_catalog(raw.get("source_revision"))
+    matches = [row for row in catalog if row["task_name"] == raw.get("task_name")]
+    if len(matches) != 1 or matches[0]["suite"] != raw.get("suite"):
+        raise ValueError("RoboCasa task differs from its prepared catalog")
+    row = matches[0]
+    for key in ("seed", "episode_index", "horizon"):
+        if type(raw.get(key)) is not int or raw[key] < 0:
+            raise ValueError(f"Invalid native task {key}")
+    if raw["seed"] >= 2**32:
+        raise ValueError("Invalid native task seed")
+    count = raw.get("episode_count", 1)
+    if raw["episode_index"] != 0 or type(count) is not int or count != 1:
+        raise ValueError("Apollo RoboCasa evaluation requires one fresh rollout 0")
+    start = raw.get("initial_state_start", 0)
+    if type(start) is not int or start != 0:
+        raise ValueError("RoboCasa has no selectable LIBERO initial_state_start")
+    if "task_index" in raw and (
+        type(raw["task_index"]) is not int or raw["task_index"] != row["task_index"]
+    ):
+        raise ValueError("RoboCasa task_index differs from its prepared catalog")
+    extra = raw.get("extra_episode_steps", 0)
+    if type(extra) is not int or extra < 0 or raw["horizon"] != row["horizon"] + extra:
+        raise ValueError(
+            "RoboCasa horizon differs from its native catalog plus extra steps"
+        )
+    if raw.get("split") not in ("pretrain", "target"):
+        raise ValueError("Invalid RoboCasa scene split")
+    from alphacore.environments.robotics.sources import VERSIONS
+
+    return {
+        "benchmark": "robocasa",
+        "suite": row["suite"],
+        "task_index": row["task_index"],
+        "task_name": row["task_name"],
+        "seed": raw["seed"],
+        "episode_index": 0,
+        "horizon": raw["horizon"],
+        "extra_episode_steps": extra,
+        "split": raw["split"],
+        "source_revision": revision,
+        "robosuite_revision": VERSIONS["robosuite"],
+    }
+
+
 def expected_episode(task) -> dict:
     """Project only execution protocol inputs, excluding evaluator answers."""
     raw = task.metadata.get("robotics")
+    if isinstance(raw, dict) and raw.get("benchmark") == "robocasa":
+        return _expected_robocasa_episode(raw)
     if not isinstance(raw, dict) or raw.get("benchmark") != "liberopro":
-        raise ValueError("apollo_robotics requires a LIBERO-Pro native task")
+        raise ValueError(
+            "apollo_robotics requires a LIBERO-Pro or RoboCasa native task"
+        )
     required = {
         "benchmark",
         "suite",
@@ -84,9 +137,11 @@ def verified_episode(task, root: Path):
     from alphaapollo.workflows.robotics import read_episode, read_robotics_episode_plan
 
     manifest, plan = read_robotics_episode_plan(root)
+    expected = expected_episode(task)
     if (
         manifest["method"].get("driver") != "agent"
-        or manifest["backend"].get("type") == "fake"
+        or manifest["backend"].get("type")
+        != {"liberopro": "libero", "robocasa": "robocasa"}[expected["benchmark"]]
     ):
         raise ValueError(
             "Apollo native evidence requires an agent and real robot backend"
@@ -96,7 +151,7 @@ def verified_episode(task, root: Path):
     if len(plan["entries"]) != 1:
         raise ValueError("Apollo execution must contain exactly one robot episode")
     entry = plan["entries"][0]
-    check_episode(expected_episode(task), entry["episode"])
+    check_episode(expected, entry["episode"])
     readback = read_episode(
         root,
         entry,
@@ -179,8 +234,14 @@ class ApolloRoboticsAgent(Agent):
     @classmethod
     def validate_experiment_config(cls, config):
         errors = []
-        if config.benchmark_name != "liberopro":
-            errors.append("apollo_robotics currently supports liberopro only")
+        if config.benchmark_name not in {"liberopro", "robocasa"}:
+            errors.append("apollo_robotics supports liberopro and robocasa")
+        if config.benchmark_name == "robocasa":
+            episodes = config.benchmark_config.get("episodes", 1)
+            if type(episodes) is not int or episodes != 1:
+                errors.append(
+                    "apollo_robotics requires one fresh RoboCasa episode per task"
+                )
         if config.scorer_name != "apollo_robotics_episode":
             errors.append("apollo_robotics requires scorer 'apollo_robotics_episode'")
         if config.strict_isolation:

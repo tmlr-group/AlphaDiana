@@ -97,9 +97,7 @@ class ConfigValidator:
                 f"got '{config.scorer_name}'"
             )
         if config.benchmark_name in {"liberopro", "robocasa"}:
-            apollo_robotics = (
-                config.benchmark_name == "liberopro" and config.agent_name == "apollo_robotics"
-            )
+            apollo_robotics = config.agent_name == "apollo_robotics"
             expected_scorer = "apollo_robotics_episode" if apollo_robotics else "native_episode"
             if config.scorer_name != expected_scorer:
                 errors.append(
@@ -109,7 +107,7 @@ class ConfigValidator:
             if config.agent_name != "direct_vla" and not apollo_robotics:
                 errors.append(
                     f"benchmark '{config.benchmark_name}' must use agent 'direct_vla'; "
-                    "LIBERO-Pro also supports the paired 'apollo_robotics' adapter/scorer; "
+                    "LIBERO-Pro and RoboCasa also support the paired 'apollo_robotics' adapter/scorer; "
                     f"got '{config.agent_name}'"
                 )
         if config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS and not config.sandbox_name:
