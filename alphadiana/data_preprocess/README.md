@@ -79,3 +79,13 @@ Symbolic evaluation requires the `math` extra and uses
 `apollo.math_expression.v2`. Recorded policy versions cannot silently change on
 replay. `environment_success` requires the owning environment integration and is
 refused before this text benchmark starts an agent.
+
+### Robotics diagnostic budgets
+
+`robotics.prepare_robodojo.prepare(extra_episode_steps=1000, ...)` explicitly
+adds steps to each pinned panel60 task's native horizon. The default is zero;
+omitting the option preserves existing task IDs and payloads. An extension has
+distinct prepared task IDs and manifest options, while the native panel and
+layout fingerprints remain unchanged. Use a separate dataset directory or
+version. Apollo must consume the matching extended budgets; preparation alone
+does not prove native execution. The fixed memory comparison rejects extensions.
