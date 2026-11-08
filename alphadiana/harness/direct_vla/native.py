@@ -102,6 +102,10 @@ def prepare_policy_inputs(
                 for key, width in _ROBOCASA_STATE_FIELDS
             ]
         )
+        # Apollo's RoboCasa projection converts public proprioception to
+        # float64 before inference. Preserve that wire dtype even when the
+        # native Gym sensors return float32; normalization can depend on it.
+        state = np.ascontiguousarray(state, dtype=np.float64)
     inputs = {"observation/state": state, "prompt": prompt}
     for input_key, camera in zip(_POLICY_IMAGE_KEYS, cameras):
         image = _numeric_array(
