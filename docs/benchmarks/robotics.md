@@ -153,6 +153,12 @@ reproducing a reference launcher without a wall-clock cap. Direct policy sockets
 use Core's bounded startup and public close, with heartbeat disabled so a
 synchronous cold JIT call is not cut off by an unrelated ping deadline.
 
+`agent.config.policy.infer_timeout_s` optionally bounds each policy request.
+For example, `infer_timeout_s: 300` preserves a reference's five-minute inference
+limit independently of the episode deadline. Core closes a timed-out connection
+and rejects further use without retrying the uncertain request. Omit this option
+to retain the existing unbounded inference behavior.
+
 ## Results
 
 Native success scores 1; reaching the policy horizon scores 0. LIBERO's ten

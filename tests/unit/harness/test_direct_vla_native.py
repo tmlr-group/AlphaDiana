@@ -432,6 +432,69 @@ def test_policy_uses_core_transport_and_closes_after_metadata_rejection(monkeypa
     ]
 
 
+@pytest.mark.parametrize("scenario", ["success", "metadata_rejection", "timeout"])
+def test_explicit_inference_deadline_uses_core_cleanup_without_retry(
+    monkeypatch, scenario
+):
+    import threading
+
+    from alphacore.generation.vla import openpi_connection
+
+    closed = threading.Event()
+    calls = []
+
+    class Client:
+        endpoint = "ws://constructed-policy"
+
+        def __init__(self, **kwargs):
+            pass
+
+        def get_server_metadata(self):
+            return {"seed": 0 if scenario == "metadata_rejection" else 7}
+
+        def infer(self, inputs):
+            calls.append(dict(inputs))
+            if scenario == "timeout":
+                assert closed.wait(2), "timed-out connection was not closed"
+            return {"actions": np.zeros((50, 12))}
+
+        def close(self):
+            closed.set()
+
+    monkeypatch.setattr(openpi_connection, "OpenPIConnection", Client)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        config = {
+            "host": "127.0.0.1",
+            "port": listener.getsockname()[1],
+            "infer_timeout_s": 0.05,
+            "expected_server_metadata": {"seed": 7},
+        }
+        if scenario == "metadata_rejection":
+            with pytest.raises(ValueError, match="seed"):
+                native.OpenPIPolicy(config)
+            assert closed.is_set() and calls == []
+            return
+        policy = native.OpenPIPolicy(config)
+        try:
+            assert policy.metadata == {"seed": 7}
+            if scenario == "timeout":
+                with pytest.raises(TimeoutError, match="OpenPI inference"):
+                    policy.infer({"prompt": "open the cabinet"})
+                assert closed.is_set()
+                with pytest.raises(RuntimeError, match="closed"):
+                    policy.infer({"prompt": "must not retry"})
+            else:
+                assert policy.infer({"prompt": "open the cabinet"})[
+                    "actions"
+                ].shape == (50, 12)
+            assert calls == [{"prompt": "open the cabinet"}]
+        finally:
+            policy.close()
+        assert closed.is_set()
+
+
 @pytest.fixture
 def libero_runtime(monkeypatch):
     """Constructed vla_eval LIBERO module that records the adapter's arguments."""
