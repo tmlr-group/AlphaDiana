@@ -27,7 +27,10 @@ if TYPE_CHECKING:
 
 _OPTIONS = {"python_executable", "policy", "timeout", "environment"}
 _REQUIRED_POLICY_OPTIONS = {"host", "port", "checkpoint", "runtime_version"}
-_POLICY_OPTIONS = _REQUIRED_POLICY_OPTIONS | {"expected_server_metadata"}
+_POLICY_OPTIONS = _REQUIRED_POLICY_OPTIONS | {
+    "expected_server_metadata",
+    "infer_timeout_s",
+}
 _DEFAULT_TIMEOUT = 3600  # seconds per episode
 
 
@@ -57,9 +60,11 @@ def validate_runtime_config(config: dict) -> None:
             "direct_vla.python_executable must be an absolute path to an executable"
         )
     timeout = config.get("timeout", _DEFAULT_TIMEOUT)
-    if type(timeout) not in (int, float) or not 0 < timeout < math.inf:
+    if timeout is not None and (
+        type(timeout) not in (int, float) or not 0 < timeout < math.inf
+    ):
         raise ValueError(
-            "direct_vla.timeout must be a positive, finite number of seconds per episode"
+            "direct_vla.timeout must be a positive, finite number of seconds per episode or null"
         )
     environment = config.get("environment", {})
     if not isinstance(environment, dict) or not all(
@@ -83,6 +88,12 @@ def validate_runtime_config(config: dict) -> None:
         raise ValueError("direct_vla.policy.port must be an integer in 1..65535")
     if not isinstance(policy.get("expected_server_metadata", {}), dict):
         raise ValueError("direct_vla.policy.expected_server_metadata must be a mapping")
+    if "infer_timeout_s" in policy:
+        deadline = policy["infer_timeout_s"]
+        if type(deadline) not in (int, float) or not 0 < deadline < math.inf:
+            raise ValueError(
+                "direct_vla.policy.infer_timeout_s must be a positive finite number"
+            )
     try:
         json.dumps(policy, allow_nan=False)
     except (TypeError, ValueError) as exc:
@@ -185,14 +196,16 @@ class DirectVLAAgent(Agent):
             str(record_dir / "stream.json"),
         ]
         process_error = None
+        timeout = self.config.get("timeout", _DEFAULT_TIMEOUT)
         try:
             run_native(
                 command,
                 cwd=record_dir,
                 env={**os.environ, **self.config.get("environment", {})},
                 log=record_dir / "worker.log",
-                timeout=self.config.get("timeout", _DEFAULT_TIMEOUT)
-                * identity["episode_count"],
+                timeout=None
+                if timeout is None
+                else timeout * identity["episode_count"],
             )
         except subprocess.TimeoutExpired:
             process_error = "Direct VLA stream deadline exceeded"

@@ -1,6 +1,7 @@
 """Direct VLA configuration rejects unsupported execution before a child starts."""
 
 import sys
+import json
 from copy import deepcopy
 
 import pytest
@@ -54,6 +55,26 @@ def test_invalid_runtime_config_does_not_start_worker(
         DirectVLAAgent().setup({**runtime_config, **change})
 
 
+@pytest.mark.parametrize("timeout,expected", [(None, None), (10, 30)])
+def test_explicit_unbounded_or_finite_stream_deadline(
+    runtime_config, monkeypatch, tmp_path, timeout, expected
+):
+    agent = DirectVLAAgent()
+    agent.setup({**runtime_config, "timeout": timeout})
+    monkeypatch.setattr(agent, "_record_dir", lambda task: (tmp_path, tmp_path))
+    observed = []
+
+    def run(*args, **kwargs):
+        observed.append(kwargs["timeout"])
+        (tmp_path / "stream.json").write_text(json.dumps({"completed": True}))
+
+    monkeypatch.setattr(agent_module, "run_native", run)
+    result = agent._run_stream(
+        BenchmarkTask("fixture", "public task", None), {"episode_count": 3}
+    )
+    assert observed == [expected] and not result.failure
+
+
 @pytest.mark.parametrize(
     "change,match",
     [
@@ -71,6 +92,35 @@ def test_invalid_runtime_config_does_not_start_worker(
 def test_policy_contract_is_explicit(runtime_config, change, match):
     runtime_config["policy"].update(change)
     with pytest.raises(ValueError, match=match):
+        DirectVLAAgent().setup(runtime_config)
+
+
+def test_explicit_policy_deadline_is_retained_for_the_worker(
+    runtime_config, monkeypatch, tmp_path
+):
+    runtime_config["policy"]["infer_timeout_s"] = 300
+    agent = DirectVLAAgent()
+    agent.setup(runtime_config)
+    monkeypatch.setattr(agent, "_record_dir", lambda task: (tmp_path, tmp_path))
+    observed = []
+
+    def run(*args, **kwargs):
+        observed.append(json.loads((tmp_path / "request.json").read_text())["policy"])
+        (tmp_path / "stream.json").write_text(json.dumps({"completed": True}))
+
+    monkeypatch.setattr(agent_module, "run_native", run)
+    agent._run_stream(
+        BenchmarkTask("fixture", "public task", None), {"episode_count": 1}
+    )
+    assert observed[0]["infer_timeout_s"] == 300
+
+
+@pytest.mark.parametrize(
+    "timeout", [None, 0, -1, True, "300", float("inf"), float("nan")]
+)
+def test_bad_policy_deadline_fails_before_execution(runtime_config, timeout):
+    runtime_config["policy"]["infer_timeout_s"] = timeout
+    with pytest.raises(ValueError, match="infer_timeout_s"):
         DirectVLAAgent().setup(runtime_config)
 
 

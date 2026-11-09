@@ -97,16 +97,28 @@ class ConfigValidator:
                 f"got '{config.scorer_name}'"
             )
         if config.benchmark_name in {"liberopro", "robocasa"}:
-            if config.scorer_name != "native_episode":
+            apollo_robotics = config.agent_name == "apollo_robotics"
+            expected_scorer = "apollo_robotics_episode" if apollo_robotics else "native_episode"
+            if config.scorer_name != expected_scorer:
                 errors.append(
-                    f"benchmark '{config.benchmark_name}' must use scorer 'native_episode'; "
+                    f"benchmark '{config.benchmark_name}' must use scorer '{expected_scorer}'; "
                     f"got '{config.scorer_name}'"
                 )
-            if config.agent_name != "direct_vla":
+            if config.agent_name != "direct_vla" and not apollo_robotics:
                 errors.append(
                     f"benchmark '{config.benchmark_name}' must use agent 'direct_vla'; "
+                    "LIBERO-Pro and RoboCasa also support the paired 'apollo_robotics' adapter/scorer; "
                     f"got '{config.agent_name}'"
                 )
+        if config.benchmark_name == "robodojo":
+            paired = {
+                "apollo_robotics": "apollo_robotics_episode",
+                "apollo_direct_vla": "apollo_direct_vla_episode",
+            }
+            if config.agent_name not in paired:
+                errors.append("RoboDojo requires apollo_robotics or planner-free apollo_direct_vla")
+            elif config.scorer_name != paired[config.agent_name]:
+                errors.append(f"RoboDojo requires scorer '{paired[config.agent_name]}' for this agent")
         if config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS and not config.sandbox_name:
             errors.append(
                 f"benchmark '{config.benchmark_name}' requires a sandbox "

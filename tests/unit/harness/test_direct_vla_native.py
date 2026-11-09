@@ -50,7 +50,8 @@ def test_libero_input_preserves_harness_image_orientation(image_tools_fixture):
         native.prepare_policy_inputs(observation, "liberopro")
 
 
-def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
+@pytest.mark.parametrize("state_dtype", [np.float32, np.float64])
+def test_robocasa_state_order_and_three_cameras(image_tools_fixture, state_dtype):
     image = np.zeros((256, 256, 3), dtype=np.uint8)
     observation = {
         "images": {
@@ -59,15 +60,18 @@ def test_robocasa_state_order_and_three_cameras(image_tools_fixture):
             "video.robot0_agentview_right": image + 3,
         },
         "state": {
-            "state.end_effector_position_relative": np.ones(3),
-            "state.end_effector_rotation_relative": np.full(4, 2),
-            "state.base_position": np.full(3, 3),
-            "state.base_rotation": np.full(4, 4),
-            "state.gripper_qpos": np.full(2, 5),
+            "state.end_effector_position_relative": np.ones(3, dtype=state_dtype),
+            "state.end_effector_rotation_relative": np.full(4, 2, dtype=state_dtype),
+            "state.base_position": np.full(3, 3, dtype=state_dtype),
+            "state.base_rotation": np.full(4, 4, dtype=state_dtype),
+            "state.gripper_qpos": np.full(2, 5, dtype=state_dtype),
         },
         "task_description": "live instruction",
     }
     inputs = native.prepare_policy_inputs(observation, "robocasa")
+    # Apollo's public RoboCasa adapter sends float64, including when native
+    # sensors return float32. Matching values alone misses this wire contract.
+    assert inputs["observation/state"].dtype == np.float64
     assert (
         inputs["observation/state"].tolist()
         == [1] * 3 + [2] * 4 + [3] * 3 + [4] * 4 + [5] * 2
@@ -205,6 +209,7 @@ def test_libero_preserves_apollo_neutral_gripper():
     )
     episode = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     episode.benchmark = SimpleNamespace(_env=environment)
+    episode.stream, episode._policy_step = {"horizon": 220}, 0
     [action] = native.executable_actions(np.zeros((10, 7)), "liberopro", limit=1)
     assert episode.step(action) is False
     assert submitted == [[0.0] * 7]
@@ -224,11 +229,18 @@ def test_libero_rejects_already_successful_initial_state(monkeypatch):
             }
         ],
         start_episode=start,
-        _env=SimpleNamespace(check_success=lambda: True),
+        _env=SimpleNamespace(
+            env=SimpleNamespace(horizon=1000), check_success=lambda: True
+        ),
     )
     stream = native.LiberoTaskStream.__new__(native.LiberoTaskStream)
     stream.benchmark = benchmark
-    stream.stream = {"task_index": 0, "suite": "libero_10_task", "task_name": "example"}
+    stream.stream = {
+        "task_index": 0,
+        "suite": "libero_10_task",
+        "task_name": "example",
+        "horizon": 520,
+    }
     stream.task = None
     monkeypatch.setattr(native, "_published_instruction", lambda task: "move")
     with pytest.raises(native.InvalidEpisode, match="already successful"):
@@ -259,6 +271,7 @@ def libero_settling_episode(monkeypatch):
             "task_index": 0,
             "suite": "libero_10_task",
             "task_name": "example",
+            "horizon": 1520,
         }
         episode.task, episode._raw_observation = None, None
         episode.benchmark = SimpleNamespace(
@@ -270,7 +283,11 @@ def libero_settling_episode(monkeypatch):
                 }
             ],
             start_episode=start,
-            _env=SimpleNamespace(step=step, check_success=check_success),
+            _env=SimpleNamespace(
+                env=SimpleNamespace(horizon=1000),
+                step=step,
+                check_success=check_success,
+            ),
         )
         return episode, calls, record
 
@@ -327,6 +344,37 @@ def test_libero_episodes_reuse_the_environment(libero_settling_episode):
     assert calls.steps == 20
 
 
+@pytest.mark.parametrize("horizon", [1220, 1280, 1520])
+def test_libero_native_horizon_allows_the_full_extended_policy_budget(
+    libero_settling_episode, horizon
+):
+    episode, calls, record = libero_settling_episode()
+    episode.stream["horizon"] = horizon
+    environment = episode.benchmark._env
+
+    def bounded_step(action):
+        if calls.steps >= environment.env.horizon:
+            raise ValueError("executing action in terminated episode")
+        calls.steps += 1
+        return {}, 0.0, calls.steps == environment.env.horizon, {}
+
+    environment.step = bounded_step
+    episode.start_episode(0, record)
+    for _ in range(horizon):
+        assert episode.step(np.zeros(7)) is False
+    assert calls.steps == horizon + 10
+
+
+def test_libero_rejects_native_termination_before_the_policy_budget(
+    libero_settling_episode,
+):
+    episode, _, record = libero_settling_episode(terminal_steps=(12,))
+    episode.start_episode(0, record)
+    assert episode.step(np.zeros(7)) is False
+    with pytest.raises(native.InvalidEpisode, match="termination before"):
+        episode.step(np.zeros(7))
+
+
 def test_policy_server_wait_fails_fast_without_a_listener():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -339,11 +387,13 @@ def test_policy_server_wait_fails_fast_without_a_listener():
     assert time.monotonic() - started < 5
 
 
-def test_policy_checks_the_server_before_the_retrying_client(monkeypatch):
+def test_policy_checks_the_server_before_opening_the_client(monkeypatch):
+    from alphacore.generation.vla import openpi_connection
+
     clients = []
-    module = ModuleType("openpi_client.websocket_client_policy")
-    module.WebsocketClientPolicy = lambda **kwargs: clients.append(kwargs)
-    monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(
+        openpi_connection, "OpenPIConnection", lambda **kwargs: clients.append(kwargs)
+    )
 
     def unreachable(host, port, timeout):
         raise ConnectionError(f"policy server {host}:{port} accepted no connection")
@@ -351,8 +401,102 @@ def test_policy_checks_the_server_before_the_retrying_client(monkeypatch):
     monkeypatch.setattr(native, "wait_for_policy_server", unreachable)
     with pytest.raises(ConnectionError, match="127.0.0.1:8000"):
         native.OpenPIPolicy({"host": "127.0.0.1", "port": 8000})
-    # openpi_client would otherwise retry a refused connection forever.
+    # No policy socket is constructed after the reachability check fails.
     assert clients == []
+
+
+def test_policy_uses_core_transport_and_closes_after_metadata_rejection(monkeypatch):
+    from alphacore.generation.vla import openpi_connection
+
+    calls = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def get_server_metadata(self):
+            return {"seed": 0}
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(openpi_connection, "OpenPIConnection", Client)
+    monkeypatch.setattr(native, "wait_for_policy_server", lambda *args: None)
+    with pytest.raises(ValueError, match="seed"):
+        native.OpenPIPolicy(
+            {"host": "127.0.0.1", "port": 8000, "expected_server_metadata": {"seed": 7}}
+        )
+    assert calls == [
+        {
+            "host": "127.0.0.1",
+            "port": 8000,
+            "startup_timeout_s": native.POLICY_CONNECT_TIMEOUT,
+        },
+        "closed",
+    ]
+
+
+@pytest.mark.parametrize("scenario", ["success", "metadata_rejection", "timeout"])
+def test_explicit_inference_deadline_uses_core_cleanup_without_retry(
+    monkeypatch, scenario
+):
+    import threading
+
+    from alphacore.generation.vla import openpi_connection
+
+    closed = threading.Event()
+    calls = []
+
+    class Client:
+        endpoint = "ws://constructed-policy"
+
+        def __init__(self, **kwargs):
+            pass
+
+        def get_server_metadata(self):
+            return {"seed": 0 if scenario == "metadata_rejection" else 7}
+
+        def infer(self, inputs):
+            calls.append(dict(inputs))
+            if scenario == "timeout":
+                assert closed.wait(2), "timed-out connection was not closed"
+            return {"actions": np.zeros((50, 12))}
+
+        def close(self):
+            closed.set()
+
+    monkeypatch.setattr(openpi_connection, "OpenPIConnection", Client)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        config = {
+            "host": "127.0.0.1",
+            "port": listener.getsockname()[1],
+            "infer_timeout_s": 0.05,
+            "expected_server_metadata": {"seed": 7},
+        }
+        if scenario == "metadata_rejection":
+            with pytest.raises(ValueError, match="seed"):
+                native.OpenPIPolicy(config)
+            assert closed.is_set() and calls == []
+            return
+        policy = native.OpenPIPolicy(config)
+        try:
+            assert policy.metadata == {"seed": 7}
+            if scenario == "timeout":
+                with pytest.raises(TimeoutError, match="OpenPI inference"):
+                    policy.infer({"prompt": "open the cabinet"})
+                assert closed.is_set()
+                with pytest.raises(RuntimeError, match="closed"):
+                    policy.infer({"prompt": "must not retry"})
+            else:
+                assert policy.infer({"prompt": "open the cabinet"})[
+                    "actions"
+                ].shape == (50, 12)
+            assert calls == [{"prompt": "open the cabinet"}]
+        finally:
+            policy.close()
+        assert closed.is_set()
 
 
 @pytest.fixture
@@ -509,3 +653,22 @@ def test_robocasa_observation_requires_the_live_instruction(robocasa_runtime):
     stream.task, stream._raw_observation = {"name": "CloseFridge"}, {}
     with pytest.raises(ValueError, match="no live task instruction"):
         stream.observe()
+
+
+def test_libero_initial_state_offset_reaches_actual_reset(libero_settling_episode):
+    episode, calls, record = libero_settling_episode()
+    episode.stream["initial_state_start"] = 2
+    episode.start_episode(0, record)
+    episode.start_episode(1, record)
+    assert calls.episodes == [2, 3]
+    assert calls.steps == 20
+
+
+def test_robocasa_extended_budget_still_checks_the_native_registry(robocasa_runtime):
+    stream = native.create_stream(
+        {**ROBOCASA_STREAM, "horizon": 1900, "extra_episode_steps": 1000}
+    )
+    assert stream._resolve_task()["name"] == "CloseFridge"
+    stream.stream["horizon"] = 1899
+    with pytest.raises(ValueError, match="horizon differs"):
+        stream._resolve_task()

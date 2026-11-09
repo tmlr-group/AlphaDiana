@@ -183,9 +183,48 @@ def test_task_files_must_match_their_reference_digests(monkeypatch, tmp_path):
 
 
 def test_reference_pins_each_package_exactly_once():
-    assert set(provenance.REFERENCE) == {"liberopro", "robocasa"}
+    assert set(provenance.REFERENCE) == {"liberopro", "robocasa", "robocasa_issue613"}
     for packages in provenance.REFERENCE.values():
         for spec in packages.values():
             [(kind, value)] = spec.items()
             pattern = r"[0-9a-f]{40}" if kind == "revision" else r"\d+(\.\d+)+"
             assert kind in ("revision", "version") and re.fullmatch(pattern, value)
+
+
+def test_robocasa_legacy_profile_is_explicit_and_keeps_other_runtime_pins(monkeypatch):
+    legacy = "921c9a5736a8d0ea5589657898aadcfa55a6a195"
+    default = provenance.REFERENCE["robocasa"]
+    measured = {
+        "packages": {
+            name: (
+                {
+                    "origin": "/fixture",
+                    "checkout": "/fixture",
+                    "revision": spec["revision"],
+                    "modified": [],
+                }
+                if "revision" in spec
+                else {
+                    "origin": "/fixture",
+                    "version": spec["version"],
+                    "wheel_error": None,
+                }
+            )
+            for name, spec in default.items()
+        },
+        "files": {},
+    }
+    measured["packages"]["robocasa"]["revision"] = legacy
+    assert provenance.mismatches("robocasa", measured, {}, source_revision=legacy) == []
+    assert any(
+        "expected revision" in e
+        for e in provenance.mismatches("robocasa", measured, {})
+    )
+    measured["packages"]["robosuite"]["modified"] = [" M fixture.py"]
+    assert any(
+        "modified tracked files" in e
+        for e in provenance.mismatches("robocasa", measured, {}, source_revision=legacy)
+    )
+    for benchmark, revision in [("robocasa", "0" * 40), ("liberopro", legacy)]:
+        with pytest.raises(provenance.RuntimeMismatch, match="unsupported explicit"):
+            provenance.measure(benchmark, {}, source_revision=revision)

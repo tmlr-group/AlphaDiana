@@ -22,6 +22,17 @@ def validate_episode_result(task, response) -> dict:
         expected = episode.get(key)
         if type(result.get(key)) is not type(expected) or result.get(key) != expected:
             raise ValueError(f"Native episode {key} does not match the scheduled task")
+    for key in ("initial_state_start", "extra_episode_steps"):
+        expected = episode.get(key, 0)
+        actual = result.get(key, 0)
+        if type(actual) is not type(expected) or actual != expected:
+            raise ValueError(f"Native episode {key} does not match the scheduled task")
+    if "source_revision" in episode or "source_revision" in result:
+        expected, actual = episode.get("source_revision"), result.get("source_revision")
+        if type(expected) is not str or type(actual) is not str or actual != expected:
+            raise ValueError(
+                "Native episode source_revision does not match the scheduled task"
+            )
     if result.get("completed") is not True or result.get("error"):
         raise ValueError("Native episode is incomplete or reports a runtime failure")
     success = result.get("success")
