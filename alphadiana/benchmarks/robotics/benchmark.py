@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from importlib.resources import files
 
@@ -23,6 +24,29 @@ LIBEROPRO_SUITES = tuple(
 ROBOCASA_TASK_GROUPS = ("atomic_seen", "composite_seen", "composite_unseen")
 # Each LIBERO-Pro task ships 50 initial states, one per official episode.
 LIBEROPRO_EPISODES_PER_TASK = 50
+
+
+def robocasa_catalog(source_revision: str | None = None) -> tuple[str, list[dict]]:
+    """Resolve a supported prepared catalog without importing a simulator.
+
+    The older issue613 catalog is explicit: selecting it never changes the
+    default benchmark or silently admits an arbitrary source revision.
+    """
+    root = files("alphadiana").joinpath("data_preprocess", "robotics", "snapshots")
+    for name in ("robocasa365_target50", "robocasa365_target50_issue613"):
+        metadata = json.loads(root.joinpath(name + ".meta.json").read_text())
+        revision = metadata["upstream_pins"]["robocasa"]
+        if source_revision is None or source_revision == revision:
+            content = root.joinpath(name + ".jsonl").read_bytes()
+            if hashlib.sha256(content).hexdigest() != metadata["sha256"]:
+                raise ValueError("RoboCasa catalog differs from its prepared digest")
+            rows = [json.loads(line) for line in content.decode("utf-8").splitlines()]
+            indices = dict.fromkeys(ROBOCASA_TASK_GROUPS, 0)
+            for row in rows:
+                row["task_index"] = indices[row["suite"]]
+                indices[row["suite"]] += 1
+            return revision, rows
+    raise ValueError("Unsupported RoboCasa source_revision")
 
 
 def _stream_settings(
@@ -106,14 +130,33 @@ class LiberoProBenchmark(Benchmark):
         task_indices: upstream task indices 0-9 within each cell (default: all)
         episodes: episodes per task, run in order from 0 (default: 1, at most 50)
         seed: simulator seed (default: 7)
+        initial_state_start: first state of the contiguous stream (default: 0)
+        extra_episode_steps: policy steps added to the native horizon (default: 0)
     """
 
     name = "liberopro"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         seed, episodes = _stream_settings(
-            config, {"suites", "task_indices"}, LIBEROPRO_EPISODES_PER_TASK
+            config,
+            {"suites", "task_indices", "initial_state_start", "extra_episode_steps"},
+            LIBEROPRO_EPISODES_PER_TASK,
         )
+        initial_state_start = config.get("initial_state_start", 0)
+        if (
+            type(initial_state_start) is not int
+            or initial_state_start < 0
+            or initial_state_start + episodes > LIBEROPRO_EPISODES_PER_TASK
+        ):
+            raise ValueError(
+                "benchmark.config.initial_state_start must select consecutive "
+                "initial states within 0..49"
+            )
+        extra_steps = config.get("extra_episode_steps", 0)
+        if type(extra_steps) is not int or extra_steps < 0:
+            raise ValueError(
+                "benchmark.config.extra_episode_steps must be a nonnegative integer"
+            )
         suites = _selection(config, "suites", LIBEROPRO_SUITES)
         indices = _selection(config, "task_indices", tuple(range(10)))
         # The worker refuses a runtime whose task files differ from these.
@@ -129,13 +172,19 @@ class LiberoProBenchmark(Benchmark):
             stream = {
                 "benchmark": self.name,
                 **row,
-                "horizon": LIBEROPRO_HORIZONS[base],
+                "horizon": LIBEROPRO_HORIZONS[base] + extra_steps,
                 "seed": seed,
                 "asset_sha256": assets[row["suite"], row["task_index"]],
             }
             stream_id = (
                 f"liberopro-{row['suite']}-task-{row['task_index']:03d}-seed-{seed}"
             )
+            if initial_state_start:
+                stream["initial_state_start"] = initial_state_start
+                stream_id += f"-initial-{initial_state_start:03d}"
+            if extra_steps:
+                stream["extra_episode_steps"] = extra_steps
+                stream_id += f"-horizon-{stream['horizon']}"
             # Not the policy prompt: perturbed BDDL language can differ from the
             # task name, so the worker reads it at reset.
             problem = (
@@ -159,18 +208,37 @@ class RoboCasaBenchmark(Benchmark):
             or ``target``
         episodes: episodes per task, run in order from 0 (default: 1)
         seed: simulator seed (default: 7)
+        source_revision: explicit supported catalog revision (default: current)
+        extra_episode_steps: steps added to each native horizon (default: 0)
     """
 
     name = "robocasa"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         seed, episodes = _stream_settings(
-            config, {"task_names", "task_groups", "split"}
+            config,
+            {
+                "task_names",
+                "task_groups",
+                "split",
+                "source_revision",
+                "extra_episode_steps",
+            },
         )
+        extra_steps = config.get("extra_episode_steps", 0)
+        if type(extra_steps) is not int or extra_steps < 0:
+            raise ValueError(
+                "benchmark.config.extra_episode_steps must be a nonnegative integer"
+            )
+        requested_revision = config.get("source_revision")
+        if "source_revision" in config and not isinstance(requested_revision, str):
+            raise ValueError(
+                "benchmark.config.source_revision must be a supported revision"
+            )
+        source_revision, catalog = robocasa_catalog(requested_revision)
         split = config.get("split", "pretrain")
         if split not in ("pretrain", "target"):
             raise ValueError("benchmark.config.split must be pretrain or target")
-        catalog = _catalog("robocasa365_target50.jsonl")
         if "task_names" in config:
             if "task_groups" in config:
                 raise ValueError("Provide task_names or task_groups, not both")
@@ -198,11 +266,17 @@ class RoboCasaBenchmark(Benchmark):
                 "benchmark": self.name,
                 "suite": row["suite"],
                 "task_name": row["task_name"],
-                "horizon": row["horizon"],
+                "horizon": row["horizon"] + extra_steps,
                 "seed": seed,
                 "split": split,
             }
             stream_id = f"robocasa-{row['task_name']}-{split}-seed-{seed}"
+            if "source_revision" in config:
+                stream["source_revision"] = source_revision
+                stream_id += f"-source-{source_revision}"
+            if extra_steps:
+                stream["extra_episode_steps"] = extra_steps
+                stream_id += f"-horizon-{stream['horizon']}"
             problem = f"Execute RoboCasa task {row['task_name']} with split={split}."
             tasks += _episode_tasks(stream, stream_id, problem, row["suite"], episodes)
         return tasks

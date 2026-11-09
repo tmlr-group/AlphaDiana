@@ -1,0 +1,264 @@
+"""Fresh layout-zero RoboDojo tasks from a frozen prepared native panel.
+
+Preparation owns source/layout manifests; Apollo owns native execution. Loading
+this module imports neither a simulator nor the optional preparation packages.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import PurePosixPath
+
+from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
+from alphadiana.benchmarks.registry import register_benchmark
+
+
+def expected_robodojo_episode(raw: dict) -> dict:
+    """Validate the fresh-episode contract and project only execution inputs."""
+    from alphacore.environments.robotics.schemas import RobotTask
+    from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
+        PROTOCOL,
+        validate_robodojo_task,
+    )
+
+    task = RobotTask(
+        task_id="diana-robodojo-admission",
+        benchmark=raw.get("benchmark"),
+        instruction=raw.get("task_name"),
+        environment_version=raw.get("environment_version"),
+        backend_metadata=raw,
+    )
+    validate_robodojo_task(task)
+    if raw.get("protocol") != PROTOCOL:
+        raise ValueError("Diana RoboDojo requires the standard prepared native panel")
+    for key, expected in (("episode_index", 0), ("episode_count", 1)):
+        if type(raw.get(key)) is not int or raw[key] != expected:
+            raise ValueError("Diana RoboDojo requires one fresh episode per task")
+    if (
+        type(raw.get("horizon")) is not int
+        or raw["horizon"] != raw["max_episode_steps"]
+    ):
+        raise ValueError(
+            "Diana RoboDojo horizon differs from the prepared native limit"
+        )
+    case = raw["case"]
+    fields = {
+        "case_id",
+        "task",
+        "runtime_task",
+        "variant",
+        "replica_id",
+        "rollout_index",
+        "eval_seed",
+        "layout_id",
+        "reset_seed",
+        "simulator_initial_seed",
+        "policy_rng_seed",
+        "layout",
+        "native_support_trajectories",
+    }
+    if set(case) != fields:
+        raise ValueError("RoboDojo case fields differ from the native panel schema")
+    for key in (
+        "replica_id",
+        "rollout_index",
+        "eval_seed",
+        "layout_id",
+        "reset_seed",
+        "simulator_initial_seed",
+        "policy_rng_seed",
+    ):
+        if type(case[key]) is not int:
+            raise ValueError(f"Invalid RoboDojo case {key}")
+    if case["rollout_index"] != 0 or case["layout_id"] != 0:
+        raise ValueError("Diana RoboDojo requires a fresh layout-zero task stream")
+    support = case["native_support_trajectories"]
+    if not isinstance(support, list):
+        raise ValueError("RoboDojo support trajectories must be a list")
+    for record in [case["layout"], *support]:
+        if not isinstance(record, dict) or set(record) != {"path", "sha256"}:
+            raise ValueError("RoboDojo native assets require path and SHA-256")
+        path, digest = record["path"], record["sha256"]
+        if (
+            not isinstance(path, str)
+            or not path
+            or PurePosixPath(path).is_absolute()
+            or ".." in PurePosixPath(path).parts
+            or not isinstance(digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        ):
+            raise ValueError("Invalid RoboDojo native asset identity")
+    return {
+        key: raw[key]
+        for key in (
+            "benchmark",
+            "suite",
+            "task_index",
+            "task_name",
+            "native_task",
+            "source_revision",
+            "environment_version",
+            "protocol",
+            "panel_sha256",
+            "case",
+            "horizon",
+        )
+    } | {"extra_episode_steps": raw.get("extra_episode_steps", 0)}
+
+
+@register_benchmark("robodojo")
+class RoboDojoBenchmark(Benchmark):
+    """One fresh layout-zero case per selected task in one prepared group.
+
+    Config: dataset_name (robodojo_panel60), dataset_version (v1), root (the
+    preparation output root), task_indices (0..9, defaults to all ten).
+    A separate prepared dataset selects each native evaluation group 0/1/2.
+    """
+
+    name = "robodojo"
+
+    def load_tasks(self, config: dict) -> list[BenchmarkTask]:
+        from alphacore.environments.robotics.schemas import RobotTask
+        from alphadiana.data_preprocess import read_prepared
+        from alphadiana.data_preprocess.io import (
+            dataset_dir,
+            open_dataset,
+            read_manifest,
+        )
+        from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
+            PROTOCOL,
+            ROBODOJO_REVISION,
+            TASK_HORIZONS,
+            validate_robodojo_task,
+        )
+        from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import (
+            SCHEMA,
+            REVISION,
+            canonical_sha256,
+            case_specs,
+        )
+
+        if not isinstance(config, dict):
+            raise ValueError("benchmark.config must be a mapping")
+        unknown = set(config) - {
+            "dataset_name",
+            "dataset_version",
+            "root",
+            "task_indices",
+        }
+        if unknown:
+            raise ValueError(
+                f"Unsupported RoboDojo benchmark.config fields: {sorted(unknown)}"
+            )
+        indices = config.get("task_indices", list(range(len(TASK_HORIZONS))))
+        if (
+            not isinstance(indices, list)
+            or not indices
+            or any(
+                type(i) is not int or not 0 <= i < len(TASK_HORIZONS) for i in indices
+            )
+            or len(set(indices)) != len(indices)
+        ):
+            raise ValueError("RoboDojo task_indices must be distinct integers in 0..9")
+        name, version = (
+            config.get("dataset_name", "robodojo_panel60"),
+            config.get("dataset_version", "v1"),
+        )
+        if any(not isinstance(v, str) or not v for v in (name, version)):
+            raise ValueError(
+                "RoboDojo dataset_name and dataset_version must be nonempty strings"
+            )
+        root = config.get("root")
+        if root is not None and (not isinstance(root, str) or not root):
+            raise ValueError("RoboDojo root must be a nonempty path string")
+        prepared = open_dataset(dataset_dir(name, version, root=root))
+        manifest = read_manifest(prepared.manifest_path)
+        if (
+            manifest.builder_name != "robodojo"
+            or manifest.source_revision != ROBODOJO_REVISION
+        ):
+            raise ValueError("RoboDojo requires its pinned prepared dataset")
+        panel = json.loads((prepared.root / "private/robodojo_panel.json").read_text())
+        if (
+            not isinstance(panel, dict)
+            or panel.get("schema") != SCHEMA
+            or panel.get("panel_id") != PROTOCOL
+            or panel.get("native_source_commit") != ROBODOJO_REVISION
+            or panel.get("harness_revision") != REVISION
+            or panel.get("panel_sha256")
+            != canonical_sha256({k: v for k, v in panel.items() if k != "panel_sha256"})
+        ):
+            raise ValueError(
+                "RoboDojo native panel identity differs from its frozen content"
+            )
+        specs = list(case_specs(panel.get("eval_seed")))
+        cases = panel.get("cases")
+        if not isinstance(cases, list) or len(cases) != len(specs):
+            raise ValueError("RoboDojo native panel must contain all 60 prepared cases")
+        for case, spec in zip(cases, specs):
+            if not isinstance(case, dict) or any(
+                type(case.get(k)) is not type(v) or case[k] != v
+                for k, v in spec.items()
+            ):
+                raise ValueError("RoboDojo native panel case differs from its catalog")
+        by_id = {c["case_id"]: c for c in cases}
+        rows = read_prepared(name, version, root, split="test")
+        if len(rows) != 60 or len({r.task_uid for r in rows}) != 60:
+            raise ValueError("RoboDojo requires all 60 distinct prepared rows")
+        seen, tasks = set(), []
+        for row in rows:
+            payload = row.env_payload
+            case = payload.get("case", {})
+            case_id = case.get("case_id") if isinstance(case, dict) else None
+            if case_id not in by_id or case_id in seen or case != by_id[case_id]:
+                raise ValueError("RoboDojo prepared case differs from its frozen panel")
+            seen.add(case_id)
+            if payload.get("panel_sha256") != panel["panel_sha256"]:
+                raise ValueError(
+                    "RoboDojo prepared row differs from its native panel digest"
+                )
+            if (
+                type(payload.get("initial_state_index")) is not int
+                or payload["initial_state_index"] != case["rollout_index"]
+                or row.source_revision != ROBODOJO_REVISION
+                or row.statement != payload.get("task_name")
+            ):
+                raise ValueError(
+                    "RoboDojo prepared row source/task/layout identity changed"
+                )
+            validate_robodojo_task(
+                RobotTask(
+                    task_id=row.task_uid,
+                    benchmark=payload.get("benchmark"),
+                    instruction=row.statement,
+                    environment_version=payload.get("environment_version"),
+                    backend_metadata=payload,
+                )
+            )
+            if case["rollout_index"] != 0:
+                continue
+            stream = {
+                **payload,
+                "horizon": payload.get("max_episode_steps"),
+                "episode_index": 0,
+                "episode_count": 1,
+            }
+            expected_robodojo_episode(stream)
+            if payload["task_index"] in indices:
+                tasks.append(
+                    BenchmarkTask(
+                        task_id=row.task_uid,
+                        problem=row.statement,
+                        ground_truth=True,
+                        metadata={"category": "robodojo", "robotics": stream},
+                    )
+                )
+        if len(tasks) != len(indices):
+            raise ValueError(
+                "RoboDojo prepared dataset is missing selected layout-zero tasks"
+            )
+        return tasks
+
+    def default_scorer(self) -> str:
+        return "apollo_robotics_episode"

@@ -34,9 +34,16 @@ def prepare(
     output_format=OutputFormat.PARQUET,
     if_exists=ExistingPolicy.REUSE,
     memory=False,
+    extra_episode_steps=0,
 ):
     from .protocols import robodojo_memory as memory_panel
 
+    if type(extra_episode_steps) is not int or extra_episode_steps < 0:
+        raise ValueError("extra_episode_steps must be a nonnegative integer")
+    if memory and extra_episode_steps:
+        raise ValueError(
+            "extra_episode_steps is not supported by the memory comparison"
+        )
     horizons = memory_panel.TASK_HORIZONS if memory else TASK_HORIZONS
     protocol = memory_panel.PROTOCOL if memory else PROTOCOL
     panel = native_panel(
@@ -51,14 +58,22 @@ def prepare(
             for node in ast.walk(ast.parse(path.read_text()))
             if isinstance(node, ast.Assign)
             and isinstance(node.value, ast.Constant)
-            and any(isinstance(t, ast.Attribute) and t.attr == "step_lim" for t in node.targets)
+            and any(
+                isinstance(t, ast.Attribute) and t.attr == "step_lim"
+                for t in node.targets
+            )
         ]
         if limits != [horizons[name.removesuffix("_random")]]:
             raise ValueError(f"Native task horizon changed: {name}")
+    data_source = f"robodojo://panel60/group/{eval_seed}/{panel['panel_sha256']}"
+    extension = {}
+    if extra_episode_steps:
+        data_source += f"/extra-steps/{extra_episode_steps}"
+        extension["extra_episode_steps"] = extra_episode_steps
     request = BuildRequest(
         dataset_name=dataset_name,
         dataset_version=dataset_version,
-        data_source=f"robodojo://panel60/group/{eval_seed}/{panel['panel_sha256']}",
+        data_source=data_source,
         revision=ROBODOJO_REVISION,
         splits=("test",),
         output_root=output_root or default_root(),
@@ -68,10 +83,13 @@ def prepare(
 
     def normalize(raw, context):
         name = raw["task"]
+        record_id = raw["case_id"]
+        if extra_episode_steps:
+            record_id += f"__extra_steps_{extra_episode_steps}"
         return PreparedExample(
-            task_uid=task_uid(context.source_id, raw["case_id"]),
+            task_uid=task_uid(context.source_id, record_id),
             source_id=context.source_id,
-            source_record_id=raw["case_id"],
+            source_record_id=record_id,
             source_order=context.source_order,
             split=context.split,
             group_id="robodojo",
@@ -92,8 +110,9 @@ def prepare(
                 "initial_state_index": raw["rollout_index"],
                 "native_task": raw["runtime_task"],
                 "case": raw,
-                "max_episode_steps": horizons[name],
+                "max_episode_steps": horizons[name] + extra_episode_steps,
                 "panel_sha256": panel["panel_sha256"],
+                **extension,
             },
             extra={"instruction_source": "native reset observation"},
             source_uri="https://github.com/RoboDojo-Benchmark/RoboDojo",
@@ -115,6 +134,7 @@ def prepare(
             "protocol": protocol,
             "evaluation_panel": panel,
             "instruction_source": "native reset observation",
+            **extension,
         },
     )
     # The full verifier input is private; public rows carry only task labels.

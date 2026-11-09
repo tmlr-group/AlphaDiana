@@ -102,6 +102,10 @@ def prepare_policy_inputs(
                 for key, width in _ROBOCASA_STATE_FIELDS
             ]
         )
+        # Apollo's RoboCasa projection converts public proprioception to
+        # float64 before inference. Preserve that wire dtype even when the
+        # native Gym sensors return float32; normalization can depend on it.
+        state = np.ascontiguousarray(state, dtype=np.float64)
     inputs = {"observation/state": state, "prompt": prompt}
     for input_key, camera in zip(_POLICY_IMAGE_KEYS, cameras):
         image = _numeric_array(
@@ -154,12 +158,36 @@ class OpenPIPolicy:
     """One connection to an operator-owned OpenPI server."""
 
     def __init__(self, config: dict[str, Any]) -> None:
-        from openpi_client.websocket_client_policy import WebsocketClientPolicy
+        from alphacore.generation.vla.openpi_connection import OpenPIConnection
 
-        # The client retries a refused connection forever, so check reachability
-        # first: an absent server must fail the stream, not wait out its deadline.
+        if "infer_timeout_s" in config:
+            from alphacore.generation.vla.openpi import BoundedOpenPIClient
+
+            def checked_metadata(actual, expected):
+                require_metadata_subset(actual, expected)
+                return dict(actual)
+
+            self._client = BoundedOpenPIClient(
+                host=config["host"],
+                port=config["port"],
+                expected=config.get("expected_server_metadata", {}),
+                startup_timeout_s=POLICY_CONNECT_TIMEOUT,
+                infer_timeout_s=config["infer_timeout_s"],
+                validate_expected=dict,
+                validate_metadata=checked_metadata,
+                client_identity="alphadiana.direct_vla",
+                client_factory=OpenPIConnection,
+            )
+            self.metadata = self._client.provenance["server_reported"]
+            return
+        # Fail an absent server before opening Core's bounded metadata handshake.
+        # The stream deadline remains owned by the outer agent.
         wait_for_policy_server(config["host"], config["port"], POLICY_CONNECT_TIMEOUT)
-        self._client = WebsocketClientPolicy(host=config["host"], port=config["port"])
+        self._client = OpenPIConnection(
+            host=config["host"],
+            port=config["port"],
+            startup_timeout_s=POLICY_CONNECT_TIMEOUT,
+        )
         try:
             self.metadata = self._client.get_server_metadata()
             require_metadata_subset(
@@ -176,9 +204,7 @@ class OpenPIPolicy:
         """Close the connection, never the server; errors propagate."""
         client, self._client = self._client, None
         if client is not None:
-            # openpi_client 0.1.0 has no public close(); its websocket is the
-            # only resource it holds.
-            client._ws.close()
+            client.close()
 
 
 def _native_success(value: Any) -> bool:
@@ -257,14 +283,24 @@ class LiberoTaskStream:
         return _libero_task_files(self.task["task_obj"])
 
     def start_episode(self, index: int, record_settling: SettlingRecorder) -> None:
-        """Reset to initial state ``index`` on the same environment, then settle.
+        """Reset to the explicitly selected initial state, then settle.
 
         A state that is already successful, or a settling step that terminates
         or succeeds, invalidates only this episode: the next one resets anyway.
         """
         task = self._resolve_task() if self.task is None else self.task
-        self.task = {**task, "episode_idx": index}
+        self.task = {
+            **task,
+            "episode_idx": self.stream.get("initial_state_start", 0) + index,
+        }
         asyncio.run(self.benchmark.start_episode(self.task))
+        # vla_eval's max_steps bounds its evaluator, not Robosuite itself.
+        # Keep the native environment alive for the separately counted settling
+        # steps and the entire policy budget, as the independent launcher does.
+        self.benchmark._env.env.horizon = (
+            self.stream["horizon"] + _LIBERO_SETTLING_STEPS
+        )
+        self._policy_step = 0
         if self._success():
             raise InvalidEpisode("LIBERO-Pro initial state is already successful")
         for step in range(1, _LIBERO_SETTLING_STEPS + 1):
@@ -296,9 +332,15 @@ class LiberoTaskStream:
 
     def step(self, action: np.ndarray) -> bool:
         """Execute one policy action and return native task success."""
-        self._execute(action)
+        done = self._execute(action)
+        self._policy_step += 1
         # Ask the native success oracle, not upstream's done-based get_result().
-        return self._success()
+        success = self._success()
+        if done and not success and self._policy_step < self.stream["horizon"]:
+            raise InvalidEpisode(
+                "LIBERO-Pro native termination before the policy budget"
+            )
+        return success
 
     def close(self) -> None:
         environment, self.benchmark._env = self.benchmark._env, None
@@ -455,7 +497,13 @@ class RoboCasaTaskStream:
             )
         if tasks[0]["suite"] != self.stream["suite"]:
             raise ValueError("RoboCasa task group differs from the requested catalog")
-        if int(get_task_horizon(self.stream["task_name"])) != self.stream["horizon"]:
+        extra = self.stream.get("extra_episode_steps", 0)
+        if type(extra) is not int or extra < 0:
+            raise ValueError("RoboCasa extra_episode_steps must be nonnegative")
+        if (
+            int(get_task_horizon(self.stream["task_name"])) + extra
+            != self.stream["horizon"]
+        ):
             raise ValueError(
                 "RoboCasa runtime horizon differs from the requested catalog"
             )

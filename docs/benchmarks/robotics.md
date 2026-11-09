@@ -11,9 +11,10 @@ and every episode is its own Diana task and record. As in the official
 evaluator, one worker runs a task's episodes in order as a *task stream*: one
 environment, seeded once and reset between episodes, and one policy connection.
 
-**Scope.** Resume, parallel streams, other VLA profiles, and planner
-integration are not implemented, and a catalog entry is not a claim that the
-task has been validated on a real runtime.
+**Direct VLA scope.** Resume, parallel streams and other VLA profiles are not
+implemented here. LIBERO-Pro planner execution uses the separate
+[Apollo robotics adapter](../../alphadiana/integrations/apollo/README.md#libero-pro-robot-episodes).
+A catalog entry is not a claim that a task has been validated on a real runtime.
 
 ## Components
 
@@ -122,14 +123,47 @@ live runtime must agree with the catalog's task identity and horizon. LIBERO
 instructions come from the task's BDDL file and RoboCasa instructions from the
 reset observation.
 
+**Explicit LIBERO-Pro subset protocols.** `initial_state_start` selects the first
+initial-state index of a contiguous stream (default 0). The selected range must
+fit the 50 published states. `extra_episode_steps` adds a nonnegative number of
+policy steps to the catalog horizon (default 0); the ten settling actions remain
+separate. For a paired seed/state case in the extended-budget #647 subset, use
+`seed: s`, `episodes: 1`, `initial_state_start: s`, and
+`extra_episode_steps: 1000`. Configure each family separately to avoid selecting
+a Cartesian product of the families' different task indices. Nondefault state
+and horizon settings enter the task identity and native result validation;
+changing them cannot silently reuse a default-protocol result. Default IDs,
+initial states and horizons are unchanged. These options do not themselves
+qualify a runtime or authorize an experiment.
+
 **Runner options.** Every run needs `num_samples: 1`, `max_concurrent: 1`,
-`task_retries: 0`, and `redo_all: true`, and both benchmarks need the
-`direct_vla` agent with the `native_episode` scorer. Other combinations are
-rejected before any worker starts. The call for a task's first episode runs the
+`task_retries: 0`, and `redo_all: true`, and Direct runs use the
+`direct_vla` agent with the `native_episode` scorer. Both benchmarks additionally
+support the explicit `apollo_robotics` / `apollo_robotics_episode` pair described
+in the optional integration above; the text adapter remains unsupported for
+robot tasks. Other combinations are rejected before any worker starts. The call for a task's first episode runs the
 whole stream; the calls for its later episodes read the recorded outcomes.
 `agent.config.timeout` is in seconds per episode, so a stream may run for
 `timeout × episodes`. Rerunning a task starts a new stream from episode 0 and
 keeps earlier attempts in the attempt archive.
+
+An explicit `timeout: null` omits the wall-clock deadline while retaining native
+step limits; an omitted timeout keeps the existing default. This is useful for
+reproducing a reference launcher without a wall-clock cap. Direct policy sockets
+use Core's bounded startup and public close, with heartbeat disabled so a
+synchronous cold JIT call is not cut off by an unrelated ping deadline.
+
+The optional `apollo_robotics` adapter also accepts an explicit
+`agent_config.timeout: null`. Its owned worker still records lifecycle and cleans
+up native resources. For a Pi episode without a wall cap, the Apollo recipe must
+also explicitly set `session.timeout_s: null`; removing Diana's deadline does not
+override a finite deadline declared by the agent session.
+
+`agent.config.policy.infer_timeout_s` optionally bounds each policy request.
+For example, `infer_timeout_s: 300` preserves a reference's five-minute inference
+limit independently of the episode deadline. Core closes a timed-out connection
+and rejects further use without retrying the uncertain request. Omit this option
+to retain the existing unbounded inference behavior.
 
 ## Results
 
@@ -169,3 +203,26 @@ and [#82](https://github.com/tmlr-group/AlphaDiana/pull/82), Apollo
 [#585](https://github.com/tmlr-group/AlphaApollo/pull/585) and
 [#572](https://github.com/tmlr-group/AlphaApollo/pull/572), and the
 [upstream evaluation harness](https://github.com/allenai/vla-evaluation-harness).
+
+### Explicit RoboCasa subset protocols
+
+`source_revision` selects either the current prepared catalog or the supported
+issue613 revision `921c9a5736a8d0ea5589657898aadcfa55a6a195`. Omitting it keeps the
+current catalog and existing task IDs. An explicit revision enters task identity
+and native result validation; the Direct worker requires that exact clean source
+checkout, retaining the other pinned runtime requirements.
+
+`extra_episode_steps` adds a nonnegative number of steps to each task's native
+registry horizon, without an additional multiplier. It defaults to zero and
+enters nondefault task IDs and result validation. For the legacy issue647
+subset, explicitly pair source revision, `split="target"`, seed 0/1/2,
+`episodes=1` and `extra_episode_steps=1000` with the historical records. The six
+extended budgets are OpenCabinet 2050, PickPlaceDrawerToCounter 1750,
+SetUpCuttingStation 3400, WashLettuce 2650, ArrangeTea 3250 and
+CuttingToolSelection 2200. These are per-task budgets, not suite ceilings.
+
+Planner execution also supports the paired
+[Apollo RoboCasa adapter](../../alphadiana/integrations/apollo/README.md#robocasa-robot-episodes).
+Each task starts a fresh seeded environment at rollout 0; multiple episodes per
+Apollo task are rejected. Compaction and planner settings remain the Apollo
+recipe's responsibility. These options do not qualify a GPU runtime by themselves.
