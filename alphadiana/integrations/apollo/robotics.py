@@ -269,13 +269,13 @@ class ApolloRoboticsAgent(Agent):
             if getattr(config, name) != expected:
                 errors.append(f"apollo_robotics requires {name}={expected}")
         try:
-            validate_config(config.agent_config, allow_unbounded=cls.driver == "direct")
+            validate_config(config.agent_config, allow_unbounded=True)
         except (TypeError, ValueError, OSError) as exc:
             errors.append(str(exc))
         return errors
 
     def setup(self, config):
-        validate_config(config, allow_unbounded=self.driver == "direct")
+        validate_config(config, allow_unbounded=True)
         self.config = {**config, "config_paths": dict(config["config_paths"])}
 
     def solve(self, task, sandbox=None):

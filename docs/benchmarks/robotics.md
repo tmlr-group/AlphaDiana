@@ -153,6 +153,12 @@ reproducing a reference launcher without a wall-clock cap. Direct policy sockets
 use Core's bounded startup and public close, with heartbeat disabled so a
 synchronous cold JIT call is not cut off by an unrelated ping deadline.
 
+The optional `apollo_robotics` adapter also accepts an explicit
+`agent_config.timeout: null`. Its owned worker still records lifecycle and cleans
+up native resources. For a Pi episode without a wall cap, the Apollo recipe must
+also explicitly set `session.timeout_s: null`; removing Diana's deadline does not
+override a finite deadline declared by the agent session.
+
 `agent.config.policy.infer_timeout_s` optionally bounds each policy request.
 For example, `infer_timeout_s: 300` preserves a reference's five-minute inference
 limit independently of the episode deadline. Core closes a timed-out connection
