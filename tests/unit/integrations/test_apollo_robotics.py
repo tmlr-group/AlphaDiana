@@ -141,8 +141,12 @@ def provider_readback(monkeypatch, episode, *, correct=False):
     return readback, manifest, plan
 
 
-def test_valid_native_failure_is_retained_and_can_be_rescored(paired, monkeypatch):
+@pytest.mark.parametrize("wall_timeout", [3, None])
+def test_valid_native_failure_is_retained_and_can_be_rescored(
+    paired, monkeypatch, wall_timeout
+):
     task, episode, _, settings = paired
+    settings["timeout"] = wall_timeout
     readback, _, _ = provider_readback(monkeypatch, episode)
     seen = []
 
@@ -159,7 +163,7 @@ def test_valid_native_failure_is_retained_and_can_be_rescored(paired, monkeypatc
     response = agent.solve(task)
     assert response.answer is False
     assert response.token_usage == {"prompt_tokens": 9, "completion_tokens": 2}
-    assert seen[0][0][1] == "-I" and seen[0][1]["timeout"] == 3
+    assert seen[0][0][1] == "-I" and seen[0][1]["timeout"] == wall_timeout
     marker = seen[0][1]["env"]["ALPHADIANA_PROCESS_INVOCATION"]
     assert len(marker) == 32 and response.metadata["process_invocation"] == marker
     assert "evaluator-private-answer" not in json.dumps(seen[0][2])
@@ -285,8 +289,12 @@ def test_worker_calls_public_execution_only_after_plan_admission(
     assert len(calls) == 1
 
 
-def test_config_pairing_keeps_text_adapter_out_of_robotics(paired, tmp_path):
+@pytest.mark.parametrize("wall_timeout", [3, None])
+def test_config_pairing_keeps_text_adapter_out_of_robotics(
+    paired, tmp_path, wall_timeout
+):
     _, _, _, settings = paired
+    settings["timeout"] = wall_timeout
     config = ExperimentConfig(
         agent_name="apollo_robotics",
         agent_version="robotics-api.v1",
