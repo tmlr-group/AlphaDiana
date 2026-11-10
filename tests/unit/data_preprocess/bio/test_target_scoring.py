@@ -71,6 +71,7 @@ def test_train_only_serialized_mapping_matches_estimator(tmp_path, sparse):
         atol=1e-12,
     )
     assert scores["A"] > 0 > scores["D"]
+    assert score_matrix(path, frozen, (), control="control") == {}
     frozen["feature_ids"] = list(reversed(frozen["feature_ids"]))
     with pytest.raises(ValueError, match="gene axis"):
         score_matrix(path, frozen, ("A",), control="control")
@@ -90,7 +91,12 @@ def test_training_targets_must_be_finite_and_unique(tmp_path):
     )
     with pytest.raises(ValueError, match="finite"):
         fit_train_mapping(
-            path, frame, phenotype="target", split_column="split", control="control", alphas=[1.0]
+            path,
+            frame,
+            phenotype="target",
+            split_column="split",
+            control="control",
+            alphas=[1.0],
         )
     with pytest.raises(ValueError, match="unique"):
         fit_train_mapping(
