@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "TrainExample": {
+      "additionalProperties": false,
+      "properties": {
+        "mean_diff": {
+          "title": "Mean Diff",
+          "type": "number"
+        },
+        "pert": {
+          "minLength": 1,
+          "title": "Pert",
+          "type": "string"
+        },
+        "pheno": {
+          "minLength": 1,
+          "title": "Pheno",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pert",
+        "pheno",
+        "mean_diff"
+      ],
+      "title": "TrainExample",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Candidate Ids",
+      "type": "array"
+    },
+    "cell_context": {
+      "minLength": 1,
+      "title": "Cell Context",
+      "type": "string"
+    },
+    "dataset_id": {
+      "minLength": 1,
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "official_split": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Official Split",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "score_direction": {
+      "const": "higher_is_better",
+      "default": "higher_is_better",
+      "title": "Score Direction",
+      "type": "string"
+    },
+    "source_revision": {
+      "minLength": 1,
+      "title": "Source Revision",
+      "type": "string"
+    },
+    "split_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Split Digest",
+      "type": "string"
+    },
+    "target_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Target Ids",
+      "type": "array"
+    },
+    "task_package_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Task Package Digest",
+      "type": "string"
+    },
+    "train_examples": {
+      "items": {
+        "$ref": "#/$defs/TrainExample"
+      },
+      "minItems": 1,
+      "title": "Train Examples",
+      "type": "array"
+    },
+    "train_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Train Ids",
+      "type": "array"
+    },
+    "unit_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+      "title": "Unit Id",
+      "type": "string"
+    },
+    "unsupported_candidate_ids": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Unsupported Candidate Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "unit_id",
+    "dataset_id",
+    "source_revision",
+    "official_split",
+    "split_digest",
+    "task_package_digest",
+    "cell_context",
+    "candidate_ids",
+    "target_ids",
+    "train_ids",
+    "train_examples"
+  ],
+  "title": "BioPublicTask",
+  "type": "object"
+}

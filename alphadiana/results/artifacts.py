@@ -44,6 +44,7 @@ class Artifacts:
     def records(self, *, latest: bool = True) -> list[dict[str, Any]]:
         """Latest means last persisted attempt, never preferentially successful."""
         records = []
+        declared = self.manifest().get("score_contract")
         with self.path.open(encoding="utf-8") as stream:
             for line_number, line in enumerate(stream, 1):
                 if not line.strip():
@@ -52,6 +53,11 @@ class Artifacts:
                     record = json.loads(line)
                     if not isinstance(record, dict) or "task_id" not in record:
                         raise ValueError("record must be an object with task_id")
+                    if (
+                        isinstance(declared, dict)
+                        and declared.get("kind") == "continuous"
+                    ):
+                        record = {"score_contract": declared, **record}
                     record = normalize_legacy_timeout_zero_record(record)
                     record["score_status"] = infer_score_status(record)
                 except (ValueError, TypeError) as exc:
@@ -177,6 +183,10 @@ class Artifacts:
                 score_metadata=judgment.metadata,
                 scorer_name=implementation.name,
             )
+            derived.pop("score_contract", None)
+            contract = implementation.score_contract()
+            if contract.get("kind") == "continuous":
+                derived["score_contract"] = contract
             derived["rescoring"] = {
                 "source": str(self.path),
                 "source_sha256": source_digest,
@@ -213,5 +223,8 @@ class Artifacts:
             rescored_from=str(self.path),
             source_sha256=source_digest,
         )
+        manifest.pop("score_contract", None)
+        if implementation.score_contract().get("kind") == "continuous":
+            manifest["score_contract"] = implementation.score_contract()
         derived_artifacts.store.save_manifest(manifest)
         return derived_artifacts
