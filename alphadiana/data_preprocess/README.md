@@ -47,6 +47,11 @@ digests, catalog ordering, and private-field exclusions remain unchanged.
 
 ## Bio and formal evaluation
 
+The [Bio evaluation composition](../../docs/architecture/bio.md) connects a
+hash-bound PerturbHD manifest to Diana's existing Runner, direct offline methods
+and continuous Recall reports. Prepared data and protected metric semantics
+remain owned by the existing packages below.
+
 `bio` owns public task packages, STATE mapping resources, evidence capture,
 drug/gene preparation, and the PerturbHD source, reconstruction, freeze, and image
 pipeline. Importing public Bio contracts loads their data models only. Generic

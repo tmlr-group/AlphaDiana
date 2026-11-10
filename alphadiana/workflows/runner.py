@@ -492,6 +492,8 @@ class Runner:
             scorer_cls = ScorerRegistry.get(self.config.scorer_name)
             self.scorer = scorer_cls()
             self.scorer.setup(self.config.scorer_config)
+            contract_method = getattr(self.scorer, "score_contract", None)
+            score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
 
             from alphadiana.measurement.registry import MetricRegistry
 
@@ -506,6 +508,7 @@ class Runner:
                 output_dir=self.config.output_dir,
                 run_id=self.config.run_id,
                 run_metadata={
+                    **({"score_contract":score_contract} if score_contract.get("kind")=="continuous" else {}),
                     "run_id": self.config.run_id,
                     "agent_name": self.config.agent_name,
                     "agent_version": self.config.agent_version,
@@ -550,7 +553,12 @@ class Runner:
         memory_scope = _configured_memory_scope(self.config)
         effective_max_concurrent = _effective_dispatch_concurrency(self.config)
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
+        contract_method = getattr(self.scorer, "score_contract", None)
+        score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
+        identity_method = getattr(self.agent,"execution_identity",None)
         self.result_store.save_manifest({
+            **({"agent_identity":identity_method()} if callable(identity_method) else {}),
+            **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
             "agent_name": self.config.agent_name,
@@ -1081,7 +1089,7 @@ class Runner:
                     score.correct,
                 )
                 # Update dashboard.
-                if dashboard is not None:
+                if dashboard is not None and score.correct is not None:
                     try:
                         dashboard.update(task.task_id, score.correct)
                     except Exception:
@@ -1334,18 +1342,16 @@ class Runner:
         summary = self.report_generator.generate(self.result_store, self.config)
         pass_label = "pass" if summary.samples_independent else "sequential-any"
         avg_label = "avg" if summary.samples_independent else "sequential-mean"
-        logger.info(
-            "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
-            self.config.run_id,
-            summary.accuracy,
-            summary.mean_score,
-            pass_label,
-            summary.num_samples,
-            summary.pass_at_k,
-            avg_label,
-            summary.num_samples,
-            summary.avg_at_k,
-        )
+        if summary.score_contract.get("kind") == "continuous":
+            logger.info("Run %s complete: %s=%s", self.config.run_id,
+                        summary.score_contract["primary_metric"], summary.mean_score)
+        else:
+            logger.info(
+                "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
+                self.config.run_id, summary.accuracy, summary.mean_score,
+                pass_label, summary.num_samples, summary.pass_at_k,
+                avg_label, summary.num_samples, summary.avg_at_k,
+            )
         return summary
 
     def teardown(self) -> None:

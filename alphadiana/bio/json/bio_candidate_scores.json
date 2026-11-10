@@ -1,0 +1,232 @@
+{
+  "$defs": {
+    "BioMethod": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Sha256"
+        },
+        "control_cells": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Cells"
+        },
+        "control_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Digest"
+        },
+        "control_label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Label"
+        },
+        "feature_axis_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Axis Digest"
+        },
+        "kind": {
+          "enum": [
+            "baseline",
+            "state"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_spec_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Spec Digest"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "precheck_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Digest"
+        },
+        "predicted_cells_per_candidate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Cells Per Candidate"
+        },
+        "readout_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readout Sha256"
+        },
+        "source_revision": {
+          "minLength": 1,
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "source_revision"
+      ],
+      "title": "BioMethod",
+      "type": "object"
+    },
+    "CandidateScore": {
+      "additionalProperties": false,
+      "properties": {
+        "hit_score": {
+          "title": "Hit Score",
+          "type": "number"
+        },
+        "pert": {
+          "minLength": 1,
+          "title": "Pert",
+          "type": "string"
+        },
+        "pheno": {
+          "minLength": 1,
+          "title": "Pheno",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pert",
+        "pheno",
+        "hit_score"
+      ],
+      "title": "CandidateScore",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Candidate Ids",
+      "type": "array"
+    },
+    "method": {
+      "$ref": "#/$defs/BioMethod"
+    },
+    "protocol": {
+      "const": "bio.candidate_scores.v1",
+      "default": "bio.candidate_scores.v1",
+      "title": "Protocol",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scores": {
+      "items": {
+        "$ref": "#/$defs/CandidateScore"
+      },
+      "title": "Scores",
+      "type": "array"
+    },
+    "target_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Target Ids",
+      "type": "array"
+    },
+    "task_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Task Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "task_digest",
+    "candidate_ids",
+    "target_ids",
+    "method",
+    "scores"
+  ],
+  "title": "CandidateScores",
+  "type": "object"
+}
