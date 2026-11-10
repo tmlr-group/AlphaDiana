@@ -1,0 +1,63 @@
+{
+  "source_sha256": "099977e2939a6f66c1a4107caa53ed6c6ff5fa62cd7819982b70a5692a06d1e5",
+  "nodes": [
+    {
+      "id": "step:1:arguments:0",
+      "content": {
+        "command": "ls -la /app/"
+      },
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:1:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:2:tool_result:0",
+      "content": [
+        {
+          "type": "text",
+          "text": "total 72\ndrwxr-xr-x 1 root root  4096 Oct 30 15:06 .\ndr-xr-xr-x 1 root root  4096 Oct 30 15:06 ..\ndrwxr-xr-x 2 root root  4096 Oct 30 15:06 .openclaw\n-rw-r--r-- 1 root root  7874 Oct 30 15:06 AGENTS.md\n-rw-r--r-- 1 root root  1470 Oct 30 15:06 BOOTSTRAP.md\n-rw-r--r-- 1 root root   168 Oct 30 15:06 HEARTBEAT.md\n-rw-r--r-- 1 root root   636 Oct 30 15:06 IDENTITY.md\n-rw-r--r-- 1 root root  1673 Oct 30 15:06 SOUL.md\n-rw-r--r-- 1 root root   860 Oct 30 15:06 TOOLS.md\n-rw-r--r-- 1 root root   477 Oct 30 15:06 USER.md\n-rw-r--r-- 1 root root  8192 Oct 24  2025 main.db\n-rw-r--r-- 1 root root 16512 Oct 24  2025 main.db-wal"
+        }
+      ],
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    }
+  ],
+  "edges": [
+    {
+      "source": "step:1:call:0",
+      "target": "step:2:tool_result:0",
+      "kind": "produces",
+      "evidence": {
+        "field": "openclaw_session[5].message",
+        "native_event_id": 5,
+        "native_call_id": "call_e8533fe513c643adab251a81",
+        "kind": "native_openclaw",
+        "path": "/validation/issue131/results/remaining-three-native-20261030/terminal_bench2_openclaw/issue131_terminal_bench2_openclaw/artifacts/attempts/216ce3f302034c65998c394c41d4c112/tb2_db-wal-recovery/workspace/terminal_bench2/openclaw/session.jsonl",
+        "sha256": "85261f7688a8e082c137f18637791ff7a9225d7699a37f2ef014ce9185b8291b",
+        "session_id": "ab821f0a-5efc-4bd2-8380-4a98b4560188"
+      }
+    },
+    {
+      "source": "step:1:arguments:0",
+      "target": "step:1:call:0",
+      "kind": "consumes",
+      "derivation": null,
+      "evidence": {
+        "field": "openclaw_session[5].message",
+        "native_event_id": 5,
+        "native_call_id": "call_e8533fe513c643adab251a81",
+        "kind": "native_openclaw",
+        "path": "/validation/issue131/results/remaining-three-native-20261030/terminal_bench2_openclaw/issue131_terminal_bench2_openclaw/artifacts/attempts/216ce3f302034c65998c394c41d4c112/tb2_db-wal-recovery/workspace/terminal_bench2/openclaw/session.jsonl",
+        "sha256": "85261f7688a8e082c137f18637791ff7a9225d7699a37f2ef014ce9185b8291b",
+        "session_id": "ab821f0a-5efc-4bd2-8380-4a98b4560188"
+      }
+    }
+  ]
+}

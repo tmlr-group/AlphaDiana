@@ -91,6 +91,21 @@ class DashboardService:
             raise DashboardError(status_code=404, detail=f"Run '{run_id}' not found")
         return detail
 
+    def get_workflow(self, run_id: str):
+        result = self._get_loader().get_workflow(run_id)
+        if result is None:
+            raise DashboardError(404, f"Run '{run_id}' not found")
+        return result
+
+    def get_information_flow(self, run_id: str, task_id: str, sample_index: int = 0,
+                             attempt_id: str | None = None, execution_index: int | None = None):
+        result = self._get_loader().get_information_flow(
+            run_id, task_id, sample_index, attempt_id, execution_index
+        )
+        if result is None:
+            raise DashboardError(404, "Workflow attempt not found")
+        return result
+
     def get_run_config(self, run_id: str):
         """Get the saved YAML config for a run (used by NewJobPage to auto-fill form on resume)."""
         dl = self._get_loader()

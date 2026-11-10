@@ -271,3 +271,34 @@ class DataLoader:
             if path.exists():
                 return yaml.safe_load(path.read_text(encoding="utf-8"))
         return None
+
+    def get_workflow(self, run_id: str) -> dict | None:
+        from alphadiana.analysis.workflow import WorkflowMetrics
+        from alphadiana.results.artifacts import Artifacts
+
+        path = self._safe_path(f"{run_id}.jsonl")
+        if path is None or not path.is_file():
+            return None
+        from alphadiana.analysis.pipeline import Analyzer
+
+        return Analyzer(Artifacts(path), plugins=[WorkflowMetrics()]).compute()["analyses"]["workflow"]
+
+    def get_information_flow(self, run_id: str, task_id: str, sample_index: int = 0, attempt_id: str | None = None, execution_index: int | None = None) -> dict | None:
+        from alphadiana.results.artifacts import Artifacts
+
+        path = self._safe_path(f"{run_id}.jsonl")
+        if path is None or not path.is_file():
+            return None
+        source = Artifacts(path)
+        from alphadiana.analysis.workflow import load_executions
+
+        history, _, diagnostics = load_executions(source)
+        records = [r for index, r in enumerate(history)
+                   if (execution_index is None or index == execution_index)
+                   and r["task_id"] == task_id and r.get("sample_index", 0) == sample_index
+                   and (attempt_id is None or (r.get("attempt_id") or (r.get("artifact_manifest") or {}).get("attempt_id")) == attempt_id)]
+        if not records:
+            return None
+        graph = source.information_flow(records[-1])
+        graph["coverage"]["diagnostics"].extend(diagnostics)
+        return graph

@@ -114,7 +114,9 @@ class Analyzer:
         if plugins is None:
             from alphadiana.analysis.measurements import EntropyAnalysis, RequestEntropy
 
-            self.plugins = [ExecutionMetrics(), RequestEntropy(), EntropyAnalysis()]
+            from alphadiana.analysis.workflow import WorkflowMetrics
+
+            self.plugins = [ExecutionMetrics(), RequestEntropy(), EntropyAnalysis(), WorkflowMetrics()]
         else:
             self.plugins = list(plugins)
         if len({p.name for p in self.plugins}) != len(self.plugins):
