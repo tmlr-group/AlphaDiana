@@ -90,6 +90,12 @@ class PerturbHDBenchmark(Benchmark):
                         )
             contexts = [task_context(t) for t in tasks]
             tool_session = config.agent_config.get("tool_session")
+            if (
+                config.agent_name == "pi"
+                and tool_session is None
+                and any(c.entry.mcp_tool_grants for c in contexts)
+            ):
+                errors.append("Pi Bio task grants require an operator tool_session")
             if config.agent_name == "pi" and tool_session is not None:
                 if not isinstance(tool_session, dict):
                     raise ValueError("Pi tool_session must be an object")
