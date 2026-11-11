@@ -10,7 +10,13 @@ from typing import Literal
 from pydantic import Field, ValidationError, model_validator
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.bio.score_artifact import BioPublicTask, BoundFile, Strict
+from alphadiana.bio.score_artifact import (
+    BioMethod,
+    BioPublicTask,
+    BoundFile,
+    Name,
+    Strict,
+)
 
 
 class FixtureEvaluator(Strict):
@@ -30,6 +36,18 @@ class BioManifestTask(Strict):
     evaluator: FixtureEvaluator | ProtectedEvaluator = Field(discriminator="kind")
     precheck_spec: BoundFile | None = None
     precheck_decision: BoundFile | None = None
+    mcp_tool_grants: tuple[Name, ...] = ()
+    agent_method: BioMethod | None = None
+
+    @model_validator(mode="after")
+    def unique_grants(self):
+        if len(set(self.mcp_tool_grants)) != len(self.mcp_tool_grants):
+            raise ValueError("Bio task MCP grants must be unique")
+        if (self.agent_method is not None and self.agent_method.kind != "agent") or (
+            self.mcp_tool_grants and self.agent_method is None
+        ):
+            raise ValueError("MCP Bio tasks require an explicit agent method identity")
+        return self
 
 
 class BioManifest(Strict):

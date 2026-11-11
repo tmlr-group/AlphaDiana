@@ -104,7 +104,7 @@ class BioPublicTask(Strict):
 
 
 class BioMethod(Strict):
-    kind: Literal["baseline", "state"]
+    kind: Literal["baseline", "state", "agent"]
     name: Name
     source_revision: Name
     checkpoint_sha256: Digest | None = None

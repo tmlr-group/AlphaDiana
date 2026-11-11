@@ -40,6 +40,10 @@ class PerturbHDScorer(Scorer):
                 )
             context.entry.evaluator.labels.read(context.base)
         else:
+            if "state_predict" in context.entry.mcp_tool_grants:
+                # Admission precedes the agent and its MCP subprocess, rather
+                # than waiting for final scores to discover missing evidence.
+                self._state_decision(context)
             evaluator = self._protected_evaluator(context)
             if evaluator.ledger.consumed(evaluator.scope):
                 raise ValueError("protected PerturbHD TEST scope was already consumed")
@@ -59,7 +63,7 @@ class PerturbHDScorer(Scorer):
         )
 
     @staticmethod
-    def _state_decision(context, method):
+    def _state_decision(context, method=None):
         """A saved formal STATE method retains its upstream readout admission."""
         from alphadiana.bio.score_artifact import canonical_digest
 
@@ -83,25 +87,33 @@ class PerturbHDScorer(Scorer):
         )
         if (
             set(spec.train_ids) != set(public.train_ids)
-            or canonical_digest(list(spec.binding.feature_ids))
-            != method.feature_axis_digest
+            or set(spec.target_ids) != set(public.target_ids)
+            or (
+                method is not None
+                and canonical_digest(list(spec.binding.feature_ids))
+                != method.feature_axis_digest
+            )
         ):
             raise ValueError("saved STATE readout membership or feature axis mismatch")
-        binding = spec.binding.model_copy(
-            update={
-                "task_id": public.unit_id,
-                "task_package_digest": public.task_package_digest,
-                "split_digest": public.split_digest,
-                "cell_context": public.cell_context,
-                "checkpoint_sha256": method.checkpoint_sha256,
-                "model_spec_digest": method.model_spec_digest,
-                "readout_sha256": method.readout_sha256,
-                "control_sha256": method.control_digest,
-                "control_label": method.control_label,
-                "predicted_cells_per_candidate": method.predicted_cells_per_candidate,
-                "control_cells": method.control_cells,
-            }
-        )
+        identities = {
+            "task_id": public.unit_id,
+            "task_package_digest": public.task_package_digest,
+            "split_digest": public.split_digest,
+            "cell_context": public.cell_context,
+        }
+        if method is not None:
+            identities.update(
+                {
+                    "checkpoint_sha256": method.checkpoint_sha256,
+                    "model_spec_digest": method.model_spec_digest,
+                    "readout_sha256": method.readout_sha256,
+                    "control_sha256": method.control_digest,
+                    "control_label": method.control_label,
+                    "predicted_cells_per_candidate": method.predicted_cells_per_candidate,
+                    "control_cells": method.control_cells,
+                }
+            )
+        binding = spec.binding.model_copy(update=identities)
         decision = load_precheck_decision(
             context.base / entry.precheck_decision.path,
             expected_sha256=entry.precheck_decision.sha256,
@@ -109,9 +121,25 @@ class PerturbHDScorer(Scorer):
             expected_binding=binding,
             evidence_base=spec_path.parent,
         )
-        if method.precheck_digest != decision.digest:
+        if method is not None and method.precheck_digest != decision.digest:
             raise ValueError(
                 "saved STATE method references a different precheck decision"
+            )
+
+    @staticmethod
+    def _agent_session(context, response):
+        receipt = response.metadata.get("mcp_tool_session", {})
+        grants = list(context.entry.mcp_tool_grants)
+        if (
+            not grants
+            or receipt.get("task_id") != context.entry.public.unit_id
+            or receipt.get("tool_ids") != grants
+            or receipt.get("status") != "closed"
+            or not receipt.get("client_ready")
+            or receipt.get("successful_calls", 0) < 1
+        ):
+            raise ValueError(
+                "agent scores require a completed task-bound MCP session with successful evidence calls"
             )
 
     def score(self, task, response):
@@ -126,6 +154,12 @@ class PerturbHDScorer(Scorer):
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
         submission = artifact.submission(public)
+        if artifact.method.kind == "agent":
+            if artifact.method != context.entry.agent_method:
+                raise ValueError(
+                    "agent method must match the task's admitted method identity"
+                )
+            self._agent_session(context, response)
         baseline_artifact = train_mean_scores(public)
         if artifact.method.kind == "baseline" and artifact != baseline_artifact:
             raise ValueError(
@@ -167,7 +201,10 @@ class PerturbHDScorer(Scorer):
             final = evaluate_perturb_hd(submission, values)
             receipt = "constructed-fixture-not-protected-TEST"
         else:
-            if artifact.method.kind == "state":
+            if artifact.method.kind == "state" or (
+                artifact.method.kind == "agent"
+                and "state_predict" in context.entry.mcp_tool_grants
+            ):
                 self._state_decision(context, artifact.method)
             # Both methods share one canonical test-once invocation. Separate
             # benchmark runs cannot manufacture another claim for the same task.
