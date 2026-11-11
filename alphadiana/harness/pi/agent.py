@@ -8,6 +8,39 @@ class PiAgent(NativePodmanAgent):
     supports_training_capture = True
     name = "pi"
 
+    @staticmethod
+    def configuration_identity(config):
+        """Bind model/tool settings while excluding credentials and owned paths."""
+        import hashlib
+        import json
+
+        from alphadiana.harness._native.evidence import redact_payload
+        from alphadiana.results.store import _looks_sensitive_key
+
+        settings = {
+            k: v
+            for k, v in config.items()
+            if k not in {"_execution_id", "candidate_root", "process_root"}
+        }
+        env = config.get("tool_session", {}).get("server", {}).get("env", {})
+        credentials = (config.get("api_key"),) + tuple(
+            value
+            for name, value in env.items()
+            if _looks_sensitive_key(name) or name.lower() == "token"
+        )
+        public = redact_payload(settings, credentials=credentials)
+        return (
+            "sha256:"
+            + hashlib.sha256(
+                json.dumps(
+                    public, sort_keys=True, separators=(",", ":"), allow_nan=False
+                ).encode()
+            ).hexdigest()
+        )
+
+    def execution_identity(self):
+        return self.configuration_identity(self.config)
+
     def solve(self, task, sandbox=None):
         if "tool_session" not in self.config:
             return super().solve(task, sandbox)
