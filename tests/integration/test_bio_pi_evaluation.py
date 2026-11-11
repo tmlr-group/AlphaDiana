@@ -120,6 +120,41 @@ def test_agent_cannot_submit_scores_without_successful_task_evidence(tmp_path):
         scorer.score(task, response)
 
 
+def test_agent_version_change_refuses_cached_bio_results(tmp_path):
+    fixture = create_fixture(tmp_path / "fixture")
+    output = tmp_path / "output"
+    previous = output / "saved" / "run_manifest.json"
+    previous.parent.mkdir(parents=True)
+    previous.write_text(
+        json.dumps(
+            {
+                "benchmark_name": "perturbhd",
+                "agent_name": "direct_bio",
+                "agent_version": "revision-a",
+                "task_metadata_by_id": {
+                    fixture["public"].unit_id: {"bio_manifest": fixture["manifest"]}
+                },
+            }
+        )
+    )
+    config = SimpleNamespace(
+        scorer_name="perturbhd",
+        agent_name="direct_bio",
+        agent_version="revision-b",
+        agent_config={"mode": "train_mean"},
+        benchmark_config={"manifest": fixture["manifest"]},
+        output_dir=str(output),
+        run_id="saved",
+        num_samples=1,
+        task_retries=0,
+        redo_all=False,
+    )
+    assert any(
+        "agent name or version changed" in e
+        for e in PerturbHDBenchmark.validate_experiment_config(config)
+    )
+
+
 def test_pi_session_cannot_change_its_declared_method_to_the_baseline(tmp_path):
     from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
     from alphadiana.bio.score_artifact import train_mean_scores

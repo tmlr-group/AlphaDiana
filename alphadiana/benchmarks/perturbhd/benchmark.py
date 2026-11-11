@@ -79,6 +79,11 @@ class PerturbHDBenchmark(Benchmark):
                     errors.append(
                         "PerturbHD manifest changed; use a new run_id instead of reusing cached scores"
                     )
+                if (
+                    saved.get("agent_name") != config.agent_name
+                    or saved.get("agent_version") != config.agent_version
+                ):
+                    errors.append("Bio agent name or version changed; use a new run_id")
                 if config.agent_name == "pi":
                     from alphadiana.harness.pi.agent import PiAgent
 
