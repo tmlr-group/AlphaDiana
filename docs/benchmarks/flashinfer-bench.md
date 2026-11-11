@@ -1,0 +1,182 @@
+# FlashInfer-Bench Direct baseline (#148)
+
+Status: adapter and CPU contract tests only. **No real ten-definition or full-set
+GPU evaluation has been performed by this change.** The issue stays open until
+that separately authorized acceptance is recorded. CPU fixtures simulate model
+and evaluator replies; their passes are not kernel correctness/performance results.
+
+## Contract and scope
+
+`flashinfer_bench` is both a benchmark and a scorer registry key. Each task is one
+official Definition. Direct generates one single-file Python/Triton candidate;
+the scorer wraps it in an official Solution and evaluates every workload for that
+definition. No repair loop, training, extra sampling or imported optimized
+solutions. C++/CUDA/TileLang source packaging is not implemented in this first
+Python/Triton baseline; selecting another language fails explicitly.
+
+The optional extra pins upstream to
+[`15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee`](https://github.com/flashinfer-ai/flashinfer-bench/tree/15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee).
+The actual pinned API is `Benchmark.run_all(dump_traces=False, resume=False)`.
+Bundled `BenchmarkConfig.default(use_isolated_runner=True)` supplies official
+tolerances, op-specific rules, warmups and timings without local overrides.
+The input dataset is not modified. The benchmark is closed in `finally`.
+
+## Preparation (CPU, no model calls)
+
+Use an approved Diana/Core environment as described in the repository installation
+guide. Do not substitute the unrelated/older public-index `alphacore` package.
+For GPU execution, install the `flashinfer-bench` extra in a dedicated Linux CUDA
+environment, retaining the pinned VCS install metadata. The scorer checks this
+commit and the visible device before any candidate is requested. CPU inventory,
+prompt construction and offline analysis do not import FlashInfer or CUDA.
+
+Download an official dataset snapshot separately. Record its immutable source
+revision. The expected layout is `definitions/**/*.json`, `workloads/**/*.jsonl`
+and any referenced safetensors blobs relative to the snapshot root. Upstream
+`solutions/` and `traces/` are never read. Definition references are allowed in
+the public prompt; workload records and dataset locations are verifier-private.
+
+```bash
+python -m alphadiana.data_preprocess.flashinfer /data/fib inventory-unreviewed.json \
+  --dataset-revision EXACT_DATASET_REVISION --target-gpu 'EXACT torch.cuda.get_device_name(0)'
+```
+
+The inventory includes all definitions, workloads, file/blob SHA256s and eligibility
+decisions. New inventories are exclusive-create; changed files or added workloads
+invalidate the frozen manifest. It is not sufficient to inventory just ten files.
+
+Review **every definition and all of its workloads** against the selected GPU:
+architecture, required dtype/features, dependencies and memory requirements.
+Write a decisions JSON keyed by definition name, for example:
+
+```json
+{
+  "actual_definition_name": {
+    "status": "eligible",
+    "reason": "Reviewed every workload against DEVICE / VRAM / dependencies; evidence: ..."
+  }
+}
+```
+
+Statuses are `eligible`, `excluded` (hardware incompatibility with a concrete
+reason), `integration_gap` (adapter cannot handle it), and `unreviewed`. Every
+decision needs a reason. Unreviewed or integration-gap entries block launch; they
+cannot silently become hardware exclusions. An eligible definition needs workloads.
+Build the final manifest by repeating the command with `--decisions decisions.json`
+and a new output name. Keep both inventories. Hardware qualification is manual in
+this version; CPU tests do not certify memory fit or GPU capability.
+
+## Ten definitions, then all supported definitions (GPU, deferred)
+
+Copy `configs/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
+model deployment/weights revision, generation settings, dataset revision, language,
+device and prompt before generation. The example's 4096-token limit is a template,
+not a measured adequate budget. No runtime setting was selected on the user's
+behalf in this CPU-only delivery.
+
+Set `FIB_DATASET_PATH`, `FIB_MANIFEST_PATH`, `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`
+and `OPENAI_API_KEY`. Set `CUDA_VISIBLE_DEVICES` to **one specifically allocated
+GPU**; the kernel evaluator is serial, independent of how many GPUs a separate
+model-serving process needs. Its name must match the manifest target exactly.
+
+Run the evaluator inside an approved isolated environment. Upstream's isolated
+runner means subprocess isolation, **not a security sandbox**; generated code must
+not run on a shared host with access to credentials or unrelated data. Provide the
+GPU runtime and dependencies beforehand. Only then set `allow_execution: true`.
+
+```bash
+python -m examples.flashinfer_direct path/to/frozen-smoke.yaml --model-revision EXACT_MODEL_REVISION
+```
+
+This source-checkout example uses Diana's public factories and runner. It records
+resolved generation settings (excluding API key/endpoint) and the model revision in
+the standard run manifest. The ordinary `alphadiana compute` route also recognizes
+the adapter; if using that route, supply equivalent frozen protocol metadata.
+
+`stage: smoke10` chooses ten eligible definitions deterministically, round-robin
+across op types in sorted order. It requires at least ten eligible definitions and
+always retains all their workloads. Confirm official Traces, artifact completeness
+and zero unexplained integration failures. Kernels may be incorrect without failing
+the integration acceptance. Then create a **new run_id** with `stage: full`, retaining
+the other settings. Full means every hardware-eligible definition, not a fixed 50.
+Do not reuse a run ID after changing inventory, stage, model or language.
+
+## Evidence, metrics and offline handoff
+
+The standard ResultStore retains prompts, final/raw model output, request messages,
+response envelope, usage, generation time and task metadata. Per-task workspace
+artifacts under `flashinfer/` include `inventory.json`, `definition.json`,
+`workloads.json`, `solution.json`, `main.py`, `traces.json`, `evaluation.json`.
+The inventory artifact is a compact snapshot (eligibility, file hashes, definition
+counts); archive the original full manifest beside the run for offline reporting.
+Format failures have evaluation evidence but no fabricated Solution/Trace.
+Runtime failures retain the candidate, an empty trace file and exception details.
+Successful official calls retain full trace logs/environments and resolved evaluator
+configuration. Generation and evaluation wall time are separate. Compilation time
+is `null`: upstream does not expose a separate compile duration, so evaluation wall
+time includes compilation. Do not interpret missing duration as zero.
+
+Definition score is 1 only when every workload passes; definite numerical/shape/dtype
+failures score 0. Missing, duplicate, mismatched or malformed traces are unscored
+integration failures. Upstream `COMPILE_ERROR`, `RUNTIME_ERROR`, `TIMEOUT` remain
+unclassified execution failures with logs, not automatic candidate-incorrect labels.
+Manual diagnosis must separate these before declaring real acceptance complete.
+Empty/truncated final responses are not repaired using reasoning or another source.
+
+```bash
+python -m alphadiana.analysis.flashinfer results RUN_ID manifest.json report.json --stage smoke10
+```
+
+This performs no generation or scoring. It uses the last persisted attempt per
+sample, never the best score. Corrupt JSONL is rejected. The report includes the
+full inventory/eligibility denominator, missing tasks/workloads, statuses, correctness
+categories, per-workload latency/reference/speedup, definition all-workload coverage,
+and geometric mean speedup **only for fully passing definitions**, paired with that
+coverage. Keep failed and missing records alongside performance; a fast subset is
+not full-set success.
+
+## CPU validation and outstanding acceptance
+
+Run the focused suite:
+
+```bash
+PYTHONUTF8=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q -p no:cacheprovider tests/unit/benchmarks/test_flashinfer_bench.py
+```
+
+It covers inventory drift, blob hashing/traversal, eligibility, diverse/full
+selection, public projection, source normalization, malformed/missing/foreign
+traces, outcome classification, opt-in preflight, Direct-to-ResultStore ten-task
+simulation and offline re-open without a second generation/evaluation call.
+
+Outstanding: installed official GPU runtime, real dataset inventory and hardware
+review, real ten-definition run, full supported-set run, environment lock/export,
+and official performance/correctness evidence. Full workflow/installed-provider
+qualification also needs the approved Core artifact; the development account could
+not read its private repository or GHCR wheel during this implementation. No
+replacement Core implementation or dependency-pin downgrade was introduced.
+
+### Recorded local validation, 2026-11-11
+
+Base: Diana `40bcee3f6aaeaaad42446616b51aab5de5a3c791`. Windows, Python 3.11.9,
+pytest 8.3.3, pydantic 2.9.2, Ruff 0.17.4. These are local CPU checks, not the
+repository's separate approved Python 3.10/3.13 release qualification.
+
+- Source suite: **51 passed, 1 deselected**, combining the FlashInfer suite,
+  `test_direct_llm_provider_parameters.py`, and `test_repository_layout.py`.
+  The deselected `test_public_example_runs_real_scoring_and_resume` was executed
+  separately on this branch and an untouched export of the base commit: both
+  fail with `ModuleNotFoundError: alphacore`. It is an environment prerequisite,
+  not a passing/skipped integration check.
+- Built a non-editable wheel and installed it in a separate venv. Outside the
+  source directory, isolated Python imports resolved to that venv's site-packages.
+  The installed capability suite: **44 passed, 1 deselected**; only the
+  source-checkout example recipe test was deselected because examples are not
+  wheel contents. The venv inherits ordinary host test libraries; it is not a
+  fully qualified six-package installation.
+- Wheel SHA256:
+  `2faf39a80d07d402d36358fb291688dfdbd0de5eaef23f67eb89f6caf76352db`.
+- Ruff passes on the new modules/tests/example and lazy data-preprocessing export.
+  The two existing registry/composition files retain **70 baseline diagnostics,
+  zero added diagnostics**; unrelated lint cleanup was not included.
+- `git diff --check` passes. No model endpoint, CUDA evaluation, container execution
+  or remote experiment was started.

@@ -1,0 +1,620 @@
+"""CPU contracts; fake evaluator outcomes are never GPU benchmark evidence."""
+
+import copy
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.analysis.flashinfer import report
+from alphadiana.benchmarks.flashinfer_bench import FlashInferBenchmark, FlashInferScorer
+from alphadiana.benchmarks.flashinfer_bench.benchmark import SYSTEM_PROMPT
+from alphadiana.benchmarks.flashinfer_bench.scorer import (
+    make_solution,
+    summarize_traces,
+)
+from alphadiana.data_preprocess.flashinfer import (
+    build_manifest,
+    digest,
+    inventory,
+    read_manifest,
+    select_definitions,
+)
+from alphadiana.harness.base import AgentResponse
+from alphadiana.results.store import ResultStore
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+
+SOURCE = "def run(x):\n    return x + 42\n"
+
+
+@pytest.fixture
+def dataset(tmp_path):
+    root = tmp_path / "dataset"
+    (root / "definitions").mkdir(parents=True)
+    (root / "workloads").mkdir()
+    for index in range(12):
+        name = f"kernel_{index:02}"
+        definition = {
+            "name": name,
+            "op_type": f"op_{index % 3}",
+            "axes": {"N": {"type": "var"}},
+            "inputs": {"x": {"shape": ["N"], "dtype": "float32"}},
+            "outputs": {"y": {"shape": ["N"], "dtype": "float32"}},
+            "reference": SOURCE,
+        }
+        (root / "definitions" / f"{name}.json").write_text(
+            json.dumps(definition), encoding="utf-8"
+        )
+        traces = [
+            {
+                "definition": name,
+                "workload": {
+                    "uuid": f"{name}_{n}",
+                    "axes": {"N": n},
+                    "inputs": {"x": {"type": "random"}},
+                },
+            }
+            for n in (16, 32)
+        ]
+        (root / "workloads" / f"{name}.jsonl").write_text(
+            "\n".join(json.dumps(t) for t in traces), encoding="utf-8"
+        )
+    # Invalid JSON here makes accidental loading of optimized solutions fail.
+    (root / "solutions").mkdir()
+    (root / "solutions" / "secret.json").write_text(
+        "OPTIMIZED_SECRET", encoding="utf-8"
+    )
+    decisions = {
+        f"kernel_{i:02}": {
+            "status": "eligible",
+            "reason": "CPU fixture only; not hardware qualification",
+        }
+        for i in range(12)
+    }
+    manifest = build_manifest(
+        root,
+        dataset_revision="fixture-v1",
+        target_gpu="CPU test double",
+        decisions=decisions,
+    )
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return root, path, manifest
+
+
+def tasks_for(dataset, stage="smoke10"):
+    root, path, _ = dataset
+    return FlashInferBenchmark().load_tasks(
+        {"dataset_root": str(root), "manifest_path": str(path), "stage": stage}
+    )
+
+
+def evaluated(workloads, solution, status="PASSED"):
+    traces = copy.deepcopy(workloads)
+    for trace in traces:
+        trace["solution"] = solution
+        trace["evaluation"] = {
+            "status": status,
+            "log": "recorded evaluator fixture",
+            "environment": {"hardware": "CPU fixture", "libs": {}},
+            "timestamp": "2026-11-11T00:00:00Z",
+        }
+        if status == "PASSED":
+            trace["evaluation"].update(
+                correctness={"max_relative_error": 0, "max_absolute_error": 0},
+                performance={
+                    "latency_ms": 1,
+                    "reference_latency_ms": 2,
+                    "speedup_factor": 2,
+                },
+            )
+        elif status == "INCORRECT_NUMERICAL":
+            trace["evaluation"]["correctness"] = {
+                "max_relative_error": 1,
+                "max_absolute_error": 1,
+            }
+    return traces
+
+
+class FakeRuntime:
+    calls = 0
+
+    def __init__(self, target):
+        assert target == "CPU test double"
+
+    def validate(self, definition, workloads):
+        assert all(t["definition"] == definition["name"] for t in workloads)
+
+    def evaluate(self, definition, workloads, solution, dataset_root):
+        type(self).calls += 1
+        return {
+            "traces": evaluated(workloads, solution["name"]),
+            "official_config": {"fixture": True},
+            "compilation_time_sec": None,
+        }
+
+
+@pytest.fixture
+def scorer(monkeypatch):
+    from alphadiana.benchmarks.flashinfer_bench import runtime
+
+    FakeRuntime.calls = 0
+    monkeypatch.setattr(runtime, "OfficialRuntime", FakeRuntime)
+    scorer = FlashInferScorer()
+    scorer.setup({"allow_execution": True})
+    return scorer
+
+
+def test_inventory_complete_and_diverse_selection(dataset):
+    root, path, manifest = dataset
+    assert read_manifest(path, root) == manifest
+    smoke = select_definitions(manifest, "smoke10")
+    assert len(smoke) == len(set(smoke)) == 10
+    assert {manifest["definitions"][n]["op_type"] for n in smoke[:3]} == {
+        "op_0",
+        "op_1",
+        "op_2",
+    }
+    assert len(select_definitions(manifest, "full")) == 12
+    assert sum(map(len, manifest["workloads"].values())) == 24
+    assert "OPTIMIZED_SECRET" not in json.dumps(manifest)
+
+
+def test_interface_order_is_part_of_digest():
+    assert digest({"inputs": {"a": 1, "b": 2}}) != digest({"inputs": {"b": 2, "a": 1}})
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_official_bridge_uses_pinned_api_and_closes_on_error(dataset, fails):
+    from unittest.mock import Mock
+
+    from alphadiana.benchmarks.flashinfer_bench.runtime import OfficialRuntime
+
+    # Exercise the bridge, not a replacement benchmark implementation. The GPU
+    # runtime and upstream schema installation still require real acceptance.
+    runtime = OfficialRuntime.__new__(OfficialRuntime)
+    runtime.environment = {"fixture": True}
+    runtime.config = Mock()
+    runtime.config.model_dump.return_value = {"fixture": True}
+    runtime.config.resolve_eval_config.return_value.model_dump.return_value = {
+        "fixture": True
+    }
+    runtime.Definition = runtime.Solution = runtime.Trace = SimpleNamespace(
+        model_validate=lambda x: x
+    )
+    runtime.TraceSet = lambda **kwargs: SimpleNamespace(**kwargs)
+    benchmark = Mock()
+    definition = dataset[2]["definitions"]["kernel_00"]
+    workloads = dataset[2]["workloads"]["kernel_00"]
+    solution = make_solution(
+        AgentResponse(answer=SOURCE, raw_output=SOURCE), "kernel_00", "triton"
+    )
+    if fails:
+        benchmark.run_all.side_effect = RuntimeError("fixture failure")
+    else:
+        benchmark.run_all.return_value = SimpleNamespace(traces={"kernel_00": []})
+    runtime.Benchmark = Mock(return_value=benchmark)
+    if fails:
+        with pytest.raises(RuntimeError, match="fixture failure"):
+            runtime.evaluate(definition, workloads, solution, str(dataset[0]))
+    else:
+        result = runtime.evaluate(definition, workloads, solution, str(dataset[0]))
+        assert result["traces"] == [] and result["compilation_time_sec"] is None
+    benchmark.run_all.assert_called_once_with(dump_traces=False, resume=False)
+    benchmark.close.assert_called_once()
+    trace_set = runtime.Benchmark.call_args.args[0]
+    assert trace_set.root == dataset[0]
+    assert list(trace_set.definitions) == ["kernel_00"]
+    assert trace_set.solutions == {"kernel_00": [solution]}
+
+
+def test_runtime_rejects_wrong_dependency_revision_before_cuda(monkeypatch):
+    from alphadiana.benchmarks.flashinfer_bench import runtime
+
+    monkeypatch.setattr(
+        runtime,
+        "distribution",
+        lambda _: SimpleNamespace(
+            read_text=lambda _: '{"vcs_info": {"commit_id": "wrong"}}'
+        ),
+    )
+    with pytest.raises(RuntimeError, match="pinned VCS revision"):
+        runtime.OfficialRuntime("any")
+
+
+@pytest.mark.parametrize("status", ["unreviewed", "integration_gap"])
+def test_unresolved_eligibility_cannot_silently_reduce_denominator(dataset, status):
+    manifest = copy.deepcopy(dataset[2])
+    manifest["eligibility"]["kernel_00"]["status"] = status
+    with pytest.raises(ValueError, match="review incomplete"):
+        select_definitions(manifest, "full")
+
+
+def test_predeclared_hardware_exclusion(dataset):
+    root, _, manifest = dataset
+    decisions = copy.deepcopy(manifest["eligibility"])
+    decisions["kernel_00"] = {
+        "status": "excluded",
+        "reason": "All workloads need unsupported hardware feature",
+    }
+    reviewed = build_manifest(
+        root,
+        dataset_revision="fixture-v1",
+        target_gpu="CPU test double",
+        decisions=decisions,
+    )
+    assert len(select_definitions(reviewed, "full")) == 11
+    decisions["kernel_00"]["reason"] = ""
+    with pytest.raises(ValueError, match="Invalid eligibility"):
+        build_manifest(
+            root,
+            dataset_revision="fixture-v1",
+            target_gpu="CPU test double",
+            decisions=decisions,
+        )
+
+
+@pytest.mark.parametrize(
+    "mutation", ["definition", "new_workload", "duplicate", "foreign", "evaluated"]
+)
+def test_changed_or_invalid_dataset_fails(dataset, mutation):
+    root, path, _ = dataset
+    target = root / "workloads/kernel_00.jsonl"
+    first = json.loads(target.read_text(encoding="utf-8").splitlines()[0])
+    if mutation == "definition":
+        target = root / "definitions/kernel_00.json"
+        definition = json.loads(target.read_text(encoding="utf-8"))
+        definition["reference"] += "# changed"
+        target.write_text(json.dumps(definition), encoding="utf-8")
+    else:
+        if mutation == "new_workload":
+            first["workload"]["uuid"] = "new"
+        elif mutation == "foreign":
+            first["definition"] = "unknown"
+        elif mutation == "evaluated":
+            first["solution"] = "leaked"
+        with target.open("a", encoding="utf-8") as stream:
+            stream.write("\n" + json.dumps(first))
+    with pytest.raises(ValueError):
+        read_manifest(path, root)
+
+
+def test_blob_hash_and_traversal(dataset):
+    root, _, _ = dataset
+    blob = root / "blob/tensor.bin"
+    blob.parent.mkdir()
+    blob.write_bytes(b"test tensor fixture")
+    path = root / "workloads/kernel_00.jsonl"
+    traces = [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    traces[0]["workload"]["inputs"]["x"] = {
+        "type": "safetensors",
+        "path": "blob/tensor.bin",
+        "tensor_key": "x",
+    }
+    path.write_text("\n".join(map(json.dumps, traces)), encoding="utf-8")
+    before = inventory(root)["files"]["blob/tensor.bin"]
+    blob.write_bytes(b"changed")
+    assert inventory(root)["files"]["blob/tensor.bin"] != before
+    traces[0]["workload"]["inputs"]["x"]["path"] = "../outside"
+    path.write_text("\n".join(map(json.dumps, traces)), encoding="utf-8")
+    with pytest.raises(ValueError, match="Unsafe dataset path"):
+        inventory(root)
+
+
+def test_projection_keeps_definition_but_hides_workloads_and_root(dataset):
+    task = tasks_for(dataset)[0]
+    public = FlashInferBenchmark().public_task(task)
+    assert public.ground_truth is None and public.metadata == {}
+    assert "def run" in public.problem
+    assert "OPTIMIZED_SECRET" not in public.problem
+    assert str(dataset[0]) not in public.problem
+    assert "kernel_00_16" not in public.problem
+
+
+def test_source_preserved_instead_of_direct_scalar_normalization():
+    response = AgentResponse(answer="42", raw_output=f"```python\n{SOURCE}```")
+    solution = make_solution(response, "kernel", "triton")
+    assert solution["sources"][0]["content"] == SOURCE.rstrip()
+    assert solution["spec"]["destination_passing_style"] is False
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "42",
+        "def bad(",
+        "Here is the answer:\n```python\ndef run(x): return x\n```",
+        "```python\ndef run(x): return x\n```\n```python\nx=2\n```",
+    ],
+)
+def test_invalid_candidate_is_not_repaired(source):
+    with pytest.raises(ValueError):
+        make_solution(
+            AgentResponse(answer=source, raw_output=source), "kernel", "triton"
+        )
+
+
+def test_reasoning_and_truncation_are_not_final_code():
+    response = AgentResponse(
+        answer=SOURCE,
+        response_json={
+            "choices": [{"message": {"content": "", "reasoning_content": SOURCE}}]
+        },
+    )
+    with pytest.raises(ValueError, match="reasoning"):
+        make_solution(response, "kernel", "triton")
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE, finish_reason="length")
+    with pytest.raises(ValueError, match="truncated"):
+        make_solution(response, "kernel", "triton")
+    response = AgentResponse(answer=SOURCE, raw_output="I could not produce the code.")
+    with pytest.raises(ValueError, match="Invalid Python"):
+        make_solution(response, "kernel", "triton")
+
+
+@pytest.mark.parametrize(
+    "status,scorable,passed",
+    [
+        ("PASSED", True, True),
+        ("INCORRECT_SHAPE", True, False),
+        ("INCORRECT_DTYPE", True, False),
+        ("INCORRECT_NUMERICAL", True, False),
+        ("COMPILE_ERROR", False, False),
+        ("RUNTIME_ERROR", False, False),
+        ("TIMEOUT", False, False),
+    ],
+)
+def test_official_outcome_accounting(dataset, status, scorable, passed):
+    workloads = dataset[2]["workloads"]["kernel_00"]
+    result = summarize_traces(
+        "kernel_00", workloads, "candidate", evaluated(workloads, "candidate", status)
+    )
+    assert result["scorable"] is scorable
+    assert result["definition_passed"] is passed
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing",
+        "duplicate",
+        "foreign",
+        "wrong_axes",
+        "nan",
+        "no_correctness",
+        "zero_latency",
+    ],
+)
+def test_invalid_traces_never_count_as_success(dataset, fault):
+    workloads = dataset[2]["workloads"]["kernel_00"]
+    traces = evaluated(workloads, "candidate")
+    if fault == "missing":
+        traces.pop()
+    elif fault == "duplicate":
+        traces.append(copy.deepcopy(traces[0]))
+    elif fault == "foreign":
+        traces[0]["solution"] = "someone_else"
+    elif fault == "wrong_axes":
+        traces[0]["workload"]["axes"]["N"] = 999
+    elif fault == "nan":
+        traces[0]["evaluation"]["performance"]["speedup_factor"] = float("nan")
+    elif fault == "no_correctness":
+        traces[0]["evaluation"].pop("correctness")
+    else:
+        traces[0]["evaluation"]["performance"]["latency_ms"] = 0
+    assert (
+        summarize_traces("kernel_00", workloads, "candidate", traces)["scorable"]
+        is False
+    )
+
+
+def test_missing_runtime_fails_before_candidate_generation(dataset):
+    scorer = FlashInferScorer()
+    scorer.setup({})
+    with pytest.raises(RuntimeError, match="allow_execution"):
+        scorer.validate_task(tasks_for(dataset)[0])
+    with pytest.raises(ValueError, match="cannot be overridden"):
+        scorer.setup({"rtol": 1.0})
+
+
+def test_persist_reopen_and_denominator_without_model_or_gpu(dataset, scorer, tmp_path):
+    task = tasks_for(dataset)[0]
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE, wall_time_sec=3.0)
+    score = scorer.score(task, response)
+    assert score.correct is True and FakeRuntime.calls == 1
+    assert (
+        len(json.loads(response.workspace_file_contents["flashinfer/traces.json"])) == 2
+    )
+    store = ResultStore(
+        str(tmp_path / "results"),
+        "cpu-fixture",
+        run_metadata={"benchmark_name": "flashinfer_bench"},
+    )
+    store.append(task, response, score)
+    output = report(tmp_path / "results", "cpu-fixture", dataset[1], "smoke10")
+    assert output["expected_definitions"] == 10
+    assert output["recorded_definitions"] == 1
+    assert output["definition_coverage"] == 0.1
+    assert output["expected_workloads"] == 20
+    assert output["performance_workloads"] == 2
+    assert output["geomean_speedup_on_fully_passing_definitions"] == 2
+    assert FakeRuntime.calls == 1  # Offline report did not re-evaluate.
+    assert "flashinfer_bench" not in sys.modules
+    assert list((tmp_path / "results").rglob("traces.json"))
+    scorer.teardown()
+    scorer.teardown()
+
+
+def test_latest_failure_does_not_reuse_earlier_pass(dataset, scorer, tmp_path):
+    task = tasks_for(dataset)[0]
+    store = ResultStore(
+        str(tmp_path),
+        "retry-fixture",
+        run_metadata={"benchmark_name": "flashinfer_bench"},
+    )
+    good = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    store.append(task, good, scorer.score(task, good))
+    bad = AgentResponse(answer="not code", raw_output="not code")
+    store.append(task, bad, scorer.score(task, bad))
+    result = report(tmp_path, "retry-fixture", dataset[1], "smoke10")
+    assert result["definition_coverage"] == 0
+    assert result["performance_workloads"] == 0
+    assert result["workload_categories"]["candidate_format_error"] == 2
+
+
+def test_offline_reopen_detects_missing_trace_artifacts(dataset, scorer, tmp_path):
+    task = tasks_for(dataset)[0]
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    store = ResultStore(
+        str(tmp_path), "damaged", run_metadata={"benchmark_name": "flashinfer_bench"}
+    )
+    store.append(task, response, scorer.score(task, response))
+    for path in tmp_path.rglob("traces.json"):
+        path.unlink()
+    with pytest.raises(FileNotFoundError):
+        report(tmp_path, "damaged", dataset[1], "smoke10")
+
+
+def test_offline_reopen_rejects_corrupt_jsonl(dataset, tmp_path):
+    (tmp_path / "corrupt.jsonl").write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid artifact record"):
+        report(tmp_path, "corrupt", dataset[1], "smoke10")
+
+
+def test_runtime_failure_keeps_solution_and_unscored_evidence(
+    dataset, scorer, monkeypatch
+):
+    def fail(*args):
+        raise RuntimeError("CUDA fixture initialization failure")
+
+    monkeypatch.setattr(FakeRuntime, "evaluate", fail)
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    result = scorer.score(tasks_for(dataset)[0], response)
+    assert result.correct is None and result.score is None
+    assert "error" in result.metadata
+    assert "flashinfer/solution.json" in response.workspace_file_contents
+    assert (
+        "CUDA fixture" in response.workspace_file_contents["flashinfer/evaluation.json"]
+    )
+
+
+def test_config_prevents_multisampling_or_retries():
+    config = ExperimentConfig(
+        agent_name="direct_llm",
+        agent_version="1.0",
+        benchmark_name="flashinfer_bench",
+        scorer_name="flashinfer_bench",
+        task_retries=0,
+        agent_config={
+            "model": "fixture-model",
+            "max_tokens": 4096,
+            "temperature": 0,
+            "max_retries": 0,
+            "system_prompt": SYSTEM_PROMPT,
+        },
+    )
+    assert FlashInferBenchmark.validate_experiment_config(config) == []
+    config.num_samples = 2
+    config.task_retries = 1
+    config.max_concurrent = 2
+    assert len(FlashInferBenchmark.validate_experiment_config(config)) == 3
+
+
+def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
+    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+
+    requests = []
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=f"```python\n{SOURCE}```", model_extra={}
+                    ),
+                    finish_reason="stop",
+                    logprobs=None,
+                )
+            ],
+            usage=None,
+        )
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+    )
+    monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: client)
+    agent = DirectLLMAgent()
+    agent.setup(
+        {
+            "model": "cpu-fixture",
+            "max_tokens": 4096,
+            "temperature": 0,
+            "max_retries": 0,
+            "stream": False,
+            "capture_logprobs": False,
+            "system_prompt": SYSTEM_PROMPT,
+        }
+    )
+    store = ResultStore(
+        str(tmp_path),
+        "ten-fixtures",
+        run_metadata={"benchmark_name": "flashinfer_bench"},
+    )
+    benchmark = FlashInferBenchmark()
+    for task in tasks_for(dataset):
+        scorer.validate_task(task)
+        response = agent.solve(benchmark.public_task(task))
+        store.append(task, response, scorer.score(task, response))
+    summary = report(tmp_path, "ten-fixtures", dataset[1], "smoke10")
+    assert len(requests) == FakeRuntime.calls == 10
+    assert summary["definition_coverage"] == 1
+    assert summary["expected_workloads"] == summary["performance_workloads"] == 20
+    assert all(
+        r["model"] == "cpu-fixture" and r["max_tokens"] == 4096 for r in requests
+    )
+    assert all(len(r["messages"]) == 2 for r in requests)
+    assert all("OPTIMIZED_SECRET" not in json.dumps(r) for r in requests)
+
+
+def test_prepared_data_lazy_exports_retain_core_ownership():
+    from alphadiana import data_preprocess
+    from alphadiana.data_preprocess.core import PreparedExample, canonical_json
+
+    assert data_preprocess.PreparedExample is PreparedExample
+    assert data_preprocess.canonical_json is canonical_json
+    assert "read_manifest" in dir(data_preprocess)
+    with pytest.raises(AttributeError):
+        _ = data_preprocess.not_a_public_export
+
+
+def test_example_recipe_freezes_resolved_settings_without_credentials(monkeypatch):
+    from examples.flashinfer_direct import recipe
+
+    config = ExperimentConfig(
+        agent_name="direct_llm",
+        agent_version="1.0",
+        benchmark_name="flashinfer_bench",
+        scorer_name="flashinfer_bench",
+        task_retries=0,
+        agent_config={
+            "model": "pinned",
+            "max_tokens": 4096,
+            "temperature": 0,
+            "max_retries": 0,
+            "system_prompt": SYSTEM_PROMPT,
+            "api_key": "SECRET",
+            "api_base": "https://private.example",
+        },
+    )
+    execution, components = recipe(config, "weights-sha")
+    frozen = execution.configuration(**components)
+    protocol = frozen.metadata["flashinfer_protocol"]
+    assert protocol["model_revision"] == "weights-sha"
+    assert protocol["generation"]["max_tokens"] == 4096
+    assert "SECRET" not in json.dumps(protocol) and "private.example" not in json.dumps(
+        protocol
+    )
+    assert FlashInferBenchmark.validate_experiment_config(frozen) == []
