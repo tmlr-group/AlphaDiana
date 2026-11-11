@@ -51,6 +51,23 @@ def test_missing_or_invalid_numeric_measurements_stay_unscored(value):
     assert infer_score_status(record(value)) == "unscored"
 
 
+@pytest.mark.parametrize("metadata", [None, {}, [], "invalid"])
+def test_missing_metric_metadata_stays_unscored_without_breaking_reports(metadata):
+    row = {
+        "task_id": "missing-metrics",
+        "correct": None,
+        "score": 0.4,
+        "score_contract": CONTRACT,
+    }
+    if metadata is not None:
+        row["score_metadata"] = metadata
+    assert infer_score_status(row) == "unscored"
+    report = ReportGenerator().summarize([row], {"score_contract": CONTRACT})
+    assert (
+        report.completed == 0 and report.mean_score is None and report.accuracy is None
+    )
+
+
 def test_metadata_does_not_promote_failure_or_undeclared_none_correctness():
     assert (
         infer_score_status({"task_id": "a", "correct": None, "score": 0.4})
