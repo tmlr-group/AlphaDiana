@@ -26,7 +26,8 @@ def is_measured_continuous(record: dict) -> bool:
     ):
         return False
     primary = contract.get("primary_metric")
-    metrics = record["score_metadata"].get("metrics")
+    metadata = record.get("score_metadata")
+    metrics = metadata.get("metrics") if isinstance(metadata, dict) else None
     score = record.get("score")
     return (
         isinstance(primary, str)
