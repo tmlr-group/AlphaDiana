@@ -84,14 +84,14 @@ def test_task_answer_schema_rejects_train_ids_and_missing_scores(tmp_path):
         jsonschema.validate(value, schema)
 
 
-@pytest.mark.parametrize("allowed", [[], ["artifact_get"]])
+@pytest.mark.parametrize("allowed", [None, [], ["artifact_get"]])
 def test_missing_operator_capabilities_fail_before_agent_start(tmp_path, allowed):
     fixture = create_fixture(tmp_path / "fixture")
     config = SimpleNamespace(
         scorer_name="perturbhd",
         agent_name="pi",
         agent_version="pi-mcp-v1",
-        agent_config={"tool_session": {"tool_ids": allowed}},
+        agent_config={} if allowed is None else {"tool_session": {"tool_ids": allowed}},
         benchmark_config={"manifest": fixture["manifest"]},
         output_dir=str(tmp_path),
         run_id="never-started",
@@ -100,7 +100,10 @@ def test_missing_operator_capabilities_fail_before_agent_start(tmp_path, allowed
         redo_all=False,
     )
     errors = PerturbHDBenchmark.validate_experiment_config(config)
-    assert any("explicitly grant" in e for e in errors)
+    assert any(
+        ("operator tool_session" if allowed is None else "explicitly grant") in e
+        for e in errors
+    )
     assert not (fixture["root"] / "predictor-calls.jsonl").exists()
 
 
@@ -114,6 +117,23 @@ def test_agent_cannot_submit_scores_without_successful_task_evidence(tmp_path):
     scorer.setup({"allow_constructed_fixtures": True})
     response = AgentResponse(answer=json.dumps(answer(fixture)))
     with pytest.raises(ValueError, match="completed task-bound MCP session"):
+        scorer.score(task, response)
+
+
+def test_pi_session_cannot_change_its_declared_method_to_the_baseline(tmp_path):
+    from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
+    from alphadiana.bio.score_artifact import train_mean_scores
+    from alphadiana.harness.base import AgentResponse
+
+    fixture = create_fixture(tmp_path / "fixture")
+    task = PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+    response = AgentResponse(
+        answer=train_mean_scores(fixture["public"]).model_dump_json(),
+        metadata={"mcp_tool_session": {}},
+    )
+    with pytest.raises(ValueError, match="admitted method identity"):
         scorer.score(task, response)
 
 

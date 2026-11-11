@@ -154,7 +154,7 @@ class PerturbHDScorer(Scorer):
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
         submission = artifact.submission(public)
-        if artifact.method.kind == "agent":
+        if artifact.method.kind == "agent" or "mcp_tool_session" in response.metadata:
             if artifact.method != context.entry.agent_method:
                 raise ValueError(
                     "agent method must match the task's admitted method identity"
