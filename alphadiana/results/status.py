@@ -4,6 +4,11 @@ import json
 import re
 from typing import Any
 
+from alphadiana.results.score_contract import (
+    continuous_contract,
+    is_measured_continuous,
+)
+
 VALID_SCORE_STATUS = "valid_scored"
 
 INVALID_SCORE_STATUSES = {
@@ -151,6 +156,8 @@ def _native_failure_status(metadata: dict[str, Any]) -> str | None:
 
 def is_legacy_timeout_zero_record(record: dict[str, Any]) -> bool:
     """Return whether an old error record should now count as timeout score 0."""
+    if continuous_contract(record) is not None:
+        return False
     if _scorer_failure_status(record):
         return False
     metadata = _as_dict(record.get("metadata"))
@@ -346,6 +353,8 @@ def infer_score_status(record: dict[str, Any]) -> str:
             if record.get("score") is None or record.get("correct") is None:
                 return "unscored"
             return "verifier_error"
+        if continuous_contract(record) is not None:
+            return VALID_SCORE_STATUS if is_measured_continuous(record) else "unscored"
         if record.get("score") is None or record.get("correct") is None:
             return "unscored"
         return VALID_SCORE_STATUS
@@ -398,6 +407,8 @@ def infer_score_status(record: dict[str, Any]) -> str:
         return "verifier_error"
     if benchmark_name == "terminal_bench2" and verifier_status != "ok":
         return "verifier_error"
+    if continuous_contract(record) is not None:
+        return VALID_SCORE_STATUS if is_measured_continuous(record) else "unscored"
     if record.get("score") is None or record.get("correct") is None:
         return "unscored"
     return VALID_SCORE_STATUS
