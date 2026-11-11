@@ -58,6 +58,10 @@ provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
 `model_compat`, `thinking_level_map`, and `thinking_budget`;
 DeepSeek rejects these Pi-only settings.
 
+Pi also accepts an optional [task-granted MCP tool session](pi-mcp-tools.md)
+for evaluation. It requires explicit public task grants and is incompatible
+with candidate extensions or enabled native training capture.
+
 - Set `context_window` below the provider's model limit to account for tokenizer
   differences. For ordinary evaluation, a window above
   `max(max_tokens, 16384) + 4096` provides recommended compaction headroom; the
