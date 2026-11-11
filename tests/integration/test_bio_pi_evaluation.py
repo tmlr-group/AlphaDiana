@@ -152,6 +152,13 @@ def model_server(fixture, *, invalid_answer=False):
     requests = []
     grants = fixture["grants"]
 
+    def tool_payload(message):
+        payload = message["content"]
+        if isinstance(payload, list):
+            payload = "\n".join(b.get("text", "") for b in payload)
+        payload = json.loads(payload)
+        return json.loads(payload["stdout"]) if "stdout" in payload else payload
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -165,15 +172,7 @@ def model_server(fixture, *, invalid_answer=False):
                 name = grants[len(results)]
                 arguments = {"candidate_ids": list(fixture["public"].candidate_ids)}
                 if results:
-                    payload = results[-1]["content"]
-                    if isinstance(payload, list):
-                        payload = "\n".join(b.get("text", "") for b in payload)
-                    payload = json.loads(payload)
-                    body = (
-                        json.loads(payload["stdout"])
-                        if "stdout" in payload
-                        else payload
-                    )
+                    body = tool_payload(results[-1])
                     key = (
                         "response_artifact_id"
                         if name == "response_analyze"
@@ -197,6 +196,11 @@ def model_server(fixture, *, invalid_answer=False):
                 finish = "tool_calls"
             else:
                 value = answer(fixture)
+                if invalid_answer != "backend":
+                    evidence = tool_payload(results[-1])["result"]
+                    effects = evidence.get("scores", evidence.get("effects"))
+                    for row in value["scores"]:
+                        row["hit_score"] = effects[row["pert"]]
                 if invalid_answer == "order":
                     value["scores"].reverse()
                 elif invalid_answer == "method":
