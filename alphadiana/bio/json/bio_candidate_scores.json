@@ -71,7 +71,8 @@
         "kind": {
           "enum": [
             "baseline",
-            "state"
+            "state",
+            "agent"
           ],
           "title": "Kind",
           "type": "string"

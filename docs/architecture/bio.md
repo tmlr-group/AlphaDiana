@@ -1,9 +1,10 @@
 # Bio evaluation: first delivery of issue #135
 
 Diana composes PerturbHD through its existing Benchmark, Agent, Scorer, Runner
-and ResultStore. This delivery connects offline methods and continuous Recall
-reports. Pi/MCP sessions, live VC execution, KG fusion and additional VC models
-remain separate acceptance work. The governing RFC stays open.
+and ResultStore. It supports saved/direct methods and tool-assisted Pi answers
+under the same candidate-score and continuous Recall contracts. Scientific
+tools run in Apollo, outside Pi. Real VC execution, KG fusion and additional
+models retain their separate acceptance work. The governing RFC stays open.
 
 ## Run the constructed example
 
@@ -70,6 +71,14 @@ manifest reference. `public_task()` removes both the answer binding and evaluato
 metadata before dispatch. Raw protected effects/labels are absent from public
 tasks, canonical tasks, run manifests, records and logging.
 
+For Pi, the manifest task also declares nonempty, unique `mcp_tool_grants` and
+an `agent_method` with `kind: agent`, a method name and source revision. These
+are operator inputs, not values chosen by the model. The public projection
+reloads their hash-bound manifest, exposes the grants, task digest and answer
+schema, and constrains the answer's method to that declared identity. Editing
+runtime task metadata cannot expand grants. Public scientific task digests are
+unchanged by these optional transport declarations.
+
 `bio.candidate_scores.v1` records the public task digest, exact ordered candidate
 and target axes, method identity and one finite score per ordered pair. The scorer
 refuses missing/repeated/reordered rows, foreign task IDs, nonfinite scores or
@@ -105,6 +114,41 @@ episodes and projects every candidate/target score. It imports no Apollo runtime
 and invokes no mapper, model or scientific precheck. It consumes the lock format
 from Apollo PR #667; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
+
+## Use Pi with Apollo tools
+
+Configure the existing `pi` agent with a task-scoped MCP `tool_session` from
+[the tool-session integration](https://github.com/tmlr-group/AlphaDiana/pull/183).
+The operator allowlist must contain every task grant. Public projection occurs
+through the ordinary Runner path; Pi calls the tools and submits the same
+`bio.candidate_scores.v1` answer consumed by the PerturbHD scorer. No Bio branch
+is added to Runner or the Pi wire protocol.
+
+An agent method example is:
+
+```json
+{
+  "mcp_tool_grants": ["state_predict", "response_analyze", "effect_to_hit_rank"],
+  "agent_method": {"kind": "agent", "name": "pi", "source_revision": "my-pi-deployment-v1"}
+}
+```
+
+The scorer requires the expected method, a closed task-bound MCP session and
+at least one successful evidence call. Failed tools cannot become a fabricated
+scientific zero or a valid score with invented evidence. Manifest changes or
+changed Pi model/tool configuration require a new run ID; credential rotation
+and disposable workspace changes do not change the method identity.
+
+Protected tasks granting `state_predict` must pass the saved precheck before
+the agent/MCP service starts. Final STATE-backed answers must retain matching
+readout/checkpoint/control identities and decision digest. The provider factory
+continues to own scientific resources and their binding to that decision.
+`direct_bio.apollo_run` remains an explicitly offline importer; it is not used
+to simulate this live tool path.
+
+`alphadiana.testing.bio_pi_fixture` is an explicitly synthetic flow fixture:
+four candidates and one target with a constructed predictor behind Apollo's
+real MCP service. It is for checking composition, never STATE model quality.
 
 ## Protected scoring and provenance
 
@@ -153,14 +197,8 @@ named Recall metrics. Accuracy/Pass@k are null or omitted for continuous runs.
 A valid measured zero remains zero; no measurement remains absent. Binary and
 continuous score domains cannot be silently averaged within one run.
 
-## Validation and remaining work
+## Remaining capabilities
 
-Constructed tests exercise CLI/Python composition, both methods under canonical
-metrics, score and manifest tampering, private-label canaries, saved Apollo import,
-reopening/rescoring/export, test-once failure behavior and binary compatibility.
-Installed-wheel checks cover schemas and deferred optional imports.
-
-This is the offline evaluation slice of #135. A real captured STATE artifact and
-complete Ready-freeze/protected-image handoff remain to be qualified. Task-scoped
-Pi/MCP tool sessions, a versioned KG/fusion comparison, another VC adapter and an
-expression benchmark are subsequent deliveries, with their own actual evidence.
+A real captured STATE artifact, live scientific model assets and the complete
+Ready-freeze/protected-image handoff remain to be qualified. A versioned KG/fusion
+comparison, another VC adapter and an expression benchmark are separate deliveries.

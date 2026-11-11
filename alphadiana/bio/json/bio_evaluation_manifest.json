@@ -3,6 +3,17 @@
     "BioManifestTask": {
       "additionalProperties": false,
       "properties": {
+        "agent_method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BioMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "evaluator": {
           "discriminator": {
             "mapping": {
@@ -20,6 +31,15 @@
             }
           ],
           "title": "Evaluator"
+        },
+        "mcp_tool_grants": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Mcp Tool Grants",
+          "type": "array"
         },
         "precheck_decision": {
           "anyOf": [
@@ -52,6 +72,154 @@
         "evaluator"
       ],
       "title": "BioManifestTask",
+      "type": "object"
+    },
+    "BioMethod": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Sha256"
+        },
+        "control_cells": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Cells"
+        },
+        "control_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Digest"
+        },
+        "control_label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Label"
+        },
+        "feature_axis_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Axis Digest"
+        },
+        "kind": {
+          "enum": [
+            "baseline",
+            "state",
+            "agent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_spec_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Spec Digest"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "precheck_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Digest"
+        },
+        "predicted_cells_per_candidate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Cells Per Candidate"
+        },
+        "readout_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readout Sha256"
+        },
+        "source_revision": {
+          "minLength": 1,
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "source_revision"
+      ],
+      "title": "BioMethod",
       "type": "object"
     },
     "BioPublicTask": {
