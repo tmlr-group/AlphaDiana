@@ -42,6 +42,7 @@ FIELDS = frozenset(
         "dsh_python",
         "process_root",
         "training",
+        "tool_session",
         "_execution_id",
     }
 )
@@ -99,6 +100,19 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
 def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
+    if "tool_session" in config:
+        if harness != "pi":
+            raise ValueError("tool_session is supported only by Pi")
+        if {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(config):
+            raise ValueError("tool_session and candidate extensions cannot be combined")
+        training = config.get("training")
+        if training is not None and (
+            not isinstance(training, Mapping) or training.get("enabled", True)
+        ):
+            raise ValueError("tool_session does not support enabled native training capture")
+        from alphadiana.harness.pi.tool_session import validate_tool_session
+
+        validate_tool_session(config["tool_session"])
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")

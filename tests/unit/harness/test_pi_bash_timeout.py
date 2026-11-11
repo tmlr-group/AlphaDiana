@@ -76,7 +76,8 @@ def test_native_shell_budget_kills_children_and_preserves_output(tmp_path, monke
         )
         assert slow.returncode == 124
         assert slow.stdout == "START"
-        assert "/usr/bin/timeout:" in slow.stderr and "TERM" in slow.stderr
+        # GNU releases can use the basename instead of the absolute argv[0].
+        assert "timeout:" in slow.stderr and "TERM" in slow.stderr
         assert time.monotonic() - started < 5
         time.sleep(1.2)
         assert not (tmp_path / "leaked").exists()

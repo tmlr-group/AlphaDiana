@@ -149,6 +149,10 @@ def pi_run(request):
     ]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
+    if request.get("tool_session") is not None:
+        client = request["tool_session"]
+        command += ["--extension", client["extension_path"]]
+        environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
     if "candidate_entry" in config:
         command += [
             "--extension",
