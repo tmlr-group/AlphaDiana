@@ -201,6 +201,9 @@ def model_server(fixture, *, invalid_answer=False):
                     value["scores"].reverse()
                 elif invalid_answer == "method":
                     value["method"]["name"] = "wrong-method"
+                elif invalid_answer == "train_ids":
+                    for row in value["scores"]:
+                        row["pert"] = "TRAIN_A"
                 message["content"] = json.dumps(value)
                 finish = "stop"
             usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
@@ -241,7 +244,9 @@ def model_server(fixture, *, invalid_answer=False):
     sys.platform != "linux" or not os.environ.get("ALPHADIANA_PI_BIN"),
     reason="Requires Linux process ownership and real Pi",
 )
-@pytest.mark.parametrize("invalid_answer", [False, "order", "method", "backend"])
+@pytest.mark.parametrize(
+    "invalid_answer", [False, "order", "method", "backend", "train_ids"]
+)
 def test_real_runner_apollo_tools_scores_and_report(tmp_path, invalid_answer):
     pytest.importorskip("alphaapollo")
     pytest.importorskip("mcp")
@@ -277,6 +282,7 @@ def test_real_runner_apollo_tools_scores_and_report(tmp_path, invalid_answer):
             "order": "ordered frozen index",
             "method": "admitted method identity",
             "backend": "successful evidence calls",
+            "train_ids": "ordered frozen index",
         }[invalid_answer]
         assert expected in json.dumps(row.get("error", {}))
     else:
