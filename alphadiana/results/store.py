@@ -19,6 +19,7 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
 from alphadiana.results.logprobs import INT16_PROB_SCALE, raw_record_to_int16_record
+from alphadiana.results.paths import relative_result_path
 from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
@@ -174,6 +175,19 @@ class ResultStore:
                 self._task_json_locks[task_id] = threading.Lock()
             return self._task_json_locks[task_id]
 
+    def _workspace_paths(self, task_id: str, response: AgentResponse) -> dict[str, Path]:
+        relative_result_path(task_id, label="Benchmark task ID")
+        paths = {}
+        used: set[Path] = set()
+        for label in response.workspace_file_contents:
+            # A leading slash describes the remote workspace, never this host.
+            path = relative_result_path(label.lstrip("/") or task_id, label="Workspace file label")
+            if path in used:
+                raise ValueError("Workspace file labels must identify distinct result paths")
+            paths[label] = path
+            used.add(path)
+        return paths
+
     def append(
         self,
         task: BenchmarkTask,
@@ -184,6 +198,7 @@ class ResultStore:
         attempt_id: str | None = None,
     ) -> None:
         """Append a single result record to the JSONL file."""
+        workspace_paths = self._workspace_paths(task.task_id, response)
         self._ensure_dirs()
         artifact_key = f"{task.task_id}:{sample_index}"
         normalized_trajectory = normalize_persisted_trajectory(response.trajectory)
@@ -206,6 +221,7 @@ class ResultStore:
                 task,
                 response,
                 sample_index=sample_index,
+                workspace_paths=workspace_paths,
                 normalized_trajectory=normalized_trajectory,
                 normalized_reasoning_trajectory=normalized_reasoning_trajectory,
             )
@@ -271,8 +287,9 @@ class ResultStore:
         attempt_id: str | None = None,
     ) -> None:
         """Append a failed task attempt with preserved runtime artifacts."""
-        self._ensure_dirs()
         response = response or AgentResponse(answer=None)
+        workspace_paths = self._workspace_paths(task.task_id, response)
+        self._ensure_dirs()
         artifact_key = f"{task.task_id}:{sample_index}"
         normalized_trajectory = normalize_persisted_trajectory(response.trajectory)
         normalized_reasoning_trajectory = normalize_reasoning_trajectory(
@@ -294,6 +311,7 @@ class ResultStore:
                 task,
                 response,
                 sample_index=sample_index,
+                workspace_paths=workspace_paths,
                 normalized_trajectory=normalized_trajectory,
                 normalized_reasoning_trajectory=normalized_reasoning_trajectory,
             )
@@ -470,6 +488,7 @@ class ResultStore:
         response: AgentResponse,
         *,
         sample_index: int = 0,
+        workspace_paths: dict[str, Path],
         normalized_trajectory: list[dict[str, Any]] | None = None,
         normalized_reasoning_trajectory: list[dict[str, Any]] | None = None,
     ) -> dict:
@@ -548,8 +567,7 @@ class ResultStore:
         if response.workspace_file_contents:
             workspace_files: dict[str, str] = {}
             for remote_path, content in response.workspace_file_contents.items():
-                normalized = remote_path.lstrip("/") or task.task_id
-                rel = sample_prefix / "workspace" / normalized
+                rel = sample_prefix / "workspace" / workspace_paths[remote_path]
                 path = self.artifacts_dir / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(_redact_workspace_content(content), encoding="utf-8")
@@ -696,6 +714,7 @@ class ResultStore:
         `logprobs/{task_id}/sample_<N>.jsonl` for sample indices > 0 so
         concurrent samples do not overwrite each other.
         """
+        relative_result_path(task_id, label="Benchmark task ID")
         self._ensure_dirs()
         rel_path = self._logprobs_relative_path(task_id, sample_index)
         path = self.output_dir / self.run_id / rel_path
@@ -714,6 +733,7 @@ class ResultStore:
         sample_index: int = 0,
     ) -> dict:
         """Write raw float and compact Int16 logprob sidecars for a task."""
+        relative_result_path(task_id, label="Benchmark task ID")
         logprob_records = response_metadata.pop("logprob_records", None)
         logprob_int16_records = response_metadata.pop("logprob_int16_records", None)
         raw_records = logprob_records if isinstance(logprob_records, list) else []

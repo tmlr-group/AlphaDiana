@@ -40,6 +40,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
+from alphadiana.results.paths import relative_result_path
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
     AttemptAuthority,
@@ -543,6 +544,8 @@ class Runner:
         # Load tasks from benchmark.
         self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
+        for task in tasks:
+            relative_result_path(task.task_id, label="Benchmark task ID")
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
         if callable(validate_task):
