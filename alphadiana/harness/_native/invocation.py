@@ -437,6 +437,7 @@ class NativePodmanAgent(Agent):
                 # Runner treats answer=None as a scored zero. Raise a sanitized
                 # error so failed solvers never contribute valid evidence.
                 stage = "protocol"
+                budget_error = None
                 if isinstance(exc, (PodmanError, subprocess.CalledProcessError)):
                     failure = exc.result if isinstance(exc, PodmanError) else exc
                     stage = "timeout" if failure.returncode == 124 else "container"
@@ -449,11 +450,30 @@ class NativePodmanAgent(Agent):
                             "protocol",
                         }:
                             stage = diagnostic["stage"]
+                        if (
+                            stage == "initialization"
+                            and diagnostic.get("error") == "PiThinkingBudgetRuntimeError"
+                        ):
+                            version = diagnostic.get("pi_version")
+                            valid_version = isinstance(version, str) and re.fullmatch(
+                                r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version
+                            )
+                            detected = f"Pi {version}" if valid_version else "Unverified Pi version"
+                            # Render only a validated version and fixed guidance;
+                            # arbitrary native diagnostics may contain credentials.
+                            budget_error = (
+                                f"{detected}: thinking_budget requires Pi >= 0.85.1 "
+                                "with thinkingTokenBudgetField support; install a "
+                                "compatible Pi or omit thinking_budget"
+                            )
                     except (ValueError, IndexError, AttributeError):
                         pass
                 elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
                     stage = "timeout"
-                error = NativeHarnessError(f"Native harness failed during {stage}")
+                error = NativeHarnessError(
+                    f"Native harness failed during {stage}"
+                    + (f": {budget_error}" if budget_error is not None else "")
+                )
                 error.error_type = f"native_harness_{stage}"
                 if response is not None:
                     error.partial_response = _partial_response(
