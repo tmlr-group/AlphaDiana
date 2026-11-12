@@ -26,6 +26,7 @@ FIELDS = frozenset(
         "system_prompt",
         "timeout",
         "max_tokens",
+        "runtime_settings",
         "context_window",
         "model_compat",
         "thinking_budget",
@@ -59,6 +60,7 @@ def relative_file(value: str) -> str:
         raise ValueError("Expected a safe relative file path")
     return str(path)
 
+
 def tree_digest(root: Path) -> str:
     """Hash all retained files/modes; reject symlinks and special files."""
     digest = hashlib.sha256()
@@ -76,6 +78,7 @@ def tree_digest(root: Path) -> str:
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
+
 def snapshot_candidate(config: dict, destination: Path) -> None:
     """Admit external candidate bytes once into the agent's private directory."""
     source = Path(config["candidate_root"])
@@ -89,7 +92,9 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
             target.chmod(0o755)
         else:
             # The descriptor reader rejects special files and substituted links.
-            content = read_bytes(source, relative.as_posix(), limit=max(1, path.stat().st_size))
+            content = read_bytes(
+                source, relative.as_posix(), limit=max(1, path.stat().st_size)
+            )
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             target.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
@@ -97,19 +102,31 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
         raise ValueError("Candidate content identity differs")
 
 
-def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
+def validate_config(
+    config: dict, *, harness: str = "pi", check_candidate: bool = True
+) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
+    if "runtime_settings" in config:
+        from .deploy.bridge import validate_pi_runtime_settings
+
+        if harness != "pi":
+            raise ValueError("runtime_settings is supported only for Pi")
+        validate_pi_runtime_settings(config["runtime_settings"], config)
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")
-        if {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(config):
+        if {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(
+            config
+        ):
             raise ValueError("tool_session and candidate extensions cannot be combined")
         training = config.get("training")
         if training is not None and (
             not isinstance(training, Mapping) or training.get("enabled", True)
         ):
-            raise ValueError("tool_session does not support enabled native training capture")
+            raise ValueError(
+                "tool_session does not support enabled native training capture"
+            )
         from alphadiana.harness.pi.tool_session import validate_tool_session
 
         validate_tool_session(config["tool_session"])
@@ -233,15 +250,15 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         root = Path(config["candidate_root"])
         if not root.is_dir() or root.is_symlink() or not (root / entry).is_file():
             raise ValueError("Candidate root/entry is unavailable")
-        if (
-            not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"])
-            or (check_candidate and tree_digest(root) != config["candidate_digest"])
+        if not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"]) or (
+            check_candidate and tree_digest(root) != config["candidate_digest"]
         ):
             raise ValueError("Candidate content identity differs")
     if runtime == "process":
         # Diagnose invalid settings before the platform capability gate. This
         # preserves actionable Pi-specific errors on an unsupported host too.
         validate_process_settings(config, "pi_bin" if harness == "pi" else "dsh_python")
+
 
 def _validate_pi_thinking(config: dict) -> None:
     """Validate Pi-native model mappings before starting a process or container."""
