@@ -24,7 +24,7 @@ from alphadiana.harness.proxies.logprob_proxy import (
 from alphadiana.harness.opencode.agent import (
     _build_opencode_trajectories,
     _count_json_objects,
-    _extract_event_texts,
+    _parse_opencode_output,
     extract_opencode_logprob_records,
 )
 from alphadiana.harness.proxies.preservation import (
@@ -254,8 +254,6 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         stderr = ""
         returncode = 0
         raw_output = ""
-        session_id = ""
-        events: list[dict[str, Any]] = []
         session_trace = ""
         session_trace_source = ""
         test_output = ""
@@ -407,32 +405,18 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             })
             self._cleanup_runtime(runtime)
 
-        content_parts: list[str] = []
-        for line in raw_output.splitlines():
-            stripped = line.strip()
-            if not stripped:
-                continue
-            try:
-                obj = json.loads(stripped)
-                events.append(obj)
-                if not session_id:
-                    session_id = str(obj.get("sessionID", ""))
-                    if not session_id and isinstance(obj.get("part"), dict):
-                        session_id = str(obj["part"].get("sessionID", ""))
-                content_parts.extend(_extract_event_texts(obj))
-            except (json.JSONDecodeError, ValueError):
-                content_parts.append(stripped)
-        full_content = "\n".join(part for part in content_parts if part).strip() or raw_output
+        output = _parse_opencode_output(raw_output)
+        events, session_id = output.events, output.session_id
+        full_content = output.assistant_text or raw_output
         session_records = parse_jsonl_records(session_trace)
         request_messages = [{"role": "user", "content": prompt_text}]
-        trajectory_records = session_records or events
+        separate_session = (
+            bool(session_records) and session_trace_source == "opencode_session_files"
+        )
         trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            trajectory_records,
-            final_output=full_content,
-            output_from_events=not (
-                session_records and session_trace_source == "opencode_session_files"
-            ),
+            session_records if separate_session else output.trajectory_records,
+            final_output=full_content if separate_session else "",
         )
         artifact_manifest = add_artifact_file_refs(
             {},
@@ -498,7 +482,7 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             response_json=build_runtime_trace_summary(
                 output_text=full_content,
                 stderr_text=stderr.strip(),
-                records=trajectory_records,
+                records=session_records or events,
                 extra={
                     "returncode": returncode,
                     "session_id": session_id,
