@@ -72,7 +72,7 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
   const { compact } = await import(sdkURL);
   const aiManifest = findPackageJSON("@earendil-works/pi-ai", sdkURL);
   if (!aiManifest) throw new Error("Pinned Pi model dependency is missing");
-  const { streamSimple } = await import(pathToFileURL(join(dirname(aiManifest), "dist/index.js")));
+  const { streamSimple } = await import(pathToFileURL(join(dirname(aiManifest), "dist/compat.js")));
   pi.on("session_before_compact", async (event, context) => {
     try {
       const auth = await context.modelRegistry.getApiKeyAndHeaders(context.model);
