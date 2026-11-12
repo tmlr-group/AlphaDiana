@@ -214,18 +214,53 @@ def _opencode_trajectory_records(events: list[dict[str, Any]]) -> list[dict[str,
         part = event.get("part")
         if isinstance(part, dict) and part.get("type") == "tool":
             state = part.get("state") or {}
-            records.append({"type": "tool_use", "message": {
-                "role": "assistant", "content": json.dumps({
-                    "tool": part.get("tool"), "input": state.get("input"),
-                    "call_id": part.get("callID")}, ensure_ascii=False)}})
-            if "output" in state or "error" in state:
-                records.append({"type": "tool_result", "message": {
-                    "role": "tool", "content": json.dumps({
-                        "output": state.get("output"), "error": state.get("error"),
-                        "call_id": part.get("callID")}, ensure_ascii=False)}})
+            tool = part.get("tool")
+            call_id = part.get("callID")
+            records.append(
+                {
+                    "type": "tool_use",
+                    "message": {"role": "assistant"},
+                    "tool_calls": [
+                        {"id": call_id, "tool": tool, "input": state.get("input", {})}
+                    ],
+                }
+            )
+            error = state.get("error")
+            is_error = state.get("status") == "error" or error is not None
+            if "output" in state or is_error:
+                content = error if error is not None else state.get("output", "")
+                records.append(
+                    {
+                        "type": "tool_result",
+                        "message": {"role": "tool", "content": content},
+                        "tool_results": [
+                            {
+                                "tool_use_id": call_id,
+                                "content": content,
+                                "is_error": is_error,
+                            }
+                        ],
+                    }
+                )
         else:
             records.append(event)
     return records
+
+
+def _build_opencode_trajectories(
+    request_messages: list[dict[str, Any]],
+    events: list[dict[str, Any]],
+    *,
+    final_output: str,
+    output_from_events: bool = True,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    # The assembled stdout text repeats the native parts. Keep plain-text or
+    # separately recovered output when the event projection cannot supply it.
+    if output_from_events and any(_extract_event_texts(event) for event in events):
+        final_output = ""
+    return build_event_trajectories(
+        request_messages, _opencode_trajectory_records(events), final_output=final_output
+    )
 
 
 def _opencode_event_types(events: list[dict[str, Any]]) -> list[str]:
@@ -918,9 +953,9 @@ class OpenCodeAgent(Agent):
 
         assistant_text, events, session_id = _parse_opencode_output(raw_stdout)
         full_content = assistant_text or raw_stdout
-        trajectory, reasoning_trajectory = build_event_trajectories(
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            _opencode_trajectory_records(events),
+            events,
             final_output=full_content,
         )
 
@@ -1848,10 +1883,11 @@ class OpenCodeAgent(Agent):
 
         full_content = answer_source_text
 
-        trajectory, reasoning_trajectory = build_event_trajectories(
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            _opencode_trajectory_records(events),
+            events,
             final_output=full_content,
+            output_from_events=answer_source == "assistant_text",
         )
 
         if returncode != 0 and not full_content.strip():
