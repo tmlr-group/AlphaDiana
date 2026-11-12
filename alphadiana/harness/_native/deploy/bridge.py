@@ -20,6 +20,93 @@ from types import SimpleNamespace
 PHASE = "initialization"
 
 
+def validate_pi_runtime_settings(value, config):
+    """One strict authority for the host validator and container request policy."""
+    if not isinstance(value, dict) or set(value) != {
+        "context_window",
+        "output_budget",
+        "sampling",
+        "reasoning",
+        "compaction",
+        "transient_retries",
+    }:
+        raise ValueError("Invalid Pi runtime_settings fields")
+    window = value["context_window"]
+    if type(window) is not int or window <= 0 or window != config.get("context_window"):
+        raise ValueError("runtime_settings context window must match the model")
+    if (
+        value["output_budget"] != "remaining_context"
+        or config.get("max_tokens") is not None
+    ):
+        raise ValueError("remaining_context runtime forbids a fixed max_tokens")
+    if value["reasoning"] != config.get("reasoning") or value["reasoning"] not in {
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+    }:
+        raise ValueError("runtime_settings reasoning must match the model")
+    training = config.get("training")
+    if (
+        "thinking_budget" in config
+        or (config.get("model_compat") or {}).get("thinkingTokenBudgetField")
+        is not None
+        or training is not None
+        and (not isinstance(training, dict) or training.get("enabled", True))
+    ):
+        raise ValueError(
+            "Dynamic context runtime forbids fixed thinking budgets and training capture"
+        )
+    sampling = value["sampling"]
+    if not isinstance(sampling, dict) or set(sampling) != {
+        "temperature",
+        "top_p",
+        "seed",
+    }:
+        raise ValueError("runtime sampling requires temperature, top_p and seed")
+    if (
+        type(sampling["temperature"]) not in (int, float)
+        or not 0 <= sampling["temperature"] <= 2
+    ):
+        raise ValueError("Invalid runtime temperature")
+    if type(sampling["top_p"]) not in (int, float) or not 0 < sampling["top_p"] <= 1:
+        raise ValueError("Invalid runtime top_p")
+    if type(sampling["seed"]) is not int or not 0 <= sampling["seed"] <= 2**53 - 1:
+        raise ValueError("Invalid runtime seed")
+    compact = value["compaction"]
+    if not isinstance(compact, dict) or set(compact) != {
+        "enabled",
+        "reserve_tokens",
+        "keep_recent_tokens",
+    }:
+        raise ValueError("Invalid runtime compaction settings")
+    if type(compact["enabled"]) is not bool or any(
+        type(compact[key]) is not int or compact[key] <= 0
+        for key in ("reserve_tokens", "keep_recent_tokens")
+    ):
+        raise ValueError("Invalid compaction token values")
+    if compact["reserve_tokens"] + compact["keep_recent_tokens"] >= window:
+        raise ValueError("Compaction must leave room for retained context")
+    if (
+        type(value["transient_retries"]) is not int
+        or not 0 <= value["transient_retries"] <= 10
+    ):
+        raise ValueError("transient_retries must be an integer from0 to10")
+    return value
+
+
+def _pi_sdk_root(executable):
+    for parent in Path(executable).resolve().parents:
+        manifest = parent / "package.json"
+        if manifest.is_file():
+            info = json.loads(manifest.read_text())
+            if info.get("name") == "@earendil-works/pi-coding-agent":
+                if info.get("version") != "0.85.1":
+                    raise ValueError("runtime_settings requires pinned Pi0.85.1")
+                return parent
+    raise ValueError("Cannot locate pinned Pi SDK from pi_bin")
+
+
 def pi_compaction_settings(context_window):
     # Pi also uses 80% of this reserve as the summary output budget. Scaling it
     # with the solver's max_tokens produces oversized summaries; keep its default.
@@ -75,7 +162,9 @@ def _check_pi_thinking_budget_runtime(executable, timeout):
             f"Unsupported Pi version {version[:100]!r} at {executable}; {requirement}",
             version=(
                 version
-                if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version)
+                if re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version
+                )
                 else None
             ),
         )
@@ -84,6 +173,9 @@ def _check_pi_thinking_budget_runtime(executable, timeout):
 def pi_run(request):
     global PHASE
     config = request["config"]
+    runtime_settings = config.get("runtime_settings")
+    if runtime_settings is not None:
+        validate_pi_runtime_settings(runtime_settings, config)
     timeout = config.get("timeout", 120)
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
     home.mkdir(parents=True, exist_ok=True)
@@ -93,7 +185,9 @@ def pi_run(request):
         "reasoning": bool(config.get("reasoning")),
         "input": ["text"],
         "contextWindow": config.get("context_window", 128000),
-        "maxTokens": config.get("max_tokens", 4096),
+        "maxTokens": config["context_window"]
+        if runtime_settings
+        else config.get("max_tokens", 4096),
         "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
     }
     if "presence_penalty" in config:
@@ -112,7 +206,20 @@ def pi_run(request):
     settings.setdefault(
         "httpIdleTimeoutMs", 0 if timeout is None else max(1, int(timeout * 1000))
     )
-    if "context_window" in config:
+    if runtime_settings:
+        compact = runtime_settings["compaction"]
+        settings["compaction"] = {
+            "enabled": compact["enabled"],
+            "reserveTokens": compact["reserve_tokens"],
+            "keepRecentTokens": compact["keep_recent_tokens"],
+        }
+        settings["retry"] = {
+            "enabled": True,
+            "maxRetries": runtime_settings["transient_retries"],
+            "baseDelayMs": 1000,
+            "provider": {"maxRetries": 0},
+        }
+    elif "context_window" in config:
         settings.setdefault(
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
@@ -200,11 +307,22 @@ def pi_run(request):
         client = request["tool_session"]
         command += ["--extension", client["extension_path"]]
         environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
+    runtime_extension = None
+    if runtime_settings:
+        runtime_extension = home / "runtime-settings.mjs"
+        module = Path(__file__).with_name("pi_runtime.mjs").resolve().as_uri()
+        sdk = str(_pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi")))
+        runtime_extension.write_text(
+            f"import policy from {json.dumps(module)};\n"
+            f"export default async function(pi) {{ await policy(pi, {json.dumps(runtime_settings)}, {json.dumps(sdk)}); }}\n"
+        )
     if "candidate_entry" in config:
         command += [
             "--extension",
             config.get("candidate_path", "/candidate/" + config["candidate_entry"]),
         ]
+    if runtime_extension is not None:
+        command += ["--extension", str(runtime_extension)]
     # Each solve gets its own marker so concurrent or repeated calls cannot
     # mistake an earlier turn-limit termination for the current one.
     run_id = uuid.uuid4().hex
@@ -279,6 +397,13 @@ export default function(pi) {{
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
+        if runtime_extension is not None:
+            runtime_extension.unlink(missing_ok=True)
+    if "DIANA_RUNTIME_FAILURE " in process.stderr:
+        PHASE = "execution"
+        raise RuntimeError(
+            "Pi runtime request policy failed; no partial answer accepted"
+        )
     if any(
         marker in process.stderr.lower()
         for marker in (
@@ -303,7 +428,9 @@ export default function(pi) {{
     completed_assistants = [
         message for message in assistants if message.get("stopReason") != "aborted"
     ]
-    final = completed_assistants[-1] if budget and completed_assistants else assistants[-1]
+    final = (
+        completed_assistants[-1] if budget and completed_assistants else assistants[-1]
+    )
     if final.get("stopReason") in {"error", "aborted"} and budget is None:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
@@ -335,6 +462,17 @@ export default function(pi) {{
         ),
         "response_json": {
             "native_events": events,
+            **(
+                {
+                    "runtime_budgets": [
+                        json.loads(line.removeprefix("DIANA_RUNTIME_BUDGET "))
+                        for line in process.stderr.splitlines()
+                        if line.startswith("DIANA_RUNTIME_BUDGET ")
+                    ]
+                }
+                if runtime_settings
+                else {}
+            ),
             **({"turn_budget": budget} if budget else {}),
         },
         "reasoning_trajectory": [
