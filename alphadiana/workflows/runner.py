@@ -543,6 +543,11 @@ class Runner:
         # Load tasks from benchmark.
         self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
+        seen_task_ids: set[str] = set()
+        for task in tasks:
+            if task.task_id in seen_task_ids:
+                raise ValueError(f"Duplicate benchmark task ID: {task.task_id!r}")
+            seen_task_ids.add(task.task_id)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
         if callable(validate_task):
