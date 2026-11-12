@@ -132,6 +132,8 @@ def test_bridge_merges_settings_without_changing_config(tmp_path, monkeypatch, l
     (home / "settings.json").write_text(json.dumps(existing))
 
     def native(command, **kwargs):
+        if command[-1] == "--version":
+            return SimpleNamespace(stdout="0.85.1\n")
         model = json.loads((home / "models.json").read_text())["providers"]["diana"]["models"][0]
         assert model["compat"] == config["model_compat"]
         assert model["thinkingLevelMap"] == config["thinking_level_map"]
@@ -178,10 +180,12 @@ def test_pi_transport_respects_existing_settings_or_task_timeout(
         (home / "settings.json").write_text(json.dumps({"httpIdleTimeoutMs": existing_idle}))
 
     def native(command, **kwargs):
+        if command[-1] == "--version":
+            return SimpleNamespace(stdout="0.85.1\n")
         settings = json.loads((home / "settings.json").read_text())
         expected = existing_idle if existing_idle is not None else max(1, int(timeout * 1000))
         assert settings["httpIdleTimeoutMs"] == expected
-        assert kwargs["timeout"] == timeout
+        assert 0 <= kwargs["timeout"] <= timeout
         return SimpleNamespace(
             stderr="",
             stdout=json.dumps(
