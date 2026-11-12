@@ -75,15 +75,13 @@ def normalize_request_messages(
 def normalize_persisted_trajectory(
     trajectory: list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
-    """Normalize trajectory steps into a stable persisted schema."""
+    """Normalize each recorded step in order, preserving repeated events."""
     normalized: list[dict[str, Any]] = []
     for raw_step in trajectory or []:
         if not isinstance(raw_step, dict):
             continue
         step = _normalize_trace_step(raw_step)
         if step is None:
-            continue
-        if normalized and _steps_equal(normalized[-1], step):
             continue
         normalized.append(step)
     return normalized
@@ -101,8 +99,6 @@ def normalize_reasoning_trajectory(
         step = _normalize_reasoning_step(raw_step)
         if step is None:
             continue
-        if normalized and _steps_equal(normalized[-1], step):
-            continue
         normalized.append(step)
 
     if normalized:
@@ -119,8 +115,6 @@ def normalize_reasoning_trajectory(
             "type": "reasoning",
             "content": thinking,
         }
-        if normalized and _steps_equal(normalized[-1], step):
-            continue
         normalized.append(step)
     return normalized
 
@@ -456,11 +450,3 @@ def _stringify(value: Any) -> str:
     if isinstance(value, str):
         return value.strip()
     return str(value)
-
-
-def _steps_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
-    return (
-        left.get("role") == right.get("role")
-        and left.get("type") == right.get("type")
-        and left.get("content") == right.get("content")
-    )

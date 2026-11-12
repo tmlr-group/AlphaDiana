@@ -58,13 +58,13 @@ def build_event_trajectories(
     *,
     final_output: str = "",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Normalize runtime records into trajectory and reasoning_trajectory lists."""
+    """Project runtime records in input order, preserving repeated events."""
     trajectory = normalize_request_trajectory(request_messages)
     reasoning_trajectory: list[dict[str, Any]] = []
 
     for record in records or []:
         step, reasoning = _runtime_record_to_steps(record)
-        if step is not None and not _step_already_present(trajectory, step):
+        if step is not None:
             trajectory.append(step)
         if reasoning is not None:
             reasoning_trajectory.append(reasoning)
@@ -136,6 +136,11 @@ def _runtime_record_to_steps(
     role = "assistant"
     content = ""
     thinking = ""
+    tool_fields = {
+        key: record[key]
+        for key in ("tool_calls", "tool_results")
+        if isinstance(record.get(key), list) and record[key]
+    }
 
     message = record.get("message")
     if isinstance(message, dict):
@@ -177,20 +182,22 @@ def _runtime_record_to_steps(
             if not thinking:
                 thinking = _content_to_text(delta.get("reasoning_content", ""))
 
-    if not content and step_type in {"tool", "tool_use", "tool_call", "toolCall", "tool_result", "toolResult"}:
+    if not content and not tool_fields and step_type in {
+        "tool", "tool_use", "tool_call", "toolCall", "tool_result", "toolResult"
+    }:
         tool_name = str(record.get("name") or "").strip()
         if isinstance(part, dict):
             tool_name = str(part.get("name") or tool_name).strip()
         content = tool_name or step_type
 
-    if not content and not thinking:
+    if not content and not thinking and not tool_fields:
         if step_type in {"assistant", "message", "text", ""}:
             return None, None
         content = json.dumps(record, ensure_ascii=False, sort_keys=True)
 
     step: dict[str, Any] | None = None
-    if content:
-        step = {"role": role, "content": content}
+    if content or tool_fields:
+        step = {"role": role, "content": content, **tool_fields}
         if step_type:
             step["type"] = step_type
 
