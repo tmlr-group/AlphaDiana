@@ -102,28 +102,33 @@ def test_direct_sidecar_rejects_preexisting_link(tmp_path, sidecar):
     assert not list(separate.iterdir())
 
 
-def test_workspace_checks_case_aliases_on_the_destination_volume(tmp_path):
-    (tmp_path / "CaseProbe").mkdir()
-    insensitive = (tmp_path / "caseprobe").exists()
+@pytest.mark.parametrize(
+    ("first", "second"), [("Remote", "remote"), ("a\u0345\u0301", "a\u0301\u0345")]
+)
+def test_workspace_uses_the_destination_volumes_alias_rules(tmp_path, first, second):
+    (tmp_path / first).mkdir()
+    aliases = (tmp_path / second).exists()
     output = tmp_path / "results"
     store = ResultStore(str(output), "run")
     task = BenchmarkTask("sample", "Problem", "1")
     response = AgentResponse(
         answer="1",
         workspace_file_contents={
-            "/Remote/log": "fixture",
-            "/remote/log/detail": "fixture",
+            f"/{first}/log": "fixture",
+            f"/{second}/log/detail": "fixture",
         },
     )
     score = ScoreResult(True, 1, "1", "1")
-    if insensitive:
+    if aliases:
         with pytest.raises(ValueError, match="conflict on the result filesystem"):
             store.append(task, response, score)
         assert not list(output.iterdir())
     else:
         store.append(task, response, score)
-        assert (store.artifacts_dir / "sample/workspace/Remote/log").is_file()
-        assert (store.artifacts_dir / "sample/workspace/remote/log/detail").is_file()
+        assert (store.artifacts_dir / "sample/workspace" / first / "log").is_file()
+        assert (
+            store.artifacts_dir / "sample/workspace" / second / "log/detail"
+        ).is_file()
 
 
 def test_logprob_sidecars_validate_both_destinations_before_writing(tmp_path):
