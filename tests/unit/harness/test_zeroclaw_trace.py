@@ -153,3 +153,36 @@ def test_persisted_tools_keep_call_arguments_and_result_role():
     assert persisted[1]["type"] == "tool_result"
     assert persisted[1]["role"] == "tool"
     assert persisted[1]["tool_results"][0]["content"] == "5017"
+
+
+def test_captured_failure_preserves_error_status_without_inventing_call_id(tmp_path):
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.results.store import ResultStore
+    from alphadiana.scorer.numeric import NumericScorer
+
+    rows = records()
+    result_event = next(row for row in rows if row["event_type"] == "tool_call_result")
+    result_event["success"] = False
+    raw_trace = "\n".join(json.dumps(row) for row in rows)
+    agent = ZeroClawAgent()
+    agent._logprob_capture = {"enabled": False}
+    response = agent._build_cli_response(
+        prompt="Calculate",
+        raw_output="5017",
+        raw_stderr="",
+        runtime_trace=raw_trace,
+        attachment_items=[],
+        metadata={},
+        wall_time_sec=1,
+        system_prompt="",
+        request_messages=[],
+    )
+    task = BenchmarkTask("zeroclaw", "Calculate", "5017")
+    store = ResultStore(str(tmp_path), "trace")
+    store.append(task, response, NumericScorer().score(task, response))
+    row = store.load()[0]
+    tool_result = next(
+        result for step in row["trajectory"] for result in step.get("tool_results", [])
+    )
+    assert tool_result == {"tool_use_id": "", "content": "5017", "is_error": True}
+    assert response.workspace_file_contents["runtime_trace.jsonl"] == raw_trace

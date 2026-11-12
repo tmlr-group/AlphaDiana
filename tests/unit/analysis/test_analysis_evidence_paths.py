@@ -75,7 +75,7 @@ def test_native_opencode_bookkeeping_is_not_an_action():
     assert len(steps) == 3
     assert [s["role"] for s in steps] == ["assistant", "tool", "assistant"]
     assert steps[0]["type"] == "tool_use"
-    assert "echo 2" in steps[0]["content"]
+    assert steps[0]["tool_calls"][0]["input"] == {"command": "echo 2"}
     assert steps[1]["type"] == "tool_result"
 
 
