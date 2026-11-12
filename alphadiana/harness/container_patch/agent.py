@@ -30,6 +30,7 @@ from alphadiana.harness.environments.rock import PREBUILT_SANDBOX_IMAGE
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.openclaw.security import resolve_openclaw_gateway_token
 from alphadiana.harness.opencode.agent import (
+    _build_opencode_trajectories,
     _count_json_objects,
     extract_opencode_logprob_records,
 )
@@ -2666,10 +2667,8 @@ RUN chmod +x /usr/local/bin/zeroclaw
             ),
         )
         request_messages = [{"role": "user", "content": selected_prompt}]
-        trajectory, reasoning_trajectory = build_event_trajectories(
-            request_messages,
-            records,
-            final_output=opencode_output.strip() or patch,
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
+            request_messages, records
         )
         artifact_manifest = {"files": {}}
         for remote_name in workspace_file_contents:
