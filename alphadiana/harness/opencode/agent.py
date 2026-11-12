@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -249,17 +250,12 @@ def _opencode_trajectory_records(events: list[dict[str, Any]]) -> list[dict[str,
 
 def _build_opencode_trajectories(
     request_messages: list[dict[str, Any]],
-    events: list[dict[str, Any]],
+    records: list[dict[str, Any]],
     *,
-    final_output: str,
-    output_from_events: bool = True,
+    final_output: str = "",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    # The assembled stdout text repeats the native parts. Keep plain-text or
-    # separately recovered output when the event projection cannot supply it.
-    if output_from_events and any(_extract_event_texts(event) for event in events):
-        final_output = ""
     return build_event_trajectories(
-        request_messages, _opencode_trajectory_records(events), final_output=final_output
+        request_messages, _opencode_trajectory_records(records), final_output=final_output
     )
 
 
@@ -319,11 +315,26 @@ def _has_image_attachments(attachments: dict[str, Any]) -> bool:
     return False
 
 
-def _parse_opencode_output(raw_output: str) -> tuple[str, list[dict[str, Any]], str]:
-    """Parse JSON-lines OpenCode output into text, events, and session id."""
+@dataclass(frozen=True)
+class _OpenCodeOutput:
+    assistant_text: str
+    events: list[dict[str, Any]]
+    session_id: str
+    trajectory_records: list[dict[str, Any]]
+
+
+def _parse_opencode_output(raw_output: str) -> _OpenCodeOutput:
+    """Parse native objects and keep intervening plain text in trajectory order."""
     content_parts: list[str] = []
     events: list[dict[str, Any]] = []
+    trajectory_records: list[dict[str, Any]] = []
+    plain_text: list[str] = []
     session_id = ""
+
+    def flush_plain_text() -> None:
+        if plain_text:
+            trajectory_records.append({"type": "text", "text": "\n".join(plain_text)})
+            plain_text.clear()
 
     for line in raw_output.splitlines():
         line = line.strip()
@@ -331,17 +342,24 @@ def _parse_opencode_output(raw_output: str) -> tuple[str, list[dict[str, Any]], 
             continue
         try:
             obj = json.loads(line)
-            events.append(obj)
-            if not session_id:
-                session_id = str(obj.get("sessionID", ""))
-                if not session_id and isinstance(obj.get("part"), dict):
-                    session_id = str(obj["part"].get("sessionID", ""))
-            content_parts.extend(_extract_event_texts(obj))
-        except (json.JSONDecodeError, ValueError):
+        except ValueError:
+            obj = None
+        if not isinstance(obj, dict):
             content_parts.append(line)
+            plain_text.append(line)
+            continue
+        flush_plain_text()
+        events.append(obj)
+        trajectory_records.append(obj)
+        if not session_id:
+            session_id = str(obj.get("sessionID", ""))
+            if not session_id and isinstance(obj.get("part"), dict):
+                session_id = str(obj["part"].get("sessionID", ""))
+        content_parts.extend(_extract_event_texts(obj))
 
+    flush_plain_text()
     assistant_text = "\n".join(part for part in content_parts if part).strip()
-    return assistant_text, events, session_id
+    return _OpenCodeOutput(assistant_text, events, session_id, trajectory_records)
 
 
 def _text_from_logprob_records(records: list[dict]) -> str:
@@ -951,12 +969,12 @@ class OpenCodeAgent(Agent):
         patch_from_git = str(result.get("patch", "") or "")
         request_messages = [{"role": "user", "content": problem}]
 
-        assistant_text, events, session_id = _parse_opencode_output(raw_stdout)
-        full_content = assistant_text or raw_stdout
+        output = _parse_opencode_output(raw_stdout)
+        events, session_id = output.events, output.session_id
+        full_content = output.assistant_text or raw_stdout
         trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            events,
-            final_output=full_content,
+            output.trajectory_records,
         )
 
         if patch_from_git:
@@ -1094,7 +1112,7 @@ class OpenCodeAgent(Agent):
             self._memory_bank.append({
                 "task_id": task.task_id,
                 "answer": str(response.answer),
-                "summary": assistant_text[:300] if assistant_text else "",
+                "summary": output.assistant_text[:300],
             })
             logger.info("Programmatic memory_store: task=%s answer=%s (bank=%d)",
                         task.task_id, response.answer, len(self._memory_bank))
@@ -1458,7 +1476,7 @@ class OpenCodeAgent(Agent):
                     timeout=min(600, self._timeout),
                 )
                 raw_output = proc.stdout or ""
-            _, _, fb_session_id = _parse_opencode_output(raw_output)
+            fb_session_id = _parse_opencode_output(raw_output).session_id
             logger.info(
                 "opencode oracle-feedback turn task=%s base_session=%s fb_session=%s",
                 task.task_id, session_id, fb_session_id,
@@ -1752,7 +1770,7 @@ class OpenCodeAgent(Agent):
                 proxy_logprob_records = proxy.captured_records()
                 proxy.stop()
 
-            _, _, session_id = _parse_opencode_output(raw_output)
+            session_id = _parse_opencode_output(raw_output).session_id
             if self._strict_memory and self._memory_enabled and not session_id:
                 raise RuntimeError(
                     "strict_memory=true: OpenCode did not return a session id, so "
@@ -1802,7 +1820,8 @@ class OpenCodeAgent(Agent):
             raise
 
         wall_time = time.time() - start
-        assistant_text, events, session_id = _parse_opencode_output(raw_output)
+        output = _parse_opencode_output(raw_output)
+        assistant_text, events, session_id = output.assistant_text, output.events, output.session_id
         transport = (
             "opencode_cli_container"
             if self._controller_mode == "docker"
@@ -1885,9 +1904,8 @@ class OpenCodeAgent(Agent):
 
         trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            events,
-            final_output=full_content,
-            output_from_events=answer_source == "assistant_text",
+            output.trajectory_records,
+            final_output=full_content if answer_source == "model_text" else "",
         )
 
         if returncode != 0 and not full_content.strip():
