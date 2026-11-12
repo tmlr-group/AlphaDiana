@@ -1,11 +1,48 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 from pathlib import Path
 
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
+
+
+def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
+    """Check the benchmark and agent identities before reusing saved scores."""
+    errors = []
+    try:
+        previous = Path(config.output_dir) / config.run_id / "run_manifest.json"
+        if not previous.is_file():
+            return []
+        saved = json.loads(previous.read_text())
+        current_sha = config.benchmark_config["manifest"]["sha256"]
+        recorded = saved.get("task_metadata_by_id", {})
+        if saved.get("benchmark_name") != "perturbhd" or any(
+            value.get("bio_manifest", {}).get("sha256") != current_sha
+            for value in recorded.values()
+        ):
+            errors.append(
+                "PerturbHD manifest changed; use a new run_id instead of reusing cached scores"
+            )
+        if (
+            saved.get("agent_name") != config.agent_name
+            or saved.get("agent_version") != config.agent_version
+        ):
+            errors.append("Bio agent name or version changed; use a new run_id")
+        if config.agent_name == "pi":
+            from alphadiana.harness.pi.agent import PiAgent
+
+            if saved.get("agent_name") != "pi" or saved.get(
+                "agent_identity"
+            ) != PiAgent.configuration_identity(config.agent_config):
+                errors.append(
+                    "Pi model or tool configuration changed; use a new run_id"
+                )
+    except (ValueError, OSError, KeyError) as exc:
+        errors.append(str(exc))
+    return errors
 
 
 class ConfigValidator:
@@ -302,6 +339,9 @@ class ConfigValidator:
                     "do not configure an additional AlphaDiana sandbox"
                 )
             errors.extend(agent_cls.validate_experiment_config(config))
+
+        if config.benchmark_name == "perturbhd" and not errors:
+            errors.extend(validate_perturbhd_resume(config))
 
         return errors
 

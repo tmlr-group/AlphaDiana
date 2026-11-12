@@ -67,32 +67,6 @@ class PerturbHDBenchmark(Benchmark):
             errors.append("PerturbHD requires its perturbhd scorer")
         try:
             tasks = cls().load_tasks(config.benchmark_config)
-            previous = Path(config.output_dir) / config.run_id / "run_manifest.json"
-            if previous.is_file():
-                saved = json.loads(previous.read_text())
-                current_sha = config.benchmark_config["manifest"]["sha256"]
-                recorded = saved.get("task_metadata_by_id", {})
-                if saved.get("benchmark_name") != "perturbhd" or any(
-                    value.get("bio_manifest", {}).get("sha256") != current_sha
-                    for value in recorded.values()
-                ):
-                    errors.append(
-                        "PerturbHD manifest changed; use a new run_id instead of reusing cached scores"
-                    )
-                if (
-                    saved.get("agent_name") != config.agent_name
-                    or saved.get("agent_version") != config.agent_version
-                ):
-                    errors.append("Bio agent name or version changed; use a new run_id")
-                if config.agent_name == "pi":
-                    from alphadiana.harness.pi.agent import PiAgent
-
-                    if saved.get("agent_name") != "pi" or saved.get(
-                        "agent_identity"
-                    ) != PiAgent.configuration_identity(config.agent_config):
-                        errors.append(
-                            "Pi model or tool configuration changed; use a new run_id"
-                        )
             contexts = [task_context(t) for t in tasks]
             tool_session = config.agent_config.get("tool_session")
             if (
