@@ -10,7 +10,6 @@ import re
 import shutil
 import tempfile
 import threading
-import unicodedata
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -191,25 +190,25 @@ class ResultStore:
     def _artifact_path(self, relative: Path) -> Path:
         return self._run_path(Path("artifacts") / relative)
 
-    def _check_workspace_aliases(self, paths: set[Path]) -> None:
-        # Only potentially aliased names need a probe. Use the destination
-        # volume so two distinct files on a case-sensitive volume stay valid.
-        normalized = {
-            tuple(unicodedata.normalize("NFC", part.casefold()) for part in path.parts)
-            for path in paths
-        }
-        if len(normalized) == len(paths) and not any(
-            name[:i] in normalized for name in normalized for i in range(1, len(name))
-        ):
+    def _preflight_workspace_layout(self, relative: Path, paths: set[Path]) -> None:
+        if len(paths) < 2:
             return
+        workspace = self._artifact_path(relative)
+        # Ask the filesystem directly. Case and Unicode alias rules differ
+        # between volumes and cannot be inferred from a Python string key.
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        parent = next(
+            candidate
+            for candidate in (workspace, *workspace.parents)
+            if candidate.is_relative_to(self.output_dir) and candidate.is_dir()
+        )
         try:
-            with tempfile.TemporaryDirectory(prefix=".workspace-layout-", dir=self.output_dir) as tmp:
+            with tempfile.TemporaryDirectory(prefix=".workspace-layout-", dir=parent) as tmp:
                 for path in sorted(paths):
                     probe = Path(tmp) / path
                     probe.parent.mkdir(parents=True, exist_ok=True)
                     probe.touch(exist_ok=False)
-        except (FileExistsError, NotADirectoryError) as exc:
+        except (FileExistsError, IsADirectoryError, NotADirectoryError) as exc:
             raise ValueError("Workspace file labels conflict on the result filesystem") from exc
 
     def _workspace_paths(
@@ -248,7 +247,7 @@ class ResultStore:
                 self._artifact_path(sample / name)
         for path in used:
             self._run_file(Path("artifacts") / sample / "workspace" / path)
-        self._check_workspace_aliases(used)
+        self._preflight_workspace_layout(sample / "workspace", used)
         for content in task.attachments.values():
             self._artifact_path(Path("inputs") / hashlib.sha256(content).hexdigest())
         return paths
