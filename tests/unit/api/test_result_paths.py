@@ -41,3 +41,62 @@ def test_hierarchical_task_and_remote_absolute_label_are_preserved(tmp_path):
     ref = row["artifact_manifest"]["files"]["workspace_files"]["/remote/log.txt"]
     assert (store.artifacts_dir / ref).read_text() == "fixture"
     assert (tmp_path / "run" / "tasks" / "group" / "sample.json").is_file()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_workspace_file_and_directory_conflict_is_rejected_as_a_batch(
+    tmp_path, failure, reverse
+):
+    output = tmp_path / "results"
+    store = ResultStore(str(output), "run")
+    task = BenchmarkTask("sample", "Problem", "1")
+    entries = [("/remote/log", "fixture"), ("/remote/log/detail.txt", "fixture")]
+    response = AgentResponse(
+        answer="1", workspace_file_contents=dict(entries[::-1] if reverse else entries)
+    )
+    with pytest.raises(ValueError, match="conflict with another file's parent"):
+        if failure:
+            store.append_error(task, error={"error": "fixture"}, response=response)
+        else:
+            store.append(task, response, ScoreResult(True, 1, "1", "1"))
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_workspace_rejects_preexisting_link_before_writing(tmp_path, failure):
+    output = tmp_path / "results"
+    separate = tmp_path / "fixture"
+    separate.mkdir()
+    store = ResultStore(str(output), "run")
+    location = store.artifacts_dir / "sample" / "workspace"
+    location.mkdir(parents=True)
+    (location / "remote").symlink_to(separate, target_is_directory=True)
+    task = BenchmarkTask("sample", "Problem", "1")
+    response = AgentResponse(
+        answer="1", workspace_file_contents={"/remote/log.txt": "fixture"}
+    )
+    with pytest.raises(ValueError, match="symbolic links"):
+        if failure:
+            store.append_error(task, error={"error": "fixture"}, response=response)
+        else:
+            store.append(task, response, ScoreResult(True, 1, "1", "1"))
+    assert not list(separate.iterdir())
+    assert not (output / "run.jsonl").exists()
+
+
+@pytest.mark.parametrize("sidecar", ["float", "compact"])
+def test_direct_sidecar_rejects_preexisting_link(tmp_path, sidecar):
+    store = ResultStore(str(tmp_path / "results"), "run")
+    separate = tmp_path / "fixture"
+    separate.mkdir()
+    run = store.output_dir / store.run_id
+    run.mkdir(parents=True)
+    kind = "logprobs" if sidecar == "float" else "logprobs_int16"
+    (run / kind).symlink_to(separate, target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic links"):
+        if sidecar == "float":
+            store.write_logprobs_jsonl("sample", [{}])
+        else:
+            store.write_logprob_sidecars("sample", {"logprob_int16_records": [{}]})
+    assert not list(separate.iterdir())

@@ -40,7 +40,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
-from alphadiana.results.paths import relative_result_path
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
     AttemptAuthority,
@@ -403,6 +403,7 @@ class Runner:
         from alphacore.storage import FileLease
 
         self._require_open()
+        relative_result_path(self.config.run_id, label="Run ID")
         output_dir = Path(self.config.output_dir).expanduser().resolve()
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
@@ -647,7 +648,9 @@ class Runner:
 
         def _lifecycle_path_for(task_id: str, sample_index: int) -> Path:
             suffix = f"{task_id}.jsonl" if sample_index <= 0 else f"{task_id}.sample_{sample_index}.jsonl"
-            return self.result_store.output_dir / self.config.run_id / "lifecycle" / suffix
+            return checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "lifecycle" / suffix
+            )
 
         def _record_lifecycle(
             task: BenchmarkTask,
@@ -681,10 +684,12 @@ class Runner:
         dashboard = None
         try:
             from alphadiana.results.progress import PlainTextDashboard
-            status_dir = self.result_store.output_dir / self.config.run_id / "status"
-            status_dir.mkdir(parents=True, exist_ok=True)
+            status = checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "status" / "dashboard.txt"
+            )
+            status.parent.mkdir(parents=True, exist_ok=True)
             dashboard = PlainTextDashboard(
-                status_dir / "dashboard.txt", [t for t, _ in work_items],
+                status, [t for t, _ in work_items],
             )
         except Exception:
             logger.debug("Dashboard initialization skipped", exc_info=True)

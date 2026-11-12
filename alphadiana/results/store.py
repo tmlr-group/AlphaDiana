@@ -19,7 +19,7 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
 from alphadiana.results.logprobs import INT16_PROB_SCALE, raw_record_to_int16_record
-from alphadiana.results.paths import relative_result_path
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
@@ -139,6 +139,7 @@ class ResultStore:
         run_metadata: dict | None = None,
     ) -> None:
         self.output_dir = Path(output_dir).expanduser().resolve()
+        relative_result_path(run_id, label="Run ID")
         self.run_id = run_id
         self.path = str(self.output_dir / f"{run_id}.jsonl")
         self.manifest_path = self.output_dir / run_id / "run_manifest.json"
@@ -175,17 +176,52 @@ class ResultStore:
                 self._task_json_locks[task_id] = threading.Lock()
             return self._task_json_locks[task_id]
 
-    def _workspace_paths(self, task_id: str, response: AgentResponse) -> dict[str, Path]:
-        relative_result_path(task_id, label="Benchmark task ID")
-        paths = {}
+    def _run_path(self, relative: Path) -> Path:
+        return checked_result_path(self.output_dir, Path(self.run_id) / relative)
+
+    def _artifact_path(self, relative: Path) -> Path:
+        return self._run_path(Path("artifacts") / relative)
+
+    def _workspace_paths(
+        self, task: BenchmarkTask, response: AgentResponse, sample_index: int
+    ) -> dict[str, Path]:
+        task_path = relative_result_path(task.task_id, label="Benchmark task ID")
+        sample = task_path / f"sample_{sample_index}" if sample_index > 0 else task_path
+        paths: dict[str, Path] = {}
         used: set[Path] = set()
         for label in response.workspace_file_contents:
             # A leading slash describes the remote workspace, never this host.
-            path = relative_result_path(label.lstrip("/") or task_id, label="Workspace file label")
+            path = relative_result_path(label.lstrip("/") or task.task_id, label="Workspace file label")
             if path in used:
                 raise ValueError("Workspace file labels must identify distinct result paths")
             paths[label] = path
             used.add(path)
+        if any(parent in used for path in used for parent in path.parents):
+            raise ValueError("Workspace file labels conflict with another file's parent directory")
+
+        # Verify known output names before creating directories or sidecars.
+        checked_result_path(self.output_dir, Path(f"{self.run_id}.jsonl"))
+        self._run_path(Path("tasks") / f"{task.task_id}.json")
+        self._run_path(Path("attempts"))
+        self._artifact_path(Path("attempts"))
+        names = (
+            (response.gateway_log_excerpt, "agent/gateway.log"),
+            (response.response_json, "agent/response.json"),
+            (response.request_messages, "agent/request_messages.json"),
+            (response.sandbox_metadata, "sandbox/sandbox_meta.json"),
+            (response.system_prompt, "agent/system_prompt.txt"),
+            (response.metadata.get("retry_responses"), "agent/retry_responses.json"),
+            (True, f"agent/{TRACE_ARTIFACT_NAME}"),
+        )
+        for included, name in names:
+            if included:
+                self._artifact_path(sample / name)
+        for path in used:
+            target = self._artifact_path(sample / "workspace" / path)
+            if target.is_dir() or any(parent.is_file() for parent in target.parents):
+                raise ValueError("Workspace file label conflicts with the existing result layout")
+        for content in task.attachments.values():
+            self._artifact_path(Path("inputs") / hashlib.sha256(content).hexdigest())
         return paths
 
     def append(
@@ -198,7 +234,7 @@ class ResultStore:
         attempt_id: str | None = None,
     ) -> None:
         """Append a single result record to the JSONL file."""
-        workspace_paths = self._workspace_paths(task.task_id, response)
+        workspace_paths = self._workspace_paths(task, response, sample_index)
         self._ensure_dirs()
         artifact_key = f"{task.task_id}:{sample_index}"
         normalized_trajectory = normalize_persisted_trajectory(response.trajectory)
@@ -288,7 +324,7 @@ class ResultStore:
     ) -> None:
         """Append a failed task attempt with preserved runtime artifacts."""
         response = response or AgentResponse(answer=None)
-        workspace_paths = self._workspace_paths(task.task_id, response)
+        workspace_paths = self._workspace_paths(task, response, sample_index)
         self._ensure_dirs()
         artifact_key = f"{task.task_id}:{sample_index}"
         normalized_trajectory = normalize_persisted_trajectory(response.trajectory)
@@ -472,7 +508,7 @@ class ResultStore:
             for name, content in task.attachments.items():
                 digest = hashlib.sha256(content).hexdigest()
                 relative = Path("inputs") / digest
-                target = self.artifacts_dir / relative
+                target = self._artifact_path(relative)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.exists():
                     if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
@@ -505,7 +541,7 @@ class ResultStore:
 
         if response.gateway_log_excerpt:
             rel = sample_prefix / "agent" / "gateway.log"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 _redact_text(response.gateway_log_excerpt), encoding="utf-8"
@@ -514,7 +550,7 @@ class ResultStore:
 
         if response.response_json:
             rel = sample_prefix / "agent" / "response.json"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 json.dumps(_redact_for_persistence(response.response_json), indent=2),
@@ -524,7 +560,7 @@ class ResultStore:
 
         if response.request_messages:
             rel = sample_prefix / "agent" / "request_messages.json"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 json.dumps(
@@ -536,7 +572,7 @@ class ResultStore:
 
         if response.sandbox_metadata:
             rel = sample_prefix / "sandbox" / "sandbox_meta.json"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 json.dumps(
@@ -548,7 +584,7 @@ class ResultStore:
 
         if response.system_prompt:
             rel = sample_prefix / "agent" / "system_prompt.txt"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(_redact_text(response.system_prompt), encoding="utf-8")
             files["system_prompt"] = str(rel)
@@ -556,7 +592,7 @@ class ResultStore:
         retry_responses = response.metadata.get("retry_responses")
         if retry_responses:
             rel = sample_prefix / "agent" / "retry_responses.json"
-            path = self.artifacts_dir / rel
+            path = self._artifact_path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 json.dumps(_redact_for_persistence(retry_responses), indent=2),
@@ -568,7 +604,7 @@ class ResultStore:
             workspace_files: dict[str, str] = {}
             for remote_path, content in response.workspace_file_contents.items():
                 rel = sample_prefix / "workspace" / workspace_paths[remote_path]
-                path = self.artifacts_dir / rel
+                path = self._artifact_path(rel)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(_redact_workspace_content(content), encoding="utf-8")
                 workspace_files[remote_path] = str(rel)
@@ -585,7 +621,7 @@ class ResultStore:
             artifact_files=files,
         )
         rel = sample_prefix / "agent" / TRACE_ARTIFACT_NAME
-        path = self.artifacts_dir / rel
+        path = self._artifact_path(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             json.dumps(
@@ -638,7 +674,7 @@ class ResultStore:
         with self._get_task_json_lock(task_id):
             tasks_dir = self.output_dir / self.run_id / "tasks"
             tasks_dir.mkdir(parents=True, exist_ok=True)
-            path = tasks_dir / f"{task_id}.json"
+            path = self._run_path(Path("tasks") / f"{task_id}.json")
             # Load existing records if any.
             existing: list[dict] = []
             if path.exists():
@@ -715,9 +751,9 @@ class ResultStore:
         concurrent samples do not overwrite each other.
         """
         relative_result_path(task_id, label="Benchmark task ID")
-        self._ensure_dirs()
         rel_path = self._logprobs_relative_path(task_id, sample_index)
-        path = self.output_dir / self.run_id / rel_path
+        path = self._run_path(rel_path)
+        self._ensure_dirs()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._get_task_json_lock(f"logprobs:{task_id}:{sample_index}"):
             with open(path, "w", encoding="utf-8") as f:
@@ -747,6 +783,11 @@ class ResultStore:
         artifact_file_refs: dict[str, str] = {}
 
         if raw_records:
+            self._run_path(self._logprobs_relative_path(task_id, sample_index))
+        if raw_records or int16_records:
+            self._run_path(self._logprobs_int16_relative_path(task_id, sample_index))
+
+        if raw_records:
             path = self.write_logprobs_jsonl(
                 task_id,
                 raw_records,
@@ -765,7 +806,7 @@ class ResultStore:
         if int16_records:
             self._ensure_dirs()
             rel_path_obj = self._logprobs_int16_relative_path(task_id, sample_index)
-            path = self.output_dir / self.run_id / rel_path_obj
+            path = self._run_path(rel_path_obj)
             path.parent.mkdir(parents=True, exist_ok=True)
             with self._get_task_json_lock(f"logprobs_int16:{task_id}:{sample_index}"):
                 with open(path, "w", encoding="utf-8") as f:
@@ -835,8 +876,9 @@ class ResultStore:
         return latest_samples(records())
 
     def save_manifest(self, manifest: dict[str, Any]) -> None:
-        self.manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        self.manifest_path.write_text(
+        path = self._run_path(Path("run_manifest.json"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
