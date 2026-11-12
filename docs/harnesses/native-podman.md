@@ -148,7 +148,13 @@ The budget must be a positive integer below `max_tokens`, with an enabled
 per model request, not total tokens across an episode. Pi can further reduce
 output and thinking budgets to fit the remaining context. Provider-side budget
 enforcement must be configured separately; Diana forwarding the field does not
-prove a particular server implements it. With `reasoning: off`, omit
+prove a particular server implements it. When `thinking_budget` is configured,
+Diana checks the selected Pi executable before generation and requires a stable
+version of at least 0.85.1. Older, unrecognized, or unverifiable versions fail
+with the actual executable/version and an upgrade-or-omit instruction; the
+incompatible runtime is rejected before it can silently drop the budget. The
+bounded version check consumes the same task timeout. Runs without
+`thinking_budget` keep their existing startup path. With `reasoning: off`, omit
 `thinking_budget`; `omitWhenOff` removes effort from the template kwargs.
 
 Thinking controls and `max_turns` can be used together. The transient runtime
