@@ -443,3 +443,69 @@ def test_real_runner_apollo_tools_scores_and_report(tmp_path, invalid_answer):
     )
     assert "BIO_PI_PRIVATE_LABEL_CANARY" not in json.dumps(requests)
     assert "BIO_PI_PRIVATE_LABEL_CANARY" not in json.dumps(row)
+
+
+@pytest.mark.parametrize("manifest_state", ["absent", "missing_task", "matched"])
+def test_cached_bio_scores_require_the_original_task_identity(tmp_path, manifest_state):
+    from alphadiana.harness.direct_bio.agent import DirectBioAgent
+    from alphadiana.workflows.runner import Runner
+
+    fixture = create_fixture(tmp_path / "fixture")
+    task_id = fixture["public"].unit_id
+    output = tmp_path / "output"
+    output.mkdir()
+    config = ExperimentConfig(
+        benchmark_name="perturbhd",
+        scorer_name="perturbhd",
+        agent_name="direct_bio",
+        agent_version="revision-1",
+        agent_config={"mode": "train_mean"},
+        benchmark_config={"manifest": fixture["manifest"]},
+        output_dir=str(output),
+        run_id="saved",
+        num_samples=1,
+        task_retries=0,
+    )
+    agent = DirectBioAgent()
+    agent.setup(config.agent_config)
+    results = output / "saved.jsonl"
+    results.write_text(
+        json.dumps(
+            {"task_id": task_id, "scorer_name": "perturbhd", "score": 1.0, "correct": True}
+        ) + "\n",
+        encoding="utf-8",
+    )
+    previous = output / "saved" / "run_manifest.json"
+    if manifest_state != "absent":
+        previous.parent.mkdir()
+        previous.write_text(
+            json.dumps(
+                {
+                    "benchmark_name": "perturbhd",
+                    "agent_name": config.agent_name,
+                    "agent_version": config.agent_version,
+                    "agent_identity": agent.execution_identity(),
+                    "task_metadata_by_id": (
+                        {task_id: {"bio_manifest": fixture["manifest"]}}
+                        if manifest_state == "matched"
+                        else {}
+                    ),
+                }
+            ),
+            encoding="utf-8",
+        )
+    before = previous.read_bytes() if previous.exists() else None
+    runner = Runner(config)
+    try:
+        errors = ConfigValidator().validate(config)
+        if manifest_state == "matched":
+            assert errors == []
+            runner.setup()
+            assert runner.result_store.completed_task_ids(scorer_name="perturbhd") == {task_id}
+        else:
+            assert any("cached scores lack original task identity" in item for item in errors)
+            with pytest.raises(ValueError, match="cached scores lack original task identity"):
+                runner.setup()
+    finally:
+        runner.teardown()
+    assert (previous.read_bytes() if previous.exists() else None) == before

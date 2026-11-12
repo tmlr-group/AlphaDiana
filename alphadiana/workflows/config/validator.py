@@ -13,14 +13,28 @@ def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
     """Check the benchmark and agent identities before reusing saved scores."""
     errors = []
     try:
-        previous = Path(config.output_dir) / config.run_id / "run_manifest.json"
+        from alphadiana.results.store import ResultStore
+
+        store = ResultStore(config.output_dir, config.run_id)
+        completed = store.completed_task_ids(scorer_name=config.scorer_name)
+        previous = store.manifest_path
+        missing_identity = (
+            "PerturbHD cached scores lack original task identity; "
+            "restore the original run manifest or use a new run_id"
+        )
         if not previous.is_file():
-            return []
-        saved = json.loads(previous.read_text())
+            return [missing_identity] if completed else []
+        saved = json.loads(previous.read_text(encoding="utf-8"))
+        if not isinstance(saved, dict):
+            return [missing_identity]
         current_sha = config.benchmark_config["manifest"]["sha256"]
         recorded = saved.get("task_metadata_by_id", {})
+        if not isinstance(recorded, dict) or not completed <= recorded.keys():
+            return [missing_identity]
         if saved.get("benchmark_name") != "perturbhd" or any(
-            value.get("bio_manifest", {}).get("sha256") != current_sha
+            not isinstance(value, dict)
+            or not isinstance(value.get("bio_manifest"), dict)
+            or value["bio_manifest"].get("sha256") != current_sha
             for value in recorded.values()
         ):
             errors.append(
