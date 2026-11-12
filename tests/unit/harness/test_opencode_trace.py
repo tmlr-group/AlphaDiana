@@ -3,11 +3,22 @@
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
+
+import pytest
 
 from alphadiana.analysis.actions.llm_annotations import source_blocks
 from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.benchmarks.terminal_bench2.scorer import TerminalBench2Scorer
 from alphadiana.harness.container_patch.agent import SWEBenchDockerAgent
+from alphadiana.harness.environments.terminal_bench2 import (
+    LocalCommandResult,
+    TerminalBench2RuntimeContext,
+    VerifierResult,
+)
 from alphadiana.harness.opencode.agent import OpenCodeAgent
+from alphadiana.harness.opencode.terminal import TerminalBench2OpenCodeAgent
+from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
 from alphadiana.scorer.numeric import NumericScorer
@@ -125,6 +136,112 @@ def test_mixed_stdout_preserves_plain_text_in_source_order(tmp_path, monkeypatch
         "Check complete",
         r"\boxed{4}",
     ]
+
+
+@pytest.mark.parametrize("separate_session", [False, True], ids=["stdout", "session"])
+def test_terminal_opencode_preserves_stdout_order_and_session_evidence(
+    tmp_path, monkeypatch, separate_session
+):
+    def event(part_id, text):
+        return {
+            "type": "text",
+            "sessionID": "ses_fixture",
+            "timestamp": 1,
+            "part": {
+                "type": "text",
+                "id": part_id,
+                "sessionID": "ses_fixture",
+                "messageID": "msg_fixture",
+                "text": text,
+            },
+        }
+
+    first, second = event("prt_a", "first"), event("prt_b", "second")
+    stdout = "\n".join(
+        [json.dumps(first), "plain-between", json.dumps(second), "plain-final", ""]
+    )
+    session_records = [
+        {**first, "timestamp": 2},
+        event("prt_distinct", "first"),
+        event("prt_a", "updated first"),
+        {**second, "timestamp": 3},
+        event("prt_tail", "session tail"),
+    ]
+    session = "# file: /fixture/session.jsonl\n" + "".join(
+        json.dumps(record) + "\n" for record in session_records
+    )
+    task = BenchmarkTask("tb2_fixture", "Solve the task.", "1")
+    agent = TerminalBench2OpenCodeAgent()
+    agent.setup(
+        {
+            "container_engine": "podman",
+            "model_name": "fixture",
+            "api_base": "http://fixture.invalid/v1",
+            "api_key": "keyless",
+            "capture_logprobs": False,
+            "logs_base_dir": str(tmp_path / "verifier"),
+        }
+    )
+    temporary = TemporaryDirectory(dir=tmp_path)
+    with temporary as workdir:
+        runtime = TerminalBench2RuntimeContext(
+            task=task,
+            docker_image="fixture-image",
+            container_id="fixture-container",
+            logs_dir=tmp_path / "verifier",
+            workdir=Path(workdir),
+            helper_paths={},
+            _tempdir=temporary,
+            container_engine="podman",
+        )
+
+        def container_exec(container, command, **kwargs):
+            assert container == "fixture-container"
+            if "find " in command:
+                return LocalCommandResult(stdout=session if separate_session else "")
+            assert "opencode" in command and "--format json" in command
+            return LocalCommandResult(stdout=stdout)
+
+        monkeypatch.setattr(
+            agent, "_prepare_incontainer_runtime", lambda *a, **kw: (runtime, {})
+        )
+        monkeypatch.setattr(
+            agent, "_detect_container_workspace", lambda container: "/app"
+        )
+        monkeypatch.setattr(agent, "_stage_file_into_container", lambda *a, **kw: None)
+        monkeypatch.setattr(agent, "_docker_exec_capture", container_exec)
+        monkeypatch.setattr(agent, "_cleanup_runtime", lambda runtime: None)
+        monkeypatch.setattr(
+            agent,
+            "_run_verifier_and_read_reward",
+            lambda *a, **kw: VerifierResult("fixture verified", "1", "ok", "", ""),
+        )
+        response = agent.solve(task)
+
+    row, trace = _persist(
+        tmp_path, task, response, TerminalBench2Scorer().score(task, response)
+    )
+    assert response.answer == "1"
+    assert row["score"] == 1.0 and row["score_status"] == "valid_scored"
+    assert row["response_json"]["records"] == (
+        session_records if separate_session else [first, second]
+    )
+    artifacts = Artifacts(tmp_path / "trace.jsonl")
+    assert artifacts.file(row, "response_stream").read_text() == stdout
+    assert artifacts.file(row, "session_trace").read_text() == (
+        session
+        if separate_session
+        else "".join(json.dumps(event) + "\n" for event in (first, second))
+    )
+    expected = ["first", "plain-between"]
+    if separate_session:
+        expected += ["first", "updated first"]
+    expected += ["second", "plain-final"]
+    if separate_session:
+        expected += ["session tail"]
+    assert [
+        step["content"] for step in trace["steps"] if step["role"] == "assistant"
+    ] == expected
 
 
 def test_container_patch_opencode_preserves_structured_tool_evidence(

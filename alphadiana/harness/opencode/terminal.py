@@ -56,6 +56,62 @@ def _jsonl_from_stdout(raw_output: str) -> str:
     return "".join(f"{line}\n" for line in lines)
 
 
+def _native_part_key(record: dict[str, Any]) -> str | None:
+    part = record.get("part")
+    if not isinstance(part, dict):
+        return None
+    part_id = part.get("id")
+    if not isinstance(part_id, str) or not part_id:
+        return None
+    part_session = part.get("sessionID")
+    event_session = record.get("sessionID")
+    if part_session and event_session and part_session != event_session:
+        return None
+    # A part can change while retaining its ID. Compare the native payload too,
+    # independently of capture metadata such as the outer emission timestamp.
+    return json.dumps(
+        (part_session or event_session, part), sort_keys=True, separators=(",", ":")
+    )
+
+
+def _merge_session_trajectory_records(
+    stdout: list[dict[str, Any]], session: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep stdout order and add session evidence using shared native parts."""
+    stdout_positions = {}
+    for index, record in enumerate(stdout):
+        key = _native_part_key(record)
+        if key is not None:
+            stdout_positions.setdefault(key, index)
+
+    located = [
+        (record, stdout_positions.get(_native_part_key(record))) for record in session
+    ]
+    anchors = [index for _, index in located if index is not None]
+    if any(left > right for left, right in zip(anchors, anchors[1:])):
+        # The captures disagree about order. Keep stdout intact and retain the
+        # session-only evidence in the order recorded by its own source.
+        return [*stdout, *(record for record, index in located if index is None)]
+
+    merged = []
+    pending = []
+    start = 0
+    for record, index in located:
+        if index is None:
+            pending.append(record)
+        elif index >= start:
+            # Session-only records precede this shared part. Stdout records in
+            # this gap keep their own order and their original position in stdout.
+            merged.extend(stdout[start:index])
+            merged.extend(pending)
+            pending.clear()
+            merged.append(stdout[index])
+            start = index + 1
+    merged.extend(stdout[start:])
+    merged.extend(pending)
+    return merged
+
+
 class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
     """In-container OpenCode runner for terminal-bench-2."""
 
@@ -410,13 +466,13 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         full_content = output.assistant_text or raw_output
         session_records = parse_jsonl_records(session_trace)
         request_messages = [{"role": "user", "content": prompt_text}]
-        separate_session = (
-            bool(session_records) and session_trace_source == "opencode_session_files"
-        )
+        trajectory_records = output.trajectory_records
+        if session_records and session_trace_source == "opencode_session_files":
+            trajectory_records = _merge_session_trajectory_records(
+                trajectory_records, session_records
+            )
         trajectory, reasoning_trajectory = _build_opencode_trajectories(
-            request_messages,
-            session_records if separate_session else output.trajectory_records,
-            final_output=full_content if separate_session else "",
+            request_messages, trajectory_records
         )
         artifact_manifest = add_artifact_file_refs(
             {},
