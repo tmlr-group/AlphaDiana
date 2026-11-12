@@ -138,9 +138,9 @@ def test_mixed_stdout_preserves_plain_text_in_source_order(tmp_path, monkeypatch
     ]
 
 
-@pytest.mark.parametrize("separate_session", [False, True], ids=["stdout", "session"])
+@pytest.mark.parametrize("source", ["stdout", "session", "repeated-shared"])
 def test_terminal_opencode_preserves_stdout_order_and_session_evidence(
-    tmp_path, monkeypatch, separate_session
+    tmp_path, monkeypatch, source
 ):
     def event(part_id, text):
         return {
@@ -157,9 +157,12 @@ def test_terminal_opencode_preserves_stdout_order_and_session_evidence(
         }
 
     first, second = event("prt_a", "first"), event("prt_b", "second")
-    stdout = "\n".join(
-        [json.dumps(first), "plain-between", json.dumps(second), "plain-final", ""]
-    )
+    stdout_lines = [
+        json.dumps(first),
+        "plain-between",
+        json.dumps(second),
+        "plain-final",
+    ]
     session_records = [
         {**first, "timestamp": 2},
         event("prt_distinct", "first"),
@@ -167,6 +170,16 @@ def test_terminal_opencode_preserves_stdout_order_and_session_evidence(
         {**second, "timestamp": 3},
         event("prt_tail", "session tail"),
     ]
+    if source == "repeated-shared":
+        repeated = event("prt_replay", "repeated part")
+        stdout_lines.insert(0, json.dumps(repeated))
+        stdout_lines.insert(-1, json.dumps({**repeated, "timestamp": 4}))
+        session_records[-1:-1] = [
+            event("prt_between", "before second occurrence"),
+            {**repeated, "timestamp": 5},
+        ]
+    stdout = "\n".join([*stdout_lines, ""])
+    separate_session = source != "stdout"
     session = "# file: /fixture/session.jsonl\n" + "".join(
         json.dumps(record) + "\n" for record in session_records
     )
@@ -239,6 +252,19 @@ def test_terminal_opencode_preserves_stdout_order_and_session_evidence(
     expected += ["second", "plain-final"]
     if separate_session:
         expected += ["session tail"]
+    if source == "repeated-shared":
+        expected = [
+            "repeated part",
+            "first",
+            "plain-between",
+            "first",
+            "updated first",
+            "second",
+            "before second occurrence",
+            "repeated part",
+            "plain-final",
+            "session tail",
+        ]
     assert [
         step["content"] for step in trace["steps"] if step["role"] == "assistant"
     ] == expected
