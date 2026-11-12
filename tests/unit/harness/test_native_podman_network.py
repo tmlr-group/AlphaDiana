@@ -150,13 +150,21 @@ def test_measurement_explicit_transport_is_preserved(network):
     "network", ["host", "slirp4netns:allow_host_loopback=true", "pasta"]
 )
 def test_measurement_replaces_default_transport_before_version_admission(
-    monkeypatch, network
+    monkeypatch, network, tmp_path
 ):
+    import tempfile
     import time
 
     from alphadiana.measurement import sandbox
     from alphadiana.measurement.contracts import JudgmentRequest
     from alphadiana.measurement.runtime import MeasurementConfig, MeasurementJudge
+
+    # Model Darwin's default temporary-directory alias on any POSIX runner.
+    private = tmp_path / "private"
+    private.mkdir()
+    alias = tmp_path / "temp-alias"
+    alias.symlink_to(private, target_is_directory=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(alias))
 
     cli, calls = runtime("not a version response; explicit transport must not query it")
 
