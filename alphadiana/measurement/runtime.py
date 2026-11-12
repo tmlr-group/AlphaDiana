@@ -390,7 +390,7 @@ class MeasurementJudge:
             )
             try:
                 with tempfile.TemporaryDirectory(prefix="measurement-pi-") as directory:
-                    root = Path(directory)
+                    root = Path(directory).resolve(strict=True)
                     root.chmod(0o755)
                     (root / "judge.ts").write_text(extension)
                     (root / "judge.ts").chmod(0o644)
