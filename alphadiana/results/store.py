@@ -8,7 +8,9 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 import threading
+import unicodedata
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +21,11 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
 from alphadiana.results.logprobs import INT16_PROB_SCALE, raw_record_to_int16_record
-from alphadiana.results.paths import checked_result_path, relative_result_path
+from alphadiana.results.paths import (
+    checked_result_file,
+    checked_result_path,
+    relative_result_path,
+)
 from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
@@ -179,8 +185,32 @@ class ResultStore:
     def _run_path(self, relative: Path) -> Path:
         return checked_result_path(self.output_dir, Path(self.run_id) / relative)
 
+    def _run_file(self, relative: Path) -> Path:
+        return checked_result_file(self.output_dir, Path(self.run_id) / relative)
+
     def _artifact_path(self, relative: Path) -> Path:
         return self._run_path(Path("artifacts") / relative)
+
+    def _check_workspace_aliases(self, paths: set[Path]) -> None:
+        # Only potentially aliased names need a probe. Use the destination
+        # volume so two distinct files on a case-sensitive volume stay valid.
+        normalized = {
+            tuple(unicodedata.normalize("NFC", part.casefold()) for part in path.parts)
+            for path in paths
+        }
+        if len(normalized) == len(paths) and not any(
+            name[:i] in normalized for name in normalized for i in range(1, len(name))
+        ):
+            return
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            with tempfile.TemporaryDirectory(prefix=".workspace-layout-", dir=self.output_dir) as tmp:
+                for path in sorted(paths):
+                    probe = Path(tmp) / path
+                    probe.parent.mkdir(parents=True, exist_ok=True)
+                    probe.touch(exist_ok=False)
+        except (FileExistsError, NotADirectoryError) as exc:
+            raise ValueError("Workspace file labels conflict on the result filesystem") from exc
 
     def _workspace_paths(
         self, task: BenchmarkTask, response: AgentResponse, sample_index: int
@@ -217,9 +247,8 @@ class ResultStore:
             if included:
                 self._artifact_path(sample / name)
         for path in used:
-            target = self._artifact_path(sample / "workspace" / path)
-            if target.is_dir() or any(parent.is_file() for parent in target.parents):
-                raise ValueError("Workspace file label conflicts with the existing result layout")
+            self._run_file(Path("artifacts") / sample / "workspace" / path)
+        self._check_workspace_aliases(used)
         for content in task.attachments.values():
             self._artifact_path(Path("inputs") / hashlib.sha256(content).hexdigest())
         return paths
@@ -752,7 +781,7 @@ class ResultStore:
         """
         relative_result_path(task_id, label="Benchmark task ID")
         rel_path = self._logprobs_relative_path(task_id, sample_index)
-        path = self._run_path(rel_path)
+        path = self._run_file(rel_path)
         self._ensure_dirs()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._get_task_json_lock(f"logprobs:{task_id}:{sample_index}"):
@@ -783,9 +812,9 @@ class ResultStore:
         artifact_file_refs: dict[str, str] = {}
 
         if raw_records:
-            self._run_path(self._logprobs_relative_path(task_id, sample_index))
+            self._run_file(self._logprobs_relative_path(task_id, sample_index))
         if raw_records or int16_records:
-            self._run_path(self._logprobs_int16_relative_path(task_id, sample_index))
+            self._run_file(self._logprobs_int16_relative_path(task_id, sample_index))
 
         if raw_records:
             path = self.write_logprobs_jsonl(
@@ -806,7 +835,7 @@ class ResultStore:
         if int16_records:
             self._ensure_dirs()
             rel_path_obj = self._logprobs_int16_relative_path(task_id, sample_index)
-            path = self._run_path(rel_path_obj)
+            path = self._run_file(rel_path_obj)
             path.parent.mkdir(parents=True, exist_ok=True)
             with self._get_task_json_lock(f"logprobs_int16:{task_id}:{sample_index}"):
                 with open(path, "w", encoding="utf-8") as f:

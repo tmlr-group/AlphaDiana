@@ -100,3 +100,42 @@ def test_direct_sidecar_rejects_preexisting_link(tmp_path, sidecar):
         else:
             store.write_logprob_sidecars("sample", {"logprob_int16_records": [{}]})
     assert not list(separate.iterdir())
+
+
+def test_workspace_checks_case_aliases_on_the_destination_volume(tmp_path):
+    (tmp_path / "CaseProbe").mkdir()
+    insensitive = (tmp_path / "caseprobe").exists()
+    output = tmp_path / "results"
+    store = ResultStore(str(output), "run")
+    task = BenchmarkTask("sample", "Problem", "1")
+    response = AgentResponse(
+        answer="1",
+        workspace_file_contents={
+            "/Remote/log": "fixture",
+            "/remote/log/detail": "fixture",
+        },
+    )
+    score = ScoreResult(True, 1, "1", "1")
+    if insensitive:
+        with pytest.raises(ValueError, match="conflict on the result filesystem"):
+            store.append(task, response, score)
+        assert not list(output.iterdir())
+    else:
+        store.append(task, response, score)
+        assert (store.artifacts_dir / "sample/workspace/Remote/log").is_file()
+        assert (store.artifacts_dir / "sample/workspace/remote/log/detail").is_file()
+
+
+def test_logprob_sidecars_validate_both_destinations_before_writing(tmp_path):
+    store = ResultStore(str(tmp_path / "results"), "run")
+    run = store.output_dir / store.run_id
+    original = run / "logprobs" / "sample.jsonl"
+    original.parent.mkdir(parents=True)
+    original.write_bytes(b"existing fixture")
+    (run / "logprobs_int16").write_text("fixture regular file")
+
+    with pytest.raises(ValueError, match="existing non-directory parent"):
+        store.write_logprob_sidecars(
+            "sample", {"logprob_records": [{}], "logprob_int16_records": [{}]}
+        )
+    assert original.read_bytes() == b"existing fixture"
