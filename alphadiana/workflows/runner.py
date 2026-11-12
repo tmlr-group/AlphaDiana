@@ -475,6 +475,12 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+            if self.config.benchmark_name == "perturbhd":
+                from alphadiana.workflows.config.validator import validate_perturbhd_resume
+
+                errors = validate_perturbhd_resume(self.config)
+                if errors:
+                    raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
