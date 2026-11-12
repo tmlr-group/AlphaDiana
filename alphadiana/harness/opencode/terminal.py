@@ -22,13 +22,13 @@ from alphadiana.harness.proxies.logprob_proxy import (
     resolve_logprob_proxy_advertise_host,
 )
 from alphadiana.harness.opencode.agent import (
+    _build_opencode_trajectories,
     _count_json_objects,
     _extract_event_texts,
     extract_opencode_logprob_records,
 )
 from alphadiana.harness.proxies.preservation import (
     add_artifact_file_refs,
-    build_event_trajectories,
     build_runtime_trace_summary,
     parse_jsonl_records,
 )
@@ -426,10 +426,13 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         session_records = parse_jsonl_records(session_trace)
         request_messages = [{"role": "user", "content": prompt_text}]
         trajectory_records = session_records or events
-        trajectory, reasoning_trajectory = build_event_trajectories(
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
             trajectory_records,
             final_output=full_content,
+            output_from_events=not (
+                session_records and session_trace_source == "opencode_session_files"
+            ),
         )
         artifact_manifest = add_artifact_file_refs(
             {},
