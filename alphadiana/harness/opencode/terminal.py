@@ -7,6 +7,8 @@ import logging
 import os
 import shlex
 import time
+from bisect import bisect_left
+from collections import Counter
 from pathlib import Path
 from typing import Any, Optional
 
@@ -77,36 +79,60 @@ def _native_part_key(record: dict[str, Any]) -> str | None:
 def _merge_session_trajectory_records(
     stdout: list[dict[str, Any]], session: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Keep stdout order and add session evidence using shared native parts."""
-    stdout_positions = {}
+    """Keep stdout occurrences and use matching session parts as order anchors."""
+    stdout_positions: dict[str, list[int]] = {}
     for index, record in enumerate(stdout):
         key = _native_part_key(record)
         if key is not None:
-            stdout_positions.setdefault(key, index)
+            stdout_positions.setdefault(key, []).append(index)
 
-    located = [
-        (record, stdout_positions.get(_native_part_key(record))) for record in session
-    ]
-    anchors = [index for _, index in located if index is not None]
-    if any(left > right for left, right in zip(anchors, anchors[1:])):
+    session_keys = [_native_part_key(record) for record in session]
+    session_counts = Counter(session_keys)
+    unique_anchors = {
+        session_index: matches[0]
+        for session_index, key in enumerate(session_keys)
+        if key is not None
+        and session_counts[key] == 1
+        and len(matches := stdout_positions.get(key, ())) == 1
+    }
+    anchor_order = list(unique_anchors.values())
+    if any(left > right for left, right in zip(anchor_order, anchor_order[1:])):
         # The captures disagree about order. Keep stdout intact and retain the
         # session-only evidence in the order recorded by its own source.
-        return [*stdout, *(record for record, index in located if index is None)]
+        return [
+            *stdout,
+            *(
+                record
+                for record, key in zip(session, session_keys)
+                if key not in stdout_positions
+            ),
+        ]
 
     merged = []
     pending = []
     start = 0
-    for record, index in located:
-        if index is None:
+    remaining_anchors = iter(anchor_order)
+    upper_bound = next(remaining_anchors, len(stdout))
+    for session_index, (record, key) in enumerate(zip(session, session_keys)):
+        matches = stdout_positions.get(key) if key is not None else None
+        if not matches:
             pending.append(record)
-        elif index >= start:
-            # Session-only records precede this shared part. Stdout records in
-            # this gap keep their own order and their original position in stdout.
-            merged.extend(stdout[start:index])
-            merged.extend(pending)
-            pending.clear()
-            merged.append(stdout[index])
-            start = index + 1
+            continue
+        if session_index in unique_anchors:
+            index = unique_anchors[session_index]
+            upper_bound = next(remaining_anchors, len(stdout))
+        else:
+            # Match the first unused occurrence between the known anchors. An
+            # exact part already seen in stdout can overlap without anchoring.
+            occurrence = bisect_left(matches, start)
+            if occurrence == len(matches) or matches[occurrence] >= upper_bound:
+                continue
+            index = matches[occurrence]
+        merged.extend(stdout[start:index])
+        merged.extend(pending)
+        pending.clear()
+        merged.append(stdout[index])
+        start = index + 1
     merged.extend(stdout[start:])
     merged.extend(pending)
     return merged
