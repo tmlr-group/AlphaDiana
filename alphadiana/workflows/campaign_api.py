@@ -5,10 +5,12 @@ from pathlib import Path
 from collections.abc import Sequence
 
 from .rollout_campaign import (
-    DEFAULT_MANIFEST_PATH, ConcreteRun, collect_preflight_failures,
-    expand_campaign, filter_runs, preflight_campaign, render_preflight_report,
-    render_run_command, render_validate_command, summarize_runs,
+    DEFAULT_MANIFEST_PATH, ConcreteRun, collect_preflight_failures as collect_preflight_failures,
+    expand_campaign, filter_runs, preflight_campaign as preflight_campaign, render_preflight_report as render_preflight_report,
+    render_run_command, render_validate_command, summarize_runs as summarize_runs,
 )
+
+from .campaign import CampaignPlan as CampaignPlan, plan_campaign as plan_campaign
 
 CAMPAIGN_API_VERSION = 1
 
@@ -59,6 +61,13 @@ def materialize_runs(
         raise ValueError("kind must be validate, run, or both")
     if not runs:
         return []
+    from alphadiana.results.paths import relative_result_path
+
+    ids = [run.run_id for run in runs]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate campaign script destinations")
+    for run_id in ids:
+        relative_result_path(run_id, label="Campaign run ID")
     output_dir = output_dir or Path("generated") / "rollout_campaigns" / runs[0].campaign_id
     output_dir.mkdir(parents=True, exist_ok=True)
     created = []
@@ -100,4 +109,3 @@ def _script_body(run, command: str, *, label: str) -> str:
         f"# risk: {run.risk}\n\n"
         f"{command}\n"
     )
-

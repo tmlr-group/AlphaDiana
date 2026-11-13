@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shlex
 import subprocess
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
 
@@ -147,10 +148,17 @@ def expand_campaign(path: str | Path = DEFAULT_MANIFEST_PATH) -> list[ConcreteRu
     templates = load_path_templates(path)
 
     concrete: list[ConcreteRun] = []
+    counts = {}
+    for template in templates:
+        key = (template.benchmark, template.harness)
+        counts[key] = counts.get(key, 0) + 1
     for model in models:
         for template in templates:
             wave, risk, notes = _resolve_wave_and_risk(template, model)
             run_id = f"{run_prefix}_{template.benchmark}_{template.harness}_{model.id}"
+            if counts[(template.benchmark, template.harness)] > 1:
+                content = json.dumps(asdict(template), sort_keys=True, separators=(",", ":"))
+                run_id += "__" + hashlib.sha256(content.encode()).hexdigest()[:20]
             overrides = _render_overrides(template.overrides or {}, run_id, model)
             concrete.append(
                 ConcreteRun(

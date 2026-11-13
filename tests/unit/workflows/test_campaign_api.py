@@ -23,6 +23,14 @@ def test_campaign_orders_filters_and_materializes_exact_commands(tmp_path):
     }))
     runs = select_runs(manifest)
     assert [run.path.id for run in runs] == ["early", "late"]
+    assert len({run.run_id for run in runs}) == 2
+    all_paths = materialize_runs(runs, output_dir=tmp_path / "all-scripts", kind="both")
+    assert len(set(all_paths)) == 4
+    assert all(path.exists() for path in all_paths)
+    duplicate_output = tmp_path / "duplicates"
+    with pytest.raises(ValueError, match="Duplicate"):
+        materialize_runs([runs[0], runs[0]], output_dir=duplicate_output)
+    assert not duplicate_output.exists()
     assert [run.path.id for run in select_runs(manifest, wave="wave_c_high_risk")] == ["late"]
     assert select_runs(manifest, model="missing") == []
     paths = materialize_runs(runs[:1], output_dir=tmp_path / "scripts", kind="both")
