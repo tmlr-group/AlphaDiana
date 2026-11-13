@@ -318,7 +318,10 @@ def test_configuration_rejects_competing_tool_authorities(settings, field, value
         validate_config(config)
 
 
-def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget():
+@pytest.mark.parametrize("credential_name", ["TOKEN", "GITHUB_TOKEN", "provider_token"])
+def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
+    credential_name,
+):
     pytest.importorskip("alphadiana.harness.pi.tool_session")
     from alphadiana.harness.pi.agent import PiAgent
 
@@ -328,7 +331,7 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget():
         "process_root": "/owned/first",
         "tool_session": {
             "max_calls": 1,
-            "server": {"env": {"TOKEN": "provider-before-rotation"}},
+            "server": {"env": {credential_name: "provider-before-rotation"}},
         },
     }
     identity = PiAgent.configuration_identity(settings)
@@ -338,7 +341,7 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget():
         "process_root": "/owned/second",
         "tool_session": {
             "max_calls": 1,
-            "server": {"env": {"TOKEN": "provider-after-rotation"}},
+            "server": {"env": {credential_name: "provider-after-rotation"}},
         },
     }
     assert PiAgent.configuration_identity(rotated) == identity

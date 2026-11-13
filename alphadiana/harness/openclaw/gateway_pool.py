@@ -261,28 +261,38 @@ class OpenClawGatewayPool:
     def _allocation_failed(self):
         self._allocation_error = True
 
+    def _allocation_stopped(self):
+        return (
+            self._allocation_error
+            or self._shutdown.is_set()
+            or (self.cancel_event is not None and self.cancel_event.is_set())
+        )
+
+    def _require_allocation(self):
+        if self._allocation_error:
+            raise RuntimeError(
+                "OpenClaw allocation stopped after an uncertain resource failure"
+            )
+        if self._allocation_stopped():
+            raise RuntimeError("OpenClaw allocation cancelled")
+
     def _create_session(self, backend):
         if self._allocation_slots is None:
             return backend.create_session()
         while True:
-            if self._allocation_error:
-                raise RuntimeError(
-                    "OpenClaw allocation stopped after an uncertain resource failure"
-                )
-            if self._shutdown.is_set() or (
-                self.cancel_event is not None and self.cancel_event.is_set()
-            ):
-                raise RuntimeError("OpenClaw allocation cancelled")
+            self._require_allocation()
             if self._allocation_slots.acquire(timeout=0.05):
                 break
         try:
-            if self._shutdown.is_set() or (
-                self.cancel_event is not None and self.cancel_event.is_set()
-            ):
-                raise RuntimeError("OpenClaw allocation cancelled")
-            session = backend.create_session()
+            self._require_allocation()
         except BaseException:
             self._allocation_slots.release()
+            raise
+        try:
+            session = backend.create_session()
+        except BaseException:
+            # The remote creation outcome is unknown. Retain its capacity and
+            # publish failure before any waiting allocator can proceed.
             self._allocation_failed()
             raise
         return _AllocatedSession(
@@ -943,7 +953,7 @@ class OpenClawGatewayPool:
         force: bool = False,
         require_fresh_need: bool = True,
     ) -> bool:
-        if self._deployer is None or self._shutdown.is_set():
+        if self._deployer is None or self._allocation_stopped():
             return False
         if not self._replacement_slots.acquire(blocking=False):
             logger.info(
@@ -956,7 +966,7 @@ class OpenClawGatewayPool:
         with self._replacement_lock:
             self._replacements_in_progress += 1
         try:
-            if self._shutdown.is_set():
+            if self._allocation_stopped():
                 return False
             if self._fresh and require_fresh_need and (not self._needs_replenishment()):
                 return True
@@ -1000,7 +1010,7 @@ class OpenClawGatewayPool:
         force: bool = True,
         require_fresh_need: bool = True,
     ) -> bool:
-        if self._deployer is None or self._shutdown.is_set():
+        if self._deployer is None or self._allocation_stopped():
             return False
 
         def _target() -> None:
@@ -1016,7 +1026,7 @@ class OpenClawGatewayPool:
         return True
 
     def _replenish(self, reason: str, task_id: str) -> int:
-        if not self._fresh or self._deployer is None or self._shutdown.is_set():
+        if not self._fresh or self._deployer is None or self._allocation_stopped():
             return 0
         snapshot = self._snapshot()
         in_progress = snapshot["in_progress"]
@@ -1111,8 +1121,10 @@ class OpenClawGatewayPool:
         if self._queue is None:
             raise RuntimeError("predeployed session queue is not configured")
         while True:
+            self._require_allocation()
             try:
                 session = self._queue.get(timeout=1.0)
+                self._require_allocation()
                 lease_probe_reason = self._probe_before_lease(session, task_id)
                 if lease_probe_reason:
                     self._discard_unhealthy(session, lease_probe_reason, task_id)
@@ -1124,6 +1136,7 @@ class OpenClawGatewayPool:
                             self._in_use_ids.add(sandbox_id)
                 return session
             except queue.Empty:
+                self._require_allocation()
                 if self._fresh:
                     self._replenish("predeployed_queue_wait", task_id)
                 if self._fresh and self._replacement_in_progress_count() > 0:
@@ -1138,10 +1151,6 @@ class OpenClawGatewayPool:
                         continue
                     raise RuntimeError(
                         "No live predeployed sandbox sessions remain; restart the run to create a fresh gateway pool"
-                    )
-                if self.cancel_event is not None and self.cancel_event.is_set():
-                    raise RuntimeError(
-                        f"Cancelled while waiting for predeployed sandbox for task {task_id}"
                     )
 
     def _needs_replenishment(self, *, replacement_in_progress_offset: int = 0) -> bool:

@@ -63,11 +63,14 @@ _AUTH_HEADER_RE = re.compile(
 )
 
 
-def _looks_sensitive_key(key: object) -> bool:
+def _looks_sensitive_key(key: object, *, environment: bool = False) -> bool:
     if not isinstance(key, str):
         return False
     normalized = key.lower().replace("-", "_")
-    return any(part in normalized for part in _SECRET_KEY_PARTS)
+    return any(part in normalized for part in _SECRET_KEY_PARTS) or (
+        (environment or key.isupper())
+        and (normalized == "token" or normalized.endswith("_token"))
+    )
 
 
 def _redact_text(value: str) -> str:
@@ -79,7 +82,11 @@ def _redact_for_persistence(
     value: Any, *, key: object | None = None, parent_key: object | None = None
 ) -> Any:
     """Return a copy safe for persisted result records and artifacts."""
-    if _looks_sensitive_key(key) or (
+    if _looks_sensitive_key(
+        key,
+        environment=isinstance(parent_key, str)
+        and parent_key.lower() in {"env", "environment", "extra_env", "env_vars"},
+    ) or (
         isinstance(key, str)
         and key.lower() == "token"
         and isinstance(parent_key, str)

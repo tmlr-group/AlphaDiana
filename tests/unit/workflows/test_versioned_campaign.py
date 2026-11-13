@@ -336,6 +336,79 @@ def test_interrupted_campaign_only_executes_unresolved_samples(
     assert len({(row["task_id"], row["sample_index"]) for row in records}) == 3
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_frozen_pi_campaign_resumes_after_github_token_rotation(
+    tmp_path, monkeypatch, partial
+):
+    import sys
+    from alphadiana.harness.pi.agent import PiAgent
+    from alphadiana.harness._native.configuration import validate_config
+
+    config = {
+        "image": "sha256:" + "a" * 64,
+        "model": "fixture-model",
+        "api_base": "http://127.0.0.1:1/v1",
+        "tool_session": {
+            "server": {
+                "command": sys.executable,
+                "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+            },
+            "tool_ids": ["echo"],
+            "max_calls": 1,
+        },
+    }
+    validate_config(config, harness="pi", check_candidate=False)
+    raw = manifest(tmp_path, tasks=3)
+    raw["defaults"]["max_concurrent"] = 1
+    raw["variants"] = [
+        {"agent": {"name": "pi", "version": "fixture-v1", "config": config}}
+    ]
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-credential-before")
+    plan = plan_campaign(raw)
+    frozen = tmp_path / "frozen.json"
+    plan.save(frozen)
+    cancel = threading.Event()
+    calls = []
+
+    def setup(self, values):
+        self.config = copy.deepcopy(values)
+
+    def solve(self, task, sandbox=None):
+        calls.append(task.task_id)
+        if partial and len(calls) == 1:
+            cancel.set()
+        return AgentResponse(answer="2")
+
+    monkeypatch.setattr(PiAgent, "setup", setup)
+    monkeypatch.setattr(PiAgent, "solve", solve)
+    monkeypatch.setattr(PiAgent, "teardown", lambda self: None)
+    first = plan.run(cancel_event=cancel)[0]
+    assert first.valid_scored == (1 if partial else 3)
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-credential-after")
+    resumed = CampaignPlan.load(frozen)
+    assert resumed.run()[0].valid_scored == 3
+    assert len(calls) == 3
+    assert "fixture-credential-before" not in frozen.read_text()
+    assert "fixture-credential-after" not in frozen.read_text()
+
+
+def test_credential_redaction_preserves_semantic_token_settings():
+    from alphadiana.results.store import _redact_for_persistence
+
+    public = _redact_for_persistence(
+        {
+            "env": {"GITHUB_TOKEN": "fixture-a", "provider_token": "fixture-b"},
+            "eos_token": "</s>",
+            "max_tokens": 200,
+        }
+    )
+    assert public == {
+        "env": {"GITHUB_TOKEN": "<redacted>", "provider_token": "<redacted>"},
+        "eos_token": "</s>",
+        "max_tokens": 200,
+    }
+
+
 def test_tampered_frozen_population_is_rejected(tmp_path):
     plan = plan_campaign(manifest(tmp_path))
     path = tmp_path / "frozen.json"
