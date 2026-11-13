@@ -114,3 +114,55 @@ def test_rescore_preserves_verified_external_usage(tmp_path):
     report=WorkflowMetrics().measure([again])
     assert report.tables["summary"][0]["total_output_tokens"] is None
     assert report.coverage[again.path.stem]["diagnostics"]
+
+
+@pytest.mark.parametrize("protected", ["audit", "continuous", "both"])
+def test_observation_and_continuous_guards_preserve_unscored_timeout(protected):
+    from alphadiana.results.status import (
+        is_legacy_timeout_zero_record,
+        normalize_legacy_timeout_zero_record,
+    )
+    row = {
+        "task_id": "timeout",
+        "score": None,
+        "correct": None,
+        "error": {"error_type": "timeout"},
+    }
+    assert is_legacy_timeout_zero_record(row)
+    if protected in {"audit", "both"}:
+        row["metadata"] = {"request_audit_status": "invalid"}
+    if protected in {"continuous", "both"}:
+        row["score_contract"] = {
+            "schema_version": 1,
+            "kind": "continuous",
+            "primary_metric": "recall_at_budget",
+        }
+    before = json.dumps(row, sort_keys=True)
+    assert not is_legacy_timeout_zero_record(row)
+    normalized = normalize_legacy_timeout_zero_record(row)
+    assert normalized["score"] is None and normalized["correct"] is None
+    assert json.dumps(row, sort_keys=True) == before
+
+
+@pytest.mark.parametrize("value", [0.0, 0.4, 1.0])
+def test_continuous_workflow_keeps_resource_cost_without_binary_zero(value, tmp_path):
+    from tests.unit.results.test_continuous_scores import CONTRACT
+    from alphadiana.analysis.workflow import WorkflowMetrics
+    row = record()
+    row.update(correct=None, score=value, score_metadata={
+        "score_contract": CONTRACT, "metrics": {"recall_at_budget": value}})
+    artifacts = source(tmp_path, [row])
+    artifacts.store.save_manifest({**artifacts.store.load_manifest(), "score_contract": CONTRACT})
+    report = WorkflowMetrics().measure([artifacts])
+    summary = report.tables["summary"][0]
+    assert summary["score_kind"] == "continuous"
+    assert summary["correct"] is summary["accuracy"] is summary["correct_per_sec"] is None
+    assert summary["output_tokens_per_correct"] is None
+    assert summary["total_input_tokens"] == summary["total_output_tokens"] == 10
+    window = report.tables["windows"][0]
+    assert window["coverage_complete"] is True
+    assert window["correct"] is window["correct_per_sec"] is None
+    costs = {row["outcome"]: row for row in report.tables["outcomes"]}
+    assert costs["scored"]["attempts"] == 1
+    assert costs["scored"]["total_output_tokens"] == 10
+    assert costs["incorrect"]["attempts"] == costs["unscored"]["attempts"] == 0

@@ -25,6 +25,9 @@ def test_new_harness_retry_and_resumption(tmp_path, monkeypatch, enabled, concur
         def setup(self, config):
             self.first = True
 
+        def execution_identity(self):
+            return {"fixture_version": "workflow-1"}
+
         def solve(self, task, sandbox=None):
             response = AgentResponse(
                 "1",
@@ -58,6 +61,7 @@ def test_new_harness_retry_and_resumption(tmp_path, monkeypatch, enabled, concur
         "scorer": ad.scorer.create("workflow_score"),
     }
     artifacts = runner.compute(**options)
+    assert artifacts.store.load_manifest()["agent_identity"] == {"fixture_version": "workflow-1"}
     records = artifacts.records(latest=False)
     assert len(records) == 3
     assert all(r["wall_time_sec"] == 99 for r in records)

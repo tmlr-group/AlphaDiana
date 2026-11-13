@@ -30,3 +30,28 @@ Ordinary OpenCode AIME retains 60292/4915 input/output tokens; Terminal OpenClaw
 No GPU/model/container experiment was launched for PR preparation. Real Bio inspection requirements, live OTLP ingestion/index recovery, search, large/multimodal payloads, full critical paths, the remaining robotics evidence and a second matched multi-agent task are not established here. This delivery does not close #152 or #151.
 
 Full saved-run acceptance history is in workflow-acceptance.md and adapter/resource semantics in workflow-observability.md. Earlier overhead/comparison results remain bound to their original snapshots and populations, not recast as a new experiment on this PR.
+
+## 2026-11-13 synchronization and continuous scoring
+
+Synchronized Diana main 5ab31ac6347898c60ad98290fc83910c0d0d7aca and Core main
+7d96ada7b8e71a1cf54040874c757cc3317071c8 into the PR branches, without merging
+either PR. Both timeout protections (invalid request audit and continuous score
+contract) and runner observation/scorer/agent identity initialization are retained.
+
+A constructed continuous result reproduced a compatibility defect: a measured
+score of 0.4 with no binary correctness was reported as accuracy 0 and zero correct
+results per second. Workflow reports now use the canonical score contract, expose
+score_kind, leave binary success/rate/cost-per-correct fields null for continuous
+runs and retain their real resource totals. Valid continuous attempts have a
+separate scored outcome rather than appearing unscored. This is deterministic
+contract validation, not real Bio acceptance.
+
+The updated 19-entry registry inventory explicitly lists direct_bio with native
+inspection acceptance pending. No harness, integration or scorer implementation
+was changed relative to these synchronized main baselines.
+
+A100 CPU checks passed: 563 Diana tests (including results/continuous-score suites),
+27 targeted Core GUI API/lifecycle tests, 64 full GUI tests over non-editable
+wheels, 40 frontend tests, build/lint and the retained AIME/Terminal browser checks.
+The original graph/usage and missing dependency/time evidence remain unchanged.
+All outputs stay on the server; no new provider or GPU work was performed.

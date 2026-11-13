@@ -6,9 +6,10 @@ Historical checkpoints below remain evidence for their named source revisions, n
 
 ## Scope and inventory
 
-Current fixed source: Diana `40bcee3f6aaeaaad42446616b51aab5de5a3c791` and Core
-`fec20a00578b830850b399fd4d66b6e24e13a709`. Inventory comes from
-`workflows.setup.components.load_builtin_agents`: 18 registered entries, not directory names.
+Current synchronization baseline: Diana `5ab31ac6347898c60ad98290fc83910c0d0d7aca` and Core
+`7d96ada7b8e71a1cf54040874c757cc3317071c8`. Inventory comes from
+`workflows.setup.components.load_builtin_agents`: 19 registered entries, not directory names.
+The earlier 18-entry migration remains historical evidence, not native coverage for the added Bio entry.
 The following 14 producer contracts originated in the historical `d4e91e45` inventory. No file under
 `alphadiana/harness/` is changed by this feature. Registration and capture do not
 start a model, container, benchmark, or training job.
@@ -38,6 +39,7 @@ Refactored registry additions:
 
 | Registry name | Evidence in this migration | Explicit limit |
 | --- | --- | --- |
+| `direct_bio` | Shared retained-response and observation contract; continuous scoring belongs to the canonical Bio scorer | Native Bio inspection acceptance in #152 remains pending; no Bio model/service run was performed |
 | `apollo` | Historical public integration result reopens: 39 input / 3 output tokens, correct answer 55 | Not a new registry-runner native evaluation; no complete internal timing |
 | `direct_vla` | Shared response/record/graph contract | No representative native result located; user confirms none exists |
 | `apollo_direct_vla` | Shared response/record/graph contract | No representative native result located; no VLA service started |
