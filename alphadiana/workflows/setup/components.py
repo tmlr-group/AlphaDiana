@@ -21,7 +21,7 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.evox_problems  # noqa: F401
     import alphadiana.benchmarks.hle_verified  # noqa: F401
     import alphadiana.benchmarks.prepared  # noqa: F401
-    import alphadiana.benchmarks.review_cases  # noqa: F401
+    import alphadiana.benchmarks.review_cases
     import alphadiana.benchmarks.math_optimization.benchmark  # noqa: F401
     import alphadiana.benchmarks.aime.benchmark  # noqa: F401
     import alphadiana.benchmarks.custom.benchmark  # noqa: F401
@@ -37,7 +37,7 @@ def load_builtin_benchmarks() -> None:
 
 
 def load_builtin_agents() -> None:
-    import alphadiana.harness.studio  # noqa: F401
+    import alphadiana.harness.studio
     import alphadiana.harness.direct_bio.agent  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
@@ -59,8 +59,8 @@ def load_builtin_agents() -> None:
 
 
 def load_builtin_agent_validators() -> None:
-    import alphadiana.harness.studio  # noqa: F401
     import alphadiana.harness.direct_bio.agent  # noqa: F401
+    import alphadiana.harness.studio
     """Load only adapters that expose config hooks without optional runtimes."""
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401

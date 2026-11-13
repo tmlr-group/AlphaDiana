@@ -401,6 +401,7 @@ class Runner:
         have stopped; recovery must resolve that separately.
         """
         from alphacore.storage import FileLease
+
         from alphadiana.results.paths import require_active_run
 
         self._require_open()
