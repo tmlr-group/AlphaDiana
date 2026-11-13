@@ -53,6 +53,15 @@ class ResearchService:
         export_interval=0,
         export_actor_provider=None,
     ):
+        for interval in (monitor_interval, export_interval):
+            if interval and (
+                type(interval) not in {int, float} or not 0 < interval <= 3600
+            ):
+                raise ValueError("polling interval must be in (0,3600] seconds")
+        if export_interval and export_actor_provider is None and not local_mode:
+            raise ValueError(
+                "authenticated export polling requires a fresh service-principal resolver"
+            )
         self.root = GovernanceWorkspace(results_dir).root
         self.workspace_id = workspace_id
         self.dashboard = dashboard
@@ -93,11 +102,6 @@ class ResearchService:
             )
 
         if export_interval:
-            if export_actor_provider is None and not local_mode:
-                self.close()
-                raise ValueError(
-                    "authenticated export polling requires a fresh service-principal resolver"
-                )
             self.export_scheduler = ExportScheduler(
                 self,
                 interval=export_interval,
