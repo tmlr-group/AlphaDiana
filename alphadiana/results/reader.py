@@ -27,7 +27,7 @@ def load_jsonl_records(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return records
 
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         line = line.strip()
         if not line:
             continue
