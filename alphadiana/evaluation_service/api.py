@@ -11,10 +11,17 @@ from pathlib import Path
 from alphadiana.evaluation_service import models
 from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
 from alphadiana.evaluation_service.data_loader import DataLoader
-from alphadiana.evaluation_service.job_manager import JobManager, UncertainDeploymentError
+from alphadiana.evaluation_service.job_manager import (
+    JobManager,
+    UncertainDeploymentError,
+)
 from alphadiana.evaluation_service.sandbox_manager import SandboxManager
 from alphadiana.evaluation_service.service import DashboardError, DashboardService
+from alphadiana.review import ReviewConflict, ReviewWorkspace
 
+from alphadiana.research.service import RESEARCH_API_VERSION, ResearchService
+
+REVIEW_API_VERSION = 1
 DASHBOARD_API_VERSION = 1
 
 
@@ -29,13 +36,18 @@ def default_dashboard_paths() -> tuple[Path, Path]:
 
 __all__ = [
     "DASHBOARD_API_VERSION",
-    "DashboardService",
+    "REVIEW_API_VERSION",
+    "RESEARCH_API_VERSION",
+    "ResearchService",
+    "AnalysisJobs",
     "DashboardError",
+    "DashboardService",
     "DataLoader",
     "JobManager",
-    "UncertainDeploymentError",
+    "ReviewConflict",
+    "ReviewWorkspace",
     "SandboxManager",
-    "AnalysisJobs",
-    "models",
+    "UncertainDeploymentError",
     "default_dashboard_paths",
+    "models",
 ]

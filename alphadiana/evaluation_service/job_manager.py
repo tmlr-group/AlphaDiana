@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import contextvars
 import hashlib
 import io
@@ -394,6 +396,32 @@ class JobManager:
                 self._job_logs[job_id] = io.StringIO(content)
             except Exception:
                 logger.debug("Failed to load log for %s", job_id, exc_info=True)
+
+    def backup_job_files(self, run_ids):
+        """Snapshot selected inactive job receipts under the owning manager lock.
+
+        The caller holds those runs' publication leases. Restoring these receipts
+        preserves the existing Runner attempt authority and never starts work.
+        """
+        with self._lock:
+            self._require_owner()
+            selected = [job for job in self._jobs.values() if job.run_id in run_ids]
+            if any(self._threads.get(job.job_id) and self._threads[job.job_id].is_alive() for job in selected):
+                raise ValueError("backup requires selected evaluation workers to be drained")
+            result = {".jobs.json": json.dumps([job.model_dump() for job in selected], ensure_ascii=False).encode()}
+            for job in selected:
+                if job.job_id in self._job_logs:
+                    text = self._job_logs[job.job_id].getvalue()
+                    if len(text) > 8 * 1024 * 1024:
+                        raise ValueError("selected job log exceeds the bounded backup profile")
+                    result[f".job_logs/{job.job_id}.log"] = text.encode()
+            return result
+
+    @contextmanager
+    def backup_job_snapshot(self, run_ids):
+        """Hold the owning job-state boundary through a coordinated backup."""
+        with self._lock:
+            yield self.backup_job_files(run_ids)
 
     def _persist_jobs(self) -> None:
         """Save all job statuses to disk. Must be called with self._lock held."""
