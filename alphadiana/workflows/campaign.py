@@ -25,10 +25,18 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _ENV_REF = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
-def _secret(key: str) -> bool:
+def _environment_field(key: str) -> bool:
+    return key.lower() in {"env", "environment", "extra_env", "env_vars"}
+
+
+def _secret(key: str, *, environment: bool = False) -> bool:
     from alphadiana.results.store import _looks_sensitive_key
 
-    return key.lower() == "token" or _looks_sensitive_key(key)
+    return (
+        key.lower() == "token"
+        or _looks_sensitive_key(key)
+        or ((environment or key.isupper()) and key.lower().endswith("_token"))
+    )
 
 
 def _name(value: object, label: str) -> str:
@@ -59,15 +67,17 @@ def _digest(value) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
-def _without_credentials(value):
+def _without_credentials(value, *, environment=False):
     if isinstance(value, dict):
         return {
-            key: item if key == SNAPSHOT_KEY else _without_credentials(item)
+            key: item
+            if key == SNAPSHOT_KEY
+            else _without_credentials(item, environment=_environment_field(key))
             for key, item in value.items()
-            if not _secret(key)
+            if not _secret(key, environment=environment)
         }
     if isinstance(value, list):
-        return [_without_credentials(item) for item in value]
+        return [_without_credentials(item, environment=environment) for item in value]
     return value
 
 
@@ -94,7 +104,7 @@ def configuration_digest(config: ExperimentConfig) -> str:
     return _digest(value)
 
 
-def _credential_references(value, *, resolve=False):
+def _credential_references(value, *, resolve=False, environment=False):
     """Keep credentials as references on disk and out of semantic hashes."""
     if isinstance(value, dict):
         result = {}
@@ -102,7 +112,7 @@ def _credential_references(value, *, resolve=False):
             if key == SNAPSHOT_KEY:
                 result[key] = item
                 continue
-            if _secret(key):
+            if _secret(key, environment=environment):
                 if item is None:
                     result[key] = None
                     continue
@@ -118,10 +128,15 @@ def _credential_references(value, *, resolve=False):
                 if resolve and _ENV_REF.fullmatch(result[key]):
                     result[key] = ""
             else:
-                result[key] = _credential_references(item, resolve=resolve)
+                result[key] = _credential_references(
+                    item, resolve=resolve, environment=_environment_field(key)
+                )
         return result
     if isinstance(value, list):
-        return [_credential_references(item, resolve=resolve) for item in value]
+        return [
+            _credential_references(item, resolve=resolve, environment=environment)
+            for item in value
+        ]
     return value
 
 
@@ -142,7 +157,7 @@ def _snapshot(config: ExperimentConfig, source: dict) -> str:
                 return "${OPENAI_API_KEY}"
         return declared if key in raw else ""
 
-    def restore(resolved, raw):
+    def restore(resolved, raw, *, environment=False):
         if isinstance(resolved, dict):
             raw = raw if isinstance(raw, dict) else {}
             return {
@@ -150,8 +165,10 @@ def _snapshot(config: ExperimentConfig, source: dict) -> str:
                 if key == SNAPSHOT_KEY
                 else (
                     credential_reference(key, item, raw)
-                    if _secret(key)
-                    else restore(item, raw.get(key))
+                    if _secret(key, environment=environment)
+                    else restore(
+                        item, raw.get(key), environment=_environment_field(key)
+                    )
                 )
                 for key, item in resolved.items()
             }
@@ -160,6 +177,7 @@ def _snapshot(config: ExperimentConfig, source: dict) -> str:
                 restore(
                     item,
                     raw[index] if isinstance(raw, list) and index < len(raw) else None,
+                    environment=environment,
                 )
                 for index, item in enumerate(resolved)
             ]

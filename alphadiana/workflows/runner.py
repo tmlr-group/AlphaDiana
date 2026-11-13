@@ -744,8 +744,11 @@ class Runner:
         # This is the CLI equivalent of the dashboard deploy-and-run flow:
         # create N sandboxes up front, start one gateway/bridge per sandbox, and let
         # the agent round-robin across the resulting gateway_pool.
+        gateway_options = {}
+        if self._attempt_capacity is not None:
+            gateway_options["allocation_capacity"] = self._attempt_capacity
         gateway_pool = OpenClawGatewayPool(
-            self.config, self.agent, self.cancel_event, len(work_items),
+            self.config, self.agent, self.cancel_event, len(work_items), **gateway_options,
         )
         effective_max_concurrent = gateway_pool.prepare(
             sandbox_configured=self.sandbox is not None,
