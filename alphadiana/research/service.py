@@ -20,7 +20,9 @@ from alphadiana.research.export_schedules import ExportSchedules
 from alphadiana.research.exports import ExportJobs
 from alphadiana.research.gates import GateWorkspace
 from alphadiana.research.governance import GovernanceWorkspace
+from alphadiana.research.indexing import ObservationIndex
 from alphadiana.research.inspection import WorkflowInspection
+from alphadiana.research.investigation import READ_OPERATIONS
 from alphadiana.research.monitoring import MonitoringWorkspace
 from alphadiana.research.publications import ExportPublications
 from alphadiana.research.scheduler import ExportScheduler, MonitorScheduler
@@ -85,6 +87,8 @@ class ResearchService:
             validate_connection=provider_grants.require_connection
             if provider_grants
             else None,
+            validate_actor=self._execution_principal,
+            assistant_query=self._assistant_query,
         )
 
         if monitor_interval:
@@ -117,10 +121,43 @@ class ResearchService:
         self.runtime.close()
         self.exports.close()
 
+    def _execution_principal(self, context):
+        from pathlib import Path
+
+        from alphacore.access import AccessStore
+
+        if context.get("profile") == "local" and self.local_mode:
+            return Principal.local(self.workspace_id)
+        if not self.identity_path or context.get("profile") != "authenticated":
+            raise AccessDenied("Background assistant credentials cannot be refreshed")
+        actor = Principal(
+            context["subject"],
+            context["label"],
+            context["workspace_id"],
+            context["role"],
+            frozenset(context["scopes"]),
+            context["credential_id"],
+        )
+        authority = AccessStore(Path(self.identity_path).parent)
+        actor = authority.refresh(actor)
+        if (
+            actor.workspace_id != self.workspace_id
+            or Path(authority.root_for(actor.workspace_id)).resolve() != self.root
+        ):
+            raise AccessDenied("Background assistant workspace binding changed")
+        actor.require("trial")
+        actor.require("read")
+        return actor
+
+    def _assistant_query(self, query, context):
+        actor = self._execution_principal(context)
+        return self.execute("assistant.evidence", {"queries": [query]}, actor=actor)[0]
+
     def _operations(self, actor, cancellation=None):
         mask = self._projection_policy()
         reviews = ReviewWorkspace(self.root, actor=actor, mask=mask)
         inspection = WorkflowInspection(self.root, mask=mask)
+        index = ObservationIndex(self.root, actor=actor, mask=mask)
         discussions = Discussions(
             self.root,
             actor=actor,
@@ -169,6 +206,11 @@ class ResearchService:
             "inspect": ("read", reviews.inspect),
             "workflow.graph": ("read", inspection.graph),
             "workflow.report": ("read", inspection.report),
+            "index.status": ("read", index.status),
+            "index.step": ("edit", index.step),
+            "index.query": ("read", index.query),
+            "index.views": ("read", index.views),
+            "index.view_save": ("edit", index.save_view),
             "list_rubrics": ("read", reviews.list_rubrics),
             "put_rubric": ("edit", reviews.put_rubric),
             "list_queues": ("read", reviews.list_queues),
@@ -202,6 +244,8 @@ class ResearchService:
             "calibration.save": ("manage", evaluators.save_calibration),
             "assistant.prepare": ("trial", assistant.prepare_assistant),
             "assistant.evidence": ("read", assistant.evidence),
+            "assistant.conversation": ("read", assistant.conversation),
+            "assistant.continue": ("trial", assistant.continue_conversation),
             "assistant.action_approve": ("edit", self._action_approval_schema),
             "assistant.action_preview": ("edit", assistant.preview_action),
             "studio.open": ("read", studio.open_generation),
@@ -402,6 +446,8 @@ class ResearchService:
                 for name, (scope, handler) in operations.items()
             ],
             "provider_execution": "explicit_budget_required",
+            "assistant_conversation": "canonical_execution_events",
+            "assistant_read_tools": sorted(READ_OPERATIONS),
             "gateway": "not_qualified",
             "sso": "external_provider_required",
             "python_execution": "requires_admitted_sandbox",

@@ -12,6 +12,20 @@ DRAFT_OPERATIONS = {
     "dashboard.save",
 }
 
+READ_OPERATIONS = frozenset(
+    {
+        "observe",
+        "inspect",
+        "workflow.report",
+        "metrics.query",
+        "experiment.compare",
+        "assets.history",
+        "dashboard.list",
+        "index.query",
+        "index.status",
+    }
+)
+
 
 def validate_draft(root, operation, arguments, *, actor=None, mask=None):
     from alphadiana.research.assets import AssetWorkspace
@@ -51,6 +65,7 @@ def validate_draft(root, operation, arguments, *, actor=None, mask=None):
 def investigate(root, queries, *, actor=None, mask=None):
     from alphadiana.research.assets import AssetWorkspace
     from alphadiana.research.experiments import ExperimentWorkspace
+    from alphadiana.research.indexing import ObservationIndex
     from alphadiana.research.inspection import WorkflowInspection
     from alphadiana.research.monitoring import MonitoringWorkspace
     from alphadiana.review.workspace import ReviewWorkspace
@@ -64,6 +79,7 @@ def investigate(root, queries, *, actor=None, mask=None):
     assets = AssetWorkspace(root, actor=actor, mask=mask)
     experiments = ExperimentWorkspace(root, actor=actor, mask=mask)
     inspection = WorkflowInspection(root, mask=mask or (lambda value: value))
+    index = ObservationIndex(root, actor=actor, mask=mask)
     handlers = {
         "observe": reviews.observe,
         "inspect": reviews.inspect,
@@ -72,6 +88,8 @@ def investigate(root, queries, *, actor=None, mask=None):
         "experiment.compare": experiments.comparison_gate,
         "assets.history": assets.asset_history,
         "dashboard.list": metrics.dashboards,
+        "index.query": index.query,
+        "index.status": index.status,
     }
     results, total_bytes = [], 0
     for query in queries:

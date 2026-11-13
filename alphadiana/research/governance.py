@@ -474,6 +474,8 @@ class GovernanceWorkspace(WorkspaceStore):
         }
 
     def retention_preview(self, *, run_ids):
+        from alphadiana.research.indexing import ObservationIndex
+
         if (
             not isinstance(run_ids, list)
             or not 1 <= len(run_ids) <= 50
@@ -483,6 +485,7 @@ class GovernanceWorkspace(WorkspaceStore):
         files = self._declared_files(run_ids)
         blockers, stale = [], []
         with self._read() as db:
+            derived_index = ObservationIndex.retention_objects(db, run_ids)
             for row in db.execute(
                 "SELECT o.kind,o.id,o.body FROM objects o JOIN "
                 "(SELECT kind,id,MAX(version) v FROM objects WHERE kind IN ('public_export','export_publication','export_schedule') GROUP BY kind,id) latest "
@@ -543,6 +546,7 @@ class GovernanceWorkspace(WorkspaceStore):
             "blockers": blockers,
             "frozen_input_policy": "materialized_inputs_retained",
             "automatic_deletion": False,
+            "derived_index": derived_index,
         }
         return {**preview, "sha256": contracts.digest(preview)}
 
@@ -584,6 +588,13 @@ class GovernanceWorkspace(WorkspaceStore):
                     return {**receipt, "state": "deleted", "frozen_inputs": "retained"}
 
             def action(db):
+                from alphadiana.research.indexing import ObservationIndex
+
+                derived = ObservationIndex.retention_objects(db, preview["run_ids"])
+                if derived != preview.get("derived_index", []):
+                    raise ReviewConflict(
+                        "Derived index changed; preview retention again"
+                    )
                 for run in preview["run_ids"]:
                     row = db.execute(
                         "SELECT MAX(version) FROM objects WHERE kind='tombstone' AND id=?",
@@ -595,6 +606,11 @@ class GovernanceWorkspace(WorkspaceStore):
                         run,
                         row[0] or 0,
                         {"state": "deleting", "preview_sha256": preview["sha256"]},
+                    )
+                for item in derived:
+                    db.execute(
+                        "DELETE FROM objects WHERE kind=? AND id=? AND version=?",
+                        (item["kind"], item["id"], item["version"]),
                     )
                 return {"run_ids": preview["run_ids"], "state": "deletion_admitted"}
 

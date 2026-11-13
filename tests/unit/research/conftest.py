@@ -65,6 +65,21 @@ def receiver():
             if "reply" in state:
                 chunks[0]["choices"][0]["delta"]["content"] = state["reply"]
                 chunks[1]["choices"][0]["delta"]["content"] = ""
+            if "responses" in state:
+                reply = state["responses"][len(state["calls"]) - 1]
+                chunks[0]["choices"][0]["delta"] = (
+                    {
+                        "tool_calls": [
+                            {"index": i, **call} for i, call in enumerate(reply)
+                        ]
+                    }
+                    if isinstance(reply, list)
+                    else {"content": reply}
+                )
+                chunks[1]["choices"][0]["delta"] = {}
+                chunks[2]["choices"][0]["finish_reason"] = (
+                    "tool_calls" if isinstance(reply, list) else "stop"
+                )
             if state.get("empty_usage_choice"):
                 chunks[-1]["choices"] = [
                     {"index": 0, "delta": {}, "finish_reason": None}
