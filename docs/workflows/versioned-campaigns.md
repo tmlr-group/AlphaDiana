@@ -137,3 +137,10 @@ are selected.
 Eager runtime capacity is divided among simultaneous variants before pools are
 created. Its aggregate stays within the campaign capacity. The shared attempt
 limiter also bounds actual solver attempts and their retry admissions.
+
+
+Credential environment names ending in `_TOKEN` retain references, including
+`GITHUB_TOKEN`. Ordinary tokenizer settings such as `eos_token` and `max_tokens`
+remain semantic inputs. OpenClaw's explicit active, standby and replacement
+allocations also obey the campaign capacity; uncertain resource cleanup stops
+new allocations in that pool.

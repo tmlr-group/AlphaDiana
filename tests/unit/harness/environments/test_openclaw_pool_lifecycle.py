@@ -157,3 +157,96 @@ def test_strict_partial_startup_closes_every_created_session(tmp_path, monkeypat
         runner.run()
     assert not solved
     assert len(sessions) == 4 and all(s.closed == 1 for s in sessions)
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+@pytest.mark.parametrize("requested", [1, 16])
+def test_campaign_capacity_bounds_predeploy_standby_and_replacements(
+    tmp_path, monkeypatch, reuse, requested
+):
+    import threading
+
+    runner, sessions, solved = configure_run(tmp_path, monkeypatch, reuse=reuse)
+    runner.config.agent_config.update(num_sandboxes=requested, standby_sandboxes=16)
+    runner.config.max_concurrent = 16
+    runner._attempt_capacity = 2
+    runner._attempt_limiter = threading.BoundedSemaphore(2)
+    backend = SandboxRegistry.get("rock")
+    create = backend.create_session
+    lock = threading.Lock()
+    state = {"live": 0, "peak": 0}
+
+    def allocate(self):
+        session = create(self)
+        with lock:
+            state["live"] += 1
+            state["peak"] = max(state["peak"], state["live"])
+        close = session.close
+
+        def close_after_drain():
+            threading.Event().wait(0.02)
+            close()
+            with lock:
+                state["live"] -= 1
+
+        session.close = close_after_drain
+        return session
+
+    monkeypatch.setattr(backend, "create_session", allocate)
+    try:
+        summary = runner.run()
+        assert summary.valid_scored == 3
+        assert len(solved) == 3
+        assert state["peak"] <= 2
+        assert state["live"] == 0
+        assert all(session.closed == 1 for session in sessions)
+        assert runner.config.agent_config["num_sandboxes"] == requested
+        assert runner.config.agent_config["standby_sandboxes"] == 16
+        assert runner.config.max_concurrent == 16
+    finally:
+        runner.teardown()
+
+
+def test_uncertain_close_stops_new_campaign_gateway_allocations(tmp_path):
+    from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
+
+    created = []
+
+    def close():
+        raise RuntimeError("cleanup outcome unknown")
+
+    backend = SimpleNamespace(
+        create_session=lambda: created.append(1) or SimpleNamespace(close=close)
+    )
+    pool = OpenClawGatewayPool(
+        SimpleNamespace(agent_config={}), object(), None, 2, allocation_capacity=1
+    )
+    session = pool._create_session(backend)
+    with pytest.raises(RuntimeError, match="cleanup outcome unknown"):
+        session.close()
+    with pytest.raises(RuntimeError, match="uncertain resource failure"):
+        pool._create_session(backend)
+    assert created == [1]
+
+
+def test_campaign_gateway_allocation_wait_observes_cancel():
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
+
+    cancel = threading.Event()
+    created = []
+    backend = SimpleNamespace(
+        create_session=lambda: created.append(1) or SimpleNamespace(close=lambda: None)
+    )
+    pool = OpenClawGatewayPool(
+        SimpleNamespace(agent_config={}), object(), cancel, 2, allocation_capacity=1
+    )
+    first = pool._create_session(backend)
+    with ThreadPoolExecutor(max_workers=1) as workers:
+        waiting = workers.submit(pool._create_session, backend)
+        cancel.set()
+        with pytest.raises(RuntimeError, match="cancelled"):
+            waiting.result(timeout=2)
+    first.close()
+    assert created == [1]

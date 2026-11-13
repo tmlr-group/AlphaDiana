@@ -164,6 +164,32 @@ def _save_cached_openclaw_profile(cache_key: str, memory: str, cpus: float) -> N
         logger.debug("Failed to save OpenClaw startup profile cache", exc_info=True)
 
 
+class _AllocatedSession:
+    """Release capacity only after the owned session confirms close."""
+
+    def __init__(self, session, slots, close_failed):
+        self._session = session
+        self._slots = slots
+        self._close_failed = close_failed
+        self._close_lock = threading.Lock()
+        self._closed = False
+
+    def __getattr__(self, name):
+        return getattr(self._session, name)
+
+    def close(self):
+        with self._close_lock:
+            if self._closed:
+                return
+            try:
+                self._session.close()
+            except BaseException:
+                self._close_failed()
+                raise
+            self._closed = True
+            self._slots.release()
+
+
 class OpenClawGatewayPool:
     """Own gateway resources for one Runner invocation."""
 
@@ -173,7 +199,20 @@ class OpenClawGatewayPool:
         agent: Agent,
         cancel_event: threading.Event | None,
         work_item_count: int,
+        *,
+        allocation_capacity: int | None = None,
     ) -> None:
+        if allocation_capacity is not None and (
+            type(allocation_capacity) is not int or allocation_capacity < 1
+        ):
+            raise ValueError("allocation_capacity must be positive")
+        self._allocation_capacity = allocation_capacity
+        self._allocation_slots = (
+            threading.BoundedSemaphore(allocation_capacity)
+            if allocation_capacity is not None
+            else None
+        )
+        self._allocation_error = False
         self.config = config
         self.agent = agent
         self.cancel_event = cancel_event
@@ -218,6 +257,37 @@ class OpenClawGatewayPool:
         )
         self._fresh = False
 
+    def _allocation_failed(self):
+        self._allocation_error = True
+
+    def _create_session(self, backend):
+        if self._allocation_slots is None:
+            return backend.create_session()
+        while True:
+            if self._allocation_error:
+                raise RuntimeError(
+                    "OpenClaw allocation stopped after an uncertain resource failure"
+                )
+            if self._shutdown.is_set() or (
+                self.cancel_event is not None and self.cancel_event.is_set()
+            ):
+                raise RuntimeError("OpenClaw allocation cancelled")
+            if self._allocation_slots.acquire(timeout=0.05):
+                break
+        try:
+            if self._shutdown.is_set() or (
+                self.cancel_event is not None and self.cancel_event.is_set()
+            ):
+                raise RuntimeError("OpenClaw allocation cancelled")
+            session = backend.create_session()
+        except BaseException:
+            self._allocation_slots.release()
+            self._allocation_failed()
+            raise
+        return _AllocatedSession(
+            session, self._allocation_slots, self._allocation_failed
+        )
+
     def prepare(
         self,
         *,
@@ -235,9 +305,17 @@ class OpenClawGatewayPool:
                 else 1
             )
             self._active_target = max(1, explicit_num or auto_num)
+            if self._allocation_capacity is not None:
+                self._active_target = min(
+                    self._active_target, self._allocation_capacity
+                )
             self._fresh = not self._reuse
             self._target_size = self._active_target
             if self._fresh:
+                if self._allocation_capacity is not None:
+                    self._standby = min(
+                        self._standby, self._allocation_capacity - self._active_target
+                    )
                 self._target_size += self._standby
             explicit_replenish_concurrency = self.config.agent_config.get(
                 "predeploy_replenish_concurrency"
@@ -250,6 +328,10 @@ class OpenClawGatewayPool:
             else:
                 self._replenish_concurrency = max(
                     1, int(explicit_replenish_concurrency or 1)
+                )
+            if self._allocation_capacity is not None:
+                self._replenish_concurrency = min(
+                    self._replenish_concurrency, self._allocation_capacity
                 )
             self._replacement_slots = threading.BoundedSemaphore(
                 self._replenish_concurrency
@@ -368,7 +450,7 @@ class OpenClawGatewayPool:
                                         self._startup_profile[1],
                                     )
                                 sandbox_backend.setup(sandbox_config)
-                                session = sandbox_backend.create_session()
+                                session = self._create_session(sandbox_backend)
                                 runtime_config = self.config.agent_config
                                 start_logprob_proxy = getattr(
                                     self.agent, "start_logprob_proxy_for_gateway", None
@@ -510,7 +592,8 @@ class OpenClawGatewayPool:
                             effective_max_concurrent,
                             effective_capacity,
                         )
-                        self.config.max_concurrent = effective_capacity
+                        if self._allocation_capacity is None:
+                            self.config.max_concurrent = effective_capacity
                         effective_max_concurrent = effective_capacity
                     self.config.agent_config["gateway_pool"] = gateway_pool
                     if self.config.agent_name == "openclaw":
@@ -561,6 +644,10 @@ class OpenClawGatewayPool:
                             session.close()
                         except Exception:
                             pass
+                    if self._allocation_error:
+                        raise RuntimeError(
+                            "OpenClaw campaign allocation failed; refusing unbounded fallback"
+                        ) from exc
                     if self.config.strict_isolation:
                         raise RuntimeError(
                             f"strict_isolation=true: failed to predeploy {self._target_size} {self.config.agent_name} sandbox(es): {exc}"

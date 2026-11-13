@@ -736,3 +736,15 @@ def test_campaign_bounds_aggregate_sandbox_allocation(tmp_path, harnesses, monke
     raw["max_concurrent_attempts"] = 4
     assert all(summary.valid_scored == 4 for summary in plan_campaign(raw).run())
     assert state["peak"] <= 4 and state["active"] == 0
+
+
+def test_semantic_token_settings_remain_frozen_inputs(tmp_path):
+    raw = manifest(tmp_path)
+    raw["variants"][0]["agent"]["config"]["eos_token"] = "END"
+    before = plan_campaign(raw)
+    assert before.runs[0].configuration().agent_config["eos_token"] == "END"
+    raw["variants"][0]["agent"]["config"]["eos_token"] = "STOP"
+    assert (
+        plan_campaign(raw).runs[0].configuration_digest
+        != before.runs[0].configuration_digest
+    )
