@@ -139,5 +139,10 @@ def test_native_delivery_retry(
     )
     if expected_calls == 2:
         assert "final visible answer" in json.dumps(requests[1]["messages"])
+        assert any(
+            message.get("role") == "user"
+            and "analysis only" in json.dumps(message.get("content"))
+            for message in requests[1]["messages"]
+        )
         assert result["response_json"]["final_response_delivery"] == {"retries": 1}
     assert not list((tmp_path / ".pi" / "agent").glob("final-response-*.json"))

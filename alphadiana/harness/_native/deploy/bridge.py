@@ -401,10 +401,16 @@ export default function(pi) {{
         deliveryRetries < {final_response_retries}) {{
       deliveryRetries += 1;
       writeFileSync({json.dumps(str(delivery_file))}, JSON.stringify({{retries: deliveryRetries}}));
+      // Pi omits reasoning-only assistant messages from OpenAI requests. Carry
+      // these public working notes as context, never as a submitted answer.
+      const notes = content.filter(block => block.type === 'thinking')
+        .map(block => block.thinking ?? '').join(' ');
       pi.sendUserMessage('Your previous turn ended without a final visible answer. ' +
         'Deliver the final answer in the format required by the task now, ' +
         'not more analysis or plans. ' +
-        'Reasoning text and files alone are not final delivery.', {{deliverAs: 'followUp'}});
+        'Reasoning text and files alone are not final delivery. ' +
+        'Continue from these previous public working notes rather than restarting: ' +
+        JSON.stringify(notes), {{deliverAs: 'followUp'}});
     }}
     if (turns >= maxTurns && event.message?.stopReason === 'toolUse') {{
       writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{

@@ -48,7 +48,10 @@ integers from zero through two are supported. Only a normally stopped assistant
 turn containing neither nonempty final text nor tool calls queues a corrective
 user follow-up. It consumes the existing turn budget, never increases it, and
 does not run after errors, aborted/truncated responses or the final allowed turn.
-Reasoning is never converted into a final answer. If delivery remains empty,
+Reasoning is never converted into a final answer. The follow-up carries the
+previous public working notes as context because Pi's
+OpenAI converter otherwise omits reasoning-only assistant messages. These notes
+are not treated as a submitted answer. If delivery remains empty,
 the normal protocol rejection still applies. Enabled native training capture
 and non-Pi harnesses cannot enable this recovery. The used retry count is
 recorded in `response_json.final_response_delivery`.
