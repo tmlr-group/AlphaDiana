@@ -143,6 +143,12 @@ Per-task results land under `results/<run_id>/`:
 - the official evaluator output (`report.json`, `run_instance.log`,
   `test_output.txt`) is attached as task artifacts.
 
+Empty patches and patches explicitly rejected by the official harness score zero.
+An interrupted evaluation or an official report with no test verdict leaves
+`score` and `correct` null. The record retains the evaluator marker under
+`score_metadata.status_marker` when one is available. Check `score_status` and
+measurement coverage before comparing solve rates.
+
 A smoke run is healthy when `results/<run_id>/tasks/<task_id>.json` exists and
 the relevant sample row (`data[0]` for a single-sample run) has no `error` and a
 `dashboard` letter of `O` or `X` (not `-`).
