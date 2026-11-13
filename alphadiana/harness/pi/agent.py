@@ -29,6 +29,20 @@ class PiAgent(NativePodmanAgent):
             if _looks_sensitive_key(name, environment=environment_credentials)
             or name.lower() == "token"
         )
+        if environment_credentials and env:
+            tool = settings["tool_session"]
+            settings["tool_session"] = {
+                **tool,
+                "server": {
+                    **tool["server"],
+                    "env": {
+                        name: "<redacted>"
+                        if _looks_sensitive_key(name, environment=True)
+                        else value
+                        for name, value in env.items()
+                    },
+                },
+            }
         public = redact_payload(settings, credentials=credentials)
         return (
             "sha256:"
