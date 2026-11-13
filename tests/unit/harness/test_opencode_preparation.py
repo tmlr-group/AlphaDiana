@@ -169,3 +169,66 @@ def test_matching_preinstalled_version_never_runs_installer():
     ).ensure(execute)
     assert receipt["actual_version"] == "1.3.3" and not receipt["installed"]
     assert len(calls) == 1
+
+
+def test_runner_checks_resume_identity_before_replacing_manifest(tmp_path, monkeypatch):
+    from alphadiana.harness.base import Agent, AgentResponse
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.runner import Runner
+    from alphadiana.workflows.setup.components import (
+        AgentRegistry,
+        register_builtin_components,
+    )
+
+    register_builtin_components()
+    seen = []
+
+    class Subject(Agent):
+        def setup(self, config):
+            self.version = config["software_version"]
+
+        def execution_identity(self):
+            return {"version": self.version}
+
+        def validate_resume(self, manifest, *, has_results):
+            seen.append(has_results)
+            if (
+                has_results
+                and manifest.get("agent_identity") != self.execution_identity()
+            ):
+                raise ValueError("runtime identity changed")
+
+        def solve(self, task, sandbox=None):
+            return AgentResponse(answer="2")
+
+    monkeypatch.setitem(AgentRegistry._registry, "resume_fixture", Subject)
+    config = ExperimentConfig(
+        agent_name="resume_fixture",
+        agent_version="deployment",
+        agent_config={"software_version": "1.3.2"},
+        benchmark_name="custom",
+        benchmark_config={
+            "problems": [{"id": "one", "problem": "1+1?", "answer": "2"}]
+        },
+        scorer_name="numeric",
+        run_id="resume",
+        output_dir=str(tmp_path),
+        task_retries=0,
+    )
+
+    def execute():
+        runner = Runner(config)
+        try:
+            runner.setup()
+            return runner.run()
+        finally:
+            runner.teardown()
+
+    assert execute().valid_scored == 1
+    before = (tmp_path / "resume.jsonl").read_bytes()
+    assert execute().valid_scored == 1
+    config.agent_config["software_version"] = "1.3.3"
+    with pytest.raises(ValueError, match="runtime identity changed"):
+        execute()
+    assert seen == [False, True, True]
+    assert (tmp_path / "resume.jsonl").read_bytes() == before
