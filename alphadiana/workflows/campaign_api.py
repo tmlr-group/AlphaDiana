@@ -5,7 +5,7 @@ from pathlib import Path
 from collections.abc import Sequence
 
 from .rollout_campaign import (
-    DEFAULT_MANIFEST_PATH, ConcreteRun,
+    DEFAULT_MANIFEST_PATH, ConcreteRun, _require_unique_run_ids,
     collect_preflight_failures as collect_preflight_failures,
     expand_campaign, filter_runs,
     preflight_campaign as preflight_campaign,
@@ -67,11 +67,9 @@ def materialize_runs(
         return []
     from alphadiana.results.paths import relative_result_path
 
-    ids = [run.run_id for run in runs]
-    if len(ids) != len(set(ids)):
-        raise ValueError("Duplicate campaign script destinations")
-    for run_id in ids:
-        relative_result_path(run_id, label="Campaign run ID")
+    _require_unique_run_ids(runs)
+    for run in runs:
+        relative_result_path(run.run_id, label="Campaign run ID")
     output_dir = output_dir or Path("generated") / "rollout_campaigns" / runs[0].campaign_id
     output_dir.mkdir(parents=True, exist_ok=True)
     created = []

@@ -118,6 +118,17 @@ def test_endpoint_dependency_failure_is_owned_by_transport(monkeypatch):
         capture_endpoint.TokenCaptureEndpoint(capture_endpoint.Backend("http://unused"), object(), 1)
 
 
+def test_unstarted_capture_endpoint_releases_listener_and_transport():
+    endpoint = capture_endpoint.TokenCaptureEndpoint(
+        capture_endpoint.Backend("http://unused"), object(), 1
+    )
+    server = endpoint.server
+    endpoint.close()
+    endpoint.close()
+    assert server.socket.fileno() == -1
+    assert endpoint.client.is_closed
+
+
 def test_existing_native_consumers_select_the_canonical_capture_owner():
     from alphadiana.harness.deepseek_harness.training import DeepSeekCapture
 
