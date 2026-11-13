@@ -586,9 +586,8 @@ class TaskToolSession:
         if self._closing:
             return
         self._closing = True
-        if self._http is not None:
+        if self._http_thread is not None and self._http_thread.is_alive():
             self._http.shutdown()
-        if self._http_thread is not None:
             self._http_thread.join(timeout=5)
         if (
             self._loop is not None
@@ -612,7 +611,7 @@ class TaskToolSession:
                         future.cancel()
                         self._failure = "mcp_health_check_failed"
                 self._loop.call_soon_threadsafe(self._stop.set)
-        if self._worker is not None:
+        if self._worker is not None and self._worker.is_alive():
             self._worker.join(timeout=self.config.get("startup_timeout_s", 15) + 8)
             if self._worker.is_alive():
                 self._failure = self._failure or "mcp_shutdown_failed"
