@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import logging
@@ -545,6 +546,33 @@ class Runner:
         )
         logger.info("Setup complete for run %s", self.config.run_id)
 
+    def _task_contract(self):
+        from alphadiana.results.store import _redact_for_persistence
+
+        def retained(name, config):
+            projected = _redact_for_persistence(config)
+            try:
+                encoded = json.dumps(projected, allow_nan=False, sort_keys=True)
+                if json.loads(encoded) != projected:
+                    raise ValueError("configuration does not round-trip as JSON")
+            except (TypeError, ValueError):
+                return {"name": name, "config": {}, "configuration_state": "unavailable"}
+            return {
+                "name": name,
+                "config": projected,
+                "configuration_state": "complete" if projected == config else "redacted",
+            }
+
+        return {
+            "schema": "diana.task-contract.v1",
+            "benchmark": retained(self.config.benchmark_name, self.config.benchmark_config),
+            "scorer": retained(self.config.scorer_name, self.config.scorer_config),
+            "environment": {
+                **retained(self.config.sandbox_name, self.config.sandbox_config),
+                "restart_mode": "fresh_task_only",
+            },
+        }
+
     def run(self) -> RunSummary:
         """Execute the full evaluation loop and return a summary report."""
         self._require_open()
@@ -605,6 +633,7 @@ class Runner:
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
             },
+            "task_contract": self._task_contract(),
         })
 
         # Expand tasks into (task, sample_index) work items.

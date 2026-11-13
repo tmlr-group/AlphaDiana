@@ -7,7 +7,7 @@ from contextlib import closing
 import pytest
 from alphacore.access import ROLE_SCOPES, AccessDenied, Principal
 
-from alphadiana.research import inspection
+from alphadiana.research import evidence as scoped_evidence
 from alphadiana.research.service import ResearchService
 from alphadiana.review.contracts import digest
 from alphadiana.review.evidence import ReviewConflict
@@ -122,14 +122,14 @@ def test_host_and_cross_run_artifacts_are_never_read(tmp_path, monkeypatch, kind
         records[0]["artifact_origin"] = str(tmp_path)
         path.write_text("".join(json.dumps(r) + "\n" for r in records))
         refs[0]["sha256"] = digest(records[0])
-    real_read = inspection.read_bytes
+    real_read = scoped_evidence.read_bytes
     reads = []
 
     def checked_read(root, name, **kwargs):
         reads.append((root, name))
         return real_read(root, name, **kwargs)
 
-    monkeypatch.setattr(inspection, "read_bytes", checked_read)
+    monkeypatch.setattr(scoped_evidence, "read_bytes", checked_read)
     with closing(ResearchService(root)) as service:
         graph = service.execute("workflow.graph", {"source": refs[0]})
     assert "HOST-PRIVATE" not in json.dumps(graph)
@@ -147,14 +147,14 @@ def test_artifact_change_during_read_requires_reload(tmp_path, monkeypatch):
     path = tmp_path / "saved/artifacts/trace.json"
     path.parent.mkdir(parents=True)
     path.write_text('{"schema_version":1}')
-    original = inspection._WorkspaceArtifacts.information_flow
+    original = scoped_evidence._WorkspaceArtifacts.information_flow
 
     def mutate(self, record):
         result = original(self, record)
         path.write_text('{"schema_version":2}')
         return result
 
-    monkeypatch.setattr(inspection._WorkspaceArtifacts, "information_flow", mutate)
+    monkeypatch.setattr(scoped_evidence._WorkspaceArtifacts, "information_flow", mutate)
     with (
         closing(ResearchService(tmp_path)) as service,
         pytest.raises(ReviewConflict, match="changed"),
@@ -191,7 +191,7 @@ def test_evidence_has_a_cumulative_read_budget(tmp_path, monkeypatch):
     path = tmp_path / "saved/artifacts/trace.json"
     path.parent.mkdir(parents=True)
     path.write_text('{"schema_version":1,"extra":"' + "x" * 50 + '"}')
-    monkeypatch.setattr(inspection, "SOURCE_LIMIT", 16)
+    monkeypatch.setattr(scoped_evidence, "SOURCE_LIMIT", 16)
     with closing(ResearchService(tmp_path)) as service:
         graph = service.execute("workflow.graph", {"source": refs[0]})
     assert any(

@@ -20,6 +20,20 @@ class ReviewCasesBenchmark(Benchmark):
             frozen = ReviewWorkspace(config.benchmark_config["results_dir"]).frozen(
                 config.benchmark_config["freeze_id"], scoring=True
             )
+            for case in frozen["cases"]:
+                environment = (case.get("task_origin") or {}).get("environment")
+                if environment and environment["name"] is not None:
+                    if environment["configuration_state"] != "complete":
+                        return [
+                            "Frozen task environment requires admitted configuration before execution"
+                        ]
+                    if (
+                        config.sandbox_name != environment["name"]
+                        or config.sandbox_config != environment["config"]
+                    ):
+                        return [
+                            "review_cases must use the exact frozen task environment"
+                        ]
             if any(
                 case["scorer_config"] != config.scorer_config
                 for case in frozen["cases"]

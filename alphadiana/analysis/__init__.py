@@ -3,6 +3,7 @@
 from importlib import import_module
 
 _EXPORTS = {
+    "DeliveredObservations": "alphadiana.analysis.delivered",
     "RunBundle": "alphadiana.results.reader",
     "load_jsonl_records": "alphadiana.results.reader",
     "load_run_bundle": "alphadiana.results.reader",

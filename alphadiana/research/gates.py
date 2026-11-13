@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from datetime import datetime, timezone
 
 from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.results.artifacts import Artifacts
@@ -13,6 +14,66 @@ from alphadiana.review.evidence import rows
 
 
 class GateWorkspace(ExperimentWorkspace):
+    def decisions(self):
+        return self.objects("gate_decision")
+
+    def record_gate(
+        self, *, policy, baseline, candidate, approved_baseline=None, request_id
+    ):
+        payload = {
+            "operation": "record_gate",
+            "policy": policy,
+            "baseline": baseline,
+            "candidate": candidate,
+            "approved_baseline": approved_baseline,
+        }
+        retained = self.retained_receipt(request_id, payload)
+        if retained is not None:
+            return retained
+        before = {run: rows(self.root, run)[0] for run in (baseline, candidate)}
+        manifests = {
+            run: Artifacts(self.root / f"{run}.jsonl").manifest() for run in before
+        }
+        decision = self.evaluate_gate(
+            policy=policy,
+            baseline=baseline,
+            candidate=candidate,
+            approved_baseline=approved_baseline,
+        )
+        if any(rows(self.root, run)[0] != content for run, content in before.items()):
+            raise ValueError("Gate sources changed before recording")
+        if any(
+            Artifacts(self.root / f"{run}.jsonl").manifest() != manifest
+            for run, manifest in manifests.items()
+        ):
+            raise ValueError("Gate manifests changed before recording")
+        content = {
+            "decision": decision,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "source_watermarks": {
+                run: {
+                    "result_sha256": hashlib.sha256(raw).hexdigest(),
+                    "manifest_sha256": contracts.digest(manifests[run]),
+                }
+                for run, raw in before.items()
+            },
+        }
+        identity = contracts.digest(
+            {"decision": decision, "sources": content["source_watermarks"]}
+        )
+
+        def action(db):
+            existing = db.execute(
+                "SELECT 1 FROM objects WHERE kind='gate_decision' AND id=?", (identity,)
+            ).fetchone()
+            return (
+                self._object(db, "gate_decision", identity)
+                if existing
+                else self._save_object(db, "gate_decision", identity, 0, content)
+            )
+
+        return self._write(request_id, payload, action)
+
     def policies(self):
         return self.objects("gate_policy")
 

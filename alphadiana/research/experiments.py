@@ -41,9 +41,11 @@ class ExperimentWorkspace(StudioWorkspace):
         limits,
         assignment="paired",
         seed=None,
+        problem_variable="problem",
         request_id,
     ):
         contracts.text(name, "experiment name")
+        contracts.text(problem_variable, "problem variable")
         if assignment not in {"paired", "seeded"} or (
             assignment == "seeded" and not isinstance(seed, str)
         ):
@@ -56,7 +58,11 @@ class ExperimentWorkspace(StudioWorkspace):
         cases = frozen["cases"]
         calls = len(cases) * (len(variants) if assignment == "paired" else 1)
         budget(limits, calls=calls)
-        if any(case["attachments"] for case in cases):
+        if any(
+            case["attachments"]
+            or ((case.get("task_origin") or {}).get("environment") or {}).get("name")
+            for case in cases
+        ):
             raise ValueError(
                 "Studio text consumer cannot admit media or environment inputs"
             )
@@ -89,13 +95,19 @@ class ExperimentWorkspace(StudioWorkspace):
                     **variant,
                     "variables": {
                         **variant.get("variables", {}),
-                        "problem": case["problem"],
+                        problem_variable: case["problem"],
                     },
                 }
                 # The same Studio admission freezes the entire dependency tree.
                 selected = self._prepare_variant(public_variant, limits)
                 manifests[case["id"]] = selected["manifest"]
-            by_variant.append({"name": variant.get("name"), "manifests": manifests})
+            by_variant.append(
+                {
+                    "name": variant.get("name"),
+                    "manifests": manifests,
+                    "selection": selected.get("selection") if manifests else None,
+                }
+            )
         if len({v["name"] for v in by_variant}) != len(variants):
             raise ValueError("variant names must be unique")
         # Complete scorer configuration stays server-side.
@@ -166,6 +178,7 @@ class ExperimentWorkspace(StudioWorkspace):
                         "job_id": None,
                         "task_count": len(variant["manifests"]),
                         "manifest_sha256": contracts.digest(variant["manifests"]),
+                        "trial_selection": variant["selection"],
                     }
                 )
             body = {
@@ -174,6 +187,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "limits": limits,
                 "assignment": assignment,
                 "seed": seed,
+                "problem_variable": problem_variable,
                 "assignments": assignments,
                 "runs": runs,
                 "requests": requests,
@@ -191,6 +205,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "limits": limits,
                 "assignment": assignment,
                 "seed": seed,
+                "problem_variable": problem_variable,
             },
             action,
         )
@@ -332,6 +347,26 @@ class ExperimentWorkspace(StudioWorkspace):
         if any(manifests[0].get(k) != manifests[1].get(k) for k in fields):
             raise ValueError(
                 "comparison requires compatible benchmark/scorer contracts"
+            )
+        task_contracts = [manifest.get("task_contract") or {} for manifest in manifests]
+        if any(
+            task_contracts[0].get(key) != task_contracts[1].get(key)
+            for key in ("scorer", "environment")
+        ):
+            raise ValueError(
+                "comparison requires compatible saved scorer/environment bindings"
+            )
+        if any(
+            component.get("name") is not None
+            and component.get("configuration_state") != "complete"
+            for contract in task_contracts
+            for component in [
+                contract.get("scorer") or {},
+                contract.get("environment") or {},
+            ]
+        ):
+            raise ValueError(
+                "comparison requires complete saved scorer/environment bindings"
             )
         if manifests[0].get("benchmark_name") == "review_cases":
             freezes = [

@@ -331,6 +331,24 @@ class AssetWorkspace(WorkspaceStore):
     def resolve_assets(
         self, *, prompt, variables, skills=None, config=None, consumer="studio_llm"
     ):
+        return self._resolve_assets(
+            prompt=prompt,
+            variables=variables,
+            skills=skills,
+            config=config,
+            consumer=consumer,
+        )
+
+    def _resolve_assets(
+        self,
+        *,
+        prompt,
+        variables,
+        skills=None,
+        config=None,
+        consumer="studio_llm",
+        frozen=None,
+    ):
         _selector(prompt)
         if (
             consumer != "studio_llm"
@@ -341,13 +359,38 @@ class AssetWorkspace(WorkspaceStore):
         if set(config or {}) - _PROMPT_CONFIG:
             raise ValueError("unsupported consumer configuration")
         lineage, active, merged_config = {}, set(), {}
+        bindings = []
         supplied_variables = set()
         with self._read() as db:
             db.execute("BEGIN")
 
             def selected(kind, ref):
                 _selector(ref)
-                if "version" in ref:
+                if frozen is not None:
+                    matches = [
+                        b
+                        for b in frozen["bindings"]
+                        if b["kind"] == kind and b["selector"] == ref
+                    ]
+                    if len(matches) != 1:
+                        raise ValueError(
+                            "Selected trial does not retain this asset binding"
+                        )
+                    identity = matches[0]["resolved"]
+                    candidates = [
+                        r
+                        for r in frozen["lineage"]
+                        if r["id"] == identity["id"]
+                        and r["version"] == identity["version"]
+                        and r["sha256"] == identity["sha256"]
+                    ]
+                    if len(candidates) != 1:
+                        raise ValueError("Selected trial asset lineage is ambiguous")
+                    resolved = candidates[0]
+                    if contracts.digest(resolved["content"]) != resolved["sha256"]:
+                        raise ValueError("Selected trial asset content changed")
+                    version = resolved["version"]
+                elif "version" in ref:
                     version = ref["version"]
                 else:
                     label = db.execute(
@@ -357,7 +400,15 @@ class AssetWorkspace(WorkspaceStore):
                     if label is None:
                         raise FileNotFoundError("required asset label is unavailable")
                     version = label["version"]
-                resolved = self._object(db, kind, ref["id"], version)
+                if frozen is None:
+                    resolved = self._object(db, kind, ref["id"], version)
+                binding = {
+                    "kind": kind,
+                    "selector": ref,
+                    "resolved": {k: resolved[k] for k in ("id", "version", "sha256")},
+                }
+                if binding not in bindings:
+                    bindings.append(binding)
                 lineage[f"{kind}:{ref['id']}:{version}"] = resolved
                 return resolved
 
@@ -490,6 +541,7 @@ class AssetWorkspace(WorkspaceStore):
             "messages": messages,
             "config": {**merged_config, **(config or {})},
             "lineage": list(lineage.values()),
+            "bindings": bindings,
             "skills": skill_evidence,
             "fallback": "disabled",
             "editing_authority": "workspace",
