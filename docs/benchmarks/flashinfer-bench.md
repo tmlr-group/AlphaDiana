@@ -149,11 +149,13 @@ traces, outcome classification, opt-in preflight, Direct-to-ResultStore ten-task
 simulation and offline re-open without a second generation/evaluation call.
 
 Outstanding: installed official GPU runtime, real dataset inventory and hardware
-review, real ten-definition run, full supported-set run, environment lock/export,
-and official performance/correctness evidence. Full workflow/installed-provider
-qualification also needs the approved Core artifact; the development account could
-not read its private repository or GHCR wheel during this implementation. No
-replacement Core implementation or dependency-pin downgrade was introduced.
+review, a frozen generation setting that produces final source, real ten-definition
+run, full supported-set run, and official performance/correctness evidence.
+Core repository access is now available; the public Runner and installed Diana
+wheel passed CPU checks with Core built from the pinned source (see November 13
+below). The approved GHCR wheel is still inaccessible to this account, so this is
+not qualification of the approved multi-package artifact combination. No Core
+replacement or dependency-pin change was introduced.
 
 ### Recorded local validation, 2026-11-11
 
@@ -180,3 +182,71 @@ repository's separate approved Python 3.10/3.13 release qualification.
   zero added diagnostics**; unrelated lint cleanup was not included.
 - `git diff --check` passes. No model endpoint, CUDA evaluation, container execution
   or remote experiment was started.
+
+### Core and endpoint follow-up, 2026-11-13
+
+Runtime source: Diana `0d6419d977e9c936a4ac62a847cdc7fa500b8f1a`, with only
+additional CPU tests in this follow-up. Core source:
+`4d84ce1304900793138bf1a73a79ce4818eee0d8`, version 0.1.1. The locally built Core
+wheel SHA256 is `6eeab5540a2e603b48f57cba6bddff00d5fc175329660c784ba3900fc00b5b95`;
+it differs from the approved release wheel and is identified as a source build.
+The installed Diana wheel is the same one recorded above.
+
+- Windows: **51 passed, 1 failed** after Core installation. The previously blocked
+  public example now reaches Core's `FileLease`, which requires POSIX `flock`.
+  Windows therefore cannot qualify the canonical Runner. No lock replacement or
+  skipped-failure claim was used to obtain the Linux result.
+- A100-1, independent Python 3.10.12 CPU venv, `CUDA_VISIBLE_DEVICES=''`:
+  **54 passed** in the FlashInfer, Direct provider-parameter and repository-layout
+  suites. The two added cases use the real public factories, configuration
+  validation, FileLease, Runner and ResultStore; only the model and official CUDA
+  evaluator are test doubles. They verify preflight rejection before a model
+  request, ten-definition/twenty-workload fixture accounting, and resume without
+  another generation or evaluation call.
+- Non-editable installed Diana/Core wheels, outside the source tree using
+  `python -I`: **46 passed, 1 deselected**. The deselected source-only recipe test
+  is covered by the source suite. Both imports resolve to the venv's site-packages.
+  The installed public example also produces one correct fixture record and
+  resumes with exactly one subject call and unchanged evidence.
+
+Source command (the venv's dependency export is retained with the evidence):
+
+```bash
+PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES='' \
+python -m pytest -q -p no:cacheprovider \
+  tests/unit/benchmarks/test_flashinfer_bench.py \
+  tests/unit/harness/test_direct_llm_provider_parameters.py \
+  tests/contracts/test_repository_layout.py
+```
+
+Four real Direct requests used existing **A100-1 ports 18950 and 18951**, model
+`qwen3.8-27b-fp8`. `/v1/models` advertises snapshot
+`017b9c7af6b5689d5dd426a76e0bc077eb5ca20a` and context 262144; these are provider
+claims, not an independent hash of the running weights. Temperature was zero,
+thinking defaults were unchanged, concurrency was one and retries were zero.
+
+| Request, once per port | Output cap | Observed on both ports |
+| --- | ---: | --- |
+| `2 + 3` canary (non-streaming on 18950, streaming on 18951) | 128 | `stop`, final `5`, 18 completion tokens |
+| Public upstream `gemm_n4096_k4096` definition, streaming Direct | 4096 | `length`, 4096 completion tokens, empty final content |
+
+The GEMM definition comes from the pinned upstream repository's FFI example;
+no optimized solution was read. This tests a real prompt, not the ten-definition
+dataset or its full coverage. The scorer's source parser rejects both truncated
+responses without executing or substituting reasoning. Total completion usage was
+8228 tokens. **No generated kernel was executed and no official GPU score exists.**
+The 4096-token template remains unqualified for this model's default thinking;
+these two samples do not establish whether a different frozen setting would work.
+
+A100-2 was not verified: the historical SSH address presents a changed host key,
+and direct HTTP probes did not return a usable response. Its key/configuration was
+not replaced. No model service was changed, no extra GPU was allocated, and the
+test-only local SSH forwards were closed after the requests.
+
+Compact identities, commands, dependency inventory and evidence hashes are in
+[`flashinfer-bench-validation-20261113.json`](flashinfer-bench-validation-20261113.json).
+Raw local responses/JUnit live under `.venv/live-probe-20261113-run2/` and
+`.venv/linux-evidence-20261113/`; remote CPU evidence is under
+`A100-1:~/diana-flashinfer-148-20261113-cpu/`. These paths are retained for handoff,
+not packaged benchmark results. GPU ten-definition/full-set acceptance remains
+separate from this CPU and model-transport verification.

@@ -522,11 +522,7 @@ def test_config_prevents_multisampling_or_retries():
     assert len(FlashInferBenchmark.validate_experiment_config(config)) == 3
 
 
-def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
-    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
-
-    requests = []
-
+def direct_client_fixture(requests):
     def create(**kwargs):
         requests.append(kwargs)
         return SimpleNamespace(
@@ -542,9 +538,16 @@ def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
             usage=None,
         )
 
-    client = SimpleNamespace(
+    return SimpleNamespace(
         chat=SimpleNamespace(completions=SimpleNamespace(create=create))
     )
+
+
+def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
+    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+
+    requests = []
+    client = direct_client_fixture(requests)
     monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: client)
     agent = DirectLLMAgent()
     agent.setup(
@@ -576,6 +579,71 @@ def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
         r["model"] == "cpu-fixture" and r["max_tokens"] == 4096 for r in requests
     )
     assert all(len(r["messages"]) == 2 for r in requests)
+    assert all("OPTIMIZED_SECRET" not in json.dumps(r) for r in requests)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Core FileLease requires POSIX flock")
+@pytest.mark.parametrize("allow_execution", [False, True])
+def test_public_runner_preflight_and_resume(
+    dataset, scorer, tmp_path, monkeypatch, allow_execution
+):
+    import alphadiana as diana
+    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+
+    # Only model and official CUDA runtime boundaries are doubles. Exercise the
+    # real factories, configuration validation, FileLease, Runner and persistence.
+    requests = []
+    client = direct_client_fixture(requests)
+    monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: client)
+    execution = diana.runner(
+        output_dir=str(tmp_path / "public-results"),
+        run_id="public-cpu-fixtures",
+        task_retries=0,
+        num_samples=1,
+        max_concurrent=1,
+    )
+    components = {
+        "agent": diana.agent(
+            "direct_llm",
+            version="1.0",
+            model="cpu-fixture",
+            api_base="https://cpu-fixture.invalid/v1",
+            max_tokens=4096,
+            temperature=0,
+            max_retries=0,
+            stream=False,
+            capture_logprobs=False,
+            system_prompt=SYSTEM_PROMPT,
+        ),
+        "data": diana.dataset(
+            "flashinfer_bench",
+            dataset_root=str(dataset[0]),
+            manifest_path=str(dataset[1]),
+            stage="smoke10",
+        ),
+        "scorer": diana.scorer.create(
+            "flashinfer_bench", allow_execution=allow_execution
+        ),
+    }
+    if not allow_execution:
+        with pytest.raises(RuntimeError, match="Enable allow_execution"):
+            execution.compute(**components)
+        assert requests == [] and FakeRuntime.calls == 0
+        return
+
+    artifacts = execution.compute(**components)
+    saved = artifacts.path.read_bytes()
+    rows = artifacts.records()
+    assert len(rows) == len(requests) == FakeRuntime.calls == 10
+    assert all(row["correct"] is True for row in rows)
+    execution.compute(**components)
+    assert artifacts.path.read_bytes() == saved
+    assert len(requests) == FakeRuntime.calls == 10
+    summary = report(
+        tmp_path / "public-results", "public-cpu-fixtures", dataset[1], "smoke10"
+    )
+    assert summary["definition_coverage"] == 1
+    assert summary["expected_workloads"] == summary["performance_workloads"] == 20
     assert all("OPTIMIZED_SECRET" not in json.dumps(r) for r in requests)
 
 
