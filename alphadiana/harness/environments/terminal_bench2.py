@@ -419,28 +419,47 @@ class TerminalBench2ContainerMixin:
     ) -> TerminalBench2RuntimeContext:
         docker_image = self._resolve_docker_image(task)
         logs_dir = self._logs_dir_for_task(task)
-        container_id = self._start_container(docker_image, logs_dir, task)
         tempdir = tempfile.TemporaryDirectory(prefix=temp_prefix)
-        workdir = Path(tempdir.name)
-        self._bootstrap_workspace_files(workdir, container_id, task)
-        helper_paths = self._write_helper_scripts(
-            workdir,
-            container_id,
-            task,
-            prompt_text=prompt_text,
-            agent_guidance=agent_guidance,
-            task_note=self._task_runtime_note(task, workdir),
-        )
-        return TerminalBench2RuntimeContext(
+        try:
+            container_id = self._start_container(docker_image, logs_dir, task)
+        except BaseException:
+            try:
+                tempdir.cleanup()
+            except OSError:
+                logger.exception(
+                    "Task %s — failed to clean temp runtime after start error", task.task_id
+                )
+            raise
+
+        runtime = TerminalBench2RuntimeContext(
             task=task,
             docker_image=docker_image,
             container_id=container_id,
             logs_dir=logs_dir,
-            workdir=workdir,
-            helper_paths=helper_paths,
+            workdir=Path(tempdir.name),
+            helper_paths={},
             container_engine=self._container_engine,
             _tempdir=tempdir,
         )
+        try:
+            self._bootstrap_workspace_files(runtime.workdir, container_id, task)
+            runtime.helper_paths = self._write_helper_scripts(
+                runtime.workdir,
+                container_id,
+                task,
+                prompt_text=prompt_text,
+                agent_guidance=agent_guidance,
+                task_note=self._task_runtime_note(task, runtime.workdir),
+            )
+        except BaseException:
+            try:
+                self._cleanup_runtime(runtime)
+            except Exception:
+                logger.exception(
+                    "Task %s — failed to clean runtime after setup error", task.task_id
+                )
+            raise
+        return runtime
 
     def _cleanup_runtime(self, runtime: TerminalBench2RuntimeContext) -> None:
         try:
