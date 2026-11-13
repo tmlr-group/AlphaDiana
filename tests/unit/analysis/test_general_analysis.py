@@ -105,6 +105,43 @@ def test_scorer_rejects_non_boolean_judgments(answer):
         LLMJudgeScorer._parse_judge_response(answer)
 
 
+@pytest.mark.parametrize(("retry_after", "expected"), [("inf", 2.5), ("86400", None), ("5", 5.5)])
+def test_judge_retry_after_respects_finite_backoff(monkeypatch, retry_after, expected):
+    import random
+    import time
+
+    from alphadiana.scorer import llm_judge
+
+    def rate_limited():
+        raise RuntimeError("provider rate limit")
+
+    responses = iter([
+        SimpleNamespace(
+            status_code=429, headers={"Retry-After": retry_after}, raise_for_status=rate_limited
+        ),
+        SimpleNamespace(
+            status_code=200,
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{
+                "finish_reason": "stop",
+                "message": {"content": '{"correct":true,"rationale":"matched"}'},
+            }]},
+        ),
+    ])
+    waits = []
+    monkeypatch.setattr(llm_judge, "_requests", SimpleNamespace(post=lambda *_a, **_kw: next(responses)))
+    monkeypatch.setattr(random, "uniform", lambda *_args: 0.5)
+    monkeypatch.setattr(time, "sleep", waits.append)
+    scorer = LLMJudgeScorer()
+    if expected is None:
+        with pytest.raises(RuntimeError, match="rate limit"):
+            scorer._call_llm("question", "right", "right")
+        assert waits == []
+    else:
+        assert scorer._call_llm("question", "right", "right")["correct"]
+        assert waits == [expected]
+
+
 def test_entropy_event_reset_weighting_missingness_and_length(tmp_path):
     top = [{"token": "a", "logprob": -1}, {"token": "b", "logprob": -1}]
 
