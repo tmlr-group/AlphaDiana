@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 
 from alphadiana.scorer.base import Scorer, ScoreResult
@@ -116,6 +117,7 @@ class LLMJudgeScorer(Scorer):
         }
 
         max_retries = 2
+        max_delay = 30.0
         for attempt in range(max_retries + 1):
             resp = _requests.post(
                 f"{self._api_base}/chat/completions",
@@ -124,23 +126,28 @@ class LLMJudgeScorer(Scorer):
                 timeout=self._timeout,
             )
             if resp.status_code in (429, 502, 503, 504) and attempt < max_retries:
-                delay = min(2.0 * (2**attempt), 30.0)
+                delay = min(2.0 * (2**attempt), max_delay)
                 jitter = random.uniform(0, delay * 0.3)
                 # Respect Retry-After header if present.
                 retry_after = resp.headers.get("Retry-After")
                 if retry_after:
                     try:
-                        delay = max(float(retry_after), delay)
+                        requested_delay = float(retry_after)
                     except ValueError:
-                        pass
+                        requested_delay = 0.0
+                    if math.isfinite(requested_delay):
+                        if requested_delay > max_delay:
+                            resp.raise_for_status()
+                        delay = max(requested_delay, delay)
+                wait = min(delay + jitter, max_delay)
                 logger.warning(
                     "LLM judge attempt %d/%d got %d, retrying in %.1fs",
                     attempt + 1,
                     max_retries,
                     resp.status_code,
-                    delay + jitter,
+                    wait,
                 )
-                time.sleep(delay + jitter)
+                time.sleep(wait)
                 continue
             resp.raise_for_status()
             break
