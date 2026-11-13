@@ -2,6 +2,57 @@
 
 The generic `opencode` harness runs the OpenCode CLI and parses its JSON event stream. It supports a normal CLI path with `controller_mode: host|docker|podman` and a task-container path selected by `runtime: swebench_container`.
 
+## Pin and prepare agent software
+
+`agent.config.opencode_version` requests the actual CLI package version in both
+the SWE-bench task container and the Podman controller. The existing
+`agent.version` remains the experiment/deployment label. The task path can
+install a missing package; the controller verifies its preinstalled executable
+before calling a model. A supplied version mismatch is an execution failure.
+Configurations without `opencode_version` retain their existing behavior.
+
+Prepare a reusable controller image explicitly, using a locally available base:
+
+```python
+import alphadiana as ad
+
+recipe = ad.agent(
+    "opencode", version="study-v1", controller_mode="podman",
+    controller_image="localhost/alphadiana-opencode-podman:latest",
+    opencode_version="1.3.3",
+)
+receipt = ad.prepare_agent(recipe, cache_dir="./prepared-agents")
+subject = ad.agent(
+    "opencode", version="study-v1", controller_mode="podman",
+    opencode_version="1.3.3", prepared_runtime=receipt,
+)
+```
+
+The Core CLI calls the same Diana operation:
+
+```bash
+alphadiana prepare-agent configs/examples/opencode_preparation.yaml \
+  --cache-dir ./prepared-agents > prepared-opencode.json
+```
+
+The returned receipt contains the immutable image, requested/observed package
+versions, recipe and implementation digests, platform/user and available package
+inventory digest. `preparation_seconds` describes the original preparation;
+`reused` identifies a subsequent cache hit. A recipe binds its base image,
+installer implementation and command, preparation implementation and runtime
+platform/user. The resulting image ID identifies the actual software bytes.
+
+Preparation supplies no task mount, model settings or solver credentials.
+Each execution starts its own container and then applies its declared memory
+policy. Use either `prepared_runtime` or `controller_image` in an execution
+configuration. Runtime identity changes refuse reuse of saved pinned results;
+select a new `run_id`. The initial standard installer supports Linux amd64;
+other architectures require an explicit suitable custom installer.
+
+The cache uses Core's local file lease and atomic publication. Preserve its lock
+files while preparations are active. Copying a receipt to another host also
+requires transferring or otherwise making its exact image available there.
+
 ## Solve dispatch
 
 `OpenCodeAgent.solve()` has two branches:

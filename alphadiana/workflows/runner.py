@@ -569,6 +569,12 @@ class Runner:
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
+        validate_resume = getattr(self.agent, "validate_resume", None)
+        if callable(validate_resume):
+            validate_resume(
+                self.result_store.load_manifest(),
+                has_results=self.result_store.path.exists() and self.result_store.path.stat().st_size > 0,
+            )
         identity_method = getattr(self.agent,"execution_identity",None)
         self.result_store.save_manifest({
             **({"agent_identity":identity_method()} if callable(identity_method) else {}),

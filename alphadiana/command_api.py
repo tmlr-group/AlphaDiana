@@ -241,3 +241,13 @@ def analyzer(*args, **kwargs):
     from alphadiana import analyzer as create_analyzer
 
     return create_analyzer(*args, **kwargs)
+
+
+def prepare_agent(config, *, cache_dir: str | Path, timeout: float = 600) -> dict:
+    """Prepare only the selected agent software through the public API."""
+    from alphadiana.api import agent, prepare_agent as prepare
+
+    return prepare(
+        agent(config.agent_name, version=config.agent_version, **config.agent_config),
+        cache_dir=cache_dir, timeout=timeout,
+    )

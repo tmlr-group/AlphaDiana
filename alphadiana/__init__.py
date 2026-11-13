@@ -16,6 +16,7 @@ __all__ = [
     "dataset",
     "environment",
     "runner",
+    "prepare_agent",
     "scorer",
 ]
 
