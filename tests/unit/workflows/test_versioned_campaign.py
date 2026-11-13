@@ -392,21 +392,87 @@ def test_frozen_pi_campaign_resumes_after_github_token_rotation(
     assert "fixture-credential-after" not in frozen.read_text()
 
 
-def test_credential_redaction_preserves_semantic_token_settings():
-    from alphadiana.results.store import _redact_for_persistence
+@pytest.mark.parametrize("partial", [False, True])
+def test_single_run_pi_resumes_published_identity_format(
+    tmp_path, monkeypatch, partial
+):
+    from alphadiana.harness.pi.agent import PiAgent
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.runner import Runner
 
-    public = _redact_for_persistence(
-        {
-            "env": {"GITHUB_TOKEN": "fixture-a", "provider_token": "fixture-b"},
-            "eos_token": "</s>",
-            "max_tokens": 200,
-        }
-    )
-    assert public == {
-        "env": {"GITHUB_TOKEN": "<redacted>", "provider_token": "<redacted>"},
-        "eos_token": "</s>",
-        "max_tokens": 200,
+    settings = {
+        "image": "sha256:" + "a" * 64,
+        "model": "fixture-model",
+        "api_base": "http://127.0.0.1:1/v1",
+        "tool_session": {
+            "server": {
+                "command": "/bin/true",
+                "env": {"GITHUB_TOKEN": "fixture-before"},
+            },
+            "tool_ids": ["echo"],
+            "max_calls": 1,
+        },
     }
+    # Identity captured from published main 5441192 for these exact settings.
+    legacy = "sha256:982fbc0cd174adfb9587f33546bb813abde86df37154afdbfd78dcbf86fd9cb8"
+    config = ExperimentConfig(
+        agent_name="pi",
+        agent_version="fixture-v1",
+        agent_config=settings,
+        benchmark_name="custom",
+        benchmark_config={
+            "problems": [
+                {"id": f"t{i}", "problem": "1+1?", "answer": "2"} for i in range(3)
+            ]
+        },
+        scorer_name="numeric",
+        run_id="legacy-pi",
+        output_dir=str(tmp_path),
+        max_concurrent=1,
+        task_retries=0,
+    )
+    calls, cancel = [], threading.Event()
+
+    def setup(self, values):
+        self.config = copy.deepcopy(values)
+
+    def solve(self, task, sandbox=None):
+        calls.append(task.task_id)
+        if partial and len(calls) == 1:
+            cancel.set()
+        return AgentResponse(answer="2")
+
+    monkeypatch.setattr(PiAgent, "setup", setup)
+    monkeypatch.setattr(PiAgent, "solve", solve)
+    monkeypatch.setattr(PiAgent, "teardown", lambda self: None)
+
+    def run(event=None):
+        owner = Runner(config, cancel_event=event)
+        try:
+            owner.setup()
+            return owner.run()
+        finally:
+            owner.teardown()
+
+    current_identity = PiAgent.execution_identity
+    monkeypatch.setattr(PiAgent, "execution_identity", lambda self: legacy)
+    assert run(cancel).valid_scored == (1 if partial else 3)
+    monkeypatch.setattr(PiAgent, "execution_identity", current_identity)
+    assert run().valid_scored == 3
+    assert len(calls) == 3
+    config.agent_config["model"] = "changed-model"
+    with pytest.raises(ValueError, match="runtime identity changed"):
+        run()
+    assert len(calls) == 3
+
+
+def test_credential_classification_preserves_semantic_token_settings():
+    from alphadiana.results.store import _looks_sensitive_key
+
+    assert _looks_sensitive_key("GITHUB_TOKEN", environment=True)
+    assert _looks_sensitive_key("provider_token", environment=True)
+    assert not _looks_sensitive_key("eos_token")
+    assert not _looks_sensitive_key("max_tokens")
 
 
 def test_tampered_frozen_population_is_rejected(tmp_path):

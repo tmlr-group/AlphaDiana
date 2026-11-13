@@ -9,8 +9,8 @@ class PiAgent(NativePodmanAgent):
     name = "pi"
 
     @staticmethod
-    def configuration_identity(config):
-        """Bind model/tool settings while excluding credentials and owned paths."""
+    def configuration_identity(config, *, environment_credentials=False):
+        """Bind model/tool settings with the selected credential policy."""
         import hashlib
         import json
 
@@ -26,7 +26,8 @@ class PiAgent(NativePodmanAgent):
         credentials = (config.get("api_key"),) + tuple(
             value
             for name, value in env.items()
-            if _looks_sensitive_key(name, environment=True)
+            if _looks_sensitive_key(name, environment=environment_credentials)
+            or name.lower() == "token"
         )
         public = redact_payload(settings, credentials=credentials)
         return (
@@ -40,6 +41,10 @@ class PiAgent(NativePodmanAgent):
 
     def execution_identity(self):
         return self.configuration_identity(self.config)
+
+    def campaign_execution_identity(self):
+        """Exclude credential bindings for the new frozen-campaign contract."""
+        return self.configuration_identity(self.config, environment_credentials=True)
 
     def solve(self, task, sandbox=None):
         if "tool_session" not in self.config:
