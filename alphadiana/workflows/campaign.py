@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from alphadiana.workflows.campaign_assets import SNAPSHOT_KEY
 from alphadiana.workflows.config.experiment_config import ExperimentConfig, deep_merge
 
 CAMPAIGN_PLAN_VERSION = 1
@@ -36,7 +37,16 @@ _SECRET_KEYS = {
 
 
 def _secret(key: str) -> bool:
-    return key.lower() in _SECRET_KEYS or key.lower().endswith("_api_key")
+    return key.lower() in _SECRET_KEYS or key.lower().endswith(
+        (
+            "_api_key",
+            "_gateway_token",
+            "_access_token",
+            "_refresh_token",
+            "_password",
+            "_secret",
+        )
+    )
 
 
 def _name(value: object, label: str) -> str:
@@ -70,7 +80,7 @@ def _digest(value) -> str:
 def _without_credentials(value):
     if isinstance(value, dict):
         return {
-            key: _without_credentials(item)
+            key: item if key == SNAPSHOT_KEY else _without_credentials(item)
             for key, item in value.items()
             if not _secret(key)
         }
@@ -81,6 +91,10 @@ def _without_credentials(value):
 
 def configuration_digest(config: ExperimentConfig) -> str:
     value = asdict(config)
+    if SNAPSHOT_KEY in value["agent_config"]:
+        value["agent_config"]["skill_folder"] = (
+            "frozen:" + value["agent_config"][SNAPSHOT_KEY]["sha256"]
+        )
     for key in ("run_id", "output_dir", "redo_all"):
         value.pop(key)
     value["metadata"].pop("campaign_plan", None)
@@ -88,7 +102,12 @@ def configuration_digest(config: ExperimentConfig) -> str:
         value[field] = _without_credentials(value[field])
     prepared = value["agent_config"].get("prepared_runtime")
     if isinstance(prepared, dict):
-        for field in ("reused", "installed", "preparation_seconds"):
+        for field in (
+            "reused",
+            "installed",
+            "preparation_seconds",
+            "preparation_steps",
+        ):
             prepared.pop(field, None)
     return _digest(value)
 
@@ -98,7 +117,17 @@ def _credential_references(value, *, resolve=False):
     if isinstance(value, dict):
         result = {}
         for key, item in value.items():
-            if _secret(key) and isinstance(item, str):
+            if key == SNAPSHOT_KEY:
+                result[key] = item
+                continue
+            if _secret(key):
+                if item is None:
+                    result[key] = None
+                    continue
+                if not isinstance(item, str):
+                    raise ValueError(
+                        f"Campaign {key} must use a string environment reference"
+                    )
                 if item not in {"", "EMPTY"} and not _ENV_REF.fullmatch(item):
                     raise ValueError(
                         f"Campaign {key} must use an environment reference"
@@ -118,12 +147,25 @@ def _snapshot(config: ExperimentConfig, source: dict) -> str:
     """Freeze resolved public values, retaining only credential references."""
     value = asdict(config)
 
+    def credential_reference(key, resolved, raw):
+        from alphadiana.workflows.config.experiment_config import _is_blank_config_value
+
+        declared = raw.get(key)
+        if isinstance(declared, str) and _ENV_REF.fullmatch(declared):
+            return declared
+        if _is_blank_config_value(declared) and not _is_blank_config_value(resolved):
+            if key in {"api_key", "OPENAI_API_KEY"}:
+                return "${OPENAI_API_KEY}"
+        return declared if key in raw else ""
+
     def restore(resolved, raw):
         if isinstance(resolved, dict):
             raw = raw if isinstance(raw, dict) else {}
             return {
-                key: (
-                    raw.get(key, "${OPENAI_API_KEY}" if key == "api_key" else "")
+                key: item
+                if key == SNAPSHOT_KEY
+                else (
+                    credential_reference(key, item, raw)
                     if _secret(key)
                     else restore(item, raw.get(key))
                 )
@@ -155,7 +197,9 @@ def _task_ids(config: ExperimentConfig) -> tuple[str, ...] | None:
     if config.benchmark_name == "custom":
         selected = [item["id"] for item in config.benchmark_config.get("problems", [])]
     else:
-        selected = config.benchmark_config.get("task_ids")
+        # Benchmark selectors can differ from final IDs and loader ordering.
+        # Their canonical population becomes available at Runner admission.
+        return None
     if selected is None:
         return None
     if not isinstance(selected, (list, tuple)) or not selected:
@@ -272,6 +316,8 @@ class CampaignPlan:
         from alphadiana.harness.environments.registry import SandboxRegistry
 
         _validate_plan(self)
+        if cancel_event is not None and cancel_event.is_set():
+            return [None] * len(self.runs)
         configs = [run.configuration() for run in self.runs]
         register_builtin_components()
         for config in configs:
@@ -290,6 +336,14 @@ class CampaignPlan:
         ]
         if errors:
             raise ValueError("Invalid campaign: " + "; ".join(errors))
+        from alphadiana.command_api import check_runtime, RuntimePreflightError
+
+        for config in configs:
+            runtime = check_runtime(config)
+            if runtime is not None and (
+                runtime.service_failures or runtime.ownership_failures
+            ):
+                raise RuntimePreflightError(runtime)
         return BatchRunner(
             configs,
             parallel=True,
@@ -426,6 +480,9 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
             if isinstance(component, dict):
                 _credential_references(component.get("config", {}))
         config = ExperimentConfig.from_mapping(merged)
+        from alphadiana.workflows.campaign_assets import freeze_agent_assets
+
+        freeze_agent_assets(config.agent_config)
         label = _name(variant.get("id", config.agent_name), "variant id")
         if "id" in variant:
             if label in explicit_labels:

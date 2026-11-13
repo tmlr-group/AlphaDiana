@@ -35,6 +35,7 @@ class BatchRunner:
             type(max_concurrent_attempts) is not int or max_concurrent_attempts < 1
         ):
             raise ValueError("max_concurrent_attempts must be a positive integer")
+        self._attempt_capacity = max_concurrent_attempts
         self._attempt_limiter = (
             threading.BoundedSemaphore(max_concurrent_attempts)
             if max_concurrent_attempts is not None
@@ -47,6 +48,8 @@ class BatchRunner:
     def run(self) -> list:
         if not self._configs:
             return []
+        if self._cancel is not None and self._cancel.is_set():
+            return [None] * len(self._configs)
         destinations = [
             (Path(config.output_dir).expanduser().resolve(), config.run_id)
             for config in self._configs
@@ -60,6 +63,9 @@ class BatchRunner:
     def _run_sequential(self) -> list:
         summaries = []
         for config in self._configs:
+            if self._cancel is not None and self._cancel.is_set():
+                summaries.append(None)
+                continue
             runner = None
             try:
                 runner = self._runner(config)
@@ -104,12 +110,19 @@ class BatchRunner:
             options["cancel_event"] = self._cancel
         if self._attempt_limiter is not None:
             options["attempt_limiter"] = self._attempt_limiter
+            options["attempt_capacity"] = self._attempt_capacity
         return Runner(config, **options)
 
     def _run_one(self, config: ExperimentConfig):
+        if self._cancel is not None and self._cancel.is_set():
+            return None
         runner = self._runner(config)
         try:
+            if self._cancel is not None and self._cancel.is_set():
+                return None
             runner.setup()
+            if self._cancel is not None and self._cancel.is_set():
+                return None
             return runner.run()
         finally:
             runner.teardown()
