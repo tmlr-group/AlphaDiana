@@ -149,9 +149,19 @@ No client import starts the engine or model runtime. Product agent guidance is i
 [`research/skills/research-workspace/SKILL.md`](../alphadiana/research/skills/research-workspace/SKILL.md).
 
 For CI, `alpha-workspace ... gate --input gate.json` consumes saved evidence and
-the exact policy/baseline. It exits 0 only for pass, 3 for a non-pass decision and
-2 for transport/input failure. See the inert [CI example](../examples/ci/native-workspace-gate.yml).
+the exact policy/baseline. Canonical decisions include their machine exit code:
+0 for pass, 1 for quality/critical regression, 2 for incomplete evidence or a
+missing/stale approval, and 3 for execution/scoring failure. Transport/input
+failure also exits 2 and reports an error on stderr. An older provider without
+an explicit exit code retains the historical 0/pass, 3/non-pass client behavior.
+See the inert [CI example](../examples/ci/native-workspace-gate.yml).
 It contains no model launch or PR reporting command.
+
+Saved versioned campaigns appear in the same native run selectors and regression
+gate. `experiment.population` exposes declared, attempted, terminal and valid-scored
+sample counts, retained attempt-record counts, status counts and resource coverage.
+The [campaign analysis](workflows/versioned-campaigns.md#native-comparison-and-gates)
+uses the same `RunStatistics` and usage owners in Python, Analyzer, CLI and GUI.
 
 ## Export, backup and recovery
 

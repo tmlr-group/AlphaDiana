@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from uuid import uuid4
 
-from alphacore.storage import FileLease
+from alphacore.storage import FileLease, read_bytes
 
+from alphadiana.analysis.campaigns import population, run_facts
 from alphadiana.evaluation_service.models import CreateJobRequest
+from alphadiana.research.evidence import workspace_artifacts
 from alphadiana.research.generation import budget
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.paths import (
+    checked_result_file,
+    relative_result_path,
+    require_active_run,
+)
 from alphadiana.results.statistics import RunStatistics
 from alphadiana.review import contracts
 from alphadiana.review.evidence import ReviewConflict
@@ -31,6 +38,58 @@ class ExperimentWorkspace(StudioWorkspace):
 
     def experiments(self):
         return [self._public(r) for r in self.objects("experiment")]
+
+    def populations(self, *, run_ids):
+        if not isinstance(run_ids, list) or not 1 <= len(run_ids) <= 50:
+            raise ValueError("select 1–50 saved run IDs")
+        for run in run_ids:
+            relative_result_path(run, label="run_id")
+        if len(set(run_ids)) != len(run_ids):
+            raise ValueError("population run IDs must be unique")
+        result, consumed = [], 0
+        for run in run_ids:
+            require_active_run(self.root, run)
+            if checked_result_file(
+                self.root, relative_result_path(run + ".jsonl", label="result")
+            ).exists():
+                with workspace_artifacts(self.root, run) as source:
+                    manifest = source.manifest()
+                    statistics = RunStatistics.from_records(
+                        source.records(latest=False), manifest
+                    )
+                    facts = run_facts(source, statistics)
+                    consumed += source.path.stat().st_size + sum(
+                        v[2] for v in source.retained.values()
+                    )
+                    facts["state"] = "published_results"
+            else:
+                try:
+                    raw = read_bytes(
+                        self.root, f"{run}/run_manifest.json", limit=64 * 1024 * 1024
+                    )
+                except FileNotFoundError:
+                    result.append(
+                        {
+                            "run_id": run,
+                            "state": "not_admitted_or_unavailable",
+                            "population": None,
+                        }
+                    )
+                    continue
+                consumed += len(raw)
+                manifest = json.loads(raw)
+                facts = {
+                    "run_id": run,
+                    "state": "missing_results",
+                    "population": population(RunStatistics.from_records([], manifest)),
+                    "resources": None,
+                }
+            if consumed > 64 * 1024 * 1024:
+                raise ValueError(
+                    "population evidence exceeds the bounded 64 MiB profile"
+                )
+            result.append(facts)
+        return {"schema": "diana.experiment-population.v1", "runs": result}
 
     def prepare_experiment(
         self,
@@ -318,17 +377,18 @@ class ExperimentWorkspace(StudioWorkspace):
             raise ValueError("gate coverage/regression thresholds must be bounded")
         from alphadiana.review.evidence import rows
 
-        stats, manifests, provenance, references = [], [], [], []
+        stats, manifests, provenance, references, variants = [], [], [], [], []
         for run in [baseline, candidate]:
             raw, retained = rows(self.root, run)
             references.append(
                 {(r["task_id"], r.get("sample_index", 0)): ref for ref, r in retained}
             )
-            source = Artifacts(self.root / f"{run}.jsonl")
-            manifest = source.manifest()
-            statistics = RunStatistics.from_records(
-                source.records(latest=False), manifest
-            )
+            with workspace_artifacts(self.root, run) as source:
+                manifest = source.manifest()
+                statistics = RunStatistics.from_records(
+                    source.records(latest=False), manifest
+                )
+                variants.append(run_facts(source, statistics))
             stats.append(statistics)
             manifests.append(manifest)
             provenance.append(
@@ -424,6 +484,15 @@ class ExperimentWorkspace(StudioWorkspace):
             if delta < -maximum_regression
             else "pass"
         )
+        if state == "pass" and any(
+            v["campaign"] is not None
+            and (
+                v["binding_state"] != "verified_recorded_binding"
+                or v["campaign"].get("runtime_identity_status") != "available"
+            )
+            for v in variants
+        ):
+            state = "incomplete_evidence"
         return {
             "schema": "diana.comparison-gate.v1",
             "state": state,
@@ -439,6 +508,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "maximum_regression": maximum_regression,
             },
             "provenance": provenance,
+            "variants": variants,
             "per_case": [
                 {
                     "task_id": key[0],
@@ -452,7 +522,21 @@ class ExperimentWorkspace(StudioWorkspace):
                 for key in pairs
             ],
             "execution_failures": sum(
-                bool(row.get("error")) for s in stats for row in s.results
+                bool(row.get("error"))
+                or row["score_status"]
+                in {
+                    "provider_error",
+                    "agent_error",
+                    "runtime_error",
+                    "preserved_failure",
+                }
+                for s in stats
+                for row in s.results
+            ),
+            "evaluation_failures": sum(
+                row["score_status"] in {"verifier_error", "scorer_error"}
+                for s in stats
+                for row in s.results
             ),
             "authority": "ancillary_gate",
             "official_results": "unchanged",

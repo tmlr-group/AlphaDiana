@@ -165,7 +165,17 @@ def test_pass_regression_incomplete_and_no_data_are_distinct(
     run(tmp_path, "candidate", scores, expected=expected)
     workspace = GateWorkspace(tmp_path)
     policy(workspace)
-    assert evaluate(workspace)["state"] == state
+    result = evaluate(workspace)
+    assert result["state"] == state
+    assert (
+        result["exit_code"]
+        == {
+            "pass": 0,
+            "quality_regression": 1,
+            "insufficient_coverage": 2,
+            "no_data": 2,
+        }[state]
+    )
 
 
 def test_approved_baseline_is_explicit_and_detects_late_source_changes(tmp_path):
