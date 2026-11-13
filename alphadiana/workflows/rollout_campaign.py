@@ -195,9 +195,11 @@ def expand_campaign(path: str | Path = DEFAULT_MANIFEST_PATH) -> list[ConcreteRu
 def _require_unique_run_ids(runs: Iterable[ConcreteRun]) -> None:
     seen: set[str] = set()
     for run in runs:
-        if run.run_id in seen:
+        # Script and log filenames can share a case-insensitive filesystem.
+        filename_key = run.run_id.casefold()
+        if filename_key in seen:
             raise ValueError(f"Duplicate campaign run ID: {run.run_id}")
-        seen.add(run.run_id)
+        seen.add(filename_key)
 
 
 def filter_runs(
