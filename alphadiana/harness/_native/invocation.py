@@ -77,6 +77,69 @@ def cleanup_execution(execution_id: str, runtime: PodmanCLI | None = None) -> No
         remove_container(cli, container)
 
 
+def read_native_log(path):
+    """Reassemble trusted conmon partial records, never repair arbitrary JSON."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Missing owned native response log")
+    chunks, pending = [], False
+    with path.open("rb") as stream:
+        for line in stream:
+            if not line.endswith(b"\n"):
+                raise ValueError("Incomplete native log record")
+            fields = line[:-1].split(b" ", 3)
+            if (
+                len(fields) != 4
+                or fields[1] not in {b"stdout", b"stderr"}
+                or fields[2] not in {b"P", b"F"}
+            ):
+                raise ValueError("Malformed native log framing")
+            if fields[1] == b"stdout":
+                chunks.append(fields[3])
+                pending = fields[2] == b"P"
+                if not pending:
+                    chunks.append(b"\n")
+    if pending:
+        raise ValueError("Incomplete native stdout record")
+    return b"".join(chunks).decode("utf-8")
+
+
+def decode_native_response(result, runtime, name, execution_id, log_path=None):
+    """Recover lost attach delivery only from this normally exited container."""
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        if runtime is None or log_path is None:
+            raise
+    inspected = json.loads(runtime.inspect(name, timeout=15).stdout)
+    if not isinstance(inspected, list) or len(inspected) != 1:
+        raise ValueError("Native response container identity mismatch")
+    container = inspected[0]
+    state = container.get("State", {})
+    if (
+        container.get("Name", "").lstrip("/") != name
+        or container.get("Config", {}).get("Labels", {}).get("alphadiana.execution")
+        != execution_id
+        or state.get("Status") != "exited"
+        or type(state.get("ExitCode")) is not int
+        or state["ExitCode"] != 0
+        or container.get("RestartCount") != 0
+    ):
+        raise ValueError(
+            "Native response recovery requires its owned successful execution"
+        )
+    response = json.loads(read_native_log(log_path))
+    if isinstance(response, dict):
+        details = response.setdefault("response_json", {})
+        if not isinstance(details, dict):
+            raise ValueError("Malformed native response metadata")
+        details["transport_delivery"] = {
+            "source": "owned_container_log",
+            "attach_stdout_chars": len(result.stdout),
+            "resampled": False,
+        }
+    return response
+
+
 class _TaskBudgetExpired(TimeoutError):
     """Only the evaluator-owned execution deadline may produce scored zero."""
 
@@ -293,6 +356,7 @@ class NativePodmanAgent(Agent):
                     execution_id=task.metadata.get("execution_id", self.execution_id),
                 )
             response = None
+            log_path = None
             try:
                 if local:
                     remaining = (
@@ -318,6 +382,10 @@ class NativePodmanAgent(Agent):
                             raise _TaskBudgetExpired() from None
                         raise
                 else:
+                    log_root = root / "runtime-logs"
+                    log_root.mkdir(mode=0o700)
+                    log_path = log_root / "native.log"
+                    log_path.touch(mode=0o600, exist_ok=False)
                     volumes = [f"{public}:/input:ro"]
                     if "candidate_root" in self.config:
                         volumes.append(
@@ -338,6 +406,9 @@ class NativePodmanAgent(Agent):
                             "--pull=never",
                             "--http-proxy=false",
                             "--interactive",
+                            "--log-driver=k8s-file",
+                            "--log-opt",
+                            f"path={log_path}",
                             "--read-only",
                             "--stop-timeout=0",
                             "--cap-drop=ALL",
@@ -368,7 +439,13 @@ class NativePodmanAgent(Agent):
                         if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
-                response = json.loads(result.stdout)
+                response = decode_native_response(
+                    result,
+                    None if local else self.runtime,
+                    name,
+                    self.execution_id,
+                    log_path,
+                )
                 if (
                     not isinstance(response, dict)
                     or not isinstance(response.get("answer"), str)
@@ -470,9 +547,13 @@ class NativePodmanAgent(Agent):
                         pass
                 elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
                     stage = "timeout"
+                cause = type(exc).__name__
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", cause):
+                    cause = "Exception"
                 error = NativeHarnessError(
                     f"Native harness failed during {stage}"
                     + (f": {budget_error}" if budget_error is not None else "")
+                    + f" [{cause}]"
                 )
                 error.error_type = f"native_harness_{stage}"
                 if response is not None:
