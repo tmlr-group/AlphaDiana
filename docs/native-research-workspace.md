@@ -1,5 +1,8 @@
 # Native research workspace
 
+Follow-up evidence/Studio/monitoring/assistant behavior and outstanding acceptance
+are recorded in [completion work](validation/native-workspace-completion.md).
+
 Diana owns research state and admission. Core supplies the optional HTTP server,
 packaged GUI, identity, transport, generation and thin clients. The profile uses
 one SQLite workspace store and ordinary Diana JobManager/Runner/scorer owners.
