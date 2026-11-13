@@ -911,6 +911,11 @@ def _drop_protected(value: object) -> object:
     return value
 
 
+def public_solver_content(value: object) -> object:
+    """Copy public solver content without recursively protected evaluator fields."""
+    return _drop_protected(value)
+
+
 def project_solver_record(
     raw_record: Mapping[str, object],
     *,
@@ -1001,6 +1006,7 @@ __all__ = [
     "MeasurementContractError",
     "MeasurementUsage",
     "PROTECTED_FIELD_NAMES",
+    "public_solver_content",
     "ProtectedFieldError",
     "ProtectedMeasurementError",
     "RequestValidationError",

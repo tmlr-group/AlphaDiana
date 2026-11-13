@@ -1,0 +1,195 @@
+"""Versioned offline gate policy and explicitly approved baseline identity."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+
+from alphadiana.research.experiments import ExperimentWorkspace
+from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.statistics import RunStatistics
+from alphadiana.review import contracts
+from alphadiana.review.evidence import rows
+
+
+class GateWorkspace(ExperimentWorkspace):
+    def policies(self):
+        return self.objects("gate_policy")
+
+    def baselines(self):
+        return self.objects("approved_baseline")
+
+    def save_policy(self, *, policy_id, expected_version, content, request_id):
+        fields = {
+            "schema",
+            "name",
+            "minimum_coverage",
+            "maximum_regression",
+            "critical_cases",
+            "require_approved_baseline",
+        }
+        if (
+            not isinstance(content, dict)
+            or set(content) != fields
+            or content["schema"] != "diana.gate-policy.v1"
+        ):
+            raise ValueError("invalid versioned gate policy")
+        contracts.text(content["name"], "policy name")
+        if (
+            type(content["minimum_coverage"]) not in {int, float}
+            or not 0 < content["minimum_coverage"] <= 1
+            or type(content["maximum_regression"]) not in {int, float}
+            or not math.isfinite(content["maximum_regression"])
+            or content["maximum_regression"] < 0
+        ):
+            raise ValueError(
+                "gate thresholds must be finite and coverage must be in (0,1]"
+            )
+        if (
+            not isinstance(content["critical_cases"], list)
+            or len(content["critical_cases"]) > 1000
+            or len(set(content["critical_cases"])) != len(content["critical_cases"])
+            or any(not isinstance(v, str) or not v for v in content["critical_cases"])
+            or type(content["require_approved_baseline"]) is not bool
+        ):
+            raise ValueError(
+                "gate policy requires explicit critical cases and baseline approval policy"
+            )
+        return self._write(
+            request_id,
+            {
+                "operation": "save_gate_policy",
+                "id": policy_id,
+                "expected_version": expected_version,
+                "content": content,
+            },
+            lambda db: self._save_object(
+                db, "gate_policy", policy_id, expected_version, content
+            ),
+        )
+
+    def approve_baseline(self, *, baseline_id, expected_version, run_id, request_id):
+        raw, _ = rows(self.root, run_id)
+        source = Artifacts(self.root / f"{run_id}.jsonl")
+        manifest = source.manifest()
+        statistics = RunStatistics.from_records(source.records(latest=False), manifest)
+        if (
+            not statistics.valid
+            or type(manifest.get("expected_sample_count")) is not int
+            or manifest["expected_sample_count"] <= 0
+            or len(statistics.valid) != statistics.expected_sample_count
+            or any(r.get("error") for r in statistics.results)
+        ):
+            raise ValueError("baseline approval requires complete valid evidence")
+        if rows(self.root, run_id)[0] != raw:
+            raise ValueError("baseline changed during approval")
+        content = {
+            "schema": "diana.approved-baseline.v1",
+            "run_id": run_id,
+            "source_sha256": hashlib.sha256(raw).hexdigest(),
+            "manifest_sha256": contracts.digest(manifest),
+            "approved_by": self.actor.subject if self.actor else "local",
+        }
+        return self._write(
+            request_id,
+            {
+                "operation": "approve_baseline",
+                "id": baseline_id,
+                "expected_version": expected_version,
+                "content": content,
+            },
+            lambda db: self._save_object(
+                db, "approved_baseline", baseline_id, expected_version, content
+            ),
+        )
+
+    def evaluate_gate(self, *, policy, baseline, candidate, approved_baseline=None):
+        if not isinstance(policy, dict) or set(policy) != {"id", "version"}:
+            raise ValueError("gate requires an exact versioned policy")
+        if approved_baseline is not None and (
+            not isinstance(approved_baseline, dict)
+            or set(approved_baseline) != {"id", "version"}
+        ):
+            raise ValueError("approved baseline requires an exact id and version")
+        with self._read() as db:
+            revision = self._object(db, "gate_policy", policy["id"], policy["version"])
+            approval = (
+                self._object(
+                    db,
+                    "approved_baseline",
+                    approved_baseline["id"],
+                    approved_baseline["version"],
+                )
+                if isinstance(approved_baseline, dict)
+                and set(approved_baseline) == {"id", "version"}
+                else None
+            )
+        config = revision["content"]
+        base = {
+            "schema": "diana.gate-decision.v1",
+            "policy": {
+                "id": revision["id"],
+                "version": revision["version"],
+                "sha256": revision["sha256"],
+            },
+            "baseline": baseline,
+            "candidate": candidate,
+            "approved_baseline": {
+                "id": approval["id"],
+                "version": approval["version"],
+                "sha256": approval["sha256"],
+            }
+            if approval
+            else None,
+        }
+        if config["require_approved_baseline"] and approval is None:
+            return {**base, "state": "unapproved_baseline"}
+        if approval:
+            raw, _ = rows(self.root, baseline)
+            manifest = Artifacts(self.root / f"{baseline}.jsonl").manifest()
+            if (
+                approval["content"]["run_id"] != baseline
+                or approval["content"]["source_sha256"]
+                != hashlib.sha256(raw).hexdigest()
+                or approval["content"]["manifest_sha256"] != contracts.digest(manifest)
+            ):
+                return {**base, "state": "stale_baseline"}
+        comparison = self.comparison_gate(
+            baseline=baseline,
+            candidate=candidate,
+            minimum_coverage=config["minimum_coverage"],
+            maximum_regression=config["maximum_regression"],
+        )
+        observed_cases = {row["task_id"] for row in comparison["per_case"]}
+        critical_missing = [
+            identity
+            for identity in config["critical_cases"]
+            if identity not in observed_cases
+        ]
+        critical_regressions = sorted(
+            {
+                row["task_id"]
+                for row in comparison["per_case"]
+                if row["task_id"] in config["critical_cases"] and row["delta"] < 0
+            }
+        )
+        state = (
+            "execution_failure"
+            if comparison["execution_failures"]
+            else "critical_regression"
+            if critical_regressions
+            else "insufficient_coverage"
+            if critical_missing
+            else "quality_regression"
+            if comparison["state"] == "fail"
+            else comparison["state"]
+        )
+        result = {
+            **base,
+            "state": state,
+            "comparison": comparison,
+            "critical_missing": critical_missing,
+            "critical_regressions": critical_regressions,
+        }
+        result["decision_sha256"] = contracts.digest(result)
+        return result

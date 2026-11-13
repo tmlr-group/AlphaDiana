@@ -36,3 +36,33 @@ def checked_result_file(root: Path, relative: Path) -> Path:
     ):
         raise ValueError("Result file conflicts with an existing non-directory parent")
     return target
+
+
+def require_active_run(root: Path, run_id: str) -> None:
+    """Refuse publication/read after an explicitly admitted native tombstone."""
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    database = checked_result_file(root, Path(".research-workspace/review.sqlite3"))
+    if not database.is_file():
+        return
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='objects'"
+            ).fetchone()
+            is None
+        ):
+            return
+        row = db.execute(
+            "SELECT body FROM objects WHERE kind='tombstone' AND id=? ORDER BY version DESC LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        if row is not None:
+            state = json.loads(row[0]).get("state")
+            if state not in {"deleting", "deleted"}:
+                raise ValueError("unsupported native run lifecycle state")
+            raise FileNotFoundError(
+                "Run was deleted or is pending deletion; choose a new run identity"
+            )
