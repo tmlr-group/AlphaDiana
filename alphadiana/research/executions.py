@@ -36,7 +36,7 @@ class NativeExecutions(WorkspaceStore):
         self._slots = threading.BoundedSemaphore(16)
         self._controls = {}
         self._lock = threading.Lock()
-        self._closed = False
+        self._closing = threading.Event()
 
     @staticmethod
     def _row(db, identity):
@@ -105,7 +105,7 @@ class NativeExecutions(WorkspaceStore):
 
         if importlib.util.find_spec("openai") is None:
             raise RuntimeError("The optional Studio provider SDK is unavailable")
-        if self._closed:
+        if self._closing.is_set():
             raise RuntimeError("execution dispatcher is closed")
         if not self._slots.acquire(blocking=False):
             raise RuntimeError("native execution queue is full")
@@ -203,6 +203,8 @@ class NativeExecutions(WorkspaceStore):
         return self.get_execution(execution_id=execution_id)
 
     def _run(self, identity):
+        if self._closing.is_set():
+            return
         directory = self.directory / "execution-leases"
         directory.mkdir(exist_ok=True)
         try:
@@ -216,7 +218,11 @@ class NativeExecutions(WorkspaceStore):
             with self._read() as db:
                 db.execute("BEGIN IMMEDIATE")
                 row = self._row(db, identity)
-                if row["status"] != "queued" or row["cancel_requested"]:
+                if (
+                    self._closing.is_set()
+                    or row["status"] != "queued"
+                    or row["cancel_requested"]
+                ):
                     db.rollback()
                     return
                 body = json.loads(row["body"])
@@ -233,6 +239,8 @@ class NativeExecutions(WorkspaceStore):
                 db.commit()
             control = GenerationControl(seconds=body["limits"]["deadline_seconds"])
             with self._lock:
+                if self._closing.is_set():
+                    control.cancel.set()
                 self._controls[identity] = control
             for index, variant in enumerate(body["variants"]):
                 control.check()
@@ -366,8 +374,9 @@ class NativeExecutions(WorkspaceStore):
                 lease.close()
 
     def close(self):
-        self._closed = True
+        """Stop active generation and leave queued requests for explicit restart."""
         with self._lock:
+            self._closing.set()
             for control in self._controls.values():
                 control.cancel.set()
         self._pool.shutdown(wait=True, cancel_futures=False)
