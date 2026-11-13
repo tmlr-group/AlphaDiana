@@ -334,7 +334,7 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
             "server": {"env": {credential_name: "provider-before-rotation"}},
         },
     }
-    identity = PiAgent.configuration_identity(settings)
+    identity = PiAgent.configuration_identity(settings, environment_credentials=True)
     rotated = {
         **settings,
         "api_key": "credential-after-rotation",
@@ -344,11 +344,39 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
             "server": {"env": {credential_name: "provider-after-rotation"}},
         },
     }
-    assert PiAgent.configuration_identity(rotated) == identity
-    assert PiAgent.configuration_identity({**rotated, "model": "model-b"}) != identity
+    assert (
+        PiAgent.configuration_identity(rotated, environment_credentials=True)
+        == identity
+    )
     assert (
         PiAgent.configuration_identity(
-            {**rotated, "tool_session": {**rotated["tool_session"], "max_calls": 2}}
+            {**rotated, "model": "model-b"}, environment_credentials=True
         )
         != identity
     )
+    assert (
+        PiAgent.configuration_identity(
+            {**rotated, "tool_session": {**rotated["tool_session"], "max_calls": 2}},
+            environment_credentials=True,
+        )
+        != identity
+    )
+
+
+def test_pi_legacy_identity_matches_the_published_fixture():
+    config = {
+        "model": "model-a",
+        "api_key": "credential-before-rotation",
+        "process_root": "/owned/first",
+        "tool_session": {
+            "max_calls": 1,
+            "server": {"env": {"GITHUB_TOKEN": "provider-before-rotation"}},
+        },
+    }
+    agent = PiAgent()
+    agent.config = config
+    # Captured from the unchanged, published Pi identity implementation.
+    assert agent.execution_identity() == (
+        "sha256:254cce9868ecd33e7c8c071e9d4c203b87e749b91fc39151874e4a500893614d"
+    )
+    assert agent.campaign_execution_identity() != agent.execution_identity()

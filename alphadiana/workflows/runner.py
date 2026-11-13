@@ -593,7 +593,13 @@ class Runner:
         manifest = self.result_store.load_manifest()
         result_path = Path(self.result_store.path)
         has_results = result_path.exists() and result_path.stat().st_size > 0
-        identity_method = getattr(self.agent, "execution_identity", None)
+        identity_method = (
+            getattr(self.agent, "campaign_execution_identity", None)
+            if "campaign_plan" in self.config.metadata
+            else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(self.agent, "execution_identity", None)
         agent_identity = identity_method() if callable(identity_method) else None
         previous_identity = manifest.get("agent_identity")
         if has_results and previous_identity is not None and previous_identity != agent_identity:

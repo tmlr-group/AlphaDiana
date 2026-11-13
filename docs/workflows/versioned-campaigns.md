@@ -81,6 +81,11 @@ before model use. Other adapters retain their runtime contracts. An adapter
 without `execution_identity()` records status `unavailable` in its private
 admission binding; configure immutable runtime inputs for those adapters.
 
+Pi campaigns use the adapter's `campaign_execution_identity()` to exclude
+credential environment bindings. Ordinary Pi runs retain their published
+identity format, so existing complete and partial checkpoints resume with the
+same configuration. Adapters without this hook use `execution_identity()`.
+
 One shared limiter bounds active attempts across all campaign dispatchers.
 Each run's concurrency and stateful-memory restrictions also apply. Retry backoff
 releases the shared slot. Cancellation stops waiting admissions and drains
