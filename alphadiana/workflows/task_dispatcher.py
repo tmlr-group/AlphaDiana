@@ -25,12 +25,14 @@ class TaskDispatcher:
         task_retries: int = 0,
         retry_if: Callable[[Exception], bool] | None = None,
         stop_on_error: bool = False,
+        attempt_limiter: threading.BoundedSemaphore | None = None,
     ) -> None:
         self.max_concurrent = max(1, max_concurrent)
         self._cancel = cancel_event
         self._task_retries = max(0, task_retries)
         self._retry_if = retry_if
         self._stop_on_error = bool(stop_on_error)
+        self._attempt_limiter = attempt_limiter
 
     @property
     def cancelled(self) -> bool:
@@ -68,10 +70,20 @@ class TaskDispatcher:
         """Call *solve_fn* with up to *_task_retries* retries on failure."""
         for attempt in range(self._task_retries + 1):
             try:
-                return solve_fn(task)
+                if self._attempt_limiter is None:
+                    return solve_fn(task)
+                while not self._attempt_limiter.acquire(timeout=0.05):
+                    if self.cancelled:
+                        raise RuntimeError("Attempt cancelled before campaign admission")
+                try:
+                    if self.cancelled:
+                        raise RuntimeError("Attempt cancelled before campaign admission")
+                    return solve_fn(task)
+                finally:
+                    self._attempt_limiter.release()
             except Exception as exc:
                 task_id = self._item_id(task)
-                retry_allowed = self._retry_if(exc) if self._retry_if is not None else True
+                retry_allowed = not self.cancelled and (self._retry_if(exc) if self._retry_if is not None else True)
                 if attempt < self._task_retries and retry_allowed:
                     delay = min(2.0 * (2 ** attempt), 60.0)
                     jitter = random.uniform(0, delay * 0.3)
@@ -80,7 +92,11 @@ class TaskDispatcher:
                         task_id, attempt + 1, self._task_retries + 1,
                         exc, delay + jitter,
                     )
-                    time.sleep(delay + jitter)
+                    if self._cancel is not None and self._attempt_limiter is not None:
+                        if self._cancel.wait(delay + jitter):
+                            raise RuntimeError("Attempt cancelled during retry wait") from exc
+                    else:
+                        time.sleep(delay + jitter)
                 else:
                     raise
 

@@ -34,6 +34,27 @@ _REQUEST = {
 }
 
 
+def test_tool_server_start_failure_closes_listener(monkeypatch):
+    owner = ToolServer(sandbox=_FakeSandbox())
+    listeners = []
+    original_server = sandbox_module.ThreadingHTTPServer
+
+    def bind(*args, **kwargs):
+        listener = original_server(*args, **kwargs)
+        listeners.append(listener)
+        return listener
+
+    def fail(_thread):
+        raise RuntimeError("could not start measurement listener")
+
+    monkeypatch.setattr(sandbox_module, "ThreadingHTTPServer", bind)
+    monkeypatch.setattr(threading.Thread, "start", fail)
+    with pytest.raises(RuntimeError, match="could not start measurement listener"):
+        with owner:
+            pytest.fail("startup should have failed")
+    assert listeners[0].socket.fileno() == -1
+
+
 class _FakeSandbox:
     def __init__(self) -> None:
         self.records = ()
