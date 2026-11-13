@@ -17,6 +17,7 @@ __all__ = [
     "environment",
     "runner",
     "prepare_agent",
+    "campaign",
     "scorer",
 ]
 

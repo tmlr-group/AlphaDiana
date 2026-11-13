@@ -373,9 +373,10 @@ class Runner:
     """Top-level orchestrator that loads config, initializes components,
     runs the evaluation loop, and writes results."""
 
-    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None) -> None:
+    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None, *, attempt_limiter: "threading.BoundedSemaphore | None" = None) -> None:
         self.config = config
         self.cancel_event = cancel_event
+        self._attempt_limiter = attempt_limiter
         self.benchmark: Benchmark | None = None
         self.agent: Agent | None = None
         self.sandbox: Sandbox | None = None
@@ -586,6 +587,10 @@ class Runner:
         validate_resume = getattr(self.agent, "validate_resume", None)
         if callable(validate_resume):
             validate_resume(manifest, has_results=has_results)
+        if "campaign_plan" in self.config.metadata:
+            from alphadiana.workflows.campaign import bind_campaign_run
+
+            bind_campaign_run(self.config, tasks, identity_method() if callable(identity_method) else None)
         self.result_store.save_manifest({
             **({"agent_identity": agent_identity} if callable(identity_method) else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
@@ -1339,6 +1344,7 @@ class Runner:
             task_retries=getattr(self.config, "task_retries", 0),
             retry_if=retry_task,
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
+            attempt_limiter=self._attempt_limiter,
         )
         try:
             outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
