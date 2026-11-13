@@ -14,6 +14,8 @@ from .rollout_campaign import (
     summarize_runs as summarize_runs,
 )
 
+from .campaign import CampaignPlan as CampaignPlan, plan_campaign as plan_campaign
+
 CAMPAIGN_API_VERSION = 1
 
 WAVE_ORDER = {
@@ -63,7 +65,11 @@ def materialize_runs(
         raise ValueError("kind must be validate, run, or both")
     if not runs:
         return []
+    from alphadiana.results.paths import relative_result_path
+
     _require_unique_run_ids(runs)
+    for run in runs:
+        relative_result_path(run.run_id, label="Campaign run ID")
     output_dir = output_dir or Path("generated") / "rollout_campaigns" / runs[0].campaign_id
     output_dir.mkdir(parents=True, exist_ok=True)
     created = []

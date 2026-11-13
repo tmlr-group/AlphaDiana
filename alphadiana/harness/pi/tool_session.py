@@ -192,7 +192,7 @@ class TaskToolSession:
         return (self.key,) + tuple(
             v
             for k, v in self.config["server"].get("env", {}).items()
-            if _looks_sensitive_key(k) or k.lower() == "token"
+            if _looks_sensitive_key(k, environment=True)
         )
 
     def _sanitize(self, value, *, sensitive_fields=True):

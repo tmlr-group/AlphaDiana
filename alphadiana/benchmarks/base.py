@@ -122,6 +122,14 @@ class Benchmark(ABC):
         """Suggest a default scorer name (can be overridden by config)."""
         return "exact_match"
 
+    def campaign_task_identity(self, tasks: list[BenchmarkTask]) -> object:
+        """Identify consumed inputs stored outside serialized task objects.
+
+        File-backed benchmark adapters contribute their verifier/runtime inputs
+        before campaign checkpoint reuse. Inline task content is bound by Runner.
+        """
+        return None
+
     def public_task(self, task: BenchmarkTask) -> BenchmarkTask:
         """Project agent inputs when a benchmark keeps private scorer bindings.
 

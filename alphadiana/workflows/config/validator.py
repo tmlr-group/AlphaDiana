@@ -50,7 +50,10 @@ def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
 
             if saved.get("agent_name") != "pi" or saved.get(
                 "agent_identity"
-            ) != PiAgent.configuration_identity(config.agent_config):
+            ) != PiAgent.configuration_identity(
+                config.agent_config,
+                environment_credentials="campaign_plan" in config.metadata,
+            ):
                 errors.append(
                     "Pi model or tool configuration changed; use a new run_id"
                 )
