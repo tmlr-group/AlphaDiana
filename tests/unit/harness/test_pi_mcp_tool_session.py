@@ -233,13 +233,19 @@ assert.deepEqual(handlers.get('tool_result')({{details: error.details}}), {{isEr
     assert owner.receipt()["actual_calls"] == 2
 
 
+@pytest.mark.parametrize(
+    "credential_name", ["API_KEY", "GITHUB_TOKEN", "provider_token"]
+)
 def test_native_solve_binds_grants_and_preserves_sanitized_final_receipt(
-    settings, monkeypatch
+    settings,
+    monkeypatch,
+    credential_name,
+    tmp_path,
 ):
     from alphadiana.harness._native.invocation import NativePodmanAgent
 
     secret = "provider-key-must-not-persist"
-    settings["server"]["env"]["API_KEY"] = secret
+    settings["server"]["env"][credential_name] = secret
     agent = PiAgent()
     agent.config = {"tool_session": settings, "runtime": "process", "timeout": 15}
 
@@ -256,6 +262,17 @@ def test_native_solve_binds_grants_and_preserves_sanitized_final_receipt(
     assert secret not in json.dumps(asdict(result))
     assert result.metadata["mcp_tool_session"]["status"] == "closed"
     assert result.metadata["mcp_tool_session"]["actual_calls"] == 1
+
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.results.store import ResultStore
+    from alphadiana.scorer.numeric import NumericScorer
+
+    task = BenchmarkTask("task", "fixture", "2")
+    store = ResultStore(str(tmp_path / "results"), "mcp-redaction")
+    store.append(task, result, NumericScorer().score(task, result))
+    for path in (tmp_path / "results").rglob("*"):
+        if path.is_file():
+            assert secret.encode() not in path.read_bytes()
 
 
 def test_forwarded_schema_and_scientific_fields_survive_receipt_redaction(
@@ -342,7 +359,14 @@ def test_configuration_rejects_competing_tool_authorities(settings, field, value
         validate_config(config)
 
 
-def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget():
+@pytest.mark.parametrize("credential_name", ["TOKEN", "GITHUB_TOKEN", "provider_token"])
+@pytest.mark.parametrize(
+    "credential_before", ["", "provider-before-rotation", "redacted", "model-a"]
+)
+def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
+    credential_name,
+    credential_before,
+):
     pytest.importorskip("alphadiana.harness.pi.tool_session")
     from alphadiana.harness.pi.agent import PiAgent
 
@@ -352,24 +376,52 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget():
         "process_root": "/owned/first",
         "tool_session": {
             "max_calls": 1,
-            "server": {"env": {"TOKEN": "provider-before-rotation"}},
+            "server": {"env": {credential_name: credential_before}},
         },
     }
-    identity = PiAgent.configuration_identity(settings)
+    identity = PiAgent.configuration_identity(settings, environment_credentials=True)
     rotated = {
         **settings,
         "api_key": "credential-after-rotation",
         "process_root": "/owned/second",
         "tool_session": {
             "max_calls": 1,
-            "server": {"env": {"TOKEN": "provider-after-rotation"}},
+            "server": {"env": {credential_name: "provider-after-rotation"}},
         },
     }
-    assert PiAgent.configuration_identity(rotated) == identity
-    assert PiAgent.configuration_identity({**rotated, "model": "model-b"}) != identity
+    assert (
+        PiAgent.configuration_identity(rotated, environment_credentials=True)
+        == identity
+    )
     assert (
         PiAgent.configuration_identity(
-            {**rotated, "tool_session": {**rotated["tool_session"], "max_calls": 2}}
+            {**rotated, "model": "model-b"}, environment_credentials=True
         )
         != identity
     )
+    assert (
+        PiAgent.configuration_identity(
+            {**rotated, "tool_session": {**rotated["tool_session"], "max_calls": 2}},
+            environment_credentials=True,
+        )
+        != identity
+    )
+
+
+def test_pi_legacy_identity_matches_the_published_fixture():
+    config = {
+        "model": "model-a",
+        "api_key": "credential-before-rotation",
+        "process_root": "/owned/first",
+        "tool_session": {
+            "max_calls": 1,
+            "server": {"env": {"GITHUB_TOKEN": "provider-before-rotation"}},
+        },
+    }
+    agent = PiAgent()
+    agent.config = config
+    # Captured from the unchanged, published Pi identity implementation.
+    assert agent.execution_identity() == (
+        "sha256:254cce9868ecd33e7c8c071e9d4c203b87e749b91fc39151874e4a500893614d"
+    )
+    assert agent.campaign_execution_identity() != agent.execution_identity()

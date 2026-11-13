@@ -920,15 +920,24 @@ class ROCKSession(SandboxSession):
             self._command_history.clear()
 
     def close(self) -> None:
+        self._close(require_stopped=False)
+
+    def close_confirmed(self) -> None:
+        """Close the owned sandbox, raising if shutdown cannot be confirmed."""
+        self._close(require_stopped=True)
+
+    def _close(self, *, require_stopped: bool) -> None:
         try:
             self._cleanup_workspace()
         except Exception:
             logger.debug("Workspace cleanup failed for sandbox_id=%s", self.sandbox_id, exc_info=True)
-        self._stop_sandbox()
+        self._stop_sandbox(require_stopped=require_stopped)
 
-    def _stop_sandbox(self) -> None:
+    def _stop_sandbox(self, *, require_stopped: bool = False) -> None:
         stop = getattr(self._sandbox, "stop", None)
         if stop is None:
+            if require_stopped:
+                raise RuntimeError("ROCK sandbox shutdown is unavailable")
             return
         self._sandbox.url = f"{self._admin_base_url}/apis/envs/sandbox/v1"
         max_stop_attempts = 3
@@ -948,6 +957,8 @@ class ROCKSession(SandboxSession):
             "Failed to stop sandbox %s after %d attempts — container may be leaked",
             self.sandbox_id, max_stop_attempts,
         )
+        if require_stopped:
+            raise RuntimeError("ROCK sandbox shutdown could not be confirmed")
 
 
 @register_sandbox("rock")

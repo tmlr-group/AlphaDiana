@@ -251,3 +251,22 @@ def prepare_agent(config, *, cache_dir: str | Path, timeout: float = 600) -> dic
         agent(config.agent_name, version=config.agent_version, **config.agent_config),
         cache_dir=cache_dir, timeout=timeout,
     )
+
+
+def plan_campaign(path: str | Path):
+    """Read declarative campaign inputs without allocating execution resources."""
+    from alphadiana.workflows.campaign import plan_campaign as plan
+
+    return plan(path)
+
+
+def run_campaign(path: str | Path, *, frozen: bool = False):
+    from alphadiana.workflows.campaign import CampaignPlan
+
+    plan = CampaignPlan.load(path) if frozen else plan_campaign(path)
+    summaries = plan.run()
+    if any(summary is None or summary.strict_report_failed for summary in summaries):
+        raise RuntimeError("Campaign contains failed or incomplete runs; inspect saved evidence")
+    if any(summary.valid_scored == 0 for summary in summaries):
+        raise RuntimeError("Campaign contains a run with no valid scored results")
+    return plan.summary()

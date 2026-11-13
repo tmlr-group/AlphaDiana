@@ -373,9 +373,11 @@ class Runner:
     """Top-level orchestrator that loads config, initializes components,
     runs the evaluation loop, and writes results."""
 
-    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None) -> None:
+    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None, *, attempt_limiter: "threading.BoundedSemaphore | None" = None, attempt_capacity: int | None = None) -> None:
         self.config = config
         self.cancel_event = cancel_event
+        self._attempt_limiter = attempt_limiter
+        self._attempt_capacity = attempt_capacity
         self.benchmark: Benchmark | None = None
         self.agent: Agent | None = None
         self.sandbox: Sandbox | None = None
@@ -494,6 +496,11 @@ class Runner:
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 
+            if "campaign_plan" in self.config.metadata:
+                from alphadiana.workflows.campaign_assets import materialize_agent_assets
+
+                materialize_agent_assets(self.config)
+
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
             self.agent = agent_cls()
@@ -576,13 +583,23 @@ class Runner:
         num_samples = getattr(self.config, "num_samples", 1)
         memory_scope = _configured_memory_scope(self.config)
         effective_max_concurrent = _effective_dispatch_concurrency(self.config)
+        if self._attempt_capacity is not None:
+            effective_max_concurrent = min(effective_max_concurrent, self._attempt_capacity)
+        if self._attempt_limiter is not None and self.cancel_event is not None and self.cancel_event.is_set():
+            raise RuntimeError("Campaign cancelled before attempt admission")
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
         manifest = self.result_store.load_manifest()
         result_path = Path(self.result_store.path)
         has_results = result_path.exists() and result_path.stat().st_size > 0
-        identity_method = getattr(self.agent, "execution_identity", None)
+        identity_method = (
+            getattr(self.agent, "campaign_execution_identity", None)
+            if "campaign_plan" in self.config.metadata
+            else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(self.agent, "execution_identity", None)
         agent_identity = identity_method() if callable(identity_method) else None
         previous_identity = manifest.get("agent_identity")
         if has_results and previous_identity is not None and previous_identity != agent_identity:
@@ -590,6 +607,13 @@ class Runner:
         validate_resume = getattr(self.agent, "validate_resume", None)
         if callable(validate_resume):
             validate_resume(manifest, has_results=has_results)
+        if "campaign_plan" in self.config.metadata:
+            from alphadiana.workflows.campaign import bind_campaign_run
+
+            bind_campaign_run(
+                self.config, tasks, agent_identity,
+                task_inputs=self.benchmark.campaign_task_identity(tasks),
+            )
         self.result_store.save_manifest({
             **({"agent_identity": agent_identity} if callable(identity_method) else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
@@ -730,8 +754,11 @@ class Runner:
         # This is the CLI equivalent of the dashboard deploy-and-run flow:
         # create N sandboxes up front, start one gateway/bridge per sandbox, and let
         # the agent round-robin across the resulting gateway_pool.
+        gateway_options = {}
+        if self._attempt_capacity is not None:
+            gateway_options["allocation_capacity"] = self._attempt_capacity
         gateway_pool = OpenClawGatewayPool(
-            self.config, self.agent, self.cancel_event, len(work_items),
+            self.config, self.agent, self.cancel_event, len(work_items), **gateway_options,
         )
         effective_max_concurrent = gateway_pool.prepare(
             sandbox_configured=self.sandbox is not None,
@@ -1343,6 +1370,7 @@ class Runner:
             task_retries=getattr(self.config, "task_retries", 0),
             retry_if=retry_task,
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
+            attempt_limiter=self._attempt_limiter,
         )
         try:
             outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
@@ -1398,10 +1426,16 @@ class Runner:
         try:
             self._teardown_components()
         finally:
-            if self._run_lease is not None:
-                self._run_lease.close()
-                self._run_lease = None
-                self._run_identity = None
+            try:
+                if "campaign_plan" in self.config.metadata:
+                    from alphadiana.workflows.campaign_assets import cleanup_agent_assets
+
+                    cleanup_agent_assets(self.config)
+            finally:
+                if self._run_lease is not None:
+                    self._run_lease.close()
+                    self._run_lease = None
+                    self._run_identity = None
 
     def _teardown_components(self) -> None:
         if self._components_torn_down:

@@ -253,6 +253,12 @@ class ExperimentConfig:
     ) -> ExperimentConfig:
         with open(path) as f:
             data = yaml.safe_load(f)
+        return cls.from_mapping(data, overrides=overrides)
+
+    @classmethod
+    def from_mapping(cls, data: dict, overrides: dict | None = None) -> ExperimentConfig:
+        """Resolve Python and YAML composition through the same configuration path."""
+        data = copy.deepcopy(data)
         if data is None:
             data = {}
         if not isinstance(data, dict):
