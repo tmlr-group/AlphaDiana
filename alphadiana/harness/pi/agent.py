@@ -26,7 +26,7 @@ class PiAgent(NativePodmanAgent):
         credentials = (config.get("api_key"),) + tuple(
             value
             for name, value in env.items()
-            if _looks_sensitive_key(name) or name.lower() == "token"
+            if _looks_sensitive_key(name, environment=True)
         )
         public = redact_payload(settings, credentials=credentials)
         return (

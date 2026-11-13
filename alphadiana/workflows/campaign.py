@@ -32,11 +32,7 @@ def _environment_field(key: str) -> bool:
 def _secret(key: str, *, environment: bool = False) -> bool:
     from alphadiana.results.store import _looks_sensitive_key
 
-    return (
-        key.lower() == "token"
-        or _looks_sensitive_key(key)
-        or ((environment or key.isupper()) and key.lower().endswith("_token"))
-    )
+    return key.lower() == "token" or _looks_sensitive_key(key, environment=environment)
 
 
 def _name(value: object, label: str) -> str:

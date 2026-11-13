@@ -285,3 +285,156 @@ def test_campaign_gateway_allocation_wait_observes_cancel():
             waiting.result(timeout=2)
     first.close()
     assert created == [1]
+
+
+def test_waiting_campaign_allocator_stops_after_uncertain_creation(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
+
+    pool = OpenClawGatewayPool(
+        SimpleNamespace(agent_config={}), object(), None, 2, allocation_capacity=1
+    )
+    creating, waiting, failed = (threading.Event() for _ in range(3))
+    acquire = pool._allocation_slots.acquire
+    allocation_failed = pool._allocation_failed
+    calls = []
+
+    def acquire_slot(*args, **kwargs):
+        queued = creating.is_set()
+        if queued:
+            waiting.set()
+        acquired = acquire(*args, **kwargs)
+        if queued and acquired:
+            assert failed.wait(timeout=2)
+        return acquired
+
+    def publish_failure():
+        allocation_failed()
+        failed.set()
+
+    def create():
+        calls.append(1)
+        if len(calls) == 1:
+            creating.set()
+            assert waiting.wait(timeout=2)
+            raise RuntimeError("creation outcome unknown")
+        return SimpleNamespace(close=lambda: None)
+
+    monkeypatch.setattr(pool._allocation_slots, "acquire", acquire_slot)
+    monkeypatch.setattr(pool, "_allocation_failed", publish_failure)
+    backend = SimpleNamespace(create_session=create)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        creator = workers.submit(pool._create_session, backend)
+        assert creating.wait(timeout=2)
+        waiter = workers.submit(pool._create_session, backend)
+        with pytest.raises(RuntimeError, match="creation outcome unknown"):
+            creator.result(timeout=2)
+        with pytest.raises(RuntimeError, match="uncertain resource failure"):
+            waiter.result(timeout=2)
+    assert calls == [1]
+    assert not acquire(blocking=False)
+
+
+@pytest.mark.parametrize("state", ["failure", "cancel", "shutdown"])
+@pytest.mark.parametrize("empty", [False, True])
+def test_campaign_lease_wait_stops_before_replenishment(state, empty):
+    import queue
+    import threading
+    from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
+
+    cancel = threading.Event()
+    pool = OpenClawGatewayPool(
+        SimpleNamespace(agent_config={}), object(), cancel, 10, allocation_capacity=2
+    )
+    pool._fresh = True
+    pool._replacements_in_progress = 1
+    replacements = []
+    pool._deployer = lambda *args, **kwargs: replacements.append(1)
+
+    def get(**kwargs):
+        if state == "failure":
+            pool._allocation_failed()
+        elif state == "cancel":
+            cancel.set()
+        else:
+            pool._shutdown.set()
+        if empty:
+            raise queue.Empty
+        return object()
+
+    pool._queue = SimpleNamespace(get=get)
+    with pytest.raises(RuntimeError, match="uncertain resource failure|cancelled"):
+        pool.acquire("waiting-task")
+    assert pool._replenish("waiting", "task") == 0
+    assert not pool._start_replacement("waiting", "task")
+    assert not pool._create_replacement("waiting", "task")
+    assert not replacements
+
+
+def test_runner_drains_after_campaign_gateway_shutdown_failure(tmp_path, monkeypatch):
+    import threading
+    from alphadiana.harness.openclaw import gateway_pool as owner
+
+    runner, sessions, solved = configure_run(tmp_path, monkeypatch)
+    runner.config.agent_config.update(num_sandboxes=2, standby_sandboxes=0)
+    runner.config.max_concurrent = 2
+    runner._attempt_capacity = 2
+    runner._attempt_limiter = threading.BoundedSemaphore(2)
+    runner.cancel_event = threading.Event()
+    runner.benchmark.load_tasks = lambda _: [
+        BenchmarkTask(f"t{i}", "Return 1", "1") for i in range(10)
+    ]
+    backend = SandboxRegistry.get("rock")
+    create = backend.create_session
+    solve = runner.agent.solve
+    barrier = threading.Barrier(2)
+    pools, outcomes = [], []
+    initialize = owner.OpenClawGatewayPool.__init__
+
+    def fail_close():
+        raise RuntimeError("shutdown could not be confirmed")
+
+    def allocate(self):
+        session = create(self)
+        session.close_confirmed = fail_close
+        return session
+
+    def solve_together(*args, **kwargs):
+        response = solve(*args, **kwargs)
+        barrier.wait(timeout=2)
+        return response
+
+    def capture(self, *args, **kwargs):
+        initialize(self, *args, **kwargs)
+        pools.append(self)
+
+    monkeypatch.setattr(backend, "create_session", allocate)
+    monkeypatch.setattr(runner.agent, "solve", solve_together)
+    monkeypatch.setattr(owner.OpenClawGatewayPool, "__init__", capture)
+
+    def run():
+        try:
+            outcomes.append(runner.run())
+        except BaseException as error:
+            outcomes.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=5)
+    drained = not thread.is_alive()
+    try:
+        assert drained
+        assert len(outcomes) == 1 and not isinstance(outcomes[0], BaseException)
+        assert outcomes[0].valid_scored == 2
+        assert len(sessions) == 2 and len(solved) == 2
+        records = runner.result_store.load()
+        assert len(records) == 10
+        assert sum(row["score_status"] == "valid_scored" for row in records) == 2
+        assert all(pool._allocation_error for pool in pools)
+    finally:
+        runner.cancel_event.set()
+        for pool in pools:
+            pool._shutdown.set()
+        thread.join(timeout=3)
+        runner.teardown()
