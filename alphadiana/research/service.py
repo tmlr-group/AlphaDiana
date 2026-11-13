@@ -18,6 +18,7 @@ from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.research.exports import ExportJobs
 from alphadiana.research.gates import GateWorkspace
 from alphadiana.research.governance import GovernanceWorkspace
+from alphadiana.research.inspection import WorkflowInspection
 from alphadiana.research.monitoring import MonitoringWorkspace
 from alphadiana.research.scheduler import MonitorScheduler
 from alphadiana.research.score_analysis import ScoreAnalysis
@@ -92,6 +93,7 @@ class ResearchService:
     def _operations(self, actor, cancellation=None):
         mask = self._projection_policy()
         reviews = ReviewWorkspace(self.root, actor=actor, mask=mask)
+        inspection = WorkflowInspection(self.root, mask=mask)
         discussions = Discussions(
             self.root,
             actor=actor,
@@ -126,6 +128,7 @@ class ResearchService:
             "discussion.react": ("review", discussions.react),
             "observe": ("read", reviews.observe),
             "inspect": ("read", reviews.inspect),
+            "workflow.graph": ("read", inspection.graph),
             "list_rubrics": ("read", reviews.list_rubrics),
             "put_rubric": ("edit", reviews.put_rubric),
             "list_queues": ("read", reviews.list_queues),

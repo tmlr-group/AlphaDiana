@@ -156,6 +156,8 @@ def _native_failure_status(metadata: dict[str, Any]) -> str | None:
 
 def is_legacy_timeout_zero_record(record: dict[str, Any]) -> bool:
     """Return whether an old error record should now count as timeout score 0."""
+    if _as_dict(record.get("metadata")).get("request_audit_status") == "invalid":
+        return False
     if continuous_contract(record) is not None:
         return False
     if _scorer_failure_status(record):

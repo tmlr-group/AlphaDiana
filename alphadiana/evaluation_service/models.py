@@ -15,18 +15,18 @@ class RunSummaryResponse(BaseModel):
     total_tasks: int
     completed: int
     failed: int
-    accuracy: float
-    accuracy_total: float = 0.0
-    mean_score: float
-    mean_wall_time_sec: float
+    accuracy: float | None
+    accuracy_total: float | None = 0.0
+    mean_score: float | None
+    mean_wall_time_sec: float | None
     total_tokens: dict[str, int]
-    per_category: dict[str, float]
+    per_category: dict[str, float | None]
     error_distribution: dict[str, int] = {}
     model: str = ""
     num_samples: int = 1
     samples_independent: bool = True
-    pass_at_k: float = 0.0
-    avg_at_k: float = 0.0
+    pass_at_k: float | None = 0.0
+    avg_at_k: float | None = 0.0
     per_category_pass_at_k: dict[str, float] = {}
     per_category_avg_at_k: dict[str, float] = {}
     evaluation_metrics: dict[str, dict[str, Any]] = {}
@@ -37,6 +37,8 @@ class RunSummaryResponse(BaseModel):
     missing_samples: int = 0
     missing_tasks: int = 0
     strict_report_issues: list[str] = []
+    score_contract: dict[str, Any] = {}
+    benchmark_metrics: dict[str, dict[str, Any]] = {}
     timestamp: str = ""
 
 
