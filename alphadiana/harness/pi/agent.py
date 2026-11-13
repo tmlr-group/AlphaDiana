@@ -15,7 +15,10 @@ class PiAgent(NativePodmanAgent):
         import json
 
         from alphadiana.harness._native.evidence import redact_payload
-        from alphadiana.results.store import _looks_sensitive_key
+        from alphadiana.results.store import (
+            _looks_sensitive_key,
+            _redact_for_persistence,
+        )
 
         settings = {
             k: v
@@ -23,27 +26,21 @@ class PiAgent(NativePodmanAgent):
             if k not in {"_execution_id", "candidate_root", "process_root"}
         }
         env = config.get("tool_session", {}).get("server", {}).get("env", {})
-        credentials = (config.get("api_key"),) + tuple(
-            value
-            for name, value in env.items()
-            if _looks_sensitive_key(name, environment=environment_credentials)
-            or name.lower() == "token"
-        )
-        if environment_credentials and env:
-            tool = settings["tool_session"]
-            settings["tool_session"] = {
-                **tool,
-                "server": {
-                    **tool["server"],
-                    "env": {
-                        name: "<redacted>"
-                        if _looks_sensitive_key(name, environment=True)
-                        else value
-                        for name, value in env.items()
-                    },
-                },
-            }
-        public = redact_payload(settings, credentials=credentials)
+        if environment_credentials:
+            # Identity uses credential fields, independently of their values.
+            public = _redact_for_persistence(settings)
+            if env:
+                public_env = public["tool_session"]["server"]["env"]
+                for name in env:
+                    if _looks_sensitive_key(name, environment=True):
+                        public_env[name] = "<redacted>"
+        else:
+            credentials = (config.get("api_key"),) + tuple(
+                value
+                for name, value in env.items()
+                if _looks_sensitive_key(name) or name.lower() == "token"
+            )
+            public = redact_payload(settings, credentials=credentials)
         return (
             "sha256:"
             + hashlib.sha256(

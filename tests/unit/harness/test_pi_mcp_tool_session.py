@@ -336,7 +336,9 @@ def test_configuration_rejects_competing_tool_authorities(settings, field, value
 
 
 @pytest.mark.parametrize("credential_name", ["TOKEN", "GITHUB_TOKEN", "provider_token"])
-@pytest.mark.parametrize("credential_before", ["", "provider-before-rotation"])
+@pytest.mark.parametrize(
+    "credential_before", ["", "provider-before-rotation", "redacted", "model-a"]
+)
 def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
     credential_name,
     credential_before,
