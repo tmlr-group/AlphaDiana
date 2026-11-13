@@ -229,6 +229,41 @@ def test_uncertain_close_stops_new_campaign_gateway_allocations(tmp_path):
     assert created == [1]
 
 
+@pytest.mark.parametrize("stop_available", [False, True])
+def test_unconfirmed_rock_shutdown_retains_campaign_capacity(
+    monkeypatch, stop_available
+):
+    from alphadiana.harness.environments import rock
+    from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
+
+    stops = []
+
+    async def stop():
+        stops.append(1)
+        raise RuntimeError("constructed stop failure")
+
+    session = object.__new__(rock.ROCKSession)
+    session._sandbox = SimpleNamespace(sandbox_id="owned-rock-fixture")
+    if stop_available:
+        session._sandbox.stop = stop
+    session._admin_base_url = "http://127.0.0.1:18390"
+    monkeypatch.setattr(session, "_cleanup_workspace", lambda: None)
+    monkeypatch.setattr(rock.time, "sleep", lambda _seconds: None)
+    created = []
+    backend = SimpleNamespace(create_session=lambda: created.append(1) or session)
+    pool = OpenClawGatewayPool(
+        SimpleNamespace(agent_config={}), object(), None, 2, allocation_capacity=1
+    )
+    allocated = pool._create_session(backend)
+    with pytest.raises(RuntimeError, match="shutdown"):
+        allocated.close()
+    assert not pool._allocation_slots.acquire(blocking=False)
+    with pytest.raises(RuntimeError, match="uncertain resource failure"):
+        pool._create_session(backend)
+    assert len(stops) == (3 if stop_available else 0)
+    assert created == [1]
+
+
 def test_campaign_gateway_allocation_wait_observes_cancel():
     import threading
     from concurrent.futures import ThreadPoolExecutor

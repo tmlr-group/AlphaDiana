@@ -182,7 +182,8 @@ class _AllocatedSession:
             if self._closed:
                 return
             try:
-                self._session.close()
+                close = getattr(self._session, "close_confirmed", self._session.close)
+                close()
             except BaseException:
                 self._close_failed()
                 raise
