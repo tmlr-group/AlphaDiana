@@ -117,8 +117,13 @@ credential. Other workspaces require their own explicitly configured process.
   findings link to actual selected sources; hypotheses remain distinct. Preview
   and explicitly approve permitted queue/case actions through canonical owners.
   Native assistant runs have their own event history/cancel/reopen lifecycle.
+  [Conversation and read-tool admission](native-assistant-conversations.md) covers
+  explicit follow-up turns, durable tool receipts and replay without dispatch.
 - **Workspace:** inspect doctor/capabilities, members/keys, public exports, private
   coordinated backup, and explicit retention-impact previews.
+
+[The native observation index](native-observation-index.md) adds bounded live
+source batches, typed queries, saved views and offline rebuild to the inspector.
 
 Prepared-dataset and environment restoration remain under their canonical owners.
 The text Studio consumer rejects media/environment inputs it cannot execute.

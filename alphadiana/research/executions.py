@@ -26,10 +26,20 @@ def _utc():
 
 
 class NativeExecutions(WorkspaceStore):
-    def __init__(self, results_dir, *, resolve_credential, validate_connection=None):
+    def __init__(
+        self,
+        results_dir,
+        *,
+        resolve_credential,
+        validate_connection=None,
+        validate_actor=None,
+        assistant_query=None,
+    ):
         super().__init__(results_dir)
         self.resolve_credential = resolve_credential
         self.validate_connection = validate_connection or (lambda content: None)
+        self.validate_actor = validate_actor or (lambda context: None)
+        self.assistant_query = assistant_query
         self._pool = ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="diana-studio"
         )
@@ -54,6 +64,10 @@ class NativeExecutions(WorkspaceStore):
                 **json.loads(row["body"]),
                 "status": row["status"],
                 "cancel_requested": bool(row["cancel_requested"]),
+                "event_cursor": db.execute(
+                    "SELECT COALESCE(MAX(sequence),0) FROM execution_events WHERE execution_id=?",
+                    (execution_id,),
+                ).fetchone()[0],
             }
         return result
 
@@ -123,9 +137,23 @@ class NativeExecutions(WorkspaceStore):
             def action(db):
                 row = self._row(db, execution_id)
                 if row["status"] == "prepared":
+                    directory = self.directory / "execution-leases"
+                    directory.mkdir(exist_ok=True)
+                    try:
+                        probe = FileLease.acquire(directory / f"{execution_id}.lock")
+                    except LeaseBusyError as error:
+                        raise ReviewConflict(
+                            "Previous turn is still finishing; retry start"
+                        ) from error
+                    probe.close()
+                    body = json.loads(row["body"])
+                    body["execution_actor"] = {
+                        **(actor.public() if actor else {}),
+                        "credential_id": actor.credential_id if actor else "local",
+                    }
                     db.execute(
-                        "UPDATE executions SET status='queued' WHERE id=?",
-                        (execution_id,),
+                        "UPDATE executions SET status='queued',body=? WHERE id=?",
+                        (contracts.canonical(body), execution_id),
                     )
                 elif row["status"] in {"uncertain", "interrupted"}:
                     raise ReviewConflict(
@@ -242,7 +270,13 @@ class NativeExecutions(WorkspaceStore):
                 if self._closing.is_set():
                     control.cancel.set()
                 self._controls[identity] = control
-            for index, variant in enumerate(body["variants"]):
+            if body["kind"] == "assistant":
+                from alphadiana.research.conversations import run_turn
+
+                run_turn(self, identity, body, control, secrets)
+            for index, variant in enumerate(
+                [] if body["kind"] == "assistant" else body["variants"]
+            ):
                 control.check()
                 provider = variant["manifest"]["content"]["connection"]["content"]
                 self.validate_connection(provider)
@@ -297,13 +331,6 @@ class NativeExecutions(WorkspaceStore):
                     from alphadiana.research.evaluators import complete_evaluation
 
                     result["evaluation"] = complete_evaluation(self, result, variant)
-                if body["kind"] == "assistant":
-                    from alphadiana.research.assistant import complete_assistant
-
-                    try:
-                        result["analysis"] = complete_assistant(result, body)
-                    except ValueError as error:
-                        result["validation_error"] = str(error)
                 body["results"].append({"name": variant["name"], **result})
                 with self._read() as db:
                     db.execute("BEGIN IMMEDIATE")
@@ -322,11 +349,17 @@ class NativeExecutions(WorkspaceStore):
                         },
                     )
                     db.commit()
+            with self._read() as db:
+                if self._row(db, identity)["cancel_requested"]:
+                    control.cancel.set()
             status = (
                 "cancelled"
                 if control.cancel.is_set()
                 else "invalid_output"
-                if any(r.get("validation_error") for r in body["results"])
+                if any(
+                    r.get("validation_error")
+                    for r in body["results"][body.get("turn_result_start", 0) :]
+                )
                 else "completed"
             )
         except Exception as exc:  # noqa: BLE001 - isolate and persist background task failures.
@@ -372,6 +405,19 @@ class NativeExecutions(WorkspaceStore):
                 with self._lock:
                     self._controls.pop(identity, None)
                 lease.close()
+
+    def _checkpoint(self, identity, body, event, *, check_cancel=True):
+        with self._read() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = self._row(db, identity)
+            if check_cancel and current["cancel_requested"]:
+                raise InterruptedError("generation was cancelled")
+            db.execute(
+                "UPDATE executions SET body=? WHERE id=?",
+                (contracts.canonical(body), identity),
+            )
+            self._event(db, identity, event)
+            db.commit()
 
     def close(self):
         """Stop active generation and leave queued requests for explicit restart."""
