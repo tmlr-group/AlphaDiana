@@ -321,11 +321,27 @@ class ExperimentWorkspace(StudioWorkspace):
             )
             if rows(self.root, run)[0] != raw:
                 raise ReviewConflict("Comparison sources changed during the query")
-        fields = ["benchmark_name", "scorer_name", "score_contract"]
+        fields = [
+            "benchmark_name",
+            "scorer_name",
+            "score_contract",
+            "num_samples",
+            "memory_scope",
+            "samples_independent",
+        ]
         if any(manifests[0].get(k) != manifests[1].get(k) for k in fields):
             raise ValueError(
                 "comparison requires compatible benchmark/scorer contracts"
             )
+        if manifests[0].get("benchmark_name") == "review_cases":
+            freezes = [
+                m.get("config_metadata", {})
+                .get("benchmark_config", {})
+                .get("freeze_id")
+                for m in manifests
+            ]
+            if not freezes[0] or freezes[0] != freezes[1]:
+                raise ValueError("comparison requires the same immutable case freeze")
         a, b = (
             {(r["task_id"], r.get("sample_index", 0)): r for r in s.valid}
             for s in stats
@@ -338,12 +354,18 @@ class ExperimentWorkspace(StudioWorkspace):
                     a[key].get("scorer_name"),
                     a[key].get("scorer_config"),
                     a[key].get("problem"),
+                    a[key].get("ground_truth"),
+                    manifests[0].get("task_metadata_by_id", {}).get(key[0]),
+                    a[key].get("task_attachments"),
                 ]
             ) != contracts.digest(
                 [
                     b[key].get("scorer_name"),
                     b[key].get("scorer_config"),
                     b[key].get("problem"),
+                    b[key].get("ground_truth"),
+                    manifests[1].get("task_metadata_by_id", {}).get(key[0]),
+                    b[key].get("task_attachments"),
                 ]
             ):
                 raise ValueError("paired source task/scorer inputs differ")
