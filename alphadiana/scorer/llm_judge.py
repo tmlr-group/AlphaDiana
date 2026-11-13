@@ -54,6 +54,19 @@ class LLMJudgeScorer(Scorer):
     def name(self) -> str:
         return "llm_judge"
 
+    @classmethod
+    def resolve_config(cls, config: dict) -> dict:
+        # Planning needs public judge identity without requiring credentials.
+        provider = JudgeConfig.resolve(
+            model=config.get("judge_model"),
+            base_url=config.get("api_base"),
+            api_key="EMPTY",
+        )
+        return {
+            **config, "judge_model": provider.model, "api_base": provider.base_url,
+            "api_key": config.get("api_key") or "${OPENAI_API_KEY}",
+        }
+
     def setup(self, config: dict) -> None:
         if _requests is None:
             raise RuntimeError(
@@ -66,9 +79,7 @@ class LLMJudgeScorer(Scorer):
             api_key=config.get("api_key"),
         )
         self._judge_model, self._api_base, self._api_key = (
-            provider.model,
-            provider.base_url,
-            provider.api_key,
+            provider.model, provider.base_url, provider.api_key,
         )
         self._timeout = int(config.get("timeout", self._timeout))
 

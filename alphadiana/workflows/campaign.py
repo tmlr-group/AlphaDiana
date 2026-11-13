@@ -23,30 +23,12 @@ from alphadiana.workflows.config.experiment_config import ExperimentConfig, deep
 CAMPAIGN_PLAN_VERSION = 1
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _ENV_REF = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
-_SECRET_KEYS = {
-    "api_key",
-    "authorization",
-    "password",
-    "secret",
-    "token",
-    "access_token",
-    "refresh_token",
-    "gateway_token",
-    "_gateway_token",
-}
 
 
 def _secret(key: str) -> bool:
-    return key.lower() in _SECRET_KEYS or key.lower().endswith(
-        (
-            "_api_key",
-            "_gateway_token",
-            "_access_token",
-            "_refresh_token",
-            "_password",
-            "_secret",
-        )
-    )
+    from alphadiana.results.store import _looks_sensitive_key
+
+    return key.lower() == "token" or _looks_sensitive_key(key)
 
 
 def _name(value: object, label: str) -> str:
@@ -153,6 +135,8 @@ def _snapshot(config: ExperimentConfig, source: dict) -> str:
         declared = raw.get(key)
         if isinstance(declared, str) and _ENV_REF.fullmatch(declared):
             return declared
+        if isinstance(resolved, str) and _ENV_REF.fullmatch(resolved):
+            return resolved
         if _is_blank_config_value(declared) and not _is_blank_config_value(resolved):
             if key in {"api_key", "OPENAI_API_KEY"}:
                 return "${OPENAI_API_KEY}"
@@ -483,6 +467,12 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
         from alphadiana.workflows.campaign_assets import freeze_agent_assets
 
         freeze_agent_assets(config.agent_config)
+        from alphadiana.scorer.registry import ScorerRegistry, load_builtin_scorers
+
+        load_builtin_scorers()
+        config.scorer_config = ScorerRegistry.get(config.scorer_name).resolve_config(
+            config.scorer_config
+        )
         label = _name(variant.get("id", config.agent_name), "variant id")
         if "id" in variant:
             if label in explicit_labels:
@@ -508,7 +498,7 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
     return plan
 
 
-def bind_campaign_run(config, tasks, agent_identity):
+def bind_campaign_run(config, tasks, agent_identity, *, task_inputs=None):
     """Freeze actual inputs under the Runner's existing run lease, before dispatch."""
     from alphacore.storage import atomic_json, read_bytes
 
@@ -533,6 +523,7 @@ def bind_campaign_run(config, tasks, agent_identity):
         **declared,
         "task_ids": actual_ids,
         "task_content_digest": _digest([asdict(task) for task in tasks]),
+        "task_inputs_identity": task_inputs,
         "runtime_identity": agent_identity,
         "runtime_identity_status": "available"
         if agent_identity is not None
