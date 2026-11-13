@@ -1,6 +1,7 @@
 """Actual Core SDK/HTTP streaming and durable restart/cancel admission."""
 
 import json
+import threading
 import time
 
 import pytest
@@ -10,7 +11,7 @@ from alphadiana.research.studio import StudioWorkspace
 from alphadiana.review import ReviewConflict
 
 
-def prepared(tmp_path, url, count=1):
+def prepared(tmp_path, url, count=1, *, request_id="prepare"):
     studio = StudioWorkspace(tmp_path)
     studio.save_asset(
         asset_id="prompt",
@@ -57,7 +58,7 @@ def prepared(tmp_path, url, count=1):
             for i in range(count)
         ],
         limits={"max_calls": count, "max_output_tokens": 128, "deadline_seconds": 10},
-        request_id="prepare",
+        request_id=request_id,
     )
 
 
@@ -190,3 +191,55 @@ def test_recovery_rejects_path_like_identity_before_touching_leases(tmp_path):
         assert not (tmp_path / "forged.lock").exists()
     finally:
         runtime.close()
+
+
+def test_close_cancels_active_provider_calls_and_leaves_queued_work_for_explicit_start(
+    tmp_path, receiver, monkeypatch
+):
+    from alphadiana.research import executions
+
+    url, state = receiver
+    prepared_runs = [
+        prepared(tmp_path, url, request_id=f"prepare-{i}") for i in range(3)
+    ]
+    active = threading.Barrier(3)
+    calls = []
+    original = executions.generate
+
+    def block_until_cancelled(*args, control, request_id, **kwargs):
+        calls.append(request_id)
+        active.wait(timeout=5)
+        assert control.cancel.wait(timeout=5)
+        control.check()
+
+    runtime = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    monkeypatch.setattr(executions, "generate", block_until_cancelled)
+    try:
+        for i, trial in enumerate(prepared_runs):
+            runtime.start_execution(execution_id=trial["id"], request_id=f"start-{i}")
+        active.wait(timeout=5)
+    finally:
+        runtime.close()
+    assert set(calls) == {f"{row['id']}:0" for row in prepared_runs[:2]}
+    assert not state["calls"]
+    assert {
+        runtime.get_execution(execution_id=trial["id"])["status"]
+        for trial in prepared_runs[:2]
+    } == {"cancelled"}
+    queued = prepared_runs[2]["id"]
+    assert runtime.get_execution(execution_id=queued)["status"] == "queued"
+
+    monkeypatch.setattr(executions, "generate", original)
+    with pytest.raises(RuntimeError, match="closed"):
+        runtime.start_execution(execution_id=queued, request_id="start-2")
+    reopened = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        reopened.start_execution(execution_id=queued, request_id="start-2")
+        assert wait_done(reopened, queued)["status"] == "completed"
+        assert len(state["calls"]) == 1
+    finally:
+        reopened.close()
