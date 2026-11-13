@@ -102,7 +102,13 @@ class ResearchService:
         )
         studio = StudioWorkspace(self.root, actor=actor, mask=mask)
         experiments = ExperimentWorkspace(self.root, actor=actor)
-        assistant = AssistantWorkspace(self.root, actor=actor, mask=mask)
+        assistant = AssistantWorkspace(
+            self.root,
+            actor=actor,
+            mask=lambda value: self._source_namespace(
+                mask(value), actor, incoming=False
+            ),
+        )
         evaluators = EvaluatorWorkspace(self.root, actor=actor, mask=mask)
         analysis = ScoreAnalysis(self.root, actor=actor)
         gates = GateWorkspace(self.root, actor=actor)
@@ -129,6 +135,7 @@ class ResearchService:
             "observe": ("read", reviews.observe),
             "inspect": ("read", reviews.inspect),
             "workflow.graph": ("read", inspection.graph),
+            "workflow.report": ("read", inspection.report),
             "list_rubrics": ("read", reviews.list_rubrics),
             "put_rubric": ("edit", reviews.put_rubric),
             "list_queues": ("read", reviews.list_queues),
@@ -146,6 +153,8 @@ class ResearchService:
             "gate.list": ("read", gates.policies),
             "gate.save": ("edit", gates.save_policy),
             "gate.evaluate": ("read", gates.evaluate_gate),
+            "gate.record": ("experiment", gates.record_gate),
+            "gate.decisions": ("read", gates.decisions),
             "baseline.list": ("read", gates.baselines),
             "baseline.approve": ("manage", gates.approve_baseline),
             "scores.compare": ("read", analysis.compare_scores),
@@ -159,9 +168,12 @@ class ResearchService:
             "evaluation.scores": ("read", evaluators.scores),
             "calibration.save": ("manage", evaluators.save_calibration),
             "assistant.prepare": ("trial", assistant.prepare_assistant),
+            "assistant.evidence": ("read", assistant.evidence),
             "assistant.action_approve": ("edit", self._action_approval_schema),
             "assistant.action_preview": ("edit", assistant.preview_action),
             "studio.open": ("read", studio.open_generation),
+            "trial.selections": ("read", studio.trial_selections),
+            "trial.select": ("edit", studio.select_trial_variant),
             "assets.events": ("read", studio.asset_events),
             "assets.webhook_plan": ("notify", delivery.plan_asset_webhook),
             "assets.list": ("read", studio.assets),

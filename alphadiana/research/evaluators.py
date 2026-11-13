@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 
 from alphadiana.measurement.calibration import CalibrationManifest, request_digest
 from alphadiana.measurement.contracts import JudgmentRequest, project_solver_record
@@ -409,6 +410,7 @@ class EvaluatorWorkspace(StudioWorkspace):
                 "mode": mode,
                 "authority": "ancillary_evaluator",
                 "usage": {},
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
             if config["kind"] != "llm":
                 try:

@@ -129,6 +129,26 @@ def test_builtin_scores_are_typed_source_bound_and_reused(setup_rule):
     assert (workspace.root / "saved.jsonl").read_bytes() == original
 
 
+def test_saved_evaluator_scores_feed_monitoring_without_new_calls(setup_rule):
+    from alphadiana.research.monitoring import MonitoringWorkspace, empty_query
+
+    workspace, definition, rule, state = setup_rule
+    save_rule(workspace, definition, rule)
+    workspace.run_rule(rule_id="samples", version=1, request_id="run")
+    query = {
+        **empty_query("evaluator_scores", "value"),
+        "rubric_id": definition["rubric_id"],
+        "dimension": definition["dimension"],
+        "time_basis": "recorded",
+        "breakdown": "evaluator",
+    }
+    metrics = MonitoringWorkspace(workspace.root).query_metrics(query=query)
+    assert metrics["values"][0]["value"] == 1
+    assert metrics["sources"][0]["source"] == workspace.scores()[0]["content"]["source"]
+    assert metrics["sources"][0]["definition"]["version"] == 1
+    assert metrics["state"] == "complete" and not state["calls"]
+
+
 def test_equal_definition_content_does_not_alias_a_distinct_version(setup_rule):
     workspace, definition, rule, state = setup_rule
     save_rule(workspace, definition, rule)

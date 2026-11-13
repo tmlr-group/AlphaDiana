@@ -48,8 +48,25 @@ def record_execution(db, *, kind, name, variants, limits, owner, **metadata):
 
 
 class AssistantWorkspace(StudioWorkspace):
-    def prepare_assistant(self, *, question, sources, connection, limits, request_id):
+    def evidence(self, *, queries):
+        from alphadiana.research.investigation import investigate
+
+        return investigate(self.root, queries, actor=self.actor, mask=self.mask)
+
+    def prepare_assistant(
+        self,
+        *,
+        question,
+        sources,
+        connection,
+        limits,
+        request_id,
+        queries=None,
+        allow_drafts=False,
+    ):
         contracts.text(question, "question")
+        if type(allow_drafts) is not bool:
+            raise TypeError("allow_drafts must be boolean")
         if not isinstance(sources, list) or not 1 <= len(sources) <= 16:
             raise ValueError(
                 "assistant requires 1–16 explicit checked source observations"
@@ -59,6 +76,18 @@ class AssistantWorkspace(StudioWorkspace):
         public = [
             public_record(ref, record, detail=True, mask=self.mask)
             for ref, record in zip(sources, records)
+        ]
+        query_evidence = self.evidence(queries=queries) if queries else []
+        public.extend(query_evidence)
+        citation_sources = [
+            *sources,
+            *[
+                {
+                    k: value[k]
+                    for k in ("kind", "operation", "arguments", "snapshot_sha256")
+                }
+                for value in query_evidence
+            ],
         ]
         encoded = contracts.canonical(public)
         if len(encoded.encode()) > 64 * 1024:
@@ -81,6 +110,15 @@ class AssistantWorkspace(StudioWorkspace):
                 ),
             },
         ]
+        from alphadiana.research.investigation import DRAFT_OPERATIONS
+
+        draft_operations = sorted(DRAFT_OPERATIONS) if allow_drafts else []
+        if allow_drafts:
+            messages[0]["content"] += (
+                ' You may add a drafts array: [{"operation":"...","arguments":{...}}]. '
+                "Drafts are inert proposals that require separate canonical validation and user approval. "
+                "Allowed operations: " + ", ".join(draft_operations) + "."
+            )
         manifest = frozen_messages(messages, provider, consumer="evidence_assistant")
         admit(manifest, limits, request_id="preparation-only")
         return self._write(
@@ -91,6 +129,8 @@ class AssistantWorkspace(StudioWorkspace):
                 "sources": sources,
                 "connection": connection,
                 "limits": limits,
+                **({"queries": queries} if queries is not None else {}),
+                **({"allow_drafts": True} if allow_drafts else {}),
             },
             lambda db: record_execution(
                 db,
@@ -100,6 +140,9 @@ class AssistantWorkspace(StudioWorkspace):
                 limits=limits,
                 owner=self.actor.subject if self.actor else "local",
                 sources=sources,
+                citation_sources=citation_sources,
+                query_evidence=query_evidence,
+                draft_operations=draft_operations,
                 replay_policy="exact_frozen_messages",
                 tool_profile="read_only_evidence",
             ),
@@ -107,6 +150,7 @@ class AssistantWorkspace(StudioWorkspace):
 
     def preview_action(self, *, execution_id, operation, arguments, request_id):
         from alphadiana.research.executions import NativeExecutions
+        from alphadiana.research.investigation import DRAFT_OPERATIONS, validate_draft
 
         with self._read() as db:
             row = NativeExecutions._row(db, execution_id)
@@ -116,12 +160,12 @@ class AssistantWorkspace(StudioWorkspace):
                 "action preview requires a completed evidence assistant response"
             )
         if (
-            operation not in {"create_queue", "create_case"}
+            operation not in DRAFT_OPERATIONS
             or not isinstance(arguments, dict)
             or "request_id" in arguments
         ):
             raise ValueError(
-                "assistant action must be an explicit queue/case draft without its own receipt key"
+                "assistant action must be a permitted native draft without its own receipt key"
             )
         # The model never chooses an effect. An authenticated user authors the
         # preview; the canonical owner validates again when explicitly approved.
@@ -133,9 +177,20 @@ class AssistantWorkspace(StudioWorkspace):
             "sources": execution["sources"],
             "effect": "preview_only",
         }
+        payload = {
+            "operation": "assistant_action_preview",
+            "target_operation": operation,
+            **{k: v for k, v in body.items() if k != "operation"},
+        }
+        receipt = self.retained_receipt(request_id, payload)
+        if receipt is not None:
+            return receipt
+        body["validated_preview"] = validate_draft(
+            self.root, operation, arguments, actor=self.actor, mask=self.mask
+        )
         return self._write(
             request_id,
-            {"operation": "assistant_action_preview", **body},
+            payload,
             lambda db: self._save_object(db, "assistant_action", uuid4().hex, 0, body),
         )
 
@@ -144,12 +199,13 @@ def complete_assistant(result, body):
     parsed = json.loads(result["content"])
     if (
         not isinstance(parsed, dict)
-        or set(parsed) != {"claims"}
+        or set(parsed) not in ({"claims"}, {"claims", "drafts"})
         or not isinstance(parsed["claims"], list)
         or not 1 <= len(parsed["claims"]) <= 30
     ):
         raise ValueError("assistant response does not match the cited-claim contract")
     claims = []
+    citation_sources = body.get("citation_sources", body["sources"])
     for claim in parsed["claims"]:
         if (
             not isinstance(claim, dict)
@@ -162,11 +218,30 @@ def complete_assistant(result, body):
         if (
             not isinstance(citations, list)
             or any(
-                type(i) is not int or not 1 <= i <= len(body["sources"])
+                type(i) is not int or not 1 <= i <= len(citation_sources)
                 for i in citations
             )
             or (claim["kind"] == "evidence" and not citations)
         ):
             raise ValueError("assistant cited a source outside the frozen evidence")
-        claims.append({**claim, "sources": [body["sources"][i - 1] for i in citations]})
-    return {"claims": claims, "authority": "assistant_analysis", "actions_executed": []}
+        claims.append(
+            {**claim, "sources": [citation_sources[i - 1] for i in citations]}
+        )
+    drafts = parsed.get("drafts", [])
+    if not isinstance(drafts, list) or len(drafts) > 8:
+        raise ValueError("assistant drafts must be a bounded list")
+    for draft in drafts:
+        if (
+            not isinstance(draft, dict)
+            or set(draft) != {"operation", "arguments"}
+            or draft["operation"] not in body.get("draft_operations", [])
+            or not isinstance(draft["arguments"], dict)
+            or "request_id" in draft["arguments"]
+        ):
+            raise ValueError("assistant proposed an unavailable draft operation")
+    return {
+        "claims": claims,
+        "drafts": drafts,
+        "authority": "assistant_analysis",
+        "actions_executed": [],
+    }

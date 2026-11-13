@@ -23,6 +23,7 @@ MAX_CONTENT_BYTES = 8 * 1024 * 1024
 
 class WorkspaceStore:
     def __init__(self, results_dir, *, actor=None, mask=None):
+        self._preview_only = False
         self.actor = actor
         self.mask = mask or (lambda value: value)
         self.root = Path(results_dir).expanduser().resolve()
@@ -120,6 +121,11 @@ class WorkspaceStore:
         request_hash = contracts.digest({"subject": subject, "payload": payload})
         with self._read() as db:
             db.execute("BEGIN IMMEDIATE")
+            if self._preview_only:
+                try:
+                    return action(db)
+                finally:
+                    db.rollback()
             try:
                 receipt = db.execute(
                     "SELECT * FROM receipts WHERE id=?", (request_id,)

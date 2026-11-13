@@ -64,6 +64,62 @@ def evaluate(workspace, **kwargs):
     )
 
 
+def test_recorded_gate_monitoring_preserves_incomplete_and_known_zero(tmp_path):
+    from alphadiana.research.monitoring import MonitoringWorkspace, empty_query
+
+    run(tmp_path, "baseline", [1])
+    run(tmp_path, "candidate", [0])
+    run(tmp_path, "partial", [], expected=1)
+    workspace = GateWorkspace(tmp_path)
+    policy(workspace)
+    arguments = {
+        "policy": {"id": "guard", "version": 1},
+        "baseline": "baseline",
+        "candidate": "candidate",
+        "request_id": "record",
+    }
+    first = workspace.record_gate(**arguments)
+    assert workspace.record_gate(**arguments) == first
+    workspace.record_gate(
+        **{**arguments, "candidate": "partial", "request_id": "record-partial"}
+    )
+    result = MonitoringWorkspace(tmp_path).query_metrics(
+        query={
+            **empty_query("gate_decisions", "pass"),
+            "breakdown": "state",
+            "time_basis": "recorded",
+        }
+    )
+    groups = {row["group"]: row["value"] for row in result["values"]}
+    assert groups["quality_regression"] == 0
+    assert groups["no_data"] is None
+    assert result["coverage"]["measured"] == 1 and result["coverage"]["missing"] == 1
+    assert result["state"] == "partial"
+    (tmp_path / "candidate.jsonl").unlink()
+    assert workspace.record_gate(**arguments) == first
+    assert len(workspace.decisions()) == 2
+
+
+def test_changed_declared_environment_cannot_reuse_an_ordinary_comparison(tmp_path):
+    run(tmp_path, "baseline", [1])
+    run(tmp_path, "candidate", [1])
+    for run_id, image in [("baseline", "first"), ("candidate", "second")]:
+        path = tmp_path / run_id / "run_manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["task_contract"] = {
+            "environment": {
+                "name": "fixture",
+                "config": {"image": image},
+                "configuration_state": "complete",
+            }
+        }
+        path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="environment bindings"):
+        GateWorkspace(tmp_path).comparison_gate(
+            baseline="baseline", candidate="candidate"
+        )
+
+
 def test_critical_regression_cannot_hide_behind_aggregate_improvement(tmp_path):
     run(tmp_path, "baseline", [1, 0, 0])
     run(tmp_path, "candidate", [0, 1, 1])
