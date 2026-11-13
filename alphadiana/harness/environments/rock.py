@@ -143,6 +143,11 @@ try:
 except ImportError:
     ProxyServiceConfig = None  # type: ignore[assignment]
 
+try:
+    from rock.actions.sandbox.request import ReadFileRequest
+except ImportError:
+    ReadFileRequest = None  # type: ignore[assignment]
+
 
 def _require_rock_sdk() -> None:
     if ROCKClientSandbox is None or SandboxConfig is None:
@@ -370,6 +375,14 @@ async def _upload_file(sandbox: Any, remote_path: str, content: bytes) -> None:
 
 
 async def _read_file(sandbox: Any, remote_path: str) -> str:
+    if (
+        ReadFileRequest is not None
+        and ROCKClientSandbox is not None
+        and isinstance(sandbox, ROCKClientSandbox)
+    ):
+        response = await sandbox.read_file(ReadFileRequest(path=remote_path))
+        return response.content
+
     for name in ("read_file", "read_text", "download"):
         # Try sandbox.file.<method> first
         file_api = getattr(sandbox, "file", None)
@@ -560,7 +573,11 @@ class ROCKSession(SandboxSession):
         self._sandbox = self._start_sandbox()
         self._session_name = "default"
         _progress(f"creating bash session for sandbox_id={self.sandbox_id}")
-        _run_async(_resolve_runtime_session(self._sandbox))
+        try:
+            _run_async(_resolve_runtime_session(self._sandbox))
+        except BaseException:
+            self._stop_sandbox()
+            raise
         _progress(f"bash session ready for sandbox_id={self.sandbox_id}")
 
     def _start_sandbox(self) -> Any:
@@ -907,6 +924,9 @@ class ROCKSession(SandboxSession):
             self._cleanup_workspace()
         except Exception:
             logger.debug("Workspace cleanup failed for sandbox_id=%s", self.sandbox_id, exc_info=True)
+        self._stop_sandbox()
+
+    def _stop_sandbox(self) -> None:
         stop = getattr(self._sandbox, "stop", None)
         if stop is None:
             return
