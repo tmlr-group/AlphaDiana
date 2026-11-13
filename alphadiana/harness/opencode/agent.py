@@ -827,7 +827,11 @@ class OpenCodeAgent(Agent):
         installation = OpenCodeInstallation.from_config(config)
         if installation.version:
             installation.require_pin()
-            if config.get("runtime") != "swebench_container" and config.get("controller_mode", "host") != "podman":
+            runtime = str(config.get("runtime", "") or "").strip()
+            mode = str(config.get("controller_mode", "host") or "host").strip().lower()
+            if runtime not in {"", "swebench_container"}:
+                raise ValueError("Pinned OpenCode runtime must be empty or swebench_container")
+            if runtime != "swebench_container" and mode != "podman":
                 raise ValueError("opencode_version requires Podman or swebench_container execution")
         if "prepared_runtime" in config:
             if "controller_image" in config:
@@ -850,14 +854,16 @@ class OpenCodeAgent(Agent):
         }
 
     def validate_resume(self, manifest, *, has_results):
-        if self._installation.version and has_results and manifest.get("agent_identity") != self.execution_identity():
+        previous = manifest.get("agent_identity")
+        current = self.execution_identity()
+        if has_results and (previous is not None or current is not None) and previous != current:
             raise ValueError("OpenCode runtime identity changed or is absent; use a new run_id")
 
     def setup(self, config: dict) -> None:
         self._validate_software_config(config)
         self._installation = OpenCodeInstallation.from_config(config)
         self._prepared_runtime = dict(config.get("prepared_runtime") or {})
-        self._runtime = str(config.get("runtime", "")).strip()
+        self._runtime = str(config.get("runtime", "") or "").strip()
         controller_mode = str(config.get("controller_mode", "host") or "host").strip().lower()
         if controller_mode not in _SUPPORTED_CONTROLLER_MODES:
             supported = ", ".join(sorted(_SUPPORTED_CONTROLLER_MODES))
