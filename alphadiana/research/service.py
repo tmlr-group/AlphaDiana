@@ -8,6 +8,7 @@ from functools import partial
 
 from alphacore.access import AccessDenied, Principal
 from alphacore.callouts import CalloutTargets
+from alphacore.objectstores import ObjectStoreTargets
 
 from alphadiana.research.assistant import AssistantWorkspace
 from alphadiana.research.delivery import WorkspaceDelivery
@@ -15,12 +16,14 @@ from alphadiana.research.discussions import Discussions
 from alphadiana.research.evaluators import EvaluatorWorkspace
 from alphadiana.research.executions import NativeExecutions
 from alphadiana.research.experiments import ExperimentWorkspace
+from alphadiana.research.export_schedules import ExportSchedules
 from alphadiana.research.exports import ExportJobs
 from alphadiana.research.gates import GateWorkspace
 from alphadiana.research.governance import GovernanceWorkspace
 from alphadiana.research.inspection import WorkflowInspection
 from alphadiana.research.monitoring import MonitoringWorkspace
-from alphadiana.research.scheduler import MonitorScheduler
+from alphadiana.research.publications import ExportPublications
+from alphadiana.research.scheduler import ExportScheduler, MonitorScheduler
 from alphadiana.research.score_analysis import ScoreAnalysis
 from alphadiana.research.storage import WorkspaceStore
 from alphadiana.research.studio import StudioWorkspace
@@ -46,12 +49,16 @@ class ResearchService:
         monitor_actor_provider=None,
         deliver_alerts=False,
         people_provider=None,
+        object_targets=None,
+        export_interval=0,
+        export_actor_provider=None,
     ):
         self.root = GovernanceWorkspace(results_dir).root
         self.workspace_id = workspace_id
         self.dashboard = dashboard
         self.resolve_credential = resolve_credential or (lambda _: "")
         self.targets = targets or CalloutTargets()
+        self.object_targets = object_targets or ObjectStoreTargets()
         self.identity_path = identity_path
         self.local_mode = local_mode
         self.provider_grants = provider_grants
@@ -62,6 +69,7 @@ class ResearchService:
         )
         self.exports = ExportJobs(self.root, mask_factory=self._projection_policy)
         self.scheduler = None
+        self.export_scheduler = None
         self.runtime = NativeExecutions(
             self.root,
             resolve_credential=self.resolve_credential,
@@ -84,7 +92,22 @@ class ResearchService:
                 deliver=deliver_alerts,
             )
 
+        if export_interval:
+            if export_actor_provider is None and not local_mode:
+                self.close()
+                raise ValueError(
+                    "authenticated export polling requires a fresh service-principal resolver"
+                )
+            self.export_scheduler = ExportScheduler(
+                self,
+                interval=export_interval,
+                actor_provider=export_actor_provider
+                or (lambda: Principal.local(workspace_id)),
+            )
+
     def close(self):
+        if self.export_scheduler is not None:
+            self.export_scheduler.close()
         if self.scheduler is not None:
             self.scheduler.close()
         self.runtime.close()
@@ -121,6 +144,12 @@ class ResearchService:
             snapshot_jobs=getattr(self.dashboard, "backup_job_snapshot", None),
         )
         delivery = WorkspaceDelivery(self.root, actor=actor, targets=self.targets)
+        publications = ExportPublications(
+            self.root, exports=self.exports, targets=self.object_targets, actor=actor
+        )
+        schedules = ExportSchedules(
+            self.root, exports=self.exports, targets=self.object_targets, actor=actor
+        )
         operations = {
             "help.read": ("read", self.usage_guidance),
             "people.list": ("read", partial(self.people_provider, actor)),
@@ -234,6 +263,21 @@ class ResearchService:
             "export.get": ("read", self.exports.get_export),
             "export.page": ("read", self.exports.export_page),
             "export.cohort": ("read", governance.export_cohort),
+            "export.targets": ("manage", self.object_targets.available),
+            "export.publications": ("read", publications.publications),
+            "export.publish_prepare": ("manage", publications.prepare_publication),
+            "export.publish_get": ("read", publications.publication),
+            "export.publish_step": ("manage", publications.advance_publication),
+            "export.publish_cancel": ("manage", publications.cancel_publication),
+            "export.schedules": ("read", schedules.schedules),
+            "export.schedule_save": ("manage", schedules.save_schedule),
+            "export.schedule_status": ("read", schedules.schedule_status),
+            "export.schedule_cancel": ("manage", schedules.cancel_window),
+            "export.schedule_tick": (
+                "manage",
+                partial(schedules.tick, cancellation=cancellation),
+            ),
+            "export.scheduler_status": ("read", self.export_scheduler_status),
             "backup.create": ("private_export", governance.backup_workspace),
             "backup.download": ("private_export", governance.backup_bundle),
             "retention.preview": ("retain", governance.retention_preview),
@@ -274,6 +318,16 @@ class ResearchService:
     def connection_profiles(self):
         return self.provider_grants.public_profiles() if self.provider_grants else []
 
+    def export_scheduler_status(self):
+        if self.export_scheduler is None:
+            return {"state": "disabled", "autostart": False}
+        rows = self.runtime.objects("export_scheduler_status")
+        return {
+            **(rows[0]["content"] if rows else {"state": "starting"}),
+            "autostart": True,
+            "interval_seconds": self.export_scheduler.interval,
+        }
+
     @staticmethod
     def usage_guidance():
         from importlib.resources import files
@@ -311,7 +365,8 @@ class ResearchService:
                 return {key: mask(item) for key, item in value.items()}
             return value
 
-        return mask
+        object_mask = self.object_targets.projection_policy()
+        return lambda value: object_mask(mask(value))
 
     @staticmethod
     def _action_approval_schema(*, action_id, approved):

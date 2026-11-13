@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import sqlite3
 from contextlib import ExitStack
 from pathlib import Path
@@ -287,6 +288,36 @@ class GovernanceWorkspace(WorkspaceStore):
                 sources["identity.sqlite3"] = self.identity_path
             with coordinated_sqlite_snapshot(sources, limit=BUNDLE_LIMIT) as snapshots:
                 files = self._declared_files(run_ids)
+                retained_bytes = sum(map(len, files.values()))
+                # The database cursor is authoritative. Copy only pages already
+                # committed at this cut; an in-flight uncommitted page is rebuilt
+                # at the same cursor after restore.
+                with sqlite3.connect(snapshots["workspace.sqlite3"]) as snapshot:
+                    exports = snapshot.execute(
+                        "SELECT o.id,o.body FROM objects o JOIN "
+                        "(SELECT id,MAX(version) v FROM objects WHERE kind='public_export' GROUP BY id) latest "
+                        "ON o.id=latest.id AND o.version=latest.v WHERE o.kind='public_export'"
+                    )
+                    for export_id, body in exports:
+                        if not re.fullmatch(r"[0-9a-f]{32}", export_id):
+                            raise ValueError("invalid retained export identity")
+                        for index, page in enumerate(json.loads(body)["pages"]):
+                            if page["index"] != index:
+                                raise ReviewConflict(
+                                    "retained export page order changed"
+                                )
+                            name = f".research-workspace/public-exports/{export_id}/page-{index}.json"
+                            data = read_bytes(self.root, name, limit=16 * 1024 * 1024)
+                            if contracts.digest(json.loads(data)) != page["sha256"]:
+                                raise ReviewConflict(
+                                    "retained export page digest changed"
+                                )
+                            files[name] = data
+                            retained_bytes += len(data)
+                            if len(files) > 10000 or retained_bytes > BUNDLE_LIMIT:
+                                raise ValueError(
+                                    "retained export pages exceed the bounded backup profile"
+                                )
                 files.update(job_files)
                 files.update(
                     {
@@ -452,6 +483,33 @@ class GovernanceWorkspace(WorkspaceStore):
         files = self._declared_files(run_ids)
         blockers, stale = [], []
         with self._read() as db:
+            for row in db.execute(
+                "SELECT o.kind,o.id,o.body FROM objects o JOIN "
+                "(SELECT kind,id,MAX(version) v FROM objects WHERE kind IN ('public_export','export_publication','export_schedule') GROUP BY kind,id) latest "
+                "ON o.kind=latest.kind AND o.id=latest.id AND o.version=latest.v"
+            ):
+                body = json.loads(row["body"])
+                if row["kind"] == "export_publication":
+                    exported = self._object(db, "public_export", body["export_id"])[
+                        "content"
+                    ]
+                    affected = set(run_ids).intersection(exported["run_ids"])
+                    active = body["status"] not in {"completed", "cancelled"}
+                else:
+                    affected = set(run_ids).intersection(body["run_ids"])
+                    active = (
+                        body["enabled"]
+                        if row["kind"] == "export_schedule"
+                        else body["status"] not in {"completed", "cancelled", "failed"}
+                    )
+                if affected and active:
+                    blockers.append(
+                        {
+                            "kind": row["kind"],
+                            "id": row["id"],
+                            "reason": "cancel or disable this active export dependency before deletion",
+                        }
+                    )
             for row in db.execute(
                 "SELECT queue_id,position,source,accepted_id FROM items"
             ):
