@@ -52,3 +52,37 @@ def test_rock_stops_owned_sandbox_when_bash_session_setup_fails(monkeypatch):
         )
 
     assert stops == ["http://127.0.0.1:18390/apis/envs/sandbox/v1"]
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_rock_close_retries_owned_stop_after_workspace_cleanup_failure(
+    monkeypatch, confirmed
+):
+    stops = []
+
+    class Client:
+        sandbox_id = "owned"
+
+        async def stop(self):
+            stops.append(self.url)
+            if len(stops) == 1:
+                raise RuntimeError("transient stop failure")
+
+    session = object.__new__(rock.ROCKSession)
+    session._sandbox = Client()
+    session._admin_base_url = "http://127.0.0.1:18390"
+
+    def cleanup():
+        raise RuntimeError("workspace unavailable")
+
+    monkeypatch.setattr(session, "_cleanup_workspace", cleanup)
+    monkeypatch.setattr(rock.time, "sleep", lambda _seconds: None)
+    (session.close_confirmed if confirmed else session.close)()
+    assert stops == ["http://127.0.0.1:18390/apis/envs/sandbox/v1"] * 2
+
+
+def test_legacy_rock_close_preserves_best_effort_shutdown(monkeypatch):
+    session = object.__new__(rock.ROCKSession)
+    session._sandbox = SimpleNamespace(sandbox_id="owned")
+    monkeypatch.setattr(session, "_cleanup_workspace", lambda: None)
+    session.close()

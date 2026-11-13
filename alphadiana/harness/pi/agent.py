@@ -9,13 +9,16 @@ class PiAgent(NativePodmanAgent):
     name = "pi"
 
     @staticmethod
-    def configuration_identity(config):
-        """Bind model/tool settings while excluding credentials and owned paths."""
+    def configuration_identity(config, *, environment_credentials=False):
+        """Bind model/tool settings with the selected credential policy."""
         import hashlib
         import json
 
         from alphadiana.harness._native.evidence import redact_payload
-        from alphadiana.results.store import _looks_sensitive_key
+        from alphadiana.results.store import (
+            _looks_sensitive_key,
+            _redact_for_persistence,
+        )
 
         settings = {
             k: v
@@ -23,12 +26,21 @@ class PiAgent(NativePodmanAgent):
             if k not in {"_execution_id", "candidate_root", "process_root"}
         }
         env = config.get("tool_session", {}).get("server", {}).get("env", {})
-        credentials = (config.get("api_key"),) + tuple(
-            value
-            for name, value in env.items()
-            if _looks_sensitive_key(name) or name.lower() == "token"
-        )
-        public = redact_payload(settings, credentials=credentials)
+        if environment_credentials:
+            # Identity uses credential fields, independently of their values.
+            public = _redact_for_persistence(settings)
+            if env:
+                public_env = public["tool_session"]["server"]["env"]
+                for name in env:
+                    if _looks_sensitive_key(name, environment=True):
+                        public_env[name] = "<redacted>"
+        else:
+            credentials = (config.get("api_key"),) + tuple(
+                value
+                for name, value in env.items()
+                if _looks_sensitive_key(name) or name.lower() == "token"
+            )
+            public = redact_payload(settings, credentials=credentials)
         return (
             "sha256:"
             + hashlib.sha256(
@@ -40,6 +52,10 @@ class PiAgent(NativePodmanAgent):
 
     def execution_identity(self):
         return self.configuration_identity(self.config)
+
+    def campaign_execution_identity(self):
+        """Exclude credential bindings for the new frozen-campaign contract."""
+        return self.configuration_identity(self.config, environment_credentials=True)
 
     def solve(self, task, sandbox=None):
         if "tool_session" not in self.config:
