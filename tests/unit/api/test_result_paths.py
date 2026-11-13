@@ -4,8 +4,16 @@ import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
+from alphadiana.results.reader import load_jsonl_records
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
+
+
+def test_logprob_sidecar_roundtrip_preserves_unicode_separators(tmp_path):
+    store = ResultStore(str(tmp_path), "run")
+    rows = [{"token": "a\u0085b\u2028c\u2029d"}, {"token": "next"}]
+    path = store.write_logprobs_jsonl("sample", rows)
+    assert load_jsonl_records(path) == rows
 
 
 @pytest.mark.parametrize("failure", [False, True])

@@ -103,7 +103,7 @@ class PiHarborInstalledAgent(BaseInstalledAgent):
         if not output_file.exists():
             return
         totals = {"input": 0, "output": 0, "cacheRead": 0, "cost": 0.0}
-        for line in output_file.read_text(errors="replace").splitlines():
+        for line in output_file.read_text(encoding="utf-8", errors="replace").split("\n"):
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
