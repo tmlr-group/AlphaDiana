@@ -5,7 +5,7 @@ from pathlib import Path
 from collections.abc import Sequence
 
 from .rollout_campaign import (
-    DEFAULT_MANIFEST_PATH, ConcreteRun,
+    DEFAULT_MANIFEST_PATH, ConcreteRun, _require_unique_run_ids,
     collect_preflight_failures as collect_preflight_failures,
     expand_campaign, filter_runs,
     preflight_campaign as preflight_campaign,
@@ -63,6 +63,7 @@ def materialize_runs(
         raise ValueError("kind must be validate, run, or both")
     if not runs:
         return []
+    _require_unique_run_ids(runs)
     output_dir = output_dir or Path("generated") / "rollout_campaigns" / runs[0].campaign_id
     output_dir.mkdir(parents=True, exist_ok=True)
     created = []

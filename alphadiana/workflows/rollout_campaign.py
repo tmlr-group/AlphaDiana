@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -7,7 +8,9 @@ import shlex
 import subprocess
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -163,11 +166,15 @@ def expand_campaign(path: str | Path = DEFAULT_MANIFEST_PATH) -> list[ConcreteRu
     models = load_models(path)
     templates = load_path_templates(path)
 
+    template_counts = Counter((template.benchmark, template.harness) for template in templates)
     concrete: list[ConcreteRun] = []
     for model in models:
         for template in templates:
             wave, risk, notes = _resolve_wave_and_risk(template, model)
             run_id = f"{run_prefix}_{template.benchmark}_{template.harness}_{model.id}"
+            if template_counts[template.benchmark, template.harness] > 1:
+                content = json.dumps(asdict(template), sort_keys=True, separators=(",", ":"))
+                run_id += "__" + hashlib.sha256(content.encode()).hexdigest()[:20]
             overrides = _render_overrides(template.overrides or {}, run_id, model)
             concrete.append(
                 ConcreteRun(
@@ -181,7 +188,18 @@ def expand_campaign(path: str | Path = DEFAULT_MANIFEST_PATH) -> list[ConcreteRu
                     overrides=overrides,
                 )
             )
+    _require_unique_run_ids(concrete)
     return concrete
+
+
+def _require_unique_run_ids(runs: Iterable[ConcreteRun]) -> None:
+    seen: set[str] = set()
+    for run in runs:
+        # Script and log filenames can share a case-insensitive filesystem.
+        filename_key = run.run_id.casefold()
+        if filename_key in seen:
+            raise ValueError(f"Duplicate campaign run ID: {run.run_id}")
+        seen.add(filename_key)
 
 
 def filter_runs(
