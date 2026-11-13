@@ -16,7 +16,7 @@ def test_campaign_orders_filters_and_materializes_exact_commands(tmp_path):
         "models": [{"id": "model", "model_name": "model", "api_base_env": "MODEL_URL",
             "api_key_env": "MODEL_KEY", "official_model_name": "model"}],
         "path_templates": [
-            {"id": "late", "benchmark": "other", "harness": "direct_llm", "backend": "alphadiana",
+            {"id": "late", "benchmark": "custom", "harness": "direct_llm", "backend": "alphadiana",
              "max_concurrent": 1, "base_wave": "wave_c_high_risk", "base_risk": "high_risk",
              "config_path": "fixture.yaml"},
             {"id": "early", "benchmark": "custom", "harness": "direct_llm", "backend": "alphadiana",
@@ -26,6 +26,10 @@ def test_campaign_orders_filters_and_materializes_exact_commands(tmp_path):
     }))
     runs = select_runs(manifest)
     assert [run.path.id for run in runs] == ["early", "late"]
+    assert len({run.run_id for run in runs}) == 2
+    all_paths = materialize_runs(runs, output_dir=tmp_path / "all-scripts", kind="both")
+    assert len(set(all_paths)) == 4
+    assert all(path.exists() for path in all_paths)
     assert [run.path.id for run in select_runs(manifest, wave="wave_c_high_risk")] == ["late"]
     assert select_runs(manifest, model="missing") == []
     paths = materialize_runs(runs[:1], output_dir=tmp_path / "scripts", kind="both")
@@ -48,7 +52,7 @@ def test_empty_selection_does_not_create_output(tmp_path):
         materialize_runs([], output_dir=output, kind="invalid")
 
 
-def test_campaign_rejects_distinct_templates_with_the_same_run_id(tmp_path):
+def test_campaign_rejects_repeated_identical_templates(tmp_path):
     manifest = tmp_path / "campaign.yaml"
     template = {
         "id": "first",
@@ -69,7 +73,7 @@ def test_campaign_rejects_distinct_templates_with_the_same_run_id(tmp_path):
     manifest.write_text(yaml.safe_dump({
         "campaign_id": "fixture",
         "models": [model],
-        "path_templates": [template, {**template, "id": "second", "max_concurrent": 2}],
+        "path_templates": [template, template],
     }))
 
     with pytest.raises(ValueError, match="Duplicate campaign run ID: fixture_custom_direct_llm_model"):
