@@ -444,6 +444,12 @@ class Runner:
         new_session = None
         try:
             new_agent.setup(self.config.agent_config)
+            previous_identity = getattr(old_agent, "execution_identity", None)
+            current_identity = getattr(new_agent, "execution_identity", None)
+            previous = previous_identity() if callable(previous_identity) else None
+            current = current_identity() if callable(current_identity) else None
+            if previous is not None and previous != current:
+                raise ValueError("Agent runtime identity changed during state reset")
             if shared_session is not None and self.sandbox is not None:
                 # Create the replacement before closing the current session so a
                 # transient startup failure leaves the committed state usable.
@@ -607,9 +613,19 @@ class Runner:
         previous_windows = self.result_store.load_manifest().get("workflow_windows", [])
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
+        manifest = self.result_store.load_manifest()
+        result_path = Path(self.result_store.path)
+        has_results = result_path.exists() and result_path.stat().st_size > 0
         identity_method = getattr(self.agent, "execution_identity", None)
+        agent_identity = identity_method() if callable(identity_method) else None
+        previous_identity = manifest.get("agent_identity")
+        if has_results and previous_identity is not None and previous_identity != agent_identity:
+            raise ValueError("Agent runtime identity changed; use a new run_id")
+        validate_resume = getattr(self.agent, "validate_resume", None)
+        if callable(validate_resume):
+            validate_resume(manifest, has_results=has_results)
         self.result_store.save_manifest({
-            **({"agent_identity":identity_method()} if callable(identity_method) else {}),
+            **({"agent_identity": agent_identity} if callable(identity_method) else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,

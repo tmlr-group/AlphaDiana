@@ -170,3 +170,12 @@ def analyzer(artifacts, **options: Any) -> Analyzer:
     from alphadiana.analysis.pipeline import Analyzer
 
     return Analyzer(artifacts, **options)
+
+
+def prepare_agent(agent: AgentSpec, *, cache_dir: str | Path, timeout: float = 600) -> dict:
+    """Explicitly prepare an OpenCode software image; never execute a model."""
+    if not isinstance(agent, AgentSpec) or agent.name != "opencode":
+        raise ValueError("prepare_agent supports an OpenCode AgentSpec")
+    from alphadiana.harness.opencode.preparation import prepare_opencode
+
+    return prepare_opencode(deepcopy(agent.config), cache_dir=cache_dir, timeout=timeout)

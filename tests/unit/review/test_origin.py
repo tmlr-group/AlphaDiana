@@ -49,7 +49,9 @@ def source_case(tmp_path, *, environment=None):
     store = ResultStore(
         str(tmp_path / "results"), "saved", run_metadata={"scorer_name": scorer.name}
     )
-    response = AgentResponse(answer="Final answer: blue", raw_output="Final answer: blue")
+    response = AgentResponse(
+        answer="Final answer: blue", raw_output="Final answer: blue"
+    )
     store.append(task, response, scorer.score(task, response))
     config = ExperimentConfig(
         agent_name="direct_llm",
