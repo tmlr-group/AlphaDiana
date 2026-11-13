@@ -475,6 +475,101 @@ def test_credential_classification_preserves_semantic_token_settings():
     assert not _looks_sensitive_key("max_tokens")
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_perturbhd_campaign_resume_uses_campaign_pi_identity(
+    tmp_path, monkeypatch, partial
+):
+    import sys
+    from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
+    from alphadiana.harness.pi.agent import PiAgent
+    from alphadiana.results.store import ResultStore
+    from alphadiana.scorer.base import ScoreResult
+    from alphadiana.testing.bio_pi_fixture import create_fixture
+    from alphadiana.workflows.config.validator import validate_perturbhd_resume
+    from alphadiana.workflows.runner import Runner
+
+    fixture = create_fixture(tmp_path / "bio-fixture", grants=("echo",))
+    raw = manifest(tmp_path, samples=2)
+    raw["defaults"]["data"] = {
+        "name": "perturbhd",
+        "config": {"manifest": fixture["manifest"]},
+    }
+    raw["defaults"]["scorer"] = {
+        "name": "perturbhd",
+        "config": {"allow_constructed_fixtures": True},
+    }
+    raw["variants"] = [
+        {
+            "agent": {
+                "name": "pi",
+                "version": "pi-mcp-v1",
+                "config": {
+                    "image": "sha256:" + "a" * 64,
+                    "model": "fixture-model",
+                    "api_base": "http://127.0.0.1:1/v1",
+                    "tool_session": {
+                        "server": {
+                            "command": sys.executable,
+                            "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+                        },
+                        "tool_ids": ["echo"],
+                        "max_calls": 1,
+                    },
+                },
+            }
+        }
+    ]
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-before")
+    plan = plan_campaign(raw)
+    frozen = tmp_path / "frozen-bio.json"
+    plan.save(frozen)
+    config = plan.runs[0].configuration()
+    task = PerturbHDBenchmark().load_tasks(config.benchmark_config)[0]
+    store = ResultStore(
+        config.output_dir, config.run_id, run_metadata={"scorer_name": "perturbhd"}
+    )
+    # Construct committed checkpoint fixtures; this test exercises admission,
+    # without invoking scientific evaluation or an external predictor.
+    for sample in range(1 if partial else 2):
+        store.append(
+            task,
+            AgentResponse(answer="fixture"),
+            ScoreResult(score=1, correct=True, expected="fixture", predicted="fixture"),
+            sample_index=sample,
+        )
+    store.save_manifest(
+        {
+            "benchmark_name": "perturbhd",
+            "agent_name": "pi",
+            "agent_version": "pi-mcp-v1",
+            "agent_identity": PiAgent.configuration_identity(
+                config.agent_config, environment_credentials=True
+            ),
+            "task_metadata_by_id": {task.task_id: task.metadata},
+        }
+    )
+    assert store.completed_task_ids(scorer_name="perturbhd") == {task.task_id}
+    monkeypatch.setattr(
+        PiAgent,
+        "setup",
+        lambda self, values: setattr(self, "config", copy.deepcopy(values)),
+    )
+    monkeypatch.setattr(PiAgent, "teardown", lambda self: None)
+    for credential in ("fixture-before", "fixture-after"):
+        monkeypatch.setenv("GITHUB_TOKEN", credential)
+        current = CampaignPlan.load(frozen).runs[0].configuration()
+        assert validate_perturbhd_resume(current) == []
+        owner = Runner(current)
+        try:
+            owner.setup()
+        finally:
+            owner.teardown()
+    current.agent_config["model"] = "changed-model"
+    assert any(
+        "configuration changed" in error for error in validate_perturbhd_resume(current)
+    )
+
+
 def test_tampered_frozen_population_is_rejected(tmp_path):
     plan = plan_campaign(manifest(tmp_path))
     path = tmp_path / "frozen.json"
