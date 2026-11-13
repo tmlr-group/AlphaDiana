@@ -340,6 +340,10 @@ def build_information_flow(
     record: dict, evidence: dict | None = None, *, adapter: TraceAdapter | None = None
 ) -> dict:
     """Build a versioned graph using one projection, never duplicate projections."""
+    if adapter is None and isinstance(evidence, dict) and "saved_provider_trace" in evidence:
+        from alphadiana.results.saved_provider import saved_provider_events
+
+        adapter = saved_provider_events
     if adapter is None:
         adapter = _TRACE_ADAPTERS.get(record.get("agent_name"))
     if adapter is None and record.get("agent_name") == "direct_llm":
@@ -419,7 +423,9 @@ def build_information_flow(
             "source": "workflow",
             "target": "output",
             "kind": "produces",
-            "evidence": "AgentResponse.answer",
+            "evidence": ("Retained published output; controller lineage unavailable"
+                         if (record.get("metadata") or {}).get("offline_import")
+                         else "AgentResponse.answer"),
         },
     ]
     for index, message in enumerate(
@@ -581,6 +587,15 @@ def build_information_flow(
     from alphadiana.results.flow_timing import graph_timing
 
     graph["timing"] = graph_timing(graph)
+    trace = evidence.get("saved_provider_trace")
+    if (isinstance(trace, dict) and trace.get("domain") == "bio"
+            and not any(g.startswith("projection_failed:") for g in diagnostics)):
+        from alphadiana.bio.observations import inspect_bio_trace
+
+        try:
+            graph["inspection"] = inspect_bio_trace(trace, record.get("predicted") or {})
+        except (ValueError, TypeError, KeyError) as exc:
+            diagnostics.append(f"bio_inspection_unavailable: {exc}")
     return graph
 
 

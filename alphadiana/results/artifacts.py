@@ -375,6 +375,7 @@ class Artifacts:
         graph = build_information_flow(record, evidence, adapter=adapter)
         if error:
             graph["coverage"]["diagnostics"].append(error)
+        graph["identity"]["result_sha256"] = self.result_digest()
         return self.provenance_paths(graph)
 
 

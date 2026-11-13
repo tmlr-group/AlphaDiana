@@ -316,3 +316,5 @@ bound, even if the parent record reports a token total. Without a complete bound
 provider capture or exclusive-service ledger, whole-workflow totals remain
 Unknown and observed parent usage is retained separately. Child sessions are
 never implicitly free.
+
+Saved Bio provider exports, produced/supplied evidence and scientific-score boundaries: [workflow-bio-inspection.md](workflow-bio-inspection.md).
