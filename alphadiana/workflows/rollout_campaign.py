@@ -7,6 +7,7 @@ import shlex
 import subprocess
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -181,7 +182,16 @@ def expand_campaign(path: str | Path = DEFAULT_MANIFEST_PATH) -> list[ConcreteRu
                     overrides=overrides,
                 )
             )
+    _require_unique_run_ids(concrete)
     return concrete
+
+
+def _require_unique_run_ids(runs: Iterable[ConcreteRun]) -> None:
+    seen: set[str] = set()
+    for run in runs:
+        if run.run_id in seen:
+            raise ValueError(f"Duplicate campaign run ID: {run.run_id}")
+        seen.add(run.run_id)
 
 
 def filter_runs(
