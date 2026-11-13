@@ -63,3 +63,25 @@ memory or change protected evaluation.
 Validation uses constructed provider fixtures separately from live-model probes.
 Run `pytest -q tests/test_pi_runtime_settings.py`; real SDK checks require
 `ALPHAHEBE_TEST_NODE` and `ALPHAHEBE_TEST_PI_SDK` pointing to existing installations.
+
+## Native Podman result delivery
+
+Native task containers additionally spool protocol output using conmon's framed
+file log in an unmounted host-only directory (0700, file 0600). If attach returns
+malformed JSON, the host may recover those exact stdout records only after
+verifying the same execution label/name, exited status, zero exit code and no
+container restart. Partial conmon records are reassembled according to their
+explicit P/F framing; arbitrary invalid JSON is never repaired. Incomplete logs,
+wrong ownership, nonzero exit, missing answers and invalid finish reasons still
+fail closed. Task-deadline exceptions do not enter this recovery path.
+
+Recovered delivery is recorded in `response_json.transport_delivery`, with
+`resampled: false`. This is a host-side transport repair, not an episode retry or
+permission to accept reasoning as an answer. The native bridge bytes do not
+change for this repair, so an existing image with those matching bridge/module
+bytes remains valid. Protocol failures expose only the exception class, never
+raw exception messages that could contain task data or credentials.
+When a decoded native packet later fails validation, its redacted contents are
+retained as partial error evidence with `answer: null`, not as a successful
+evaluation. This preserves expensive terminal work for explicit reconciliation
+without silently changing the failed execution's recorded outcome.
