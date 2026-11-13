@@ -486,3 +486,14 @@ def test_polling_revalidates_service_key_and_preserves_attribution(
         )
     finally:
         service.close()
+
+
+def test_invalid_polling_profile_fails_before_starting_workers(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid profile constructed a runtime worker")
+
+    monkeypatch.setattr("alphadiana.research.service.NativeExecutions", forbidden)
+    with pytest.raises(ValueError, match="interval"):
+        ResearchService(tmp_path, monitor_interval=30, export_interval=-1)
+    with pytest.raises(ValueError, match="fresh service-principal"):
+        ResearchService(tmp_path, local_mode=False, export_interval=30)
