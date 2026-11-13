@@ -54,6 +54,13 @@ def _write_jsonl(path: Path, rows: list[dict]) -> Path:
     return path
 
 
+def test_jsonl_roundtrip_preserves_unicode_separators(tmp_path: Path) -> None:
+    path = tmp_path / "records.jsonl"
+    rows = [{"text": "a\u0085b\u2028c\u2029d"}, {"text": "next"}]
+    io.write_records(rows, path, OutputFormat.JSONL)
+    assert io.read_records(path) == rows
+
+
 def _aime_rows() -> list[dict]:
     return [
         {
