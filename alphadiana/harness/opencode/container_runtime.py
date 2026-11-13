@@ -153,9 +153,8 @@ class OpenCodeContainerRuntimeManager:
         self._installation = OpenCodeInstallation.from_config(config)
         self._opencode_version = self._installation.version
         self._install_opencode_command = self._installation.command
-        self.installation_receipt: dict = {}
-        # Track which sandboxes have opencode installed
-        self._installed_sandboxes: set[str] = set()
+        # Installation evidence belongs to the verified sandbox lifetime.
+        self._installation_receipts: dict[str, dict] = {}
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -280,8 +279,8 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
     # Installation
     # ------------------------------------------------------------------
 
-    def _install_opencode_if_needed(self, sandbox: Any) -> None:
-        self.installation_receipt = self._installation.ensure(sandbox.execute)
+    def _install_opencode_if_needed(self, sandbox: Any) -> dict:
+        return self._installation.ensure(sandbox.execute)
 
     # ------------------------------------------------------------------
     # Config
@@ -394,9 +393,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
         sandbox_id = str(getattr(sandbox, "sandbox_id", ""))
 
         # Install once per sandbox lifetime
-        if sandbox_id not in self._installed_sandboxes:
-            self._install_opencode_if_needed(sandbox)
-            self._installed_sandboxes.add(sandbox_id)
+        if sandbox_id not in self._installation_receipts:
+            self._installation_receipts[sandbox_id] = self._install_opencode_if_needed(sandbox)
+        installation_receipt = self._installation_receipts[sandbox_id]
 
         # Resolve repo working directory from sandbox metadata
         metadata = self._sandbox_metadata(sandbox)
@@ -515,7 +514,7 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             "exit_code": run_result.exit_code,
             "wall_time": wall_time,
             "patch": patch,
-            "opencode_installation": dict(self.installation_receipt),
+            "opencode_installation": dict(installation_receipt),
             "logprob_records": logprob_proxy_records,
             "logprob_proxy_metadata": logprob_proxy_metadata,
         }

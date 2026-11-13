@@ -152,6 +152,10 @@ def prepare_opencode(
     installation.require_pin()
     deadline = time.monotonic() + timeout
     runtime = runtime or PodmanCLI(default_timeout=timeout)
+    if not callable(getattr(runtime, "remove_image", None)):
+        raise RuntimeError(
+            "OpenCode preparation requires Core Podman image cleanup support"
+        )
     base = image_identity(
         runtime,
         str(config.get("controller_image") or DEFAULT_CONTROLLER_IMAGE),
@@ -212,7 +216,13 @@ def prepare_opencode(
 
 def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
     started = time.monotonic()
+    owner = uuid4().hex
+    container_name = "alphadiana-opencode-prepare-" + owner
+    image_reference = "localhost/alphadiana-opencode-prepared:" + owner
     container_id = ""
+    commit_started = False
+    receipt = None
+    steps = []
 
     def remaining():
         value = deadline - time.monotonic()
@@ -225,14 +235,23 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
         result = runtime.exec(
             container_id, ["/bin/sh", "-c", command], timeout=remaining(), check=False
         )
+        duration = time.monotonic() - before
+        # Structured setup logs exclude command text and provider/run inputs.
+        steps.append(
+            {
+                "step": len(steps) + 1,
+                "exit_code": result.returncode,
+                "wall_time_seconds": duration,
+            }
+        )
         return ExecutionResult(
-            result.returncode, result.stdout, result.stderr, time.monotonic() - before
+            result.returncode, result.stdout, result.stderr, duration
         )
 
     try:
         result = runtime.run(
             recipe["base_image"],
-            name="alphadiana-opencode-prepare-" + uuid4().hex,
+            name=container_name,
             detach=True,
             user=recipe["user"],
             entrypoint="/bin/sh",
@@ -245,6 +264,8 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
                 "alphadiana.component=opencode-preparation",
                 "--label",
                 f"alphadiana.recipe={recipe_id}",
+                "--label",
+                f"alphadiana.preparation={owner}",
             ],
             timeout=remaining(),
         )
@@ -263,13 +284,18 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
             inventory_digest = (
                 "sha256:" + hashlib.sha256(inventory.stdout.encode()).hexdigest()
             )
+        installation.ensure(execute, allow_install=False)
+        # Even --version can create XDG caches; remove the private HOME last.
         runtime.exec(
             container_id,
             ["rm", "-rf", "/tmp/alphadiana-prepare-home"],
             timeout=remaining(),
         )
-        installation.ensure(execute, allow_install=False)
-        image = runtime.commit(container_id, timeout=remaining()).stdout.strip()
+        commit_timeout = remaining()
+        commit_started = True
+        image = runtime.commit(
+            container_id, reference=image_reference, timeout=commit_timeout
+        ).stdout.strip()
         resolved = image_identity(runtime, image, timeout=remaining())
         if (
             resolved["platform"] != recipe["platform"]
@@ -286,11 +312,33 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
             "dependency_inventory_sha256": inventory_digest,
             "preparation_seconds": time.monotonic() - started,
             "reused": False,
+            "preparation_steps": steps,
         }
         validate_prepared_runtime(receipt, version=installation.version)
         atomic_json(receipt_path, receipt)
         return receipt
     finally:
-        if container_id:
-            # No broad name-prefix cleanup: concurrent preparations remain owned.
-            runtime.rm(container_id, force=True, volumes=True, timeout=30, check=True)
+        try:
+            # Retain the exact owned name even if startup never returns an ID.
+            runtime.rm(
+                container_id or container_name,
+                force=True,
+                ignore_missing=True,
+                volumes=True,
+                timeout=30,
+                check=True,
+            )
+        finally:
+            if commit_started:
+                # atomic_json can replace successfully then report a durability
+                # error. A visible receipt must never point at a removed image.
+                published = False
+                if receipt is not None and receipt_path.exists():
+                    saved = json.loads(
+                        read_bytes(
+                            receipt_path.parent, receipt_path.name, limit=1024 * 1024
+                        )
+                    )
+                    published = saved == receipt
+                if not published and runtime.image_exists(image_reference, timeout=30):
+                    runtime.remove_image(image_reference, timeout=30)

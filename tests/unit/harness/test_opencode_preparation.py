@@ -27,6 +27,10 @@ class PodmanFixture:
         self.installs = 0
         self.failure = None
         self.images = {BASE}
+        self.removed_images = []
+        self.start_failure = None
+        self.commit_failure = None
+        self.preparation_home = False
 
     def inspect(self, image, **options):
         identity = image if image in self.images else BASE
@@ -48,11 +52,17 @@ class PodmanFixture:
 
     def run(self, image, **options):
         self.starts.append((image, options))
+        if self.start_failure:
+            raise self.start_failure
         return SimpleNamespace(stdout="owned-container")
 
     def exec(self, container, command, **options):
         assert container == "owned-container"
         text = " ".join(command)
+        if "opencode --version" in text:
+            self.preparation_home = True
+        if text == "rm -rf /tmp/alphadiana-prepare-home":
+            self.preparation_home = False
         if self.failure:
             raise self.failure
         if "npm ls" in text:
@@ -65,11 +75,18 @@ class PodmanFixture:
         return SimpleNamespace(returncode=0, stdout=self.version + "\n", stderr="")
 
     def commit(self, container, **options):
-        self.images.add(PREPARED)
+        assert not self.preparation_home
+        self.images.update({PREPARED, options["reference"]})
+        if self.commit_failure:
+            raise self.commit_failure
         return SimpleNamespace(stdout=PREPARED)
 
     def rm(self, container, **options):
         self.removed.append(container)
+
+    def remove_image(self, image, **options):
+        self.removed_images.append(image)
+        self.images.remove(image)
 
 
 def config(**extra):
@@ -232,3 +249,130 @@ def test_runner_checks_resume_identity_before_replacing_manifest(tmp_path, monke
         execute()
     assert seen == [False, True, True]
     assert (tmp_path / "resume.jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "failure", [TimeoutError("startup deadline"), KeyboardInterrupt()]
+)
+def test_interrupted_startup_cleans_only_the_owned_name(tmp_path, failure):
+    runtime = PodmanFixture()
+    runtime.start_failure = failure
+    with pytest.raises(type(failure)):
+        prepare_opencode(config(), cache_dir=tmp_path, runtime=runtime)
+    assert runtime.removed == [runtime.starts[0][1]["name"]]
+    assert not list(tmp_path.glob("*.json"))
+
+
+@pytest.mark.parametrize("boundary", ["commit", "publication", "after-replacement"])
+def test_unpublished_images_are_owned_and_reclaimed(tmp_path, monkeypatch, boundary):
+    import alphadiana.harness.opencode.preparation as module
+
+    runtime = PodmanFixture()
+    publish = module.atomic_json
+    if boundary == "commit":
+        runtime.commit_failure = TimeoutError("commit reply lost")
+    else:
+
+        def fail(path, value):
+            if boundary == "after-replacement":
+                publish(path, value)
+            raise OSError("cache fsync or space failure")
+
+        monkeypatch.setattr(module, "atomic_json", fail)
+    with pytest.raises((OSError, TimeoutError)):
+        prepare_opencode(config(), cache_dir=tmp_path, runtime=runtime)
+    assert runtime.removed == ["owned-container"]
+    if boundary == "after-replacement":
+        assert not runtime.removed_images
+        assert len(list(tmp_path.glob("*.json"))) == 1
+    else:
+        assert len(runtime.removed_images) == 1
+        assert runtime.removed_images[0].startswith(
+            "localhost/alphadiana-opencode-prepared:"
+        )
+        assert not list(tmp_path.glob("*.json"))
+
+
+def test_removing_a_saved_runtime_pin_cannot_reuse_scores():
+    from alphadiana.harness.opencode.agent import OpenCodeAgent
+
+    agent = OpenCodeAgent()
+    agent._installation = OpenCodeInstallation("", None)
+    with pytest.raises(ValueError, match="runtime identity changed"):
+        agent.validate_resume(
+            {"agent_identity": {"opencode_version": "1.3.2"}}, has_results=True
+        )
+    agent.validate_resume(
+        {}, has_results=True
+    )  # Unpinned legacy resume remains supported.
+
+
+def test_unknown_pinned_runtime_cannot_bypass_controller_image_binding():
+    from alphadiana.harness.opencode.agent import OpenCodeAgent
+
+    with pytest.raises(ValueError, match="runtime must"):
+        OpenCodeAgent._validate_software_config(config(runtime="podman"))
+
+
+def test_interleaved_sandboxes_retain_their_own_observed_version():
+    import threading
+    from alphadiana.harness.opencode.container_runtime import (
+        OpenCodeContainerRuntimeManager,
+    )
+
+    runtime = OpenCodeContainerRuntimeManager(
+        {"api_base": "http://fixture/v1", "logprob_capture": False}
+    )
+    barrier = threading.Barrier(2)
+
+    class Sandbox:
+        def __init__(self, version):
+            self.version = self.sandbox_id = version
+
+        def upload(self, path, data):
+            pass
+
+        def metadata(self):
+            return {}
+
+        def execute(self, command):
+            if "opencode --version" in command:
+                return SimpleNamespace(exit_code=0, stdout=self.version, stderr="")
+            if "opencode run" in command:
+                barrier.wait(timeout=3)
+            return SimpleNamespace(exit_code=0, stdout="2", stderr="")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda version: runtime.run_task(
+                    Sandbox(version), "1+1?", model_name="fixture"
+                ),
+                ["1.3.2", "1.3.3"],
+            )
+        )
+    assert [
+        result["opencode_installation"]["actual_version"] for result in results
+    ] == ["1.3.2", "1.3.3"]
+
+
+@pytest.mark.parametrize("runtime_selector", [None, ""])
+def test_null_runtime_uses_immutable_controller_identity(runtime_selector):
+    from alphadiana.harness.opencode.agent import OpenCodeAgent
+
+    runtime = PodmanFixture()
+    agent = OpenCodeAgent()
+    try:
+        agent.setup(
+            config(
+                runtime=runtime_selector,
+                _podman_runtime=runtime,
+                model="custom/fixture",
+                api_base="http://fixture/v1",
+                logprob_capture=False,
+            )
+        )
+        assert agent.execution_identity()["image"] == BASE
+        assert agent.execution_identity()["runtime"] == "podman"
+    finally:
+        agent.teardown()

@@ -210,3 +210,9 @@ Use the checked-in smoke/readiness config for the intended benchmark and control
 - [Harnesses Overview](./)
 - [Sandboxes & Isolation](../architecture/sandboxes.md)
 - [Observability & Proxies](../architecture/observability.md)
+
+Preparation requires a Core build providing named image commits and explicit
+image removal. Older Core builds receive a capability error before preparation.
+Failed commits/publication reclaim only the operation's unique image reference;
+published receipts retain their image. Generic image/container operations remain
+owned by Core.
