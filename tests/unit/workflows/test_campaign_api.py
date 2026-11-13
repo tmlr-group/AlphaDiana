@@ -80,15 +80,16 @@ def test_campaign_rejects_repeated_identical_templates(tmp_path):
         select_runs(manifest)
 
 
-def test_materialize_rejects_duplicate_run_ids_before_writing(tmp_path):
+@pytest.mark.parametrize("duplicate_id", ["shared", "SHARED"])
+def test_materialize_rejects_duplicate_run_ids_before_writing(tmp_path, duplicate_id):
     model = ModelSpec("model", "model", "MODEL_URL", "MODEL_KEY", "model", False)
     template = PathTemplate(
         "path", "custom", "direct_llm", "alphadiana", 1, "wave", "risk", (), "fixture.yaml"
     )
     run = ConcreteRun("fixture", "shared", model, template, "wave", "risk", (), {})
-    duplicate = replace(run, overrides={"temperature": 0.2})
+    duplicate = replace(run, run_id=duplicate_id, overrides={"temperature": 0.2})
     output = tmp_path / "scripts"
 
-    with pytest.raises(ValueError, match="Duplicate campaign run ID: shared"):
+    with pytest.raises(ValueError, match=f"Duplicate campaign run ID: {duplicate_id}"):
         materialize_runs([run, duplicate], output_dir=output, kind="both")
     assert not output.exists()
