@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import asdict
@@ -106,6 +107,29 @@ def test_catalog_missing_task_tool_fails_before_pi(settings):
         failure.value.partial_response.metadata["mcp_tool_session"]["status"]
         == "failed"
     )
+
+
+@pytest.mark.parametrize("thread_name", ["diana-mcp-client", "diana-mcp-endpoint"])
+def test_worker_start_failure_keeps_a_typed_failure_receipt(
+    settings, monkeypatch, thread_name
+):
+    owner = session(settings)
+    start = threading.Thread.start
+
+    def fail(thread):
+        if thread.name == thread_name:
+            raise RuntimeError("could not start thread")
+        return start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", fail)
+    with pytest.raises(ToolSessionError) as failure:
+        with owner:
+            pytest.fail("MCP startup should have failed")
+    receipt = failure.value.partial_response.metadata["mcp_tool_session"]
+    assert (receipt["status"], receipt["failure"]) == ("failed", "startup_failure")
+    if owner._http is not None:
+        assert owner._http.socket.fileno() == -1
+    assert not owner._worker.is_alive()
 
 
 @pytest.mark.parametrize("name", ["slow", "crash"])
