@@ -179,6 +179,37 @@ def test_pi_trace_extracts_final_visible_answer(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("vanishes_at", ["term", "kill"])
+def test_harbor_timeout_keeps_diagnostics_if_process_group_has_exited(
+    tmp_path: Path, monkeypatch, vanishes_at
+) -> None:
+    import signal
+
+    from alphadiana.harness.pi import harbor
+
+    agent, _ = _configured_agent(tmp_path)
+    signalled = []
+
+    class ExitingProcess:
+        pid = 123
+
+        def communicate(self, timeout=None):
+            if not signalled or (vanishes_at == "kill" and len(signalled) == 1):
+                raise subprocess.TimeoutExpired(["harbor"], timeout)
+            return "", "final diagnostic"
+
+    def killpg(pid, sig):
+        assert pid == 123
+        signalled.append(sig)
+        if (sig == signal.SIGTERM and vanishes_at == "term") or sig == signal.SIGKILL:
+            raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(harbor.subprocess, "Popen", lambda *_args, **_kwargs: ExitingProcess())
+    monkeypatch.setattr(harbor.os, "killpg", killpg)
+    with pytest.raises(RuntimeError, match="exceeded.*final diagnostic"):
+        agent._run_harbor(["harbor"])
+
+
 def test_harbor_bridge_imports_frozen_trial_and_metric(
     tmp_path: Path, monkeypatch
 ) -> None:
