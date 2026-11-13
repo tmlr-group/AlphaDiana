@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shutil
+import shlex
 import signal
 import sqlite3
 import subprocess
@@ -45,12 +46,19 @@ from alphadiana.harness.proxies.preservation import (
 )
 from alphadiana.harness.registry import AgentRegistry
 
+from alphadiana.harness.opencode.installation import (
+    DEFAULT_CONTROLLER_IMAGE as _DEFAULT_PODMAN_CONTROLLER_IMAGE,
+    OpenCodeInstallation,
+    with_node_path,
+)
+
 logger = logging.getLogger(__name__)
 
 
 _SUPPORTED_CONTROLLER_MODES = {"host", "docker", "podman"}
+
 _DEFAULT_DOCKER_CONTROLLER_IMAGE = "alphadiana/tb2-opencode-controller:latest"
-_DEFAULT_PODMAN_CONTROLLER_IMAGE = "alphadiana-opencode-podman:latest"
+
 
 _EXPLICIT_ANSWER_RE = re.compile(
     r"(?:\*{0,2})(?:the\s+)?(?:final\s+)?answer(?:\*{0,2})\s*(?:[:：]|is|=)\s*(.+)",
@@ -804,8 +812,58 @@ class OpenCodeAgent(Agent):
 
     name = "opencode"
 
+    @classmethod
+    def validate_experiment_config(cls, config):
+        try:
+            cls._validate_software_config(config.agent_config)
+        except ValueError as error:
+            return [str(error)]
+        return []
+
+    @staticmethod
+    def _validate_software_config(config):
+        from alphadiana.harness.opencode.preparation import validate_prepared_runtime
+
+        installation = OpenCodeInstallation.from_config(config)
+        if installation.version:
+            installation.require_pin()
+            runtime = str(config.get("runtime", "") or "").strip()
+            mode = str(config.get("controller_mode", "host") or "host").strip().lower()
+            if runtime not in {"", "swebench_container"}:
+                raise ValueError("Pinned OpenCode runtime must be empty or swebench_container")
+            if runtime != "swebench_container" and mode != "podman":
+                raise ValueError("opencode_version requires Podman or swebench_container execution")
+        if "prepared_runtime" in config:
+            if "controller_image" in config:
+                raise ValueError("Use prepared_runtime or controller_image, not both")
+            if config.get("runtime") or config.get("controller_mode", "host") != "podman":
+                raise ValueError("prepared_runtime requires the Podman controller")
+            installation.require_pin()
+            validate_prepared_runtime(config["prepared_runtime"], version=installation.version)
+
+    def execution_identity(self):
+        if not self._installation.version:
+            return None
+        return {
+            "harness": self.name,
+            "opencode_version": self._installation.version,
+            "runtime": self._runtime or self._controller_mode,
+            "image": self._controller_image if not self._runtime else None,
+            "recipe_id": self._prepared_runtime.get("recipe_id"),
+            "requested_installer_digest": self._installation.digest,
+        }
+
+    def validate_resume(self, manifest, *, has_results):
+        previous = manifest.get("agent_identity")
+        current = self.execution_identity()
+        if has_results and (previous is not None or current is not None) and previous != current:
+            raise ValueError("OpenCode runtime identity changed or is absent; use a new run_id")
+
     def setup(self, config: dict) -> None:
-        self._runtime = str(config.get("runtime", "")).strip()
+        self._validate_software_config(config)
+        self._installation = OpenCodeInstallation.from_config(config)
+        self._prepared_runtime = dict(config.get("prepared_runtime") or {})
+        self._runtime = str(config.get("runtime", "") or "").strip()
         controller_mode = str(config.get("controller_mode", "host") or "host").strip().lower()
         if controller_mode not in _SUPPORTED_CONTROLLER_MODES:
             supported = ", ".join(sorted(_SUPPORTED_CONTROLLER_MODES))
@@ -902,6 +960,18 @@ class OpenCodeAgent(Agent):
         self._config = dict(config)
         self._runtime_manager = None
         self._podman_runtime = config.get("_podman_runtime") or PodmanCLI()
+        if self._prepared_runtime:
+            self._controller_image = self._prepared_runtime["image"]
+        if self._installation.version and not self._runtime and self._controller_mode == "podman":
+            from alphadiana.harness.opencode.preparation import image_identity
+
+            actual_image = image_identity(self._podman_runtime, self._controller_image)
+            self._controller_image = actual_image["image"]
+            if self._prepared_runtime and (
+                actual_image["platform"] != self._prepared_runtime["platform"]
+                or actual_image["user"] != self._prepared_runtime["user"]
+            ):
+                raise ValueError("prepared_runtime platform or user differs from its image")
         self._last_controller_metadata: dict[str, Any] = {}
 
         if not self._agent_name:
@@ -1032,6 +1102,7 @@ class OpenCodeAgent(Agent):
         error_info = _extract_opencode_error(events, returncode=exit_code)
         response_metadata = {
             "runtime": "swebench_container",
+            "opencode_installation": dict(result.get("opencode_installation") or {}),
             "returncode": exit_code,
             "exit_code": exit_code,
             "stderr": stderr[:2000] if stderr else "",
@@ -1357,10 +1428,10 @@ class OpenCodeAgent(Agent):
                     "--label", f"alphadiana.workdir={workdir}",
                     "-v", f"{workdir}:{workdir}",
                 ],
-                install_commands=(
+                install_commands=(() if self._installation.version else (
                     "command -v node >/dev/null 2>&1 && node --version",
                     "test -r /usr/lib/node_modules/opencode-ai/bin/opencode",
-                ),
+                )),
                 metadata={
                     "controller_mode": "podman",
                     "controller_image": self._controller_image,
@@ -1374,13 +1445,30 @@ class OpenCodeAgent(Agent):
                 "controller_container_id": container_id,
                 "container_id": container_id,
             })
+            if self._installation.version:
+                from alphadiana.harness.environments.base import ExecutionResult
+
+                def execute_installation_probe(command):
+                    value = agent_runtime.exec(["/bin/sh", "-c", command], timeout=self._timeout, check=False)
+                    return ExecutionResult(value.returncode, value.stdout, value.stderr, 0.0)
+
+                self._last_controller_metadata["opencode_installation"] = self._installation.ensure(
+                    execute_installation_probe, allow_install=False,
+                )
+                if self._prepared_runtime:
+                    self._last_controller_metadata["prepared_runtime"] = self._prepared_runtime
             exec_env = {"HOME": str(container_home)}
             for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "XDG_CONFIG_HOME"):
                 if key in env:
                     exec_env[key] = env[key]
             exec_env.update(proxy_env)
+            launch = (
+                ["/bin/sh", "-c", with_node_path(shlex.join(["opencode", *cmd[1:]]))]
+                if self._installation.version
+                else ["node", "/usr/lib/node_modules/opencode-ai/bin/opencode", *cmd[1:]]
+            )
             exec_result = agent_runtime.exec(
-                ["node", "/usr/lib/node_modules/opencode-ai/bin/opencode", *cmd[1:]],
+                launch,
                 env=exec_env,
                 workdir=workdir,
                 timeout=self._timeout,
