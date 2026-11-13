@@ -337,8 +337,9 @@ def test_interrupted_campaign_only_executes_unresolved_samples(
 
 
 @pytest.mark.parametrize("partial", [False, True])
+@pytest.mark.parametrize("credential_before", ["fixture-credential-before", "redacted"])
 def test_frozen_pi_campaign_resumes_after_github_token_rotation(
-    tmp_path, monkeypatch, partial
+    tmp_path, monkeypatch, partial, credential_before
 ):
     import sys
     from alphadiana.harness.pi.agent import PiAgent
@@ -363,7 +364,7 @@ def test_frozen_pi_campaign_resumes_after_github_token_rotation(
     raw["variants"] = [
         {"agent": {"name": "pi", "version": "fixture-v1", "config": config}}
     ]
-    monkeypatch.setenv("GITHUB_TOKEN", "fixture-credential-before")
+    monkeypatch.setenv("GITHUB_TOKEN", credential_before)
     plan = plan_campaign(raw)
     frozen = tmp_path / "frozen.json"
     plan.save(frozen)
@@ -388,7 +389,7 @@ def test_frozen_pi_campaign_resumes_after_github_token_rotation(
     resumed = CampaignPlan.load(frozen)
     assert resumed.run()[0].valid_scored == 3
     assert len(calls) == 3
-    assert "fixture-credential-before" not in frozen.read_text()
+    assert credential_before not in frozen.read_text()
     assert "fixture-credential-after" not in frozen.read_text()
 
 
