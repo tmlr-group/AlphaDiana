@@ -1,9 +1,9 @@
 # FlashInfer-Bench Direct baseline (#148)
 
-Status: adapter and CPU contract tests only. **No real ten-definition or full-set
-GPU evaluation has been performed by this change.** The issue stays open until
-that separately authorized acceptance is recorded. CPU fixtures simulate model
-and evaluator replies; their passes are not kernel correctness/performance results.
+Status: real A100-1 Direct and Pi GEMM diagnostics have run. See the
+[November 13 live record](flashinfer-bench-a100-20261113.md) for measured settings,
+official GPU outcomes and ten-definition acceptance status. The issue remains
+open; CPU fixture passes are not kernel correctness/performance results.
 
 ## Contract and scope
 
@@ -41,9 +41,12 @@ python -m alphadiana.data_preprocess.flashinfer /data/fib inventory-unreviewed.j
   --dataset-revision EXACT_DATASET_REVISION --target-gpu 'EXACT torch.cuda.get_device_name(0)'
 ```
 
-The inventory includes all definitions, workloads, file/blob SHA256s and eligibility
+The version-2 inventory includes all definitions, workloads, file/blob SHA256s and eligibility
 decisions. New inventories are exclusive-create; changed files or added workloads
 invalidate the frozen manifest. It is not sufficient to inventory just ten files.
+Version-1 manifests remain historical evidence: reopen them with their recorded
+Diana version. Create a new version-2 manifest for this adapter; do not rewrite
+an existing run's manifest or hash in place.
 
 Review **every definition and all of its workloads** against the selected GPU:
 architecture, required dtype/features, dependencies and memory requirements.
@@ -59,20 +62,31 @@ Write a decisions JSON keyed by definition name, for example:
 ```
 
 Statuses are `eligible`, `excluded` (hardware incompatibility with a concrete
-reason), `integration_gap` (adapter cannot handle it), and `unreviewed`. Every
-decision needs a reason. Unreviewed or integration-gap entries block launch; they
-cannot silently become hardware exclusions. An eligible definition needs workloads.
+reason), `dataset_gap` (published workloads or reference absent), `integration_gap`
+(adapter cannot handle it), and `unreviewed`. Every decision needs a reason.
+Unreviewed or integration-gap entries block launch; they cannot silently become
+hardware exclusions. Dataset gaps remain in the denominator and block full-set
+acceptance, while allowing a smoke test of available eligible definitions. A
+dataset-gap declaration is rejected if neither absence is observed. An eligible
+definition needs workloads and reference source.
+
+For large snapshots, optional `--blob-digests pinned-blob-sha256.json` admits a
+path-to-SHA256 map from that immutable source (for example its LFS object IDs).
+This permits a complete inventory before downloading every input. Existing files
+must match those hashes. **Every blob needed by the selected stage must exist and
+match its hash before task generation**; missing inputs never become exclusions.
 Build the final manifest by repeating the command with `--decisions decisions.json`
 and a new output name. Keep both inventories. Hardware qualification is manual in
 this version; CPU tests do not certify memory fit or GPU capability.
 
-## Ten definitions, then all supported definitions (GPU, deferred)
+## Ten definitions, then all supported definitions
 
 Copy `configs/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
 model deployment/weights revision, generation settings, dataset revision, language,
 device and prompt before generation. The example's 4096-token limit is a template,
-not a measured adequate budget. No runtime setting was selected on the user's
-behalf in this CPU-only delivery.
+not a measured adequate budget for every operator.
+`configs/flashinfer_bench/qwen38_low.yaml` records the measured GEMM setting; its
+real ten-task limitations are documented in the November 13 live record.
 
 Set `FIB_DATASET_PATH`, `FIB_MANIFEST_PATH`, `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`
 and `OPENAI_API_KEY`. Set `CUDA_VISIBLE_DEVICES` to **one specifically allocated
@@ -148,9 +162,13 @@ selection, public projection, source normalization, malformed/missing/foreign
 traces, outcome classification, opt-in preflight, Direct-to-ResultStore ten-task
 simulation and offline re-open without a second generation/evaluation call.
 
-Outstanding: installed official GPU runtime, real dataset inventory and hardware
-review, a frozen generation setting that produces final source, real ten-definition
-run, full supported-set run, and official performance/correctness evidence.
+The live follow-up has completed the official GPU installation, pinned inventory,
+hardware review, repeated GEMM/Pi source diagnostics and a real ten-definition
+run with offline artifact reconciliation. Outstanding: reliable source completion
+across the longer operators, the full supported-set run, the documented dataset
+gaps and qualification of the approved release-package combination. The ten-task
+run preserved eight generation failures and evaluated 32/371 workloads; it is not
+a claim of complete GPU workload coverage.
 Core repository access is now available; the public Runner and installed Diana
 wheel passed CPU checks with Core built from the pinned source (see November 13
 below). The approved GHCR wheel is still inaccessible to this account, so this is
@@ -183,7 +201,7 @@ repository's separate approved Python 3.10/3.13 release qualification.
 - `git diff --check` passes. No model endpoint, CUDA evaluation, container execution
   or remote experiment was started.
 
-### Core and endpoint follow-up, 2026-11-13
+### Initial Core and endpoint-only phase, 2026-11-13
 
 Runtime source: Diana `0d6419d977e9c936a4ac62a847cdc7fa500b8f1a`, with only
 additional CPU tests in this follow-up. Core source:
@@ -234,7 +252,9 @@ The GEMM definition comes from the pinned upstream repository's FFI example;
 no optimized solution was read. This tests a real prompt, not the ten-definition
 dataset or its full coverage. The scorer's source parser rejects both truncated
 responses without executing or substituting reasoning. Total completion usage was
-8228 tokens. **No generated kernel was executed and no official GPU score exists.**
+8228 tokens. **At this initial phase, no generated kernel had been executed and
+no official GPU score existed.** The subsequent real evaluation is recorded in
+[the live handoff](flashinfer-bench-a100-20261113.md).
 The 4096-token template remains unqualified for this model's default thinking;
 these two samples do not establish whether a different frozen setting would work.
 
@@ -247,6 +267,7 @@ Compact identities, commands, dependency inventory and evidence hashes are in
 [`flashinfer-bench-validation-20261113.json`](flashinfer-bench-validation-20261113.json).
 Raw local responses/JUnit live under `.venv/live-probe-20261113-run2/` and
 `.venv/linux-evidence-20261113/`; remote CPU evidence is under
-`A100-1:~/diana-flashinfer-148-20261113-cpu/`. These paths are retained for handoff,
+`A100-1:/data/tian/diana-flashinfer-148-20261113/cpu/` (moved from the original
+home-directory location when root storage filled). These paths are retained for handoff,
 not packaged benchmark results. GPU ten-definition/full-set acceptance remains
 separate from this CPU and model-transport verification.
