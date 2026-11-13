@@ -1,0 +1,192 @@
+"""Actual Core SDK/HTTP streaming and durable restart/cancel admission."""
+
+import json
+import time
+
+import pytest
+
+from alphadiana.research.executions import NativeExecutions
+from alphadiana.research.studio import StudioWorkspace
+from alphadiana.review import ReviewConflict
+
+
+def prepared(tmp_path, url, count=1):
+    studio = StudioWorkspace(tmp_path)
+    studio.save_asset(
+        asset_id="prompt",
+        expected_version=0,
+        content={
+            "type": "text",
+            "name": "Greeting",
+            "folder": "",
+            "tags": [],
+            "template": "Hello {{name}}",
+            "references": {},
+            "config": {},
+        },
+        request_id="prompt",
+    )
+    studio.save_connection(
+        connection_id="local",
+        expected_version=0,
+        content={
+            "name": "Local receiver",
+            "base_url": url,
+            "model": "fixture",
+            "allowed_models": ["fixture"],
+            "credential_ref": "FIXTURE_KEY",
+            "capabilities": {
+                "stream": True,
+                "tools": False,
+                "structured_output": False,
+            },
+        },
+        request_id="connection",
+    )
+    return studio.prepare_trial(
+        name="Comparison",
+        variants=[
+            {
+                "name": str(i),
+                "prompt": {"id": "prompt", "version": 1},
+                "variables": {"name": "Xuan"},
+                "skills": [],
+                "config": {},
+                "connection": {"id": "local", "version": 1},
+            }
+            for i in range(count)
+        ],
+        limits={"max_calls": count, "max_output_tokens": 128, "deadline_seconds": 10},
+        request_id="prepare",
+    )
+
+
+def wait_done(runtime, identity):
+    until = time.monotonic() + 15
+    while time.monotonic() < until:
+        state = runtime.get_execution(execution_id=identity)
+        if state["status"] not in {"prepared", "queued", "running"}:
+            return state
+        time.sleep(0.02)
+    pytest.fail("execution did not reach a terminal state")
+
+
+def test_actual_sdk_stream_and_no_duplicate_paid_dispatch(tmp_path, receiver):
+    url, state = receiver
+    trial = prepared(tmp_path, url, 2)
+    runtime = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        runtime.start_execution(execution_id=trial["id"], request_id="start")
+        result = wait_done(runtime, trial["id"])
+        assert result["status"] == "completed", result.get("error")
+        assert [r["content"] for r in result["results"]] == ["Hello world"] * 2
+        assert result["results"][0]["usage"]["completion_tokens"] == 2
+        assert len(state["calls"]) == 2
+        assert all(c["max_tokens"] == 128 for c in state["calls"])
+        events = runtime.execution_events(execution_id=trial["id"], limit=1000)
+        assert any(e["kind"] == "text_delta" for e in events["items"])
+        assert "local-fixture-secret" not in json.dumps(result)
+        runtime.start_execution(execution_id=trial["id"], request_id="start-again")
+    finally:
+        runtime.close()
+    assert len(state["calls"]) == 2
+    reopened = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        assert (
+            reopened.get_execution(execution_id=trial["id"])["results"]
+            == result["results"]
+        )
+    finally:
+        reopened.close()
+
+
+def test_cancel_during_stream_does_not_dispatch_second_variant(tmp_path, receiver):
+    url, state = receiver
+    state["delay"] = 0.15
+    trial = prepared(tmp_path, url, 2)
+    runtime = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        runtime.start_execution(execution_id=trial["id"], request_id="start")
+        assert state["entered"].wait(5)
+        runtime.cancel_execution(execution_id=trial["id"], request_id="cancel")
+        result = wait_done(runtime, trial["id"])
+        assert result["status"] == "cancelled"
+        assert len(state["calls"]) == 1
+    finally:
+        runtime.close()
+
+
+def test_failure_never_retries_and_missing_credential_never_dispatches(
+    tmp_path, receiver
+):
+    url, state = receiver
+    state["error"] = True
+    trial = prepared(tmp_path, url)
+    runtime = NativeExecutions(tmp_path, resolve_credential=lambda _: "")
+    try:
+        with pytest.raises(ValueError, match="credential"):
+            runtime.start_execution(execution_id=trial["id"], request_id="missing")
+        assert not state["calls"]
+        runtime.resolve_credential = lambda _: "local-fixture-secret"
+        runtime.start_execution(execution_id=trial["id"], request_id="start")
+        result = wait_done(runtime, trial["id"])
+        assert result["status"] == "failed" and len(state["calls"]) == 1
+        assert result["error"]["provider_completion"] == "unknown"
+    finally:
+        runtime.close()
+
+
+def test_restart_unknown_dispatch_requires_reconciliation(tmp_path, receiver):
+    url, _ = receiver
+    trial = prepared(tmp_path, url)
+    runtime = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        with runtime._read() as db:
+            db.execute(
+                "UPDATE executions SET status='running' WHERE id=?", (trial["id"],)
+            )
+            db.commit()
+        recovered = runtime.recover_execution(execution_id=trial["id"])
+        assert recovered["status"] == "uncertain"
+        with pytest.raises(ReviewConflict, match="reconcile"):
+            runtime.start_execution(execution_id=trial["id"], request_id="restart")
+    finally:
+        runtime.close()
+
+
+@pytest.mark.parametrize("late_text", [False, True])
+def test_terminal_usage_choice_is_accounting_only(tmp_path, receiver, late_text):
+    url, state = receiver
+    state["empty_usage_choice"] = True
+    state["late_text"] = late_text
+    trial = prepared(tmp_path, url)
+    runtime = NativeExecutions(
+        tmp_path, resolve_credential=lambda _: "local-fixture-secret"
+    )
+    try:
+        runtime.start_execution(execution_id=trial["id"], request_id="start")
+        result = wait_done(runtime, trial["id"])
+        assert result["status"] == ("failed" if late_text else "completed")
+        if not late_text:
+            assert result["results"][0]["usage"]["completion_tokens"] == 2
+        assert len(state["calls"]) == 1
+    finally:
+        runtime.close()
+
+
+def test_recovery_rejects_path_like_identity_before_touching_leases(tmp_path):
+    runtime = NativeExecutions(tmp_path, resolve_credential=lambda _: "unused")
+    try:
+        with pytest.raises(FileNotFoundError):
+            runtime.recover_execution(execution_id="../../forged")
+        assert not (tmp_path / "forged.lock").exists()
+    finally:
+        runtime.close()
