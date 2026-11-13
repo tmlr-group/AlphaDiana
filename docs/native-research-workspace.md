@@ -1,5 +1,9 @@
 # Native research workspace
 
+Native [object exports and schedules](native-object-exports.md) reuse the durable
+public export owner and the server's workspace grants. Their optional receiver
+and polling require explicit configuration.
+
 Follow-up evidence/Studio/monitoring/assistant behavior and outstanding acceptance
 are recorded in [completion work](validation/native-workspace-completion.md).
 
