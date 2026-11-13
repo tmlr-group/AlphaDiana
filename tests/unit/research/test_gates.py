@@ -80,6 +80,19 @@ def test_critical_regression_cannot_hide_behind_aggregate_improvement(tmp_path):
     )
 
 
+def test_changed_private_task_input_cannot_pass_with_the_same_public_problem(tmp_path):
+    run(tmp_path, "baseline", [1])
+    run(tmp_path, "candidate", [1])
+    path = tmp_path / "candidate.jsonl"
+    record = json.loads(path.read_text())
+    record["ground_truth"] = "DIFFERENT-PRIVATE-INPUT"
+    path.write_text(json.dumps(record) + "\n")
+    workspace = GateWorkspace(tmp_path)
+    policy(workspace)
+    with pytest.raises(ValueError, match="task/scorer inputs differ"):
+        evaluate(workspace)
+
+
 @pytest.mark.parametrize(
     "scores,expected,state",
     [
