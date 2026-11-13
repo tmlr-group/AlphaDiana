@@ -571,9 +571,10 @@ class Runner:
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
         validate_resume = getattr(self.agent, "validate_resume", None)
         if callable(validate_resume):
+            result_path = Path(self.result_store.path)
             validate_resume(
                 self.result_store.load_manifest(),
-                has_results=self.result_store.path.exists() and self.result_store.path.stat().st_size > 0,
+                has_results=result_path.exists() and result_path.stat().st_size > 0,
             )
         identity_method = getattr(self.agent,"execution_identity",None)
         self.result_store.save_manifest({
