@@ -289,6 +289,7 @@ class ResearchService:
             "callouts.targets": ("notify", self.targets.available),
         }
         operations["experiment.list"] = ("read", experiments.experiments)
+        operations["experiment.population"] = ("read", experiments.populations)
         operations["experiment.prepare"] = (
             "experiment",
             experiments.prepare_experiment,

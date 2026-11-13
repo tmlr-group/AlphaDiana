@@ -146,6 +146,19 @@ class Artifacts:
     def manifest(self) -> dict[str, Any]:
         return self.store.load_manifest()
 
+    def campaign_binding(self) -> bytes | None:
+        """Read the existing private campaign admission beside this result."""
+        from alphacore.storage import read_bytes
+
+        try:
+            return read_bytes(
+                self.path.parent,
+                f"{self.path.stem}/campaign_binding.json",
+                limit=1024 * 1024,
+            )
+        except FileNotFoundError:
+            return None
+
     def workspace_file(self, record: dict, name: str) -> Path | None:
         """Resolve a retained workspace file within its declared task attempt."""
         manifest = record.get("artifact_manifest") or {}

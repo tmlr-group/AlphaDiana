@@ -140,6 +140,12 @@ class _WorkspaceArtifacts(Artifacts):
             return {}
         return json.loads(path.read_text())
 
+    def campaign_binding(self):
+        try:
+            return self._retain(self.run_id + "/campaign_binding.json").read_bytes()
+        except FileNotFoundError:
+            return None
+
 
 @contextmanager
 def workspace_artifacts(root, run_id):

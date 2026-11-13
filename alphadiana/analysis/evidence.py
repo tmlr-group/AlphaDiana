@@ -27,6 +27,10 @@ class _ProjectedArtifacts(Artifacts):
     original_digest: str
     execution_source: Artifacts | None
     external_files: dict[tuple[str, str], Path]
+    saved_campaign_binding: bytes | None
+
+    def campaign_binding(self):
+        return self.saved_campaign_binding
 
     def file(self, record, key):
         reference = (record.get("artifact_manifest") or {}).get("files", {}).get(key)
@@ -96,6 +100,7 @@ class EvidenceSnapshot:
         admitted.write_bytes(content)
         self.rows = Artifacts(admitted).records(latest=False)
         self.manifest = copy.deepcopy(source.manifest())
+        self.campaign_binding = source.campaign_binding()
         self.files: dict[Path, Path] = {}
         self.references: dict[tuple[int, str, str], Path] = {}
         for index, row in enumerate(self.rows):
@@ -213,4 +218,7 @@ class EvidenceSnapshot:
             self.execution_source.project(directory / "execution-source")
             if self.execution_source is not None else None
         )
-        return _ProjectedArtifacts(path, originals, sidecars, self.digest, parent, external_files)
+        return _ProjectedArtifacts(
+            path, originals, sidecars, self.digest, parent,
+            external_files, self.campaign_binding,
+        )
