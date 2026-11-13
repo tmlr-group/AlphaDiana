@@ -100,6 +100,7 @@ class WorkflowMetrics:
             history, history_complete, diagnostics = load_executions(source)
             manifest = source.manifest()
             base = RunStatistics.from_records(history, manifest)
+            continuous = base.score_contract["kind"] == "continuous"
             by_sample = defaultdict(list)
             current_attempts = []
             for index, record in enumerate(history):
@@ -210,7 +211,7 @@ class WorkflowMetrics:
                     and observed == cohort
                     and bool(cohort)
                 )
-                correct = sum(
+                correct = None if continuous else sum(
                     r.get("score_status") == VALID_SCORE_STATUS
                     and r.get("correct") is True
                     for r in final
@@ -223,7 +224,7 @@ class WorkflowMetrics:
                     "correct": correct,
                     "coverage_complete": complete,
                     "correct_per_sec": correct / duration
-                    if complete and duration
+                    if complete and duration and correct is not None
                     else None,
                 }
                 windows.append(row)
@@ -236,9 +237,10 @@ class WorkflowMetrics:
                 ),
                 "requested": base.expected_sample_count,
                 "observed": len(base.results),
-                "correct": base.correct,
+                "score_kind": base.score_contract["kind"],
+                "correct": None if continuous else base.correct,
                 "accuracy": base.correct / base.expected_sample_count
-                if base.expected_sample_count
+                if base.expected_sample_count and not continuous
                 else None,
                 "attempts": len(history),
                 "retries": len(history) - len(base.results),
@@ -286,12 +288,13 @@ class WorkflowMetrics:
                 )
                 summary["total_" + field] = total
                 summary[field + "_per_correct"] = (
-                    total / base.correct if total is not None and base.correct else None
+                    total / base.correct if total is not None and base.correct and not continuous else None
                 )
             # Outcome costs retain every execution; rescoring is already deduplicated.
-            for outcome in ("correct", "incorrect", "unscored"):
+            for outcome in (("correct", "incorrect", "scored", "unscored") if continuous else ("correct", "incorrect", "unscored")):
                 rows = [r for r in current_attempts if (
-                    "correct" if r["score_status"] == VALID_SCORE_STATUS and r["correct"] is True
+                    "scored" if continuous and r["score_status"] == VALID_SCORE_STATUS
+                    else "correct" if r["score_status"] == VALID_SCORE_STATUS and r["correct"] is True
                     else "incorrect" if r["score_status"] == VALID_SCORE_STATUS and r["correct"] is False
                     else "unscored"
                 ) == outcome]
