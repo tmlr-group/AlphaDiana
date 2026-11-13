@@ -345,3 +345,254 @@ def test_tampered_frozen_population_is_rejected(tmp_path):
     path.write_text(json.dumps(raw))
     with pytest.raises(ValueError, match="population"):
         CampaignPlan.load(path)
+
+
+@pytest.mark.parametrize(
+    "credential_name", ["OPENCLAW_GATEWAY_TOKEN", "SERVICE_ACCESS_TOKEN"]
+)
+def test_gateway_token_references_survive_rotation_and_save(
+    tmp_path, monkeypatch, credential_name
+):
+    raw = manifest(tmp_path)
+    config = raw["variants"][0]["agent"]["config"]
+    config["env"] = {credential_name: "${CAMPAIGN_GATEWAY}"}
+    monkeypatch.setenv("CAMPAIGN_GATEWAY", "private-gateway-one")
+    first = plan_campaign(raw)
+    path = tmp_path / "frozen.json"
+    first.save(path)
+    assert "private-gateway-one" not in path.read_text()
+    monkeypatch.setenv("CAMPAIGN_GATEWAY", "private-gateway-two")
+    assert first.summary() == plan_campaign(raw).summary()
+    loaded = CampaignPlan.load(path)
+    assert (
+        loaded.runs[0].configuration().agent_config["env"][credential_name]
+        == "private-gateway-two"
+    )
+    config["env"][credential_name] = "literal-secret"
+    with pytest.raises(ValueError, match="environment reference"):
+        plan_campaign(raw)
+
+
+def test_foreign_rock_ownership_blocks_all_campaign_variants(
+    tmp_path, harnesses, monkeypatch
+):
+    from types import SimpleNamespace
+    from alphadiana import command_api
+
+    checks = []
+    blocked = SimpleNamespace(
+        service_failures={}, ownership_failures={"admin": "foreign checkout"}
+    )
+
+    def check(config):
+        checks.append(config.run_id)
+        return blocked
+
+    monkeypatch.setattr(command_api, "check_runtime", check)
+    plan = plan_campaign(manifest(tmp_path))
+    with pytest.raises(command_api.RuntimePreflightError):
+        plan.run()
+    assert checks and harnesses["calls"] == 0
+    assert not (tmp_path / "results").exists()
+
+
+def test_swe_selectors_bind_to_actual_loader_identity(tmp_path):
+    from alphadiana.benchmarks.swe_bench.benchmark import SWEBenchBenchmark
+    from alphadiana.workflows.campaign import bind_campaign_run
+
+    raw = manifest(tmp_path)
+    raw["defaults"]["data"] = {
+        "name": "swe_bench",
+        "config": {"task_ids": ["django__django-11790"]},
+    }
+    plan = plan_campaign(raw)
+    assert plan.summary()["expected_samples"] is None
+    task = SWEBenchBenchmark()._build_task(
+        idx=0,
+        item={
+            "instance_id": "django__django-11790",
+            "repo": "django/django",
+            "base_commit": "fixed",
+            "problem_statement": "Fix this bug",
+            "patch": "expected",
+        },
+        dataset_path="fixture",
+        include_hints=False,
+    )
+    assert task.task_id == "swe_django__django-11790"
+    bind_campaign_run(plan.runs[0].configuration(), [task], {"image": "fixed"})
+
+
+def test_prompt_and_skill_contents_are_frozen_before_execution(tmp_path, monkeypatch):
+    from alphadiana.workflows.setup.components import (
+        AgentRegistry,
+        register_builtin_components,
+    )
+    from pathlib import Path
+
+    register_builtin_components()
+    prompt = tmp_path / "subject.md"
+    prompt.write_text("Original prompt")
+    skills = tmp_path / "skills"
+    skills.mkdir()
+    (skills / "SKILL.md").write_text("Original skill")
+    (skills / "token").write_text("Opaque skill data")
+    raw = manifest(tmp_path)
+    raw["variants"] = raw["variants"][:1]
+    raw["variants"][0]["agent"]["config"].update(
+        agent_md_path=str(prompt), skill_folder=str(skills)
+    )
+    raw["defaults"]["max_concurrent"] = 1
+    seen = []
+    cancel = threading.Event()
+    stop = [True]
+
+    class Subject(Agent):
+        def setup(self, config):
+            assert (Path(config["skill_folder"]) / "token").read_text() == "Opaque skill data"
+            seen.append(
+                (
+                    config["agent_md_content"],
+                    (Path(config["skill_folder"]) / "SKILL.md").read_text(),
+                )
+            )
+
+        def solve(self, task, sandbox=None):
+            if stop[0]:
+                cancel.set()
+            return AgentResponse(answer="2")
+
+    monkeypatch.setitem(AgentRegistry._registry, "campaign_fixture_a", Subject)
+    plan = plan_campaign(raw)
+    path = tmp_path / "plan.json"
+    plan.save(path)
+    prompt.write_text("Changed prompt")
+    (skills / "SKILL.md").write_text("Changed skill")
+    changed = plan_campaign(raw)
+    assert changed.runs[0].configuration_digest != plan.runs[0].configuration_digest
+    frozen = CampaignPlan.load(path)
+    assert frozen.run(cancel_event=cancel)[0].valid_scored == 1
+    stop[0] = False
+    assert frozen.run()[0].valid_scored == 2
+    assert frozen.run()[0].valid_scored == 2
+    assert seen == [("Original prompt", "Original skill")] * 3
+    input_root = tmp_path / "results" / frozen.runs[0].run_id / "campaign-inputs"
+    assert list(input_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("supplied", [None, ""])
+def test_nested_implicit_api_key_keeps_its_environment_authority(
+    tmp_path, monkeypatch, supplied
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "private-injected-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://fixture/v1")
+    monkeypatch.setenv("OPENAI_MODEL_NAME", "fixture-model")
+    raw = manifest(tmp_path)
+    raw["variants"] = [
+        {
+            "agent": {
+                "name": "swebench_docker",
+                "version": "v1",
+                "config": {"agent_type": "opencode"},
+            }
+        }
+    ]
+    if supplied is not None:
+        raw["variants"][0]["agent"]["config"]["env"] = {"OPENAI_API_KEY": supplied}
+    plan = plan_campaign(raw)
+    frozen = tmp_path / "frozen.json"
+    plan.save(frozen)
+    assert "private-injected-key" not in frozen.read_text()
+    assert "${OPENAI_API_KEY}" in frozen.read_text()
+    monkeypatch.setenv("OPENAI_API_KEY", "rotated-injected-key")
+    assert plan.summary() == plan_campaign(raw).summary()
+    assert (
+        CampaignPlan.load(frozen)
+        .runs[0]
+        .configuration()
+        .agent_config["env"]["OPENAI_API_KEY"]
+        == "rotated-injected-key"
+    )
+
+
+def test_campaign_capacity_bounds_eager_sandbox_pool(tmp_path, harnesses, monkeypatch):
+    from types import SimpleNamespace
+    from alphadiana.harness.environments.registry import SandboxRegistry
+
+    starts = []
+    closes = []
+
+    class Sandbox:
+        def setup(self, config):
+            pass
+
+        def teardown(self):
+            pass
+
+        def create_session(self):
+            ident = str(len(starts))
+            starts.append(ident)
+            return SimpleNamespace(
+                sandbox_id=ident,
+                metadata=lambda: {},
+                reset=lambda: None,
+                close=lambda: closes.append(ident),
+            )
+
+    monkeypatch.setitem(SandboxRegistry._registry, "campaign_pool_fixture", Sandbox)
+    raw = manifest(tmp_path, tasks=4)
+    raw["variants"] = raw["variants"][:1]
+    raw["defaults"].update(max_concurrent=64, env={"name": "campaign_pool_fixture"})
+    summary = plan_campaign(raw).run()[0]
+    assert summary.valid_scored == 4
+    assert len(starts) == len(closes) == 2
+
+
+def test_cancelled_campaign_never_sets_up_queued_variants(
+    tmp_path, harnesses, monkeypatch
+):
+    from alphadiana.workflows.setup.components import AgentRegistry
+
+    raw = manifest(tmp_path, tasks=1)
+    raw["max_concurrent_attempts"] = 1
+    plan = plan_campaign(raw)
+    cancel = threading.Event()
+    subject = AgentRegistry.get("campaign_fixture_a")
+    solve = subject.solve
+
+    def stop(self, *args, **kwargs):
+        answer = solve(self, *args, **kwargs)
+        cancel.set()
+        return answer
+
+    monkeypatch.setattr(subject, "solve", stop)
+    summaries = plan.run(cancel_event=cancel)
+    assert summaries[0].valid_scored == 1
+    assert summaries[1:] == [None] * 3
+    assert harnesses["calls"] == harnesses["closed"] == 1
+    raw["defaults"]["output_dir"] = str(tmp_path / "cancelled-results")
+    assert plan_campaign(raw).run(cancel_event=cancel) == [None] * 4
+    assert not (tmp_path / "cancelled-results").exists()
+
+
+def test_terminal_selectors_bind_actual_ordered_loader_population(tmp_path):
+    from alphadiana.benchmarks.terminal_bench2.benchmark import TerminalBench2Benchmark
+    from alphadiana.workflows.campaign import bind_campaign_run
+
+    tasks_dir = tmp_path / "tasks"
+    for name in ["z", "a"]:
+        directory = tasks_dir / name
+        directory.mkdir(parents=True)
+        (directory / "instruction.md").write_text("Reply with two")
+    raw = manifest(tmp_path)
+    selected = {
+        "tasks_dir": str(tasks_dir),
+        "task_ids": ["z", "a"],
+        "harbor_task_index": True,
+    }
+    raw["defaults"]["data"] = {"name": "terminal_bench2", "config": selected}
+    plan = plan_campaign(raw)
+    tasks = TerminalBench2Benchmark().load_tasks(selected)
+    assert [task.task_id for task in tasks] == ["tb2_a", "tb2_z"]
+    assert plan.summary()["expected_samples"] is None
+    bind_campaign_run(plan.runs[0].configuration(), tasks, {"image": "fixed"})

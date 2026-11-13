@@ -64,7 +64,9 @@ include campaign and variant identity. Duplicate semantic variants, explicit IDs
 and output destinations fail before dispatch.
 
 Four variants, 100 tasks and three samples produce 1,200 expected samples.
-External populations requiring loading are reported as unresolved. Retries remain
+External populations requiring loading are reported as unresolved. Benchmark
+selection values can differ from canonical task IDs and loader ordering; those
+populations bind after loading. Retries remain
 under their original sample key. `plan.runs` retains expected task IDs; sample
 membership crosses those IDs with `range(num_samples)`.
 
@@ -108,3 +110,13 @@ Historical repeated benchmark/harness templates now receive a stable template
 suffix in their run/script names. Unique templates retain old run IDs. Update
 references to formerly colliding script names. Duplicate concrete script
 destinations fail before writes.
+
+
+Configured `agent_md_path` content is frozen into `agent_md_content` when planning.
+Configured `skill_folder` files are embedded in the private plan (up to 64 MiB
+and 4096 regular files). Execution materializes a private copy under the run lease
+and removes that copy after the agent drains. Later edits to the source prompt or
+skill folder do not change the saved plan. Planning again after an edit selects a
+new semantic variant. Skill trees with symlink entries require a regular-file copy.
+Campaign execution applies the existing ROCK service-ownership gate to every
+variant before starting any Runner.
