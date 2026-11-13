@@ -162,6 +162,9 @@ class ResultStore:
 
     def _ensure_dirs(self) -> None:
         """Lazily create output directories on first write."""
+        from alphadiana.results.paths import require_active_run
+
+        require_active_run(self.output_dir, self.run_id)
         if not self._dirs_created:
             os.makedirs(self.output_dir, exist_ok=True)
             self.artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -203,13 +206,17 @@ class ResultStore:
             if candidate.is_relative_to(self.output_dir) and candidate.is_dir()
         )
         try:
-            with tempfile.TemporaryDirectory(prefix=".workspace-layout-", dir=parent) as tmp:
+            with tempfile.TemporaryDirectory(
+                prefix=".workspace-layout-", dir=parent
+            ) as tmp:
                 for path in sorted(paths):
                     probe = Path(tmp) / path
                     probe.parent.mkdir(parents=True, exist_ok=True)
                     probe.touch(exist_ok=False)
         except (FileExistsError, IsADirectoryError, NotADirectoryError) as exc:
-            raise ValueError("Workspace file labels conflict on the result filesystem") from exc
+            raise ValueError(
+                "Workspace file labels conflict on the result filesystem"
+            ) from exc
 
     def _workspace_paths(
         self, task: BenchmarkTask, response: AgentResponse, sample_index: int
@@ -220,13 +227,19 @@ class ResultStore:
         used: set[Path] = set()
         for label in response.workspace_file_contents:
             # A leading slash describes the remote workspace, never this host.
-            path = relative_result_path(label.lstrip("/") or task.task_id, label="Workspace file label")
+            path = relative_result_path(
+                label.lstrip("/") or task.task_id, label="Workspace file label"
+            )
             if path in used:
-                raise ValueError("Workspace file labels must identify distinct result paths")
+                raise ValueError(
+                    "Workspace file labels must identify distinct result paths"
+                )
             paths[label] = path
             used.add(path)
         if any(parent in used for path in used for parent in path.parents):
-            raise ValueError("Workspace file labels conflict with another file's parent directory")
+            raise ValueError(
+                "Workspace file labels conflict with another file's parent directory"
+            )
 
         # Verify known output names before creating directories or sidecars.
         checked_result_path(self.output_dir, Path(f"{self.run_id}.jsonl"))
@@ -904,6 +917,7 @@ class ResultStore:
         return latest_samples(records())
 
     def save_manifest(self, manifest: dict[str, Any]) -> None:
+        self._ensure_dirs()
         path = self._run_path(Path("run_manifest.json"))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(

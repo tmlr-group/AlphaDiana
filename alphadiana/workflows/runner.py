@@ -404,9 +404,12 @@ class Runner:
         """
         from alphacore.storage import FileLease
 
+        from alphadiana.results.paths import require_active_run
+
         self._require_open()
         relative_result_path(self.config.run_id, label="Run ID")
         output_dir = Path(self.config.output_dir).expanduser().resolve()
+        require_active_run(output_dir, self.config.run_id)
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
             if self._run_lease.closed or identity != self._run_identity:
@@ -419,6 +422,7 @@ class Runner:
         # the same inode, just as the corresponding result filename does.
         self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
         try:
+            require_active_run(output_dir, self.config.run_id)
             self._attempt_authority = AttemptAuthority(output_dir, self.config.run_id)
             self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         except BaseException:
