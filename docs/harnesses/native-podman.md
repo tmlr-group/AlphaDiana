@@ -58,6 +58,10 @@ provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
 `model_compat`, `thinking_level_map`, and `thinking_budget`;
 DeepSeek rejects these Pi-only settings.
 
+Pi also accepts an optional [task-granted MCP tool session](pi-mcp-tools.md)
+for evaluation. It requires explicit public task grants and is incompatible
+with candidate extensions or enabled native training capture.
+
 - Set `context_window` below the provider's model limit to account for tokenizer
   differences. For ordinary evaluation, a window above
   `max(max_tokens, 16384) + 4096` provides recommended compaction headroom; the
@@ -144,7 +148,13 @@ The budget must be a positive integer below `max_tokens`, with an enabled
 per model request, not total tokens across an episode. Pi can further reduce
 output and thinking budgets to fit the remaining context. Provider-side budget
 enforcement must be configured separately; Diana forwarding the field does not
-prove a particular server implements it. With `reasoning: off`, omit
+prove a particular server implements it. When `thinking_budget` is configured,
+Diana checks the selected Pi executable before generation and requires a stable
+version of at least 0.85.1. Older, unrecognized, or unverifiable versions fail
+with the actual executable/version and an upgrade-or-omit instruction; the
+incompatible runtime is rejected before it can silently drop the budget. The
+bounded version check consumes the same task timeout. Runs without
+`thinking_budget` keep their existing startup path. With `reasoning: off`, omit
 `thinking_budget`; `omitWhenOff` removes effort from the template kwargs.
 
 Thinking controls and `max_turns` can be used together. The transient runtime
