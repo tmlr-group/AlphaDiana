@@ -40,6 +40,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
     AttemptAuthority,
@@ -404,6 +405,7 @@ class Runner:
         from alphacore.storage import FileLease
 
         self._require_open()
+        relative_result_path(self.config.run_id, label="Run ID")
         output_dir = Path(self.config.output_dir).expanduser().resolve()
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
@@ -477,6 +479,12 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+            if self.config.benchmark_name == "perturbhd":
+                from alphadiana.workflows.config.validator import validate_perturbhd_resume
+
+                errors = validate_perturbhd_resume(self.config)
+                if errors:
+                    raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
@@ -494,6 +502,8 @@ class Runner:
             scorer_cls = ScorerRegistry.get(self.config.scorer_name)
             self.scorer = scorer_cls()
             self.scorer.setup(self.config.scorer_config)
+            contract_method = getattr(self.scorer, "score_contract", None)
+            score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
 
             from alphadiana.measurement.registry import MetricRegistry
 
@@ -508,6 +518,7 @@ class Runner:
                 output_dir=self.config.output_dir,
                 run_id=self.config.run_id,
                 run_metadata={
+                    **({"score_contract":score_contract} if score_contract.get("kind")=="continuous" else {}),
                     "run_id": self.config.run_id,
                     "observe_workflow": self.config.metadata.get("observe_workflow", True),
                     "agent_name": self.config.agent_name,
@@ -543,6 +554,12 @@ class Runner:
         # Load tasks from benchmark.
         self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
+        seen_task_ids: set[str] = set()
+        for task in tasks:
+            relative_result_path(task.task_id, label="Benchmark task ID")
+            if task.task_id in seen_task_ids:
+                raise ValueError(f"Duplicate benchmark task ID: {task.task_id!r}")
+            seen_task_ids.add(task.task_id)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
         if callable(validate_task):
@@ -556,7 +573,12 @@ class Runner:
         observation_enabled = self.config.metadata.get("observe_workflow", True)
         observation_window = window_id()
         previous_windows = self.result_store.load_manifest().get("workflow_windows", [])
+        contract_method = getattr(self.scorer, "score_contract", None)
+        score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
+        identity_method = getattr(self.agent, "execution_identity", None)
         self.result_store.save_manifest({
+            **({"agent_identity":identity_method()} if callable(identity_method) else {}),
+            **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
             "agent_name": self.config.agent_name,
@@ -643,7 +665,9 @@ class Runner:
 
         def _lifecycle_path_for(task_id: str, sample_index: int) -> Path:
             suffix = f"{task_id}.jsonl" if sample_index <= 0 else f"{task_id}.sample_{sample_index}.jsonl"
-            return self.result_store.output_dir / self.config.run_id / "lifecycle" / suffix
+            return checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "lifecycle" / suffix
+            )
 
         def _record_lifecycle(
             task: BenchmarkTask,
@@ -677,10 +701,12 @@ class Runner:
         dashboard = None
         try:
             from alphadiana.results.progress import PlainTextDashboard
-            status_dir = self.result_store.output_dir / self.config.run_id / "status"
-            status_dir.mkdir(parents=True, exist_ok=True)
+            status = checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "status" / "dashboard.txt"
+            )
+            status.parent.mkdir(parents=True, exist_ok=True)
             dashboard = PlainTextDashboard(
-                status_dir / "dashboard.txt", [t for t, _ in work_items],
+                status, [t for t, _ in work_items],
             )
         except Exception:
             logger.debug("Dashboard initialization skipped", exc_info=True)
@@ -1091,7 +1117,7 @@ class Runner:
                     score.correct,
                 )
                 # Update dashboard.
-                if dashboard is not None:
+                if dashboard is not None and score.correct is not None:
                     try:
                         dashboard.update(task.task_id, score.correct)
                     except Exception:
@@ -1365,18 +1391,16 @@ class Runner:
         summary = self.report_generator.generate(self.result_store, self.config)
         pass_label = "pass" if summary.samples_independent else "sequential-any"
         avg_label = "avg" if summary.samples_independent else "sequential-mean"
-        logger.info(
-            "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
-            self.config.run_id,
-            summary.accuracy,
-            summary.mean_score,
-            pass_label,
-            summary.num_samples,
-            summary.pass_at_k,
-            avg_label,
-            summary.num_samples,
-            summary.avg_at_k,
-        )
+        if summary.score_contract.get("kind") == "continuous":
+            logger.info("Run %s complete: %s=%s", self.config.run_id,
+                        summary.score_contract["primary_metric"], summary.mean_score)
+        else:
+            logger.info(
+                "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
+                self.config.run_id, summary.accuracy, summary.mean_score,
+                pass_label, summary.num_samples, summary.pass_at_k,
+                avg_label, summary.num_samples, summary.avg_at_k,
+            )
         return summary
 
     def teardown(self) -> None:

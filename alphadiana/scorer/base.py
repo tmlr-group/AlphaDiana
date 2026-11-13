@@ -30,6 +30,10 @@ class Scorer(ABC):
 
     requires_environment: bool = False
 
+    def score_contract(self) -> dict:
+        """Declare the score domain; existing scorers retain binary reporting."""
+        return {"schema_version": 1, "kind": "binary", "primary_metric": "accuracy"}
+
     def rescore(self, task, response, *, artifacts) -> ScoreResult:
         """Re-evaluate saved output; override when verifier state needs restoration."""
         return self.score(task, response)

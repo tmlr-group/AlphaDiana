@@ -1,0 +1,263 @@
+"""Full local Bio pipeline on constructed inputs, never real K562 labels."""
+
+import json
+import subprocess
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from alphadiana.analysis.export import ReportGenerator
+from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
+from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
+from alphadiana.bio.example import create_fixture, run_fixture, write_json
+from alphadiana.bio.score_artifact import CandidateScores
+from alphadiana.harness.direct_bio.agent import DirectBioAgent
+from alphadiana.results.artifacts import Artifacts
+from alphadiana.scorer.bio import evaluate_perturb_hd
+
+
+@pytest.fixture
+def fixture(tmp_path):
+    return create_fixture(tmp_path / "fixture")
+
+
+def task(fixture):
+    return PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
+
+
+def agent_answer(fixture, mode="artifact"):
+    agent = DirectBioAgent()
+    agent.setup(
+        {
+            "mode": mode,
+            **(
+                {"artifacts": {fixture["public"].unit_id: fixture["captured"]}}
+                if mode == "artifact"
+                else {}
+            ),
+        }
+    )
+    return agent.solve(PerturbHDBenchmark().public_task(task(fixture)))
+
+
+@pytest.mark.parametrize("mode", ["train_mean", "artifact"])
+def test_same_task_and_native_metric_for_both_methods(fixture, mode):
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+    response = agent_answer(fixture, mode)
+    score = scorer.score(task(fixture), response)
+    artifact = CandidateScores.model_validate_json(response.answer)
+    labels = json.loads((fixture["root"] / "private/labels.json").read_text())
+    expected = evaluate_perturb_hd(
+        artifact.submission(fixture["public"]),
+        {(r["pert"], r["pheno"]): r["hit"] for r in labels["rows"]},
+    )
+    assert score.correct is None and score.score == expected.recall_at_budget
+    assert score.metadata["metrics"]["recall_at_fdr"] == expected.recall_at_fdr
+    assert len(artifact.scores) == 40 and "GENE19" in artifact.candidate_ids
+
+
+def test_python_api_persists_reopens_rescores_and_reports_without_labels(
+    tmp_path, caplog
+):
+    results = run_fixture(tmp_path / "api")
+    for path in results.values():
+        artifacts = Artifacts(Path(path))
+        rows = artifacts.records()
+        assert len(rows) == 1 and rows[0]["score_status"] == "valid_scored"
+        assert rows[0]["correct"] is None and rows[0]["ground_truth"].startswith(
+            "bio-answer:"
+        )
+        assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in json.dumps(rows)
+        assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in json.dumps(
+            artifacts.manifest()
+        )
+        summary = ReportGenerator().generate(artifacts.store)
+        assert (
+            summary.accuracy is None
+            and summary.benchmark_metrics["recall_at_budget"]["count"] == 1
+        )
+        assert "Accuracy" not in ReportGenerator().to_markdown(summary)
+        scorer = PerturbHDScorer()
+        scorer.setup({"allow_constructed_fixtures": True})
+        rescored = artifacts.rescore(scorer)
+        assert rescored.records()[0]["score"] == rows[0]["score"]
+        assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in rescored.path.read_text()
+    assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in caplog.text
+
+
+@pytest.mark.parametrize("mode", ["train_mean", "artifact"])
+def test_real_cli_runs_and_prints_recall_without_accuracy(fixture, mode):
+    from alphacore_cli.evaluation.commands import main
+
+    result = CliRunner().invoke(main, ["run", str(fixture["recipes"][mode])])
+    assert result.exit_code == 0, result.output
+    assert (
+        "recall_at_budget" in result.output
+        and "Accuracy:" not in result.output
+        and "Pass@" not in result.output
+    )
+
+
+def test_public_projection_contains_no_evaluator_binding(fixture):
+    private = task(fixture)
+    public = PerturbHDBenchmark().public_task(private)
+    text = json.dumps(asdict(public))
+    assert public.ground_truth is None and public.metadata == {}
+    assert "bio_manifest" not in text and "labels.json" not in text
+    assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in text
+
+
+@pytest.mark.parametrize(
+    "change", ["missing", "order", "nonfinite", "identity", "capability"]
+)
+def test_invalid_saved_artifacts_never_produce_a_valid_result(fixture, change):
+    path = fixture["root"] / "captured-state.json"
+    raw = json.loads(path.read_text())
+    if change == "missing":
+        raw["scores"].pop()
+    if change == "order":
+        raw["scores"].reverse()
+    if change == "nonfinite":
+        raw["scores"][0]["hit_score"] = "NaN"
+    if change == "identity":
+        raw["task_digest"] = "sha256:" + "b" * 64
+    if change == "capability":
+        raw["method"]["kind"] = "unrecognized_model"
+    fixture["captured"] = write_json(path, raw)
+    with pytest.raises(ValueError):
+        agent_answer(fixture)
+
+
+def test_changed_manifest_and_ungranted_fixture_evaluation_stop_early(fixture):
+    scorer = PerturbHDScorer()
+    scorer.setup({})
+    with pytest.raises(ValueError, match="explicitly enabled"):
+        scorer.validate_task(task(fixture))
+    (fixture["root"] / "manifest.json").write_text("{}")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        task(fixture)
+
+
+def test_bio_registration_does_not_eagerly_import_optional_science():
+    code = """
+import importlib.abc,sys
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self,name,*args):
+        if name.split('.')[0] in {'numpy','pydantic','anndata','scipy','alphaapollo'}:
+            raise AssertionError(name)
+sys.meta_path.insert(0,Guard())
+import alphadiana.benchmarks.perturbhd.benchmark
+import alphadiana.benchmarks.perturbhd.scorer
+import alphadiana.harness.direct_bio.agent
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_exported_default_analysis_uses_named_continuous_metrics(tmp_path):
+    import alphadiana as ad
+
+    results = run_fixture(tmp_path / "analysis")
+    report = ad.analyzer(list(results.values())).compute()
+    text = json.dumps(report)
+    assert (
+        "recall_at_budget" in text
+        and "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in text
+    )
+    summary = report["analyses"]["execution"]["tables"]["performance"]
+    assert all(r["accuracy"] is None for r in summary)
+
+
+def test_changed_method_does_not_reuse_a_completed_baseline(tmp_path):
+    import yaml
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
+
+    root = tmp_path / "checkpoint"
+    run_fixture(root)
+    config = ExperimentConfig.from_yaml(str(root / "train_mean.yaml"))
+    saved = yaml.safe_load((root / "artifact.yaml").read_text())
+    config.agent_config = saved["agent"]["config"]
+    errors = ConfigValidator().validate(config)
+    assert any("method or artifact binding changed" in e for e in errors)
+
+
+def test_failed_saved_method_is_retained_without_a_scientific_zero(fixture):
+    import alphadiana as ad
+
+    missing = {
+        "path": str(fixture["root"] / "absent.json"),
+        "sha256": "sha256:" + "a" * 64,
+    }
+    with pytest.raises(RuntimeError, match="Strict report failed"):
+        ad.runner(
+            run_id="failed-method",
+            output_dir=str(fixture["root"] / "results"),
+            max_concurrent=1,
+            num_samples=1,
+            task_retries=0,
+            strict_report=True,
+        ).compute(
+            data=ad.dataset("perturbhd", manifest=fixture["manifest"]),
+            agent=ad.agent(
+                "direct_bio",
+                version="v1",
+                mode="artifact",
+                artifacts={fixture["public"].unit_id: missing},
+            ),
+            scorer=ad.scorer.create("perturbhd", allow_constructed_fixtures=True),
+        )
+    artifacts = Artifacts(fixture["root"] / "results/failed-method.jsonl")
+    row = artifacts.records()[0]
+    assert (
+        row["score"] is None
+        and row["correct"] is None
+        and row["score_status"] != "valid_scored"
+    )
+    report = ReportGenerator().generate(artifacts.store)
+    assert report.mean_score is None and report.accuracy is None
+
+
+def test_packaged_bio_schemas_match_runtime_models():
+    from alphadiana.bio.schema_export import snapshots
+
+    for path, text in snapshots().items():
+        assert json.loads(path.read_text()) == json.loads(text)
+
+
+def test_a_saved_method_cannot_claim_the_baseline_name_with_other_scores(fixture):
+    response = agent_answer(fixture)
+    raw = json.loads(response.answer)
+    raw["method"] = {
+        "kind": "baseline",
+        "name": "train_mean",
+        "source_revision": "train-mean-v1",
+    }
+    response.answer = json.dumps(raw)
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+    with pytest.raises(ValueError, match="TRAIN-mean protocol"):
+        scorer.score(task(fixture), response)
+
+
+def test_invalid_private_input_is_not_reflected_in_validation_errors(fixture):
+    canary = "PRIVATE_INPUT_CANARY_NEVER_ECHO"
+    path = fixture["root"] / "manifest.json"
+    raw = json.loads(path.read_text())
+    raw["private_labels"] = canary
+    reference = write_json(path, raw)
+    with pytest.raises(ValueError) as error:
+        PerturbHDBenchmark().load_tasks({"manifest": reference})
+    assert canary not in str(error.value)
+    agent = DirectBioAgent()
+    with pytest.raises(ValueError) as error:
+        agent.setup(
+            {
+                "mode": "artifact",
+                "artifacts": {"a": {"path": canary, "sha256": "invalid"}},
+            }
+        )
+    assert canary not in str(error.value)

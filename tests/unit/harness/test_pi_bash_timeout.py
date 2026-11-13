@@ -52,7 +52,7 @@ def test_process_runtime_rejects_bash_timeout(tmp_path):
 
 @pytest.mark.skipif(
     not Path("/usr/bin/timeout").is_file() or not shutil.which("bash"),
-    reason="GNU timeout and bash required",
+    reason="The fixture requires system timeout and bash",
 )
 def test_native_shell_budget_kills_children_and_preserves_output(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -76,7 +76,8 @@ def test_native_shell_budget_kills_children_and_preserves_output(tmp_path, monke
         )
         assert slow.returncode == 124
         assert slow.stdout == "START"
-        assert "/usr/bin/timeout:" in slow.stderr and "TERM" in slow.stderr
+        # Darwin and GNU use different signal-name casing.
+        assert "timeout:" in slow.stderr and "TERM" in slow.stderr.upper()
         assert time.monotonic() - started < 5
         time.sleep(1.2)
         assert not (tmp_path / "leaked").exists()

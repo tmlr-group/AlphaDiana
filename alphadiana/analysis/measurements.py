@@ -452,7 +452,21 @@ class ExecutionMetrics:
                     }
                 )
             rates = compute_reliability_summary(records, manifest)
-            for key, title in (("pass_at_k", "Pass"), ("avg_at_k", "Avg")):
+            continuous = rates.get("score_contract", {}).get("kind") == "continuous"
+            if continuous:
+                for name, metric in rates["benchmark_metrics"].items():
+                    reliability.append(
+                        {
+                            "run": label,
+                            "metric": name,
+                            "value": metric["mean"],
+                            "requested": expected,
+                            "observed": metric["count"],
+                        }
+                    )
+            for key, title in (
+                () if continuous else (("pass_at_k", "Pass"), ("avg_at_k", "Avg"))
+            ):
                 reliability.append(
                     {
                         "run": label,
@@ -476,8 +490,12 @@ class ExecutionMetrics:
                     "requested": expected,
                     "observed": len(records),
                     "scored": scored,
-                    "correct": correct,
-                    "accuracy": correct / expected if expected else None,
+                    "correct": None if continuous else correct,
+                    "accuracy": None
+                    if continuous
+                    else correct / expected
+                    if expected
+                    else None,
                     "num_samples": rates["num_samples"],
                     "pass_at_k": rates["pass_at_k"] if expected else None,
                     "avg_at_k": rates["avg_at_k"] if expected else None,
@@ -574,6 +592,12 @@ class ExecutionMetrics:
                 "run",
             ),
         ]
+        if summary and all(row["accuracy"] is None for row in summary):
+            figures = [
+                figure
+                for figure in figures
+                if figure.name not in {"accuracy", "efficiency", "time_efficiency"}
+            ]
         return Measurement(
             {
                 "performance": summary,

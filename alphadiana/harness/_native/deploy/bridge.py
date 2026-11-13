@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,44 @@ def text_blocks(content, kind="text"):
         for block in content
         if isinstance(block, dict) and block.get("type") == kind
     )
+
+
+class PiThinkingBudgetRuntimeError(ValueError):
+    """A requested numeric budget cannot be safely configured for this Pi."""
+
+    def __init__(self, message, version=None):
+        super().__init__(message)
+        self.version = version
+
+
+def _check_pi_thinking_budget_runtime(executable, timeout):
+    requirement = (
+        "thinking_budget requires Pi >= 0.85.1 with thinkingTokenBudgetField support; "
+        "install a compatible Pi or omit thinking_budget"
+    )
+    try:
+        result = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10 if timeout is None else min(10, timeout),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PiThinkingBudgetRuntimeError(
+            f"Cannot verify Pi version at {executable}; {requirement}"
+        ) from exc
+    version = result.stdout.strip()
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?", version)
+    if match is None or tuple(map(int, match.groups())) < (0, 85, 1):
+        raise PiThinkingBudgetRuntimeError(
+            f"Unsupported Pi version {version[:100]!r} at {executable}; {requirement}",
+            version=(
+                version
+                if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version)
+                else None
+            ),
+        )
 
 
 def pi_run(request):
@@ -94,6 +133,14 @@ def pi_run(request):
         # Pi reads xhigh's numeric budget from the high key, independently of effort.
         level = "high" if config["reasoning"] == "xhigh" else config["reasoning"]
         budgets[level] = config["thinking_budget"]
+        # Check the executable actually selected by this runtime, including in
+        # rebuilt containers. Older Pi silently ignores the configured mapping.
+        started = time.monotonic()
+        _check_pi_thinking_budget_runtime(
+            config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"), timeout
+        )
+        if timeout is not None:
+            timeout = max(0, timeout - (time.monotonic() - started))
     if "bash_timeout" in config:
         if not Path("/usr/bin/timeout").is_file() or not Path("/bin/bash").is_file():
             raise ValueError("bash_timeout requires GNU timeout and bash in the image")
@@ -149,6 +196,10 @@ def pi_run(request):
     ]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
+    if request.get("tool_session") is not None:
+        client = request["tool_session"]
+        command += ["--extension", client["extension_path"]]
+        environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
     if "candidate_entry" in config:
         command += [
             "--extension",
@@ -556,7 +607,8 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(
-            json.dumps({"error": type(exc).__name__, "stage": PHASE}), file=sys.stderr
-        )
+        diagnostic = {"error": type(exc).__name__, "stage": PHASE}
+        if isinstance(exc, PiThinkingBudgetRuntimeError):
+            diagnostic["pi_version"] = exc.version
+        print(json.dumps(diagnostic), file=sys.stderr)
         sys.exit(1)

@@ -6,8 +6,8 @@ from __future__ import annotations
 from alphadiana.harness.base import AgentResponse
 
 
-def _partial_response(payload, *, runtime_metadata, isolation, elapsed, credentials):
-    """Retain observed protocol evidence without turning failure into an answer."""
+def redact_payload(payload, *, credentials, sensitive_fields=True):
+    """Remove persistence-sensitive fields and exact ephemeral credentials."""
     from alphadiana.results.store import _redact_for_persistence
 
     def redact(value):
@@ -22,7 +22,12 @@ def _partial_response(payload, *, runtime_metadata, isolation, elapsed, credenti
             return {key: redact(item) for key, item in value.items()}
         return value
 
-    retained = redact(_redact_for_persistence(payload))
+    return redact(_redact_for_persistence(payload) if sensitive_fields else payload)
+
+
+def _partial_response(payload, *, runtime_metadata, isolation, elapsed, credentials):
+    """Retain observed protocol evidence without turning failure into an answer."""
+    retained = redact_payload(payload, credentials=credentials)
     fields = retained if isinstance(retained, dict) else {}
     trajectory = fields.get("trajectory")
     usage = fields.get("token_usage")
