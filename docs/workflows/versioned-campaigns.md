@@ -120,3 +120,20 @@ skill folder do not change the saved plan. Planning again after an edit selects 
 new semantic variant. Skill trees with symlink entries require a regular-file copy.
 Campaign execution applies the existing ROCK service-ownership gate to every
 variant before starting any Runner.
+
+
+Scorer-owned `resolve_config` freezes public environment defaults before identity
+is derived. The LLM judge records its resolved model and endpoint; credentials
+remain environment references and can be provided after offline planning.
+Custom scorers with environment defaults implement the same hook.
+
+Benchmark-owned `campaign_task_identity` adds consumed inputs that are external
+to task objects. Terminal-Bench uses its existing verifier digest so editing
+`tests/test.sh` refuses both complete and partial checkpoint reuse. Custom
+file-backed benchmarks contribute their execution/verifier digests through that
+hook. These checks run under the existing run lease before completed samples
+are selected.
+
+Eager runtime capacity is divided among simultaneous variants before pools are
+created. Its aggregate stays within the campaign capacity. The shared attempt
+limiter also bounds actual solver attempts and their retry admissions.

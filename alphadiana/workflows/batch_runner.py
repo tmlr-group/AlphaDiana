@@ -35,7 +35,16 @@ class BatchRunner:
             type(max_concurrent_attempts) is not int or max_concurrent_attempts < 1
         ):
             raise ValueError("max_concurrent_attempts must be a positive integer")
-        self._attempt_capacity = max_concurrent_attempts
+        if max_concurrent_attempts is not None:
+            self._max_workers = min(self._max_workers, max_concurrent_attempts)
+        active_runners = max(1, min(self._max_workers, len(configs))) if parallel else 1
+        # Partition eager pool capacity; its aggregate cannot exceed the
+        # campaign budget. The shared semaphore also gates physical attempts.
+        self._attempt_capacity = (
+            max(1, max_concurrent_attempts // active_runners)
+            if max_concurrent_attempts is not None
+            else None
+        )
         self._attempt_limiter = (
             threading.BoundedSemaphore(max_concurrent_attempts)
             if max_concurrent_attempts is not None

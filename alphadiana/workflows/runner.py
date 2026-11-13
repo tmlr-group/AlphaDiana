@@ -600,7 +600,10 @@ class Runner:
         if "campaign_plan" in self.config.metadata:
             from alphadiana.workflows.campaign import bind_campaign_run
 
-            bind_campaign_run(self.config, tasks, identity_method() if callable(identity_method) else None)
+            bind_campaign_run(
+                self.config, tasks, agent_identity,
+                task_inputs=self.benchmark.campaign_task_identity(tasks),
+            )
         self.result_store.save_manifest({
             **({"agent_identity": agent_identity} if callable(identity_method) else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),

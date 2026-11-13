@@ -348,7 +348,8 @@ def test_tampered_frozen_population_is_rejected(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "credential_name", ["OPENCLAW_GATEWAY_TOKEN", "SERVICE_ACCESS_TOKEN"]
+    "credential_name",
+    ["OPENCLAW_GATEWAY_TOKEN", "SERVICE_ACCESS_TOKEN", "SERVICE_BEARER_TOKEN"],
 )
 def test_gateway_token_references_survive_rotation_and_save(
     tmp_path, monkeypatch, credential_name
@@ -449,7 +450,9 @@ def test_prompt_and_skill_contents_are_frozen_before_execution(tmp_path, monkeyp
 
     class Subject(Agent):
         def setup(self, config):
-            assert (Path(config["skill_folder"]) / "token").read_text() == "Opaque skill data"
+            assert (
+                Path(config["skill_folder"]) / "token"
+            ).read_text() == "Opaque skill data"
             seen.append(
                 (
                     config["agent_md_content"],
@@ -596,3 +599,140 @@ def test_terminal_selectors_bind_actual_ordered_loader_population(tmp_path):
     assert [task.task_id for task in tasks] == ["tb2_a", "tb2_z"]
     assert plan.summary()["expected_samples"] is None
     bind_campaign_run(plan.runs[0].configuration(), tasks, {"image": "fixed"})
+
+
+def test_judge_public_defaults_are_frozen_across_partial_resume(
+    tmp_path, harnesses, monkeypatch
+):
+    from alphadiana.scorer.llm_judge import LLMJudgeScorer
+
+    monkeypatch.setenv("OPENAI_MODEL", "judge-v1")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://judge-fixture/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "private-judge-key")
+    raw = manifest(tmp_path)
+    raw["variants"] = raw["variants"][:1]
+    raw["defaults"].update(max_concurrent=1, scorer={"name": "llm_judge"})
+    plan = plan_campaign(raw)
+    frozen = tmp_path / "judge-plan.json"
+    plan.save(frozen)
+    assert "private-judge-key" not in frozen.read_text()
+    assert "${OPENAI_API_KEY}" in frozen.read_text()
+    models = []
+    cancel = threading.Event()
+    stop = [True]
+
+    def judge(self, *args):
+        models.append(self._judge_model)
+        if stop[0]:
+            cancel.set()
+        return {"correct": True, "rationale": "fixture"}
+
+    monkeypatch.setattr(LLMJudgeScorer, "_call_llm", judge)
+    monkeypatch.setenv("OPENAI_MODEL", "judge-v2")
+    monkeypatch.setenv("OPENAI_API_KEY", "rotated-key")
+    saved = CampaignPlan.load(frozen)
+    assert saved.run(cancel_event=cancel)[0].valid_scored == 1
+    stop[0] = False
+    assert saved.run()[0].valid_scored == 2
+    assert saved.run()[0].valid_scored == 2
+    assert models == ["judge-v1", "judge-v1"]
+    assert (
+        plan_campaign(raw).runs[0].configuration_digest
+        != saved.runs[0].configuration_digest
+    )
+
+
+def test_judge_planning_does_not_require_credentials(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_MODEL", "judge-v1")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://judge-fixture/v1")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    raw = manifest(tmp_path)
+    raw["defaults"]["scorer"] = {"name": "llm_judge"}
+    plan = plan_campaign(raw)
+    assert plan.runs[0].configuration().scorer_config["judge_model"] == "judge-v1"
+    assert not (tmp_path / "results").exists()
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_terminal_verifier_drift_refuses_complete_and_partial_resume(
+    tmp_path, harnesses, monkeypatch, interrupted
+):
+    from alphadiana.workflows.setup.components import AgentRegistry
+
+    root = tmp_path / "tasks"
+    for name in ["one", "two"]:
+        directory = root / name
+        (directory / "tests").mkdir(parents=True)
+        (directory / "tests" / "test.sh").write_text("exit 0")
+        (directory / "instruction.md").write_text("Return two")
+        (directory / "task.toml").write_text(
+            '[environment]\ndocker_image="fixture:fixed"\n'
+        )
+    raw = manifest(tmp_path)
+    raw["variants"] = raw["variants"][:1]
+    # Exercise the real benchmark, while the constructed agent avoids containers.
+    raw["defaults"].update(
+        max_concurrent=1,
+        data={"name": "terminal_bench2", "config": {"tasks_dir": str(root)}},
+    )
+    subject = AgentRegistry.get("campaign_fixture_a")
+    solve = subject.solve
+    cancel = threading.Event()
+
+    def stop(self, *args, **kwargs):
+        response = solve(self, *args, **kwargs)
+        # Constructed verifier evidence keeps this admission/recovery fixture
+        # separate from the real container verifier's qualification suite.
+        response.answer = "1"
+        response.metadata.update(verifier_status="ok", reward=1)
+        if interrupted:
+            cancel.set()
+        return response
+
+    monkeypatch.setattr(subject, "solve", stop)
+    plan = plan_campaign(raw)
+    first = plan.run(cancel_event=cancel)[0] if interrupted else plan.run()[0]
+    assert first.valid_scored == (1 if interrupted else 2)
+    monkeypatch.setattr(subject, "solve", solve)
+    before = harnesses["calls"]
+    (root / "one" / "tests" / "test.sh").write_text("exit 1")
+    assert plan.run() == [None]
+    assert harnesses["calls"] == before
+
+
+def test_campaign_bounds_aggregate_sandbox_allocation(tmp_path, harnesses, monkeypatch):
+    from types import SimpleNamespace
+    from alphadiana.harness.environments.registry import SandboxRegistry
+
+    lock = threading.Lock()
+    state = {"active": 0, "peak": 0}
+
+    class Sandbox:
+        def setup(self, config):
+            pass
+
+        def teardown(self):
+            pass
+
+        def create_session(self):
+            with lock:
+                state["active"] += 1
+                state["peak"] = max(state["peak"], state["active"])
+
+            def close():
+                with lock:
+                    state["active"] -= 1
+
+            return SimpleNamespace(
+                sandbox_id="fixture",
+                metadata=lambda: {},
+                reset=lambda: None,
+                close=close,
+            )
+
+    monkeypatch.setitem(SandboxRegistry._registry, "aggregate_pool_fixture", Sandbox)
+    raw = manifest(tmp_path, tasks=4)
+    raw["defaults"].update(max_concurrent=16, env={"name": "aggregate_pool_fixture"})
+    raw["max_concurrent_attempts"] = 4
+    assert all(summary.valid_scored == 4 for summary in plan_campaign(raw).run())
+    assert state["peak"] <= 4 and state["active"] == 0
