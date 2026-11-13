@@ -34,6 +34,7 @@ FIELDS = frozenset(
         "presence_penalty",
         "bash_timeout",
         "max_turns",
+        "final_response_retries",
         "reasoning",
         "candidate_root",
         "candidate_entry",
@@ -107,6 +108,9 @@ def validate_config(
 ) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
+    from .deploy.bridge import validate_pi_final_response_retries
+
+    validate_pi_final_response_retries(config, harness)
     if "runtime_settings" in config:
         from .deploy.bridge import validate_pi_runtime_settings
 

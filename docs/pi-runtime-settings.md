@@ -42,6 +42,17 @@ partial text as a valid answer.
 Fixed `max_tokens`, numeric `thinking_budget`, a numeric thinking-budget mapping,
 and enabled native training capture conflict with this mode and are rejected.
 Training compaction and on-policy capture semantics are intentionally unchanged.
+For evaluation-only delivery recovery, callers may separately configure
+`final_response_retries: 1` with an explicit `max_turns`. The default is zero;
+integers from zero through two are supported. Only a normally stopped assistant
+turn containing neither nonempty final text nor tool calls queues a corrective
+user follow-up. It consumes the existing turn budget, never increases it, and
+does not run after errors, aborted/truncated responses or the final allowed turn.
+Reasoning is never converted into a final answer. If delivery remains empty,
+the normal protocol rejection still applies. Enabled native training capture
+and non-Pi harnesses cannot enable this recovery. The used retry count is
+recorded in `response_json.final_response_delivery`.
+
 Model/task-specific settings, tools, episode limits, evaluator and data splits
 remain owned by the caller. This feature does not add persistent cross-episode
 memory or change protected evaluation.
