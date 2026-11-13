@@ -11,6 +11,7 @@ from alphadiana.data_preprocess.flashinfer import (
     digest,
     read_manifest,
     select_definitions,
+    verify_selected_blobs,
 )
 
 PROMPT_VERSION = "flashinfer-direct-v1"
@@ -75,6 +76,7 @@ class FlashInferBenchmark(Benchmark):
         manifest = read_manifest(Path(config["manifest_path"]), root)
         stage = config.get("stage", "smoke10")
         names = select_definitions(manifest, stage)
+        verify_selected_blobs(root, manifest, names)
         inventory = {
             k: v for k, v in manifest.items() if k not in {"definitions", "workloads"}
         }

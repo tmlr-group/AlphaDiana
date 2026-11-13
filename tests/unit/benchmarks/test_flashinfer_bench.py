@@ -20,6 +20,7 @@ from alphadiana.data_preprocess.flashinfer import (
     inventory,
     read_manifest,
     select_definitions,
+    verify_selected_blobs,
 )
 from alphadiana.harness.base import AgentResponse
 from alphadiana.results.store import ResultStore
@@ -253,6 +254,71 @@ def test_predeclared_hardware_exclusion(dataset):
             target_gpu="CPU test double",
             decisions=decisions,
         )
+
+
+def test_dataset_gap_is_visible_in_smoke_and_blocks_full(dataset):
+    root, _, manifest = dataset
+    path = root / "definitions/kernel_00.json"
+    definition = json.loads(path.read_text())
+    definition.pop("reference")
+    path.write_text(json.dumps(definition))
+    decisions = copy.deepcopy(manifest["eligibility"])
+    with pytest.raises(ValueError, match="no reference"):
+        build_manifest(
+            root, dataset_revision="v", target_gpu="CPU", decisions=decisions
+        )
+    decisions["kernel_00"] = {
+        "status": "dataset_gap",
+        "reason": "Published reference absent",
+    }
+    reviewed = build_manifest(
+        root, dataset_revision="v", target_gpu="CPU", decisions=decisions
+    )
+    assert len(reviewed["definitions"]) == 12
+    assert len(select_definitions(reviewed, "smoke10")) == 10
+    assert "kernel_00" not in select_definitions(reviewed, "smoke10")
+    with pytest.raises(ValueError, match="review incomplete"):
+        select_definitions(reviewed, "full")
+    decisions["kernel_01"] = {"status": "dataset_gap", "reason": "Not a real gap"}
+    with pytest.raises(ValueError, match="no observed dataset gap"):
+        build_manifest(
+            root, dataset_revision="v", target_gpu="CPU", decisions=decisions
+        )
+
+
+def test_pinned_remote_blob_inventory_does_not_admit_missing_or_changed_input(dataset):
+    import hashlib
+
+    root, _, manifest = dataset
+    path = root / "workloads/kernel_00.jsonl"
+    traces = [json.loads(line) for line in path.read_text().splitlines()]
+    traces[0]["workload"]["inputs"]["x"] = {
+        "type": "safetensors",
+        "path": "blob/input.bin",
+        "tensor_key": "x",
+    }
+    path.write_text("\n".join(map(json.dumps, traces)))
+    hashes = {"blob/input.bin": hashlib.sha256(b"official bytes").hexdigest()}
+    reviewed = build_manifest(
+        root,
+        dataset_revision="v",
+        target_gpu="CPU",
+        decisions=manifest["eligibility"],
+        blob_digests=hashes,
+    )
+    assert reviewed["files"]["blob/input.bin"] == hashes["blob/input.bin"]
+    with pytest.raises(FileNotFoundError):
+        verify_selected_blobs(root, reviewed, ["kernel_00"])
+    verify_selected_blobs(root, reviewed, ["kernel_01"])
+    blob = root / "blob/input.bin"
+    blob.parent.mkdir()
+    blob.write_bytes(b"official bytes")
+    verify_selected_blobs(root, reviewed, ["kernel_00"])
+    blob.write_bytes(b"corrupted")
+    with pytest.raises(ValueError, match="blob changed"):
+        verify_selected_blobs(root, reviewed, ["kernel_00"])
+    with pytest.raises(ValueError, match="digest mismatch"):
+        inventory(root, hashes)
 
 
 @pytest.mark.parametrize(
@@ -582,7 +648,9 @@ def test_direct_ten_task_cpu_roundtrip(dataset, scorer, tmp_path, monkeypatch):
     assert all("OPTIMIZED_SECRET" not in json.dumps(r) for r in requests)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Core FileLease requires POSIX flock")
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Core FileLease requires POSIX flock"
+)
 @pytest.mark.parametrize("allow_execution", [False, True])
 def test_public_runner_preflight_and_resume(
     dataset, scorer, tmp_path, monkeypatch, allow_execution

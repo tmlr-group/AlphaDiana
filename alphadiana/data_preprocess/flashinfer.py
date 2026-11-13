@@ -9,10 +9,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path, PureWindowsPath
 
 FLASHINFER_REVISION = "15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def digest(value: object) -> str:
@@ -49,9 +50,14 @@ def _file_digest(path: Path) -> str:
     return h.hexdigest()
 
 
-def inventory(root: Path) -> dict:
+def inventory(root: Path, blob_digests: dict | None = None) -> dict:
     """Read all definitions/workloads, fail on orphan/duplicate/malformed input."""
     root = root.resolve()
+    blob_digests = blob_digests or {}
+    for relative, sha in blob_digests.items():
+        local_path(root, relative)
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise ValueError(f"Invalid pinned blob SHA256: {relative}")
     definitions, workloads, files = {}, {}, {}
     for path in sorted((root / "definitions").rglob("*.json")):
         relative = path.relative_to(root).as_posix()
@@ -60,7 +66,7 @@ def inventory(root: Path) -> dict:
         name = definition.get("name")
         if not isinstance(name, str) or not name or name in definitions:
             raise ValueError(f"Missing or duplicate definition name: {relative}")
-        for key in ("op_type", "axes", "inputs", "outputs", "reference"):
+        for key in ("op_type", "axes", "inputs", "outputs"):
             if key not in definition:
                 raise ValueError(f"Definition {name} missing {key}")
         definitions[name] = definition
@@ -94,17 +100,29 @@ def inventory(root: Path) -> dict:
                 if descriptor.get("type") == "safetensors":
                     blob = descriptor["path"]
                     if blob not in files:
-                        files[blob] = _file_digest(local_path(root, blob))
+                        path = local_path(root, blob)
+                        expected = blob_digests.get(blob)
+                        actual = _file_digest(path) if path.exists() else None
+                        if expected is not None and actual not in (None, expected):
+                            raise ValueError(f"Pinned blob digest mismatch: {blob}")
+                        if actual is None and expected is None:
+                            raise FileNotFoundError(path)
+                        files[blob] = actual or expected
     return {"definitions": definitions, "workloads": workloads, "files": files}
 
 
 def build_manifest(
-    root: Path, *, dataset_revision: str, target_gpu: str, decisions: dict | None = None
+    root: Path,
+    *,
+    dataset_revision: str,
+    target_gpu: str,
+    decisions: dict | None = None,
+    blob_digests: dict | None = None,
 ) -> dict:
     """Unreviewed is deliberately not eligible. Exclusions require evidence."""
     if not dataset_revision.strip() or not target_gpu.strip():
         raise ValueError("Pin dataset_revision and target_gpu before generation")
-    data = inventory(root)
+    data = inventory(root, blob_digests)
     decisions = decisions or {}
     if set(decisions) - set(data["definitions"]):
         raise ValueError("Eligibility contains unknown definitions")
@@ -115,12 +133,27 @@ def build_manifest(
         )
         if (
             review.get("status")
-            not in {"eligible", "excluded", "integration_gap", "unreviewed"}
+            not in {
+                "eligible",
+                "excluded",
+                "dataset_gap",
+                "integration_gap",
+                "unreviewed",
+            }
             or not review.get("reason", "").strip()
         ):
             raise ValueError(f"Invalid eligibility review for {name}")
         if review["status"] == "eligible" and not data["workloads"][name]:
             raise ValueError(f"Eligible definition {name} has no workloads")
+        missing_reference = not data["definitions"][name].get("reference", "").strip()
+        if review["status"] == "eligible" and missing_reference:
+            raise ValueError(f"Eligible definition {name} has no reference")
+        if (
+            review["status"] == "dataset_gap"
+            and data["workloads"][name]
+            and not missing_reference
+        ):
+            raise ValueError(f"Definition {name} has no observed dataset gap")
         eligibility[name] = {"status": review["status"], "reason": review["reason"]}
     manifest = {
         "schema_version": SCHEMA_VERSION,
@@ -128,6 +161,7 @@ def build_manifest(
         "dataset_revision": dataset_revision,
         "target_gpu": target_gpu,
         "eligibility": eligibility,
+        "blob_digests": blob_digests or {},
         **data,
     }
     manifest["manifest_sha256"] = digest(manifest)
@@ -152,6 +186,7 @@ def read_manifest(path: Path, root: Path | None = None) -> dict:
             dataset_revision=manifest["dataset_revision"],
             target_gpu=manifest["target_gpu"],
             decisions=manifest["eligibility"],
+            blob_digests=manifest.get("blob_digests"),
         )
         if rebuilt != manifest:
             raise ValueError("Dataset or eligibility changed since inventory")
@@ -164,6 +199,7 @@ def select_definitions(manifest: dict, stage: str) -> list[str]:
         name
         for name, r in reviews.items()
         if r["status"] in {"unreviewed", "integration_gap"}
+        or (stage == "full" and r["status"] == "dataset_gap")
     ]
     if unresolved:
         raise ValueError(
@@ -189,6 +225,24 @@ def select_definitions(manifest: dict, stage: str) -> list[str]:
     return selected
 
 
+def verify_selected_blobs(root: Path, manifest: dict, names: list[str]) -> None:
+    """Pinned remote hashes permit inventory, never execution with missing inputs."""
+    checked = set()
+    for name in names:
+        for trace in manifest["workloads"][name]:
+            for descriptor in trace["workload"]["inputs"].values():
+                if descriptor.get("type") != "safetensors":
+                    continue
+                relative = descriptor["path"]
+                if relative not in checked:
+                    if (
+                        _file_digest(local_path(root, relative))
+                        != manifest["files"][relative]
+                    ):
+                        raise ValueError(f"Selected workload blob changed: {relative}")
+                    checked.add(relative)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -196,6 +250,11 @@ def main() -> None:
     parser.add_argument("--dataset-revision", required=True)
     parser.add_argument("--target-gpu", required=True)
     parser.add_argument("--decisions", type=Path)
+    parser.add_argument(
+        "--blob-digests",
+        type=Path,
+        help="SHA256 map from the pinned dataset source; selected inputs must exist",
+    )
     args = parser.parse_args()
     decisions = (
         json.loads(args.decisions.read_text(encoding="utf-8"))
@@ -207,6 +266,9 @@ def main() -> None:
         dataset_revision=args.dataset_revision,
         target_gpu=args.target_gpu,
         decisions=decisions,
+        blob_digests=json.loads(args.blob_digests.read_text(encoding="utf-8"))
+        if args.blob_digests
+        else None,
     )
     # A manifest is an immutable run input; choose a new output for revisions.
     with args.output.open("x", encoding="utf-8") as stream:
