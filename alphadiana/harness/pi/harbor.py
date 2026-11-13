@@ -9,6 +9,7 @@ import re
 import shutil
 import signal
 import subprocess
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -219,11 +220,13 @@ class TerminalBench2PiHarborAgent(Agent):
         try:
             stdout, stderr = process.communicate(timeout=self._subprocess_timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGTERM)
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
             try:
                 stdout, stderr = process.communicate(timeout=30)
             except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
                 stdout, stderr = process.communicate()
             raise RuntimeError(
                 f"Harbor subprocess exceeded {self._subprocess_timeout:.0f}s; "
