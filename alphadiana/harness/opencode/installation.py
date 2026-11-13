@@ -40,7 +40,7 @@ def install_command(version: str = "") -> str:
     return "\n".join(
         [
             "set -e",
-            "if ! command -v node >/dev/null 2>&1 || ! node -e \"process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)\"; then",
+            "if ! command -v node >/dev/null 2>&1 || ! node -e \"process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)\" || ! command -v npm >/dev/null 2>&1 || ! npm --version >/dev/null 2>&1; then",
             "  if ! command -v wget >/dev/null 2>&1 || ! command -v xz >/dev/null 2>&1; then",
             "    apt-get update -qq",
             "    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wget ca-certificates xz-utils",

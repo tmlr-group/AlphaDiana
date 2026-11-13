@@ -9,12 +9,17 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import signal
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from alphacore.execution.container_runtime.podman_cli import PodmanCLI
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
+from alphacore.execution.container_runtime.proxy_env import podman_proxy_env
 from alphacore.storage import FileLease, LeaseBusyError, atomic_json, read_bytes
 
 from alphadiana.harness.environments.base import ExecutionResult
@@ -127,7 +132,43 @@ def validate_prepared_runtime(receipt: object, *, version: str = "") -> dict:
     return json.loads(json.dumps(receipt, allow_nan=False))
 
 
+@contextmanager
+def _cleanup_on_termination():
+    # Respect an embedding application's existing signal owner. Standalone
+    # Python/CLI callers translate normal termination into owned cleanup.
+    handler = None
+    if (
+        threading.current_thread() is threading.main_thread()
+        and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+    ):
+
+        def terminate(signum, frame):
+            raise SystemExit(128 + signum)
+
+        handler = terminate
+        signal.signal(signal.SIGTERM, handler)
+    try:
+        yield
+    finally:
+        if handler is not None and signal.getsignal(signal.SIGTERM) is handler:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
 def prepare_opencode(
+    config: dict,
+    *,
+    cache_dir: str | Path,
+    timeout: float = 600,
+    runtime: PodmanCLI | None = None,
+) -> dict:
+    """Prepare or reuse software with scoped termination cleanup."""
+    with _cleanup_on_termination():
+        return _prepare_opencode(
+            config, cache_dir=cache_dir, timeout=timeout, runtime=runtime
+        )
+
+
+def _prepare_opencode(
     config: dict,
     *,
     cache_dir: str | Path,
@@ -223,6 +264,7 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
     commit_started = False
     receipt = None
     steps = []
+    installer_env = podman_proxy_env(os.environ, host_alias="127.0.0.1")
 
     def remaining():
         value = deadline - time.monotonic()
@@ -232,9 +274,23 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
 
     def execute(command):
         before = time.monotonic()
-        result = runtime.exec(
-            container_id, ["/bin/sh", "-c", command], timeout=remaining(), check=False
-        )
+        try:
+            result = runtime.exec(
+                container_id,
+                ["/bin/sh", "-c", command],
+                env=installer_env
+                if installation.command
+                and command == with_node_path(installation.command)
+                else {},
+                timeout=remaining(),
+                check=False,
+            )
+        except PodmanError as error:
+            # Proxy authentication belongs to the transient exec only. Do not
+            # expose its argv or stderr through a preparation exception.
+            raise RuntimeError(
+                f"OpenCode preparation exec failed (exit {error.result.returncode})"
+            ) from None
         duration = time.monotonic() - before
         # Structured setup logs exclude command text and provider/run inputs.
         steps.append(
@@ -253,13 +309,17 @@ def _prepare(runtime, installation, recipe, recipe_id, receipt_path, deadline):
             recipe["base_image"],
             name=container_name,
             detach=True,
+            remove=True,
             user=recipe["user"],
             entrypoint="/bin/sh",
-            command=["-c", "sleep infinity"],
+            # A caller killed without unwinding cannot leave an indefinite
+            # container. Its own lifetime remains bounded by the same budget.
+            command=["-c", "sleep " + str(max(1, math.ceil(remaining())))],
             env={"HOME": "/tmp/alphadiana-prepare-home"},
             workdir="/",
             network="host",
             extra_args=[
+                "--http-proxy=false",
                 "--label",
                 "alphadiana.component=opencode-preparation",
                 "--label",

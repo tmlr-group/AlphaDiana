@@ -31,6 +31,7 @@ class PodmanFixture:
         self.start_failure = None
         self.commit_failure = None
         self.preparation_home = False
+        self.exec_envs = []
 
     def inspect(self, image, **options):
         identity = image if image in self.images else BASE
@@ -59,6 +60,7 @@ class PodmanFixture:
     def exec(self, container, command, **options):
         assert container == "owned-container"
         text = " ".join(command)
+        self.exec_envs.append((text, options.get("env", {})))
         if "opencode --version" in text:
             self.preparation_home = True
         if text == "rm -rf /tmp/alphadiana-prepare-home":
@@ -114,6 +116,10 @@ def test_preparation_is_reused_without_run_inputs(tmp_path):
     assert runtime.installs == 1 and len(runtime.starts) == 1
     assert runtime.starts[0][1]["env"] == {"HOME": "/tmp/alphadiana-prepare-home"}
     assert "volumes" not in runtime.starts[0][1]
+    assert "--http-proxy=false" in runtime.starts[0][1]["extra_args"]
+    assert runtime.starts[0][1]["remove"] is True
+    assert runtime.starts[0][1]["command"][1].startswith("sleep ")
+    assert "infinity" not in runtime.starts[0][1]["command"][1]
     assert runtime.removed == ["owned-container"]
     assert "private" not in json.dumps(original)
 
@@ -247,7 +253,19 @@ def test_runner_checks_resume_identity_before_replacing_manifest(tmp_path, monke
     config.agent_config["software_version"] = "1.3.3"
     with pytest.raises(ValueError, match="runtime identity changed"):
         execute()
-    assert seen == [False, True, True]
+    assert seen == [False, True]
+
+    class OtherHarness(Agent):
+        def setup(self, config):
+            pass
+
+        def solve(self, task, sandbox=None):
+            pytest.fail("changed harness must not run against saved pinned results")
+
+    monkeypatch.setitem(AgentRegistry._registry, "other_fixture", OtherHarness)
+    config.agent_name = "other_fixture"
+    with pytest.raises(ValueError, match="runtime identity changed"):
+        execute()
     assert (tmp_path / "resume.jsonl").read_bytes() == before
 
 
@@ -376,3 +394,185 @@ def test_null_runtime_uses_immutable_controller_identity(runtime_selector):
         assert agent.execution_identity()["runtime"] == "podman"
     finally:
         agent.teardown()
+
+
+@pytest.mark.parametrize("npm_state", ["missing", "broken"])
+def test_existing_node_without_working_npm_bootstraps_the_bundled_runtime(
+    tmp_path, monkeypatch, npm_state
+):
+    import os
+    import subprocess
+    import alphadiana.harness.opencode.installation as module
+
+    commands = tmp_path / "bin"
+    commands.mkdir()
+    marker = tmp_path / "bootstrapped"
+    scripts = {
+        "node": "exit 0",
+        "xz": "exit 0",
+        "rm": "exit 0",
+        "wget": 'printf bootstrap > "$BOOTSTRAP_MARKER"; exit 23',
+    }
+    if npm_state == "broken":
+        scripts["npm"] = "exit 1"
+    for name, body in scripts.items():
+        path = commands / name
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o700)
+    monkeypatch.setattr(module, "NODE_RUNTIME_BIN", str(tmp_path / "private-node-bin"))
+    result = subprocess.run(
+        ["/bin/sh", "-c", module.install_command("1.3.3")],
+        env={**os.environ, "PATH": str(commands), "BOOTSTRAP_MARKER": str(marker)},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 23, result.stderr
+    assert marker.read_text() == "bootstrap"
+
+
+def test_proxy_credentials_are_transient_installer_inputs(tmp_path, monkeypatch):
+    marker = "http://synthetic-user:synthetic-password@127.0.0.1:9"
+    monkeypatch.setenv("HTTP_PROXY", marker)
+    runtime = PodmanFixture()
+    receipt = prepare_opencode(config(), cache_dir=tmp_path, runtime=runtime)
+    assert marker not in json.dumps(runtime.starts)
+    installer = [env for text, env in runtime.exec_envs if "npm install -g" in text]
+    assert installer[0]["HTTP_PROXY"] == marker
+    assert all(
+        not env for text, env in runtime.exec_envs if "opencode --version" in text
+    )
+    assert marker not in json.dumps(receipt)
+
+
+def test_proxy_transport_failure_has_a_sanitized_error(tmp_path):
+    from alphacore.execution.container_runtime.podman_cli import (
+        PodmanError,
+        PodmanResult,
+    )
+
+    runtime = PodmanFixture()
+    runtime.failure = PodmanError(
+        PodmanResult(
+            ("podman", "exec", "HTTP_PROXY=private-value"), 124, "", "private-value"
+        )
+    )
+    with pytest.raises(RuntimeError, match="exec failed") as caught:
+        prepare_opencode(config(), cache_dir=tmp_path, runtime=runtime)
+    assert "private-value" not in str(caught.value)
+    assert runtime.removed == ["owned-container"]
+
+
+def test_cross_sample_reset_rejects_a_retargeted_controller_tag(tmp_path):
+    from alphadiana.harness.opencode.agent import OpenCodeAgent
+    from alphadiana.workflows.runner import Runner
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.setup.components import register_builtin_components
+
+    register_builtin_components()
+    runtime = PodmanFixture()
+    current = [BASE]
+
+    def inspect(image, **kwargs):
+        return SimpleNamespace(
+            stdout=json.dumps(
+                [
+                    {
+                        "Id": current[0],
+                        "Os": "linux",
+                        "Architecture": "amd64",
+                        "Config": {"User": ""},
+                    }
+                ]
+            )
+        )
+
+    runtime.inspect = inspect
+    settings = config(
+        _podman_runtime=runtime,
+        model="custom/fixture",
+        api_base="http://fixture/v1",
+        logprob_capture=False,
+        memory_scope="cross_sample",
+        persistent_memory=True,
+    )
+    subject = OpenCodeAgent()
+    subject.setup(settings)
+    runner = Runner(
+        ExperimentConfig(
+            agent_name="opencode",
+            agent_version="v1",
+            benchmark_name="custom",
+            scorer_name="numeric",
+            agent_config=settings,
+            output_dir=str(tmp_path),
+        )
+    )
+    runner.agent = subject
+    current[0] = PREPARED
+    try:
+        with pytest.raises(ValueError, match="identity changed during state reset"):
+            runner._reset_cross_sample_state(None)
+        assert runner.agent is subject
+        assert subject.execution_identity()["image"] == BASE
+    finally:
+        runner.teardown()
+
+
+def test_sigterm_unwinds_owned_preparation_in_a_real_process(tmp_path):
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+
+    ready, removed = tmp_path / "ready", tmp_path / "removed"
+    script = f"""
+import runpy,time
+from pathlib import Path
+from alphadiana.harness.opencode.preparation import prepare_opencode
+fixture=runpy.run_path({str(Path(__file__).resolve())!r})
+runtime=fixture['PodmanFixture']()
+def execute(*args,**kwargs):
+    Path({str(ready)!r}).write_text('ready')
+    time.sleep(120)
+def remove(container,**kwargs):
+    Path({str(removed)!r}).write_text(container)
+runtime.exec=execute
+runtime.rm=remove
+prepare_opencode(fixture['config'](),cache_dir={str(tmp_path / "cache")!r},runtime=runtime)
+"""
+    process = subprocess.Popen(
+        [sys.executable, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        for _ in range(150):
+            if ready.exists() or process.poll() is not None:
+                break
+            time.sleep(0.02)
+        assert ready.exists(), process.communicate(timeout=3)
+        process.terminate()
+        stdout, stderr = process.communicate(timeout=5)
+        assert process.returncode == 143, stdout + stderr
+        assert removed.read_text() == "owned-container"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=3)
+
+
+def test_preparation_retains_an_embedding_signal_owner(tmp_path):
+    import signal
+
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def owner(signum, frame):
+        pass
+
+    try:
+        signal.signal(signal.SIGTERM, owner)
+        prepare_opencode(config(), cache_dir=tmp_path, runtime=PodmanFixture())
+        assert signal.getsignal(signal.SIGTERM) is owner
+    finally:
+        signal.signal(signal.SIGTERM, previous)
