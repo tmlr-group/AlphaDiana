@@ -1,0 +1,20 @@
+{
+  "schema": "diana.topics-readiness-fixture.v1",
+  "provenance": "constructed; no providers, embeddings or semantic evaluation",
+  "cohort": ["source-a", "source-b", "source-c", "source-d"],
+  "published_map": {
+    "id": "map-1",
+    "topic_versions": ["topic-a-v1"],
+    "assignments": [
+      {"source": "source-a", "state": "assigned", "topic_version": "topic-a-v1", "coordinate": [0.0, 0.0]},
+      {"source": "source-b", "state": "outlier", "topic_version": null, "coordinate": [1.0, 1.0]},
+      {"source": "source-c", "state": "assigned_unpositioned", "topic_version": "topic-a-v1", "coordinate": null},
+      {"source": "source-d", "state": "awaiting_map", "topic_version": null, "coordinate": null}
+    ]
+  },
+  "recovery": {
+    "replacement_incomplete": {"visible_map": "map-1", "publish_partial": false},
+    "completed_receipt_reopened": {"refit": false, "rename": false, "redispatch": false},
+    "paid_effect_unknown": {"automatic_retry": false, "requires": "receipt_reconciliation"}
+  }
+}

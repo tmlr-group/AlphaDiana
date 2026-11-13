@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import re
 import shlex
 import subprocess
 import urllib.error
@@ -34,6 +35,8 @@ _TB2_CONTROLLER_IMAGES = {
     "opencode": "alphadiana/tb2-opencode-controller:latest",
     "zeroclaw": "alphadiana/tb2-zeroclaw-controller:latest",
 }
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_RUN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,11 @@ class ModelSpec:
     api_key_env: str
     official_model_name: str
     supports_multimodal: bool
+
+    def __post_init__(self) -> None:
+        for name in (self.api_base_env, self.api_key_env):
+            if not _ENV_NAME.fullmatch(name):
+                raise ValueError(f"Invalid campaign environment variable name: {name!r}")
 
     @property
     def api_base_env_ref(self) -> str:
@@ -67,6 +75,10 @@ class PathTemplate:
     config_path: str | None = None
     overrides: dict[str, Any] | None = None
 
+    def __post_init__(self) -> None:
+        if type(self.max_concurrent) is not int or self.max_concurrent < 1:
+            raise ValueError("max_concurrent must be a positive integer")
+
 
 @dataclass(frozen=True)
 class ConcreteRun:
@@ -78,6 +90,11 @@ class ConcreteRun:
     risk: str
     risk_notes: tuple[str, ...]
     overrides: dict[str, Any]
+
+    def __post_init__(self) -> None:
+        for name in (self.run_id, self.campaign_id):
+            if not _RUN_NAME.fullmatch(name):
+                raise ValueError(f"Invalid campaign or run identifier: {name!r}")
 
 
 @dataclass(frozen=True)
@@ -270,7 +287,6 @@ def preflight_campaign(
     check_rock: bool = False,
     validate_configs: bool = True,
 ) -> dict[str, list[CheckResult]]:
-    campaign = load_campaign(path)
     models = load_models(path)
     runs = expand_campaign(path)
     manifest_path = Path(path)
@@ -424,22 +440,13 @@ def _override_value_to_cli(value: Any) -> str:
 
 def _render_override_arg(key: str, value: Any) -> str:
     raw_value = _override_value_to_cli(value)
-    shell_value = raw_value if _is_shell_ref(raw_value) else _escape_for_double_quotes(raw_value)
-    return f'"{key}={shell_value}"'
+    if _is_shell_ref(raw_value):
+        return shlex.quote(f"{key}=") + f'"{_env_with_default(raw_value[1:], "EMPTY")}"'
+    return shlex.quote(f"{key}={raw_value}")
 
 
 def _is_shell_ref(value: str) -> bool:
-    return value.strip().startswith("$")
-
-
-def _escape_for_double_quotes(value: str) -> str:
-    return (
-        value
-        .replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("$", "\\$")
-        .replace("`", "\\`")
-    )
+    return value.startswith("$") and _ENV_NAME.fullmatch(value[1:]) is not None
 
 
 def _render_official_tb2_command(run: ConcreteRun) -> str:
@@ -453,7 +460,7 @@ def _render_official_tb2_command(run: ConcreteRun) -> str:
         'repo_root="$PWD"\n'
         'mkdir -p "$repo_root/logs"\n'
         '{\n'
-        f"cd {workdir_ref}\n"
+        f'cd "{workdir_ref}"\n'
         "export NO_PROXY=\"${NO_PROXY:-localhost,127.0.0.1}\"\n"
         f"OPENAI_API_KEY={api_key_expr} \\\n"
         "harbor run --dataset terminal-bench@2.0 \\\n"
@@ -463,7 +470,7 @@ def _render_official_tb2_command(run: ConcreteRun) -> str:
         "  --jobs-dir jobs \\\n"
         f"  --n-concurrent {run.path.max_concurrent} \\\n"
         "  --debug \\\n"
-        f"  --ak api_base={run.model.api_base_env_ref} \\\n"
+        f'  --ak "api_base={run.model.api_base_env_ref}" \\\n'
         "  --ak temperature=0.0 \\\n"
         "  --ak reasoning_effort=high \\\n"
         f"  --ak {llm_kwargs_q}\n"
@@ -513,19 +520,19 @@ def _render_official_swebench_verified_command(run: ConcreteRun) -> str:
     dataset_q = shlex.quote(str(o.get("dataset", "MariusHobbhahn/swe-bench-verified-mini")))
     subset_q = shlex.quote(str(o.get("subset", "verified")))
     split_q = shlex.quote(str(o.get("split", "test")))
-    temperature = str(o.get("temperature", "0.0"))
-    top_p = str(o.get("top_p", "0.95"))
-    max_output_tokens = str(o.get("max_output_tokens", "131072"))
-    call_limit = str(o.get("per_instance_call_limit", "80"))
-    per_instance_cost_limit = str(o.get("per_instance_cost_limit", "0"))
-    total_cost_limit = str(o.get("total_cost_limit", "0"))
-    eval_max_workers = str(o.get("eval_max_workers", "4"))
+    temperature = shlex.quote(str(o.get("temperature", "0.0")))
+    top_p = shlex.quote(str(o.get("top_p", "0.95")))
+    max_output_tokens = shlex.quote(str(o.get("max_output_tokens", "131072")))
+    call_limit = shlex.quote(str(o.get("per_instance_call_limit", "80")))
+    per_instance_cost_limit = shlex.quote(str(o.get("per_instance_cost_limit", "0")))
+    total_cost_limit = shlex.quote(str(o.get("total_cost_limit", "0")))
+    eval_max_workers = shlex.quote(str(o.get("eval_max_workers", "4")))
 
     return (
         'repo_root="$PWD"\n'
         'mkdir -p "$repo_root/logs"\n'
         '{\n'
-        f"cd {root_ref}\n"
+        f'cd "{root_ref}"\n'
         # Keep HTTP(S)_PROXY set (HF dataset download needs it). Local vLLM is
         # bypassed automatically if NO_PROXY includes 127.0.0.1; callers should
         # export NO_PROXY if their proxy interferes with localhost.
@@ -546,8 +553,8 @@ def _render_official_swebench_verified_command(run: ConcreteRun) -> str:
         "  --instances.deployment.type docker \\\n"
         "  --instances.deployment.startup_timeout 1800 \\\n"
         f"  --agent.model.name {model_q} \\\n"
-        f"  --agent.model.api_base {api_base_ref} \\\n"
-        f"  --agent.model.api_key {api_key_expr} \\\n"
+        f'  --agent.model.api_base "{api_base_ref}" \\\n'
+        f'  --agent.model.api_key "{api_key_expr}" \\\n'
         f"  --agent.model.temperature {temperature} \\\n"
         f"  --agent.model.top_p {top_p} \\\n"
         f"  --agent.model.max_output_tokens {max_output_tokens} \\\n"
@@ -736,7 +743,7 @@ def _check_rock() -> list[CheckResult]:
 def _resolve_overrides_for_validation(overrides: dict[str, Any]) -> dict[str, Any]:
     resolved: dict[str, Any] = {}
     for key, value in overrides.items():
-        if isinstance(value, str) and value.startswith("$") and "{" not in value:
+        if isinstance(value, str) and _is_shell_ref(value):
             resolved_value = os.environ.get(value[1:], "")
             if not resolved_value:
                 resolved_value = "EMPTY"

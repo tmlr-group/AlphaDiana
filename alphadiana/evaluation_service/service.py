@@ -52,6 +52,7 @@ class DashboardService:
             "yes",
         ):
             os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+        self.results_dir = Path(results_dir).expanduser().resolve()
         self.loader = DataLoader(str(results_dir), str(configs_dir))
         self.job_manager = JobManager(str(results_dir), str(configs_dir))
         self.sandbox_manager = SandboxManager()
@@ -185,6 +186,12 @@ class DashboardService:
         """No-op: kept for API compatibility. OpenClaw now always uses deploy-and-run."""
         pass
 
+    def backup_job_snapshot(self, run_ids):
+        return self._get_job_manager().backup_job_snapshot(run_ids)
+
+    def backup_job_files(self, run_ids):
+        return self._get_job_manager().backup_job_files(run_ids)
+
     def list_env_keys(self):
         """List environment variable names from .env that look like API keys/tokens.
 
@@ -213,9 +220,16 @@ class DashboardService:
         jobs = mgr.list_jobs()
         return [job.model_dump(exclude={"original_request"}) for job in jobs]
 
+    def _bind_studio_workspace(self, req):
+        # Frozen model inputs are path independent. A restored operational
+        # case-store location always comes from this service's owned root.
+        if req.agent_name == "studio_llm" and req.benchmark_name == "review_cases":
+            req.benchmark_config = {**req.benchmark_config, "results_dir": str(self.results_dir)}
+
     def create_job(self, req: CreateJobRequest):
         """Create and start a new evaluation job."""
         self._validate_openclaw_submission_mode(req)
+        self._bind_studio_workspace(req)
         # Stash original $VAR_NAME references before resolution (for resume)
         self._stash_env_refs(req)
         # Resolve $ENV_VAR references in agent config
@@ -298,6 +312,7 @@ class DashboardService:
                 )
 
         req = CreateJobRequest(**req_data)
+        self._bind_studio_workspace(req)
 
         # Stash env refs again for the new job, then resolve
         self._stash_env_refs(req)

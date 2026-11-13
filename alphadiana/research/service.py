@@ -1,0 +1,482 @@
+"""One scoped native operation contract for GUI, Python, CLI and MCP clients."""
+
+from __future__ import annotations
+
+import inspect
+import json
+from functools import partial
+
+from alphacore.access import AccessDenied, Principal
+from alphacore.callouts import CalloutTargets
+
+from alphadiana.research.assistant import AssistantWorkspace
+from alphadiana.research.delivery import WorkspaceDelivery
+from alphadiana.research.discussions import Discussions
+from alphadiana.research.evaluators import EvaluatorWorkspace
+from alphadiana.research.executions import NativeExecutions
+from alphadiana.research.experiments import ExperimentWorkspace
+from alphadiana.research.exports import ExportJobs
+from alphadiana.research.gates import GateWorkspace
+from alphadiana.research.governance import GovernanceWorkspace
+from alphadiana.research.monitoring import MonitoringWorkspace
+from alphadiana.research.scheduler import MonitorScheduler
+from alphadiana.research.score_analysis import ScoreAnalysis
+from alphadiana.research.storage import WorkspaceStore
+from alphadiana.research.studio import StudioWorkspace
+from alphadiana.review import contracts
+from alphadiana.review.workspace import ReviewWorkspace
+
+RESEARCH_API_VERSION = 1
+
+
+class ResearchService:
+    def __init__(
+        self,
+        results_dir,
+        *,
+        workspace_id="local",
+        dashboard=None,
+        resolve_credential=None,
+        targets=None,
+        identity_path=None,
+        local_mode=True,
+        provider_grants=None,
+        monitor_interval=0,
+        monitor_actor_provider=None,
+        deliver_alerts=False,
+        people_provider=None,
+    ):
+        self.root = GovernanceWorkspace(results_dir).root
+        self.workspace_id = workspace_id
+        self.dashboard = dashboard
+        self.resolve_credential = resolve_credential or (lambda _: "")
+        self.targets = targets or CalloutTargets()
+        self.identity_path = identity_path
+        self.local_mode = local_mode
+        self.provider_grants = provider_grants
+        self.people_provider = people_provider or (
+            lambda actor: [
+                {"subject": actor.subject, "username": actor.label, "role": actor.role}
+            ]
+        )
+        self.exports = ExportJobs(self.root, mask_factory=self._projection_policy)
+        self.scheduler = None
+        self.runtime = NativeExecutions(
+            self.root,
+            resolve_credential=self.resolve_credential,
+            validate_connection=provider_grants.require_connection
+            if provider_grants
+            else None,
+        )
+
+        if monitor_interval:
+            if monitor_actor_provider is None and not local_mode:
+                self.close()
+                raise ValueError(
+                    "authenticated monitoring requires a fresh service-principal resolver"
+                )
+            self.scheduler = MonitorScheduler(
+                self,
+                interval=monitor_interval,
+                actor_provider=monitor_actor_provider
+                or (lambda: Principal.local(workspace_id)),
+                deliver=deliver_alerts,
+            )
+
+    def close(self):
+        if self.scheduler is not None:
+            self.scheduler.close()
+        self.runtime.close()
+        self.exports.close()
+
+    def _operations(self, actor, cancellation=None):
+        mask = self._projection_policy()
+        reviews = ReviewWorkspace(self.root, actor=actor, mask=mask)
+        discussions = Discussions(
+            self.root,
+            actor=actor,
+            mask=mask,
+            people=lambda: self.people_provider(actor),
+        )
+        studio = StudioWorkspace(self.root, actor=actor, mask=mask)
+        experiments = ExperimentWorkspace(self.root, actor=actor)
+        assistant = AssistantWorkspace(self.root, actor=actor, mask=mask)
+        evaluators = EvaluatorWorkspace(self.root, actor=actor, mask=mask)
+        analysis = ScoreAnalysis(self.root, actor=actor)
+        gates = GateWorkspace(self.root, actor=actor)
+        monitoring = MonitoringWorkspace(self.root, actor=actor, targets=self.targets)
+        governance = GovernanceWorkspace(
+            self.root,
+            actor=actor,
+            identity_path=self.identity_path,
+            mask=mask,
+            snapshot_jobs=getattr(self.dashboard, "backup_job_snapshot", None),
+        )
+        delivery = WorkspaceDelivery(self.root, actor=actor, targets=self.targets)
+        operations = {
+            "help.read": ("read", self.usage_guidance),
+            "people.list": ("read", partial(self.people_provider, actor)),
+            "queue.assignment": ("read", discussions.queue_assignment),
+            "queue.assign": ("edit", discussions.assign_queue),
+            "discussion.list": ("read", discussions.threads),
+            "discussion.get": ("read", discussions.discussion),
+            "discussion.create": ("review", discussions.create_thread),
+            "discussion.reply": ("review", discussions.reply),
+            "discussion.update": ("review", discussions.update_thread),
+            "discussion.react": ("review", discussions.react),
+            "observe": ("read", reviews.observe),
+            "inspect": ("read", reviews.inspect),
+            "list_rubrics": ("read", reviews.list_rubrics),
+            "put_rubric": ("edit", reviews.put_rubric),
+            "list_queues": ("read", reviews.list_queues),
+            "create_queue": ("edit", reviews.create_queue),
+            "queue_item": ("read", reviews.queue_item),
+            "save_review": ("review", reviews.save_review),
+            "list_cases": ("read", reviews.list_cases),
+            "create_case": ("edit", reviews.create_case),
+            "revise_case": ("edit", reviews.revise_case),
+            "case_history": ("read", reviews.case_history),
+            "import_cases": ("edit", reviews.import_cases),
+            "freeze": ("edit", reviews.freeze),
+            "list_freezes": ("read", reviews.list_freezes),
+            "frozen": ("read", reviews.frozen),
+            "gate.list": ("read", gates.policies),
+            "gate.save": ("edit", gates.save_policy),
+            "gate.evaluate": ("read", gates.evaluate_gate),
+            "baseline.list": ("read", gates.baselines),
+            "baseline.approve": ("manage", gates.approve_baseline),
+            "scores.compare": ("read", analysis.compare_scores),
+            "calibration.report": ("manage", analysis.calibration_report),
+            "evaluator.list": ("read", evaluators.evaluators),
+            "evaluator.save": ("edit", evaluators.save_evaluator),
+            "evaluation.rules": ("read", evaluators.rules),
+            "evaluation.rule_save": ("edit", evaluators.save_rule),
+            "evaluation.preview": ("read", evaluators.preview_rule),
+            "evaluation.run": ("experiment", evaluators.run_rule),
+            "evaluation.scores": ("read", evaluators.scores),
+            "calibration.save": ("manage", evaluators.save_calibration),
+            "assistant.prepare": ("trial", assistant.prepare_assistant),
+            "assistant.action_approve": ("edit", self._action_approval_schema),
+            "assistant.action_preview": ("edit", assistant.preview_action),
+            "studio.open": ("read", studio.open_generation),
+            "assets.events": ("read", studio.asset_events),
+            "assets.webhook_plan": ("notify", delivery.plan_asset_webhook),
+            "assets.list": ("read", studio.assets),
+            "assets.save": ("edit", studio.save_asset),
+            "assets.history": ("read", studio.asset_history),
+            "assets.diff": ("read", studio.asset_diff),
+            "assets.resolve": ("read", studio.resolve_assets),
+            "skills.import": ("edit", studio.import_skill),
+            "labels.move": ("edit", studio.label_asset),
+            "connections.profiles": (
+                "read",
+                self.connection_profiles,
+            ),
+            "connections.list": ("read", studio.connections),
+            "connections.save": ("manage", studio.save_connection),
+            "trial.prepare": ("trial", studio.prepare_trial),
+            "execution.get": ("read", self.runtime.get_execution),
+            "execution.list": ("read", self.runtime.list_executions),
+            "execution.events": ("read", self.runtime.execution_events),
+            "execution.start": (
+                "trial",
+                partial(self.runtime.start_execution, actor=actor),
+            ),
+            "execution.cancel": (
+                "trial",
+                partial(self.runtime.cancel_execution, actor=actor),
+            ),
+            "execution.recover": ("trial", self.runtime.recover_execution),
+            "metrics.query": (
+                "read",
+                partial(monitoring.query_metrics, cancellation=cancellation),
+            ),
+            "dashboard.list": ("read", monitoring.dashboards),
+            "dashboard.save": ("edit", monitoring.save_dashboard),
+            "alert.list": ("read", monitoring.alerts),
+            "alert.save": ("notify", monitoring.save_alert),
+            "alert.evaluate": (
+                "notify",
+                partial(monitoring.evaluate_alert, cancellation=cancellation),
+            ),
+            "inbox.list": ("read", monitoring.inbox),
+            "delivery.plan": ("notify", delivery.plan_callout),
+            "delivery.send": ("notify", delivery.deliver),
+            "delivery.reconcile": ("notify", delivery.reconcile_delivery),
+            "monitor.status": ("read", self.monitor_status),
+            "governance.doctor": ("read", governance.doctor),
+            "history.list": ("manage", governance.operation_history),
+            "export.prepare": (
+                "read",
+                partial(self.exports.prepare_export, actor=actor),
+            ),
+            "export.start": ("read", partial(self.exports.start_export, actor=actor)),
+            "export.cancel": ("read", partial(self.exports.cancel_export, actor=actor)),
+            "export.recover": (
+                "read",
+                partial(self.exports.recover_export, actor=actor),
+            ),
+            "export.get": ("read", self.exports.get_export),
+            "export.page": ("read", self.exports.export_page),
+            "export.cohort": ("read", governance.export_cohort),
+            "backup.create": ("private_export", governance.backup_workspace),
+            "backup.download": ("private_export", governance.backup_bundle),
+            "retention.preview": ("retain", governance.retention_preview),
+            "retention.apply": ("retain", governance.apply_retention),
+            "callouts.targets": ("notify", self.targets.available),
+        }
+        operations["experiment.list"] = ("read", experiments.experiments)
+        operations["experiment.prepare"] = (
+            "experiment",
+            experiments.prepare_experiment,
+        )
+        operations["experiment.compare"] = ("read", experiments.comparison_gate)
+        if self.dashboard is not None:
+            operations["experiment.submit"] = (
+                "experiment",
+                partial(experiments.submit_experiment, dashboard=self.dashboard),
+            )
+            operations["experiment.cancel"] = (
+                "experiment",
+                partial(experiments.cancel_experiment, dashboard=self.dashboard),
+            )
+            operations["experiment.status"] = (
+                "read",
+                partial(experiments.experiment_status, dashboard=self.dashboard),
+            )
+            operations["runs.list"] = ("read", self.dashboard.list_runs)
+        return operations
+
+    def monitor_status(self):
+        if self.scheduler is None:
+            return {"state": "disabled", "autostart": False}
+        rows = self.runtime.objects("monitor_status")
+        return {
+            **(rows[0]["content"] if rows else {"state": "starting"}),
+            "interval_seconds": self.scheduler.interval,
+        }
+
+    def connection_profiles(self):
+        return self.provider_grants.public_profiles() if self.provider_grants else []
+
+    @staticmethod
+    def usage_guidance():
+        from importlib.resources import files
+
+        return {
+            "schema": "diana.workspace-help.v1",
+            "markdown": (
+                files("alphadiana.research") / "skills/research-workspace/SKILL.md"
+            ).read_text(encoding="utf-8"),
+        }
+
+    def _projection_policy(self):
+        with self.runtime._read() as db:
+            refs = {
+                json.loads(row["body"])["credential_ref"]
+                for row in db.execute(
+                    "SELECT body FROM objects WHERE kind='connection'"
+                )
+            }
+        secrets = tuple(
+            secret
+            for ref in refs
+            if isinstance(secret := self.resolve_credential(ref), str)
+            and len(secret) >= 8
+        )
+
+        def mask(value):
+            if isinstance(value, str):
+                for secret in secrets:
+                    value = value.replace(secret, "<redacted>")
+                return value
+            if isinstance(value, list):
+                return [mask(item) for item in value]
+            if isinstance(value, dict):
+                return {key: mask(item) for key, item in value.items()}
+            return value
+
+        return mask
+
+    @staticmethod
+    def _action_approval_schema(*, action_id, approved):
+        raise RuntimeError("Action approval is dispatched through its canonical owner")
+
+    def _principal(self, actor):
+        if actor is None:
+            if not self.local_mode:
+                raise AccessDenied("Authenticated workspace identity is required")
+            actor = Principal.local(self.workspace_id)
+        if not isinstance(actor, Principal) or actor.workspace_id != self.workspace_id:
+            raise AccessDenied("Principal belongs to another workspace")
+        return actor
+
+    def capabilities(self, actor=None):
+        actor = self._principal(actor)
+        operations = self._operations(actor)
+        return {
+            "version": RESEARCH_API_VERSION,
+            "workspace": actor.public(),
+            "operations": [
+                {
+                    "name": name,
+                    "scope": scope,
+                    "permitted": scope in actor.scopes,
+                    "input_schema": self._schema(handler),
+                }
+                for name, (scope, handler) in operations.items()
+            ],
+            "provider_execution": "explicit_budget_required",
+            "gateway": "not_qualified",
+            "sso": "external_provider_required",
+            "python_execution": "requires_admitted_sandbox",
+            "notification_effects": "server_configured_destinations_only",
+        }
+
+    @staticmethod
+    def _schema(handler):
+        if getattr(handler, "__name__", None) == "observe":
+            return {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "cursor": {"type": ["string", "null"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                    "search": {"type": "string"},
+                },
+                "required": ["run_id"],
+                "additionalProperties": False,
+            }
+        parameters = inspect.signature(handler).parameters
+        properties, required = {}, []
+        for name, parameter in parameters.items():
+            if name in {
+                "actor",
+                "scoring",
+                "cancellation",
+                "dashboard",
+            } or parameter.kind in {
+                inspect.Parameter.VAR_KEYWORD,
+                inspect.Parameter.VAR_POSITIONAL,
+            }:
+                continue
+            properties[name] = {}
+            if parameter.default is inspect.Parameter.empty:
+                required.append(name)
+        return {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": False,
+        }
+
+    def _source_namespace(self, value, actor, *, incoming):
+        if isinstance(value, list):
+            return [self._source_namespace(v, actor, incoming=incoming) for v in value]
+        if not isinstance(value, dict):
+            return value
+        source_keys = {"run_id", "line", "sha256"}
+        if set(value) in (source_keys, source_keys | {"workspace_id"}):
+            if incoming:
+                namespace = value.get("workspace_id")
+                if actor.profile != "local" and namespace != actor.workspace_id:
+                    raise AccessDenied(
+                        "Source link does not belong to the authenticated workspace"
+                    )
+                if namespace is not None and namespace != actor.workspace_id:
+                    raise AccessDenied("Source link belongs to another workspace")
+                return {k: v for k, v in value.items() if k != "workspace_id"}
+            if actor.profile != "local":
+                return {**value, "workspace_id": actor.workspace_id}
+            return value
+        return {
+            k: self._source_namespace(v, actor, incoming=incoming)
+            for k, v in value.items()
+        }
+
+    def execute(self, operation, arguments=None, *, actor=None, cancellation=None):
+        actor = self._principal(actor)
+        arguments = {} if arguments is None else arguments
+        if not isinstance(arguments, dict) or set(arguments) & {
+            "actor",
+            "scoring",
+            "cancellation",
+            "results_dir",
+            "identity_path",
+            "dashboard",
+            "mask",
+        }:
+            raise ValueError(
+                "operation contains non-public context/projection arguments"
+            )
+        contracts.canonical(arguments)
+        arguments = self._source_namespace(arguments, actor, incoming=True)
+        operations = self._operations(actor, cancellation)
+        if operation == "assistant.action_approve":
+            if (
+                set(arguments) != {"action_id", "approved"}
+                or arguments["approved"] is not True
+            ):
+                raise ValueError(
+                    "assistant action requires an explicit approved preview"
+                )
+            actor.require("edit")
+            with WorkspaceStore(self.root)._read() as db:
+                action = WorkspaceStore._object(
+                    db, "assistant_action", arguments["action_id"]
+                )["content"]
+            if action["owner"] != actor.subject:
+                actor.require("manage")
+            return self.execute(
+                action["operation"],
+                {
+                    **self._source_namespace(
+                        action["arguments"], actor, incoming=False
+                    ),
+                    "request_id": "assistant-action-" + arguments["action_id"],
+                },
+                actor=actor,
+            )
+        if operation not in operations:
+            raise ValueError("unknown native workspace operation")
+        scope, handler = operations[operation]
+        actor.require(scope)
+        if operation != "observe":
+            inspect.signature(handler).bind(**arguments)
+        if operation == "connections.save" and self.provider_grants is not None:
+            self.provider_grants.require_connection(arguments["content"])
+        if operation == "experiment.submit" and self.provider_grants is not None:
+            with self.runtime._read() as db:
+                content = WorkspaceStore._object(
+                    db, "experiment", arguments["experiment_id"]
+                )["content"]
+            for request in content["requests"]:
+                for manifest in request["agent_config"]["manifests"].values():
+                    self.provider_grants.require_connection(
+                        manifest["content"]["connection"]["content"]
+                    )
+        # Descriptive client text never becomes authenticated attribution.
+        if operation == "save_review" and actor.profile != "local":
+            arguments = {
+                **arguments,
+                "review": {**arguments["review"], "reviewer": actor.label},
+            }
+        if operation == "frozen":
+            result = handler(**arguments, scoring=False)
+        elif operation == "observe":
+            result = handler(**arguments)
+        else:
+            signature = inspect.signature(handler)
+            signature.bind(**arguments)
+            result = handler(**arguments)
+        if hasattr(result, "model_dump"):
+            result = result.model_dump(mode="json")
+        elif isinstance(result, list):
+            result = [
+                value.model_dump(mode="json") if hasattr(value, "model_dump") else value
+                for value in result
+            ]
+        contracts.canonical(result)
+        return self._projection_policy()(
+            self._source_namespace(result, actor, incoming=False)
+        )
