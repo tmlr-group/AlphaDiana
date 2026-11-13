@@ -63,11 +63,13 @@ _AUTH_HEADER_RE = re.compile(
 )
 
 
-def _looks_sensitive_key(key: object) -> bool:
+def _looks_sensitive_key(key: object, *, environment: bool = False) -> bool:
     if not isinstance(key, str):
         return False
     normalized = key.lower().replace("-", "_")
-    return any(part in normalized for part in _SECRET_KEY_PARTS)
+    return any(part in normalized for part in _SECRET_KEY_PARTS) or (
+        environment and (normalized == "token" or normalized.endswith("_token"))
+    )
 
 
 def _redact_text(value: str) -> str:
