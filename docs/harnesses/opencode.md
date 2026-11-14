@@ -220,9 +220,11 @@ provider boundary; the provider does not guess aliases.
   prepared receipts cannot compete with `controller_image`.
 
 Historical recipes with ignored options must remove those fields or select a
-supported consumer explicitly. In particular, existing example recipes declaring
-`presence_penalty` are not qualified under this stricter contract; the validator
-rejects them rather than claiming that penalty reached OpenCode. This change does
+supported consumer explicitly. The current API acceptance examples no longer declare the previously ignored
+`presence_penalty`; their effective OpenCode behavior is unchanged. Historical
+experiment recipes and recorded runs retain their original requested inputs and
+revision identities. Such older recipes declaring `presence_penalty` now reject
+until explicitly migrated; no historical result is relabeled as enforcing it. This change does
 not add a generic tool policy, new sampling implementation or native Mac OpenCode
 runtime acceptance. Inspect preserved `opencode.json` and request evidence for
 actual execution qualification.
