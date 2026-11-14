@@ -16,6 +16,55 @@ from alphadiana.harness.opencode.container_runtime import (
 
 
 @pytest.mark.parametrize(
+    "frontmatter",
+    [
+        "max_tokens: 1024",
+        "options: {max_tokens: 1024}",
+        "chat_template_kwargs: {enable_thinking: true}",
+        "temperature: 0.8",
+        "top_p: 0.1",
+        "model: another/provider",
+        "variant: high",
+        "arbitrary_provider_parameter: true",
+    ],
+)
+@pytest.mark.parametrize("source", ["inline", "path"])
+def test_agent_markdown_cannot_override_canonical_controls(
+    tmp_path, frontmatter, source
+):
+    content = f"---\n{frontmatter}\n---\nReturn 23."
+    if source == "inline":
+        settings = {"agent_md_content": content}
+        with pytest.raises(ValueError, match="frontmatter settings"):
+            validate_config(settings)
+    else:
+        path = tmp_path / "agent.md"
+        path.write_text(content)
+        settings = {"agent_md_path": str(path)}
+        validate_config(
+            settings
+        )  # Public pure preflight does not read deployment paths.
+    with pytest.raises(ValueError, match="frontmatter settings"):
+        OpenCodeAgent().setup(settings)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "---\nsteps: 2",
+        "---\n[invalid\n---",
+        "---\n- steps\n---",
+        "---\nsteps: true\n---",
+        "---\nsteps: 0\n---",
+        "---\nsteps: 1\nmaxSteps: 2\n---",
+    ],
+)
+def test_agent_markdown_rejects_invalid_frontmatter(content):
+    with pytest.raises(ValueError, match="OpenCode|not both"):
+        validate_config({"agent_md_content": content})
+
+
+@pytest.mark.parametrize(
     "invalid,match",
     [
         ({"unknown_option": 1}, "Unsupported.*fields"),
