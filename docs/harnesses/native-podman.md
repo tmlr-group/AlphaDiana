@@ -417,3 +417,26 @@ An answer ending at the model token limit (`finish_reason=length`) is scored by
 the configured scorer, like DirectLLM; an empty truncated answer is scored zero.
 This is distinct from a provider/protocol failure and from the wall-clock task
 budget, which returns a completed timeout with score zero.
+
+### Endpoint-specific DeepSeek thinking control
+
+DeepSeek's SDK `reasoning: off` serializes `thinking: {type: disabled}`.
+That provider-specific field does not establish that an OpenAI-compatible Qwen
+endpoint disabled thinking. The optional DeepSeek-only boolean
+`enable_thinking` contributes exactly
+`chat_template_kwargs: {enable_thinking: <boolean>}` through the pinned SDK's
+public `deepseekLlmApiExtensions` registry. No arbitrary request-extension map is
+accepted. Conflicting explicit `reasoning` and `enable_thinking` settings fail
+before runtime effects. If `enable_thinking: false` is explicit and `reasoning`
+is omitted, the SDK reasoning policy defaults to `off` so both wire fields agree.
+Pi rejects this field. Omission preserves the previous
+endpoint behavior; declare both `reasoning: off` and `enable_thinking: false`
+for the Qwen no-thinking profile.
+
+The generated `diana-thinking-v1` plugin runs alongside the official provider
+and any candidate plugin; SDK ownership checks reject duplicate registration.
+Response metadata records the endpoint toggle and `chat-template-kwargs-v1`
+extension identity separately from the native SDK reasoning policy. Actual
+pinned-SDK transport tests verify both boolean values, the exact serialized
+field and unchanged output cap. Effective model behavior must still be verified
+from the endpoint response; a request field alone is not backend attestation.
