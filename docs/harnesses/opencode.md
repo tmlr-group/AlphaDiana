@@ -176,7 +176,56 @@ Common keys include:
 | Memory | `persistent_memory`, `fresh_session`, `compact_after_task`, `memory_freeze`, `oracle_feedback`, `context_limit`, `output_limit` |
 | Observability | shared logprob-capture settings |
 
-Unknown keys are not a reliable feature flag. Verify that a key is read by `OpenCodeAgent.setup()` and inspect preserved `opencode.json` plus task metadata in a real run.
+OpenCode configuration is checked by the public
+`alphadiana.harness.opencode.validate_config(config)` contract
+(`OPENCODE_CONFIG_API_VERSION = 1`). Experiment validation, agent setup, software
+preparation and the SWE task-container manager reuse it. The check does not start
+processes, inspect images, read deployment files or call models. Resolve environment
+references before calling this Python API; executable/file availability remains a
+runtime prerequisite.
+
+Unknown fields, lossy numeric/boolean coercions, conflicting aliases and settings
+ignored by the selected mode now raise `ValueError` before runtime setup. Examples:
+`image`, `runtime: process`, `presence_penalty`, `logprob_capture` and `max_turns`
+are not implemented OpenCode options. Use `controller_image`, `controller_mode`,
+and `capture_logprobs` where applicable. A separate higher-level experiment
+compiler may translate its own documented runtime/image vocabulary before this
+provider boundary; the provider does not guess aliases.
+
+- Generic CLI uses `runtime: ""` (or omitted/null) and `controller_mode:
+  host|docker|podman`. `runtime: swebench_container` is the separate task-container
+  path and rejects CLI controller, markdown, skill and memory controls.
+- `controller_image`, `controller_network` and `skill_folder` require a container
+  controller. `opencode_bin` is host-only; container launch uses its fixed binary.
+  Permissions and explicit logprob proxy addresses belong to SWE task containers;
+  proxy addresses require `capture_logprobs: true` and the advertise-host alias
+  must have exactly one authority.
+- Explicit `model`, `model_name` and `api_model` must identify the same provider
+  model (the first provider prefix in `model` is stripped). `agent_md_path` and
+  `agent_md_content` are alternatives. A custom agent name must be a simple name. `log_level` uses the documented
+  `DEBUG|INFO|WARN|ERROR` CLI values ([OpenCode CLI](https://opencode.ai/docs/cli/)).
+- Token/timeout limits are positive integers; sampling values are finite, booleans
+  are actual booleans, and nullable sampling controls retain their documented
+  omission behavior. `output_limit` requires `context_limit` and must be smaller,
+  including the default output reservation. SWE `input_limit` also requires
+  context; a declared input limit cannot exceed it.
+- `fresh_session`, `memory_freeze`, `oracle_feedback` and `compact_after_task`
+  require persistent memory. Compaction is Docker-only and excludes fresh
+  sessions. Freeze requires a container controller and excludes fresh sessions.
+  `memory_enabled` controls only the `strict_memory` check; use
+  `persistent_memory` for actual session state. The runner still owns memory-scope
+  execution and retry policy.
+- Version/installer/prepared-image declarations retain the canonical software
+  preparation rules. Explicit installers require an exact version for Podman;
+  prepared receipts cannot compete with `controller_image`.
+
+Historical recipes with ignored options must remove those fields or select a
+supported consumer explicitly. In particular, existing example recipes declaring
+`presence_penalty` are not qualified under this stricter contract; the validator
+rejects them rather than claiming that penalty reached OpenCode. This change does
+not add a generic tool policy, new sampling implementation or native Mac OpenCode
+runtime acceptance. Inspect preserved `opencode.json` and request evidence for
+actual execution qualification.
 
 ## Example
 
