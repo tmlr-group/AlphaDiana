@@ -302,3 +302,20 @@ image removal. Older Core builds receive a capability error before preparation.
 Failed commits/publication reclaim only the operation's unique image reference;
 published receipts retain their image. Generic image/container operations remain
 owned by Core.
+
+### Native token accounting
+
+`AgentResponse.token_usage` aggregates the CLI's emitted `step_finish` token
+counters across distinct native step parts. Repeated identical part IDs count
+once; conflicting counters are marked unavailable. Prompt tokens include native
+`input + cache.read + cache.write`. Completion tokens mirror native `output`;
+reasoning remains a separate counter and is not added again. Native `total` is
+retained only when every observed step reports it. Cache read/write and uncached
+prompt counters remain separately inspectable.
+
+The source and scope are recorded in response metadata. Missing counters produce
+an empty usage mapping with an unavailable status; malformed or incomplete steps
+mark observed totals partial. These counters cover reported native steps, not
+unreported work before interrupted requests. They measure token usage, not a
+monetary cost estimate. The pinned native consumer's accounting is documented in
+[OpenCode 1.3.2 Session.getUsage](https://github.com/anomalyco/opencode/blob/v1.3.2/packages/opencode/src/session/index.ts).
