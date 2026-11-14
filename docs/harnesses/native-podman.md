@@ -443,18 +443,25 @@ from the endpoint response; a request field alone is not backend attestation.
 
 ## Protected native generation on macOS
 
-For prompt/configuration-only generation, `disable_tools: true` uses Pi's real
+`disable_tools: true` uses Pi's native
 `--no-tools` switch or disables DeepSeek's stock tool plugins and installs an
 official monotonic registry guard. Forced read, bash and delegation calls return
-native tool errors. Candidate plugins and MCP extensions are rejected with this
-setting: disabling model tools does not constrain code executed during startup.
+native tool errors. MCP extensions are excluded. A candidate plugin can use this
+setting only with a validated `macos_sandbox`, which also constrains startup
+code and its descendants.
 
-Editable native source can instead use an explicit `macos_sandbox` policy:
+Pi filters candidate-registered tools from the model request. DeepSeek can
+advertise a candidate-registered schema, and the registry guard denies any
+attempt to execute it. An experiment requiring schema-free generation must
+reject such requests at its model gateway before forwarding them.
+
+Editable native source can combine both controls:
 
 ```json
 {
   "runtime": "process",
   "api_base": "http://127.0.0.1:18952/v1",
+  "disable_tools": true,
   "macos_sandbox": {
     "read_roots": ["/absolute/canonical/trusted/runtime-directory"]
   }
