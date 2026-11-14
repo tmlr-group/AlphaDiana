@@ -263,3 +263,15 @@ def test_timeout_does_not_wait_for_descendant_stderr(tmp_path):
     assert not thread.is_alive()
     assert finished, "Timeout waited for a descendant's inherited stderr pipe"
     assert len(errors) == 1 and isinstance(errors[0], subprocess.TimeoutExpired)
+
+
+def test_phase_budget_has_explicit_timestamped_terminal_marker():
+    sink = io.StringIO()
+    observer = PiProgress(sink, max_bytes=4096)
+    for _ in range(100):
+        observer.emit("turn_start")
+    rows = records(sink.getvalue())
+    assert rows[-1]["kind"] == "observation_truncated"
+    assert rows[-1]["scope"] == "all"
+    assert all("sequence" in row and "time_unix" in row for row in rows)
+    assert len(sink.getvalue().encode()) <= 4096
