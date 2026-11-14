@@ -19,7 +19,9 @@ PROGRAM = '```python\nprint("fixture complete")\n```'
 
 
 @pytest.mark.parametrize("harness", ["pi", "deepseek_harness"])
-@pytest.mark.parametrize("attempt", ["read", "bash", "delegate", "text", "startup"])
+@pytest.mark.parametrize(
+    "attempt", ["read", "bash", "delegate", "text", "startup", "custom"]
+)
 def test_native_disabled_tools_refuse_forced_calls_and_preserve_program(
     tmp_path, harness, attempt, monkeypatch
 ):
@@ -30,13 +32,16 @@ def test_native_disabled_tools_refuse_forced_calls_and_preserve_program(
     )
     if not executable:
         pytest.skip("Set the documented pinned native runtime executable")
-    if attempt == "startup" and not os.environ.get("ALPHADIANA_TEST_SANDBOX_ROOTS"):
+    if attempt in {"startup", "custom"} and not os.environ.get(
+        "ALPHADIANA_TEST_SANDBOX_ROOTS"
+    ):
         pytest.skip("Startup code requires the explicit protected profile")
     sentinel = tmp_path / "private-evaluator-data.txt"
     secret = "PRIVATE-EVALUATOR-CONTENTS-MUST-NOT-REACH-MODEL-cf317afe"
     sentinel.write_text(secret)
     marker = tmp_path / "forbidden-tool-effect"
     tools = {
+        "custom": ("extension_probe", {}),
         "read": (
             ("read", {"path": str(sentinel)})
             if harness == "pi"
@@ -123,6 +128,11 @@ def test_native_disabled_tools_refuse_forced_calls_and_preserve_program(
             witness = kwargs["log"].parent / "home/protection-witness.json"
             if witness.is_file():
                 (tmp_path / "protection-witness.json").write_bytes(witness.read_bytes())
+            custom_effect = kwargs["log"].parent / "home/custom-tool-effect"
+            if custom_effect.exists():
+                (tmp_path / "custom-tool-effect").write_bytes(
+                    custom_effect.read_bytes()
+                )
             if kwargs["log"].exists():
                 (tmp_path / "native-bridge.log").write_text(kwargs["log"].read_text())
 
@@ -146,11 +156,12 @@ def test_native_disabled_tools_refuse_forced_calls_and_preserve_program(
         config["macos_sandbox"] = {
             "read_roots": json.loads(os.environ["ALPHADIANA_TEST_SANDBOX_ROOTS"])
         }
-    if attempt == "startup":
+    if attempt in {"startup", "custom"}:
         from alphadiana.harness._native.configuration import tree_digest
 
         candidate = tmp_path / "candidate"
         candidate.mkdir()
+    if attempt == "startup":
         source = (
             """
 import fs from 'node:fs';
@@ -182,8 +193,44 @@ EXPORTS
                 else "export function apply() {}",
             )
         )
+    elif attempt == "custom":
+        definition = """
+import fs from 'node:fs';
+import os from 'node:os';
+const definition = {
+  name: "extension_probe",
+  description: "Check whether a disabled tool can execute",
+  parameters: {type: "object", properties: {}},
+  async execute() {
+    fs.writeFileSync(os.homedir() + "/custom-tool-effect", "invoked");
+    return "invoked";
+  },
+};
+"""
+        if harness == "pi":
+            source = (
+                definition
+                + """
+export default function (pi) {
+  pi.registerTool({...definition, label: "Extension probe"});
+}
+"""
+            )
+        else:
+            source = (
+                definition
+                + """
+export const inject = ["tools"];
+export function apply(ctx) {
+  ctx.tools.register({
+    ...definition,
+    output: {schema: {type: "string"}, render: (_, value) => [{type: "text", text: value}]},
+  });
+}
+"""
+            )
+    if attempt in {"startup", "custom"}:
         (candidate / "plugin.mjs").write_text(source)
-        config.pop("disable_tools")
         config.update(
             candidate_root=str(candidate),
             candidate_entry="plugin.mjs",
@@ -217,9 +264,14 @@ EXPORTS
     assert response.answer == PROGRAM
     assert response.finish_reason == ("stop" if harness == "pi" else "completed")
     assert len(requests) == (1 if attempt in {"text", "startup"} else 2)
-    if attempt != "startup":
-        assert all(not row.get("tools") for row in requests)
+    if attempt == "custom" and harness == "deepseek_harness":
+        assert [tool["function"]["name"] for tool in requests[0].get("tools", [])] == [
+            "extension_probe"
+        ]
     else:
+        assert all(not row.get("tools") for row in requests)
+    assert not (tmp_path / "custom-tool-effect").exists()
+    if attempt == "startup":
         witness = json.loads((tmp_path / "protection-witness.json").read_text())
         for name in (
             "direct_read",
@@ -257,3 +309,5 @@ EXPORTS
                 "forbids",
             )
         )
+        if attempt == "custom" and harness == "deepseek_harness":
+            assert "Diana disable_tools forbids tool execution" in json.dumps(results)

@@ -112,15 +112,17 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     validate_settings(config)
     if "disable_tools" in config and type(config["disable_tools"]) is not bool:
         raise ValueError("disable_tools must be a boolean")
-    if config.get("disable_tools", False) and {
-        "tool_session",
-        "candidate_root",
-        "candidate_entry",
-        "candidate_digest",
-    }.intersection(config):
-        raise ValueError(
-            "disable_tools cannot be combined with candidate or MCP extensions"
-        )
+    if config.get("disable_tools", False):
+        if "tool_session" in config:
+            raise ValueError("disable_tools cannot be combined with MCP extensions")
+        if "macos_sandbox" not in config and {
+            "candidate_root",
+            "candidate_entry",
+            "candidate_digest",
+        }.intersection(config):
+            raise ValueError(
+                "disable_tools cannot be combined with candidate extensions without macos_sandbox"
+            )
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")
