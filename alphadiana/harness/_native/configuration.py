@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sys
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
@@ -40,6 +41,9 @@ FIELDS = frozenset(
         "runtime",
         "pi_bin",
         "dsh_python",
+        "shell_mode",
+        "request_retries",
+        "stream_idle_timeout",
         "process_root",
         "training",
         "tool_session",
@@ -116,6 +120,24 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
+    for field in ("shell_mode", "request_retries", "stream_idle_timeout"):
+        if field in config and harness != "deepseek_harness":
+            raise ValueError(f"{field} is supported only by DeepSeek")
+    if "shell_mode" in config:
+        if not isinstance(config["shell_mode"], str) or config["shell_mode"] not in {
+            "persistent", "subprocess"
+        }:
+            raise ValueError("DeepSeek shell_mode must be persistent or subprocess")
+    if (
+        harness == "deepseek_harness"
+        and runtime == "process"
+        and sys.platform == "darwin"
+        and config.get("shell_mode", "persistent") != "subprocess"
+    ):
+        raise ValueError(
+            "Native macOS DeepSeek requires shell_mode=subprocess: its persistent "
+            "PTY shell invokes setuid /bin/ps, incompatible with owned execution"
+        )
     if runtime == "process":
         if "image" in config:
             raise ValueError("process runtime uses a local executable, not an image")
@@ -152,6 +174,28 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         or timeout <= 0
     ):
         raise ValueError("timeout must be positive and finite")
+    if (
+        harness == "deepseek_harness"
+        and config.get("shell_mode") == "subprocess"
+        and timeout * 1000 > 2147483647
+    ):
+        raise ValueError("subprocess shell timeout exceeds the SDK timer limit")
+    if "request_retries" in config and (
+        type(config["request_retries"]) is not int
+        or not 0 <= config["request_retries"] <= 9007199254740991
+    ):
+        raise ValueError("request_retries must be a nonnegative JavaScript-safe integer")
+    if "stream_idle_timeout" in config:
+        idle = config["stream_idle_timeout"]
+        if (
+            isinstance(idle, bool)
+            or not isinstance(idle, (int, float))
+            or not math.isfinite(idle)
+            or idle <= 0
+            or idle * 1000 > 2147483647
+            or idle > timeout
+        ):
+            raise ValueError("stream_idle_timeout must be positive and within the task timeout")
     if "max_tokens" in config and (
         type(config["max_tokens"]) is not int or config["max_tokens"] < 1
     ):

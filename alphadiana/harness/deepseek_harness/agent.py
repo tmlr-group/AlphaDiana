@@ -1,4 +1,4 @@
-"""DeepSeek SDK in a disposable Podman task container."""
+"""DeepSeek SDK in a disposable container or an explicitly owned host process."""
 
 from alphadiana.harness._native.invocation import NativePodmanAgent
 from alphadiana.harness.registry import AgentRegistry
