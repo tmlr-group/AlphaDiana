@@ -38,6 +38,7 @@ from alphadiana.harness.proxies.logprob_capture import (
     resolve_logprob_capture_config,
 )
 from alphadiana.harness.opencode.request_config import model_request_options
+from alphadiana.harness.opencode.usage import extract_usage
 from alphadiana.harness.proxies.logprob_proxy import LogprobCaptureProxy
 from alphadiana.harness.proxies.preservation import (
     add_artifact_file_refs,
@@ -1164,12 +1165,15 @@ class OpenCodeAgent(Agent):
                 "opencode_error_message": error_info["message"],
             }
 
+        token_usage, usage_metadata = extract_usage(events)
+        response_metadata.update(usage_metadata)
         response = AgentResponse(
             answer=None if error_info else answer,
             trajectory=trajectory,
             reasoning_trajectory=reasoning_trajectory,
             raw_output=full_content,
             wall_time_sec=wall_time,
+            token_usage=token_usage,
             token_entropy_stats=token_entropy_stats,
             metadata=response_metadata,
             system_prompt=system_prompt,
@@ -2030,6 +2034,10 @@ class OpenCodeAgent(Agent):
             answer = None
         elif _is_swe_bench_task(task):
             answer = _extract_patch_from_text(full_content)
+        elif re.search(r"(?m)^\s*(?:`{3,}|~{3,})", full_content):
+            # A program/text block is a task answer, not a competition-math
+            # final line. Its evaluator owns source extraction and validation.
+            answer = full_content.strip()
         else:
             answer = extract_answer_candidate(full_content, source=answer_source)
 
@@ -2147,12 +2155,15 @@ class OpenCodeAgent(Agent):
                 "opencode_empty_assistant_output": True,
             }
 
+        token_usage, usage_metadata = extract_usage(events)
+        response_metadata.update(usage_metadata)
         response = AgentResponse(
             answer=None if failure_info else answer,
             trajectory=trajectory,
             reasoning_trajectory=reasoning_trajectory,
             raw_output=full_content,
             wall_time_sec=wall_time,
+            token_usage=token_usage,
             token_entropy_stats=token_entropy_stats,
             metadata=response_metadata,
             request_messages=request_messages,
