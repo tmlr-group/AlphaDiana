@@ -124,6 +124,12 @@ class OpenCodeContainerRuntimeManager:
     """Bootstraps OpenCode inside a SWE-bench task container and runs it."""
 
     def __init__(self, config: dict) -> None:
+        from alphadiana.harness.opencode import validate_config
+
+        settings = {"runtime": "swebench_container", **config}
+        if settings["runtime"] != "swebench_container":
+            raise ValueError("OpenCode task-container manager requires swebench_container")
+        validate_config(settings)
         self._config = dict(config)
         self._timeout = int(config.get("timeout", 1800))
         self._tool_call = bool(config.get("tool_call", True))

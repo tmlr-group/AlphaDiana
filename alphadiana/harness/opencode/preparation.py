@@ -162,6 +162,9 @@ def prepare_opencode(
     runtime: PodmanCLI | None = None,
 ) -> dict:
     """Prepare or reuse software with scoped termination cleanup."""
+    from alphadiana.harness.opencode import validate_config
+
+    validate_config({"controller_mode": "podman", **config})
     with _cleanup_on_termination():
         return _prepare_opencode(
             config, cache_dir=cache_dir, timeout=timeout, runtime=runtime
