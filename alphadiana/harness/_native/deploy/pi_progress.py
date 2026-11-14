@@ -55,6 +55,7 @@ class PiProgress:
                         "kind": "observation_truncated",
                         "scope": "all",
                         "sequence": self.sequence,
+                        "time_unix": time.time(),
                     }
                 )
                 + "\n"
