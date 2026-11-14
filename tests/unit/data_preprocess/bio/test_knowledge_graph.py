@@ -120,6 +120,7 @@ def test_publisher_formats_preserve_source_evidence(tmp_path, sid, fmt, files):
         }
         assert "inputs" not in result["sources"][0]
         if fmt == "hetionet_json":
+            assert edge["locator"] == "graph:edge:1"
             assert edge["directed"] is True
             assert (
                 edge["object"] == node["node_id"]

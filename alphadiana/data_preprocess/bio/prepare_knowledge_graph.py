@@ -291,7 +291,8 @@ def _rows(source, paths):
                     ">" in row["metaedge"] or "<" in row["metaedge"],
                 )
     elif source.format == "hetionet_json":
-        for index, (kind, row) in enumerate(_json_events(paths["graph"]), 1):
+        edge_index = 0
+        for kind, row in _json_events(paths["graph"]):
             if kind.startswith("metadata:"):
                 continue
             if kind == "nodes":
@@ -304,6 +305,7 @@ def _rows(source, paths):
                     attributes=row.get("data", {}),
                 )
             elif kind == "edges":
+                edge_index += 1
                 endpoints = []
                 for key in ("source_id", "target_id"):
                     value = row[key]
@@ -322,7 +324,7 @@ def _rows(source, paths):
                     _name(row["kind"]),
                     endpoints[1],
                     {**row.get("data", {}), "source_direction": direction},
-                    f"graph:edge:{index}",
+                    f"graph:edge:{edge_index}",
                     source.evidence_kind,
                     direction != "both",
                 )
