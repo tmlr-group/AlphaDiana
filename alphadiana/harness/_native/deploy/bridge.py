@@ -194,6 +194,8 @@ def pi_run(request):
         "--system-prompt",
         config.get("system_prompt", "Solve the task using available tools."),
     ]
+    if config.get("disable_tools", False):
+        command += ["--no-tools"]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
     if request.get("tool_session") is not None:
@@ -463,7 +465,7 @@ def deepseek_events(events):
     return trajectory, usage
 
 
-def deepseek_patches(config):
+def deepseek_patches(config, *, tools_guard_path=None):
     """Compose official SDK plugins; never silently replace persistent shell semantics."""
     patches = []
     provider = {}
@@ -473,7 +475,25 @@ def deepseek_patches(config):
         provider["streamIdleTimeoutMs"] = config["stream_idle_timeout"] * 1000
     if provider:
         patches.append({"id": "llm-deepseek", "config": provider})
-    if config.get("shell_mode", "persistent") == "subprocess":
+    if config.get("disable_tools", False):
+        if tools_guard_path is None:
+            raise ValueError(
+                "Disabled DeepSeek tools require the trusted registry guard"
+            )
+        patches.extend(
+            {"id": name, "disabled": True}
+            for name in (
+                "persistent-bash",
+                "terminal-bash",
+                "persistent-pwsh",
+                "terminal-pwsh",
+                "str-replace-editor",
+            )
+        )
+        patches.append(
+            {"insert": [{"id": "diana-disabled-tools", "name": str(tools_guard_path)}]}
+        )
+    elif config.get("shell_mode", "persistent") == "subprocess":
         timeout_ms = config.get("timeout", 120) * 1000
         patches.extend(
             [
@@ -567,7 +587,19 @@ def deepseek_run(request):
         # The checkpoint contract freezes enable_thinking=False. The SDK's
         # default is high reasoning, which would otherwise change that policy.
         options["reasoning_effort"] = "off"
-    patches = deepseek_patches(config)
+    tools_guard_path = None
+    if config.get("disable_tools", False):
+        # A provider-owned plugin uses the official monotonic guard. It also
+        # rejects a forced call to any future/scoped tool, independently of
+        # the known sdk-minimal tool plugins disabled below. No SDK patching.
+        tools_guard_path = Path(os.environ["HOME"]) / "diana-disabled-tools.mjs"
+        tools_guard_path.write_text(
+            'export const inject = ["tools"];\n'
+            "export function apply(ctx) {\n"
+            '  ctx.tools.guard(() => "Diana disable_tools forbids tool execution");\n'
+            "}\n"
+        )
+    patches = deepseek_patches(config, tools_guard_path=tools_guard_path)
     if "enable_thinking" in config:
         patches.append(deepseek_thinking_patch(config))
     if patches:
