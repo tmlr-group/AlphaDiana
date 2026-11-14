@@ -196,6 +196,36 @@ Pi uses `pi_bin`; DeepSeek uses `dsh_python`, the Python interpreter containing
 its SDK. Use absolute executable paths and an existing, owned `process_root`
 directory with mode `0700`. Do not combine these settings with `image`.
 
+DeepSeek on native macOS additionally requires explicit `shell_mode: subprocess`.
+The pinned SDK's default persistent PTY shell invokes the setuid `/bin/ps`, which
+cannot execute under the required Seatbelt ownership label. Setup rejects that
+incompatible persistent mode before launching a model. The subprocess mode uses
+the same SDK and its official `dsh-bash-local`, `dsh-shell-env`, and `dsh-tool-bash`
+plugins, selected through an SDK profile patch. Each Bash call starts a fresh
+shell; working directory and exported variables do not persist between calls.
+File changes still persist within the task workspace. The tool schema and prompt
+describe this behavior, background tool mode is disabled, and command deadlines
+cannot exceed the task timeout. This mode never weakens process ownership or
+replaces `/bin/ps`. Pi rejects this DeepSeek-only setting.
+
+DeepSeek records effective `shell_mode` and `shell_profile` in result metadata.
+The subprocess profile identity is `sdk-minimal/subprocess-v1`. Existing
+non-Mac deployments retain the default `persistent` profile unless they explicitly
+select the subprocess profile. Changing modes changes the experiment protocol;
+do not resume a previous persistent-shell run with new semantics. See the
+[native Mac qualification record](../validation/deepseek-native-macos-20261114.md).
+
+DeepSeek also accepts `request_retries` (a nonnegative integer) and
+`stream_idle_timeout` (positive seconds, at most the task timeout). These reach
+the SDK provider's normal retry policy and stream-idle watchdog. Retries are
+additional attempts within one model step, separate from Diana task retries;
+`request_retries: 0` disables that automatic retry policy. The idle limit is not
+an absolute whole-request deadline; the existing task timeout remains the outer
+bound. Omitting either setting preserves the pinned SDK default (five retries
+and the `sdk-minimal` profile's 48-hour idle setting, still bounded by the task
+deadline). Metadata records explicitly selected limits, or `sdk-default` when
+omitted; native events retain actual retries and their failure codes.
+
 ```yaml
 agent:
   name: pi
