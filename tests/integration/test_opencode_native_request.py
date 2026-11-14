@@ -87,6 +87,17 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
             BenchmarkTask("request-contract", "Compute 11 + 12.", "23")
         )
         assert response.answer == "23"
+        inventory = json.loads(
+            response.workspace_file_contents["memory/opencode_db_files.json"]
+        )
+        assert any(item["path"] == "data/opencode.db" for item in inventory["files"])
+        summary = json.loads(
+            response.workspace_file_contents["memory/opencode.db.summary.json"]
+        )
+        assert any(
+            table["name"] == "session" and table["row_count"]
+            for table in summary["tables"]
+        )
     finally:
         agent.teardown()
         server.shutdown()
