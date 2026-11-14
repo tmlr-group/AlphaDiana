@@ -41,6 +41,7 @@ from alphadiana.harness._native.configuration import (
 from alphadiana.harness._native.configuration import (
     validate_config as validate_config,
 )
+from alphadiana.harness._native.delivery import decode_native_response
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
@@ -314,6 +315,7 @@ class NativePodmanAgent(Agent):
                     execution_id=task.metadata.get("execution_id", self.execution_id),
                 )
             response = None
+            log_path = None
             try:
                 if local:
                     remaining = (
@@ -339,6 +341,11 @@ class NativePodmanAgent(Agent):
                             raise _TaskBudgetExpired() from None
                         raise
                 else:
+                    # Host-only conmon output: never mounted into the agent container.
+                    log_root = root / "runtime-logs"
+                    log_root.mkdir(mode=0o700)
+                    log_path = log_root / "native.log"
+                    log_path.touch(mode=0o600, exist_ok=False)
                     volumes = [f"{public}:/input:ro"]
                     if "candidate_root" in self.config:
                         volumes.append(
@@ -359,6 +366,9 @@ class NativePodmanAgent(Agent):
                             "--pull=never",
                             "--http-proxy=false",
                             "--interactive",
+                            "--log-driver=k8s-file",
+                            "--log-opt",
+                            f"path={log_path}",
                             "--read-only",
                             "--stop-timeout=0",
                             "--cap-drop=ALL",
@@ -389,7 +399,13 @@ class NativePodmanAgent(Agent):
                         if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
-                response = json.loads(result.stdout)
+                response = decode_native_response(
+                    result,
+                    None if local else self.runtime,
+                    name,
+                    self.execution_id,
+                    log_path,
+                )
                 if (
                     not isinstance(response, dict)
                     or not isinstance(response.get("answer"), str)
@@ -491,10 +507,19 @@ class NativePodmanAgent(Agent):
                         pass
                 elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
                     stage = "timeout"
+                cause = type(exc).__name__
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", cause):
+                    cause = "Exception"
                 error = NativeHarnessError(
                     f"Native harness failed during {stage}"
                     + (f": {budget_error}" if budget_error is not None else "")
+                    + f" [{cause}]"
                 )
+                # Public diagnostics contain types/positions, never native content
+                # or raw exception messages (which may contain credentials).
+                error.cause_type = cause
+                if isinstance(exc, json.JSONDecodeError):
+                    error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
                 if response is not None:
                     error.partial_response = _partial_response(
