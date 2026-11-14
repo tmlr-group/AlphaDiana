@@ -46,6 +46,7 @@ def test_incompatible_capture_or_budget(patch, harness):
         (1, 20, True, 1, "length"),
     ],
 )
+@pytest.mark.parametrize("progress_logging", [False, True])
 def test_native_delivery_retry(
     tmp_path,
     monkeypatch,
@@ -54,6 +55,8 @@ def test_native_delivery_retry(
     always_empty,
     expected_calls,
     finish_reason,
+    progress_logging,
+    capsys,
 ):
     sdk = os.environ.get("ALPHAHEBE_TEST_PI_SDK")
     node = os.environ.get("ALPHAHEBE_TEST_NODE")
@@ -126,6 +129,7 @@ def test_native_delivery_retry(
                     "max_turns": max_turns,
                     "final_response_retries": retries,
                     "reasoning": "high",
+                    "progress_logging": progress_logging,
                 },
             }
         )
@@ -146,3 +150,11 @@ def test_native_delivery_retry(
         )
         assert result["response_json"]["final_response_delivery"] == {"retries": 1}
     assert not list((tmp_path / ".pi" / "agent").glob("final-response-*.json"))
+    observations = capsys.readouterr().err
+    if progress_logging:
+        assert '"kind": "thinking"' in observations
+        assert '"kind": "assistant_end"' in observations
+        if result["answer"]:
+            assert '"kind": "assistant_text"' in observations
+    else:
+        assert "DIANA_PI_PROGRESS" not in observations

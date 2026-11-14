@@ -28,6 +28,7 @@ FIELDS = frozenset(
         "timeout",
         "max_tokens",
         "runtime_settings",
+        "progress_logging",
         "context_window",
         "model_compat",
         "thinking_budget",
@@ -131,9 +132,14 @@ def _validate_sampling_params(value: object) -> None:
 def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
-    from .deploy.bridge import validate_pi_final_response_retries, validate_pi_runtime_settings
+    from .deploy.bridge import (
+        validate_pi_final_response_retries,
+        validate_pi_progress_logging,
+        validate_pi_runtime_settings,
+    )
 
     validate_pi_final_response_retries(config, harness)
+    validate_pi_progress_logging(config, harness)
     if "runtime_settings" in config:
         if harness != "pi":
             raise ValueError("runtime_settings is supported only for Pi")
