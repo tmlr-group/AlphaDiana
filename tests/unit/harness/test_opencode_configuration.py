@@ -26,6 +26,8 @@ from alphadiana.harness.opencode.container_runtime import (
         "model: another/provider",
         "variant: high",
         "arbitrary_provider_parameter: true",
+        "name: another-agent",
+        "prompt: ignored-frontmatter-prompt",
     ],
 )
 @pytest.mark.parametrize("source", ["inline", "path"])
@@ -57,11 +59,58 @@ def test_agent_markdown_cannot_override_canonical_controls(
         "---\nsteps: true\n---",
         "---\nsteps: 0\n---",
         "---\nsteps: 1\nmaxSteps: 2\n---",
+        "---\ndescription: 12\n---",
+        "---\nhidden: string\n---",
+        "---\ndisable: true\n---",
+        "---\ndisable: 0\n---",
+        "---\nmode: subagent\n---",
+        "---\nmode: unknown\n---",
+        "---\nmode: []\n---",
+        "---\ncolor: '#abc'\n---",
+        "---\ncolor: 23\n---",
+        "---\ntools: {bash: allow}\n---",
+        "---\ntools: {bash: false}\npermission: {bash: allow}\n---",
+        "---\npermission: {bash: invalid}\n---",
+        "---\npermission: {webfetch: {'*': deny}}\n---",
     ],
 )
 def test_agent_markdown_rejects_invalid_frontmatter(content):
     with pytest.raises(ValueError, match="OpenCode|not both"):
         validate_config({"agent_md_content": content})
+
+
+@pytest.mark.parametrize("source", ["inline", "path"])
+def test_invalid_selected_agent_fails_before_runtime(tmp_path, monkeypatch, source):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid agent reached native execution")
+
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    content = "---\nmode: subagent\n---\nA different candidate."
+    settings = {"agent_md_content": content}
+    if source == "path":
+        path = tmp_path / "agent.md"
+        path.write_text(content)
+        settings = {"agent_md_path": str(path)}
+    with pytest.raises(ValueError, match="selected agent mode"):
+        OpenCodeAgent().setup(settings)
+
+
+def test_valid_native_agent_metadata_and_scalar_permissions():
+    validate_config(
+        {
+            "agent_md_content": """---
+description: Bounded candidate
+mode: all
+hidden: false
+disable: false
+color: '#123abc'
+permission: deny
+steps: 1
+---
+Return the numeric result.
+"""
+        }
+    )
 
 
 @pytest.mark.parametrize(
