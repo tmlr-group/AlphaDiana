@@ -237,6 +237,7 @@ exec(compile(Path(sys.argv[1]).read_text(), sys.argv[1], "exec"))
         {
             "runtime": "process",
             "dsh_python": str(executable),
+            "shell_mode": "subprocess",
             "process_root": str(root),
             "api_base": "http://127.0.0.1:1/v1",
             "model": "fixture",
@@ -648,6 +649,8 @@ def test_process_validation_requires_the_selected_harness_executable(
     tmp_path, harness, expected, wrong
 ):
     cfg = settings(tmp_path, "")
+    if harness == "deepseek_harness":
+        cfg["shell_mode"] = "subprocess"
     binary = cfg.pop("pi_bin")
     cfg[wrong] = binary
     with pytest.raises(ValueError, match=expected):

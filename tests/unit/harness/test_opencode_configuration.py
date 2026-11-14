@@ -16,6 +16,104 @@ from alphadiana.harness.opencode.container_runtime import (
 
 
 @pytest.mark.parametrize(
+    "frontmatter",
+    [
+        "max_tokens: 1024",
+        "options: {max_tokens: 1024}",
+        "chat_template_kwargs: {enable_thinking: true}",
+        "temperature: 0.8",
+        "top_p: 0.1",
+        "model: another/provider",
+        "variant: high",
+        "arbitrary_provider_parameter: true",
+        "name: another-agent",
+        "prompt: ignored-frontmatter-prompt",
+    ],
+)
+@pytest.mark.parametrize("source", ["inline", "path"])
+def test_agent_markdown_cannot_override_canonical_controls(
+    tmp_path, frontmatter, source
+):
+    content = f"---\n{frontmatter}\n---\nReturn 23."
+    if source == "inline":
+        settings = {"agent_md_content": content}
+        with pytest.raises(ValueError, match="frontmatter settings"):
+            validate_config(settings)
+    else:
+        path = tmp_path / "agent.md"
+        path.write_text(content)
+        settings = {"agent_md_path": str(path)}
+        validate_config(
+            settings
+        )  # Public pure preflight does not read deployment paths.
+    with pytest.raises(ValueError, match="frontmatter settings"):
+        OpenCodeAgent().setup(settings)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "---\nsteps: 2",
+        "---\n[invalid\n---",
+        "---\n- steps\n---",
+        "---\nsteps: true\n---",
+        "---\nsteps: 0\n---",
+        "---\nsteps: 1\nmaxSteps: 2\n---",
+        "---\ndescription: 12\n---",
+        "---\nhidden: string\n---",
+        "---\ndisable: true\n---",
+        "---\ndisable: 0\n---",
+        "---\nmode: subagent\n---",
+        "---\nmode: unknown\n---",
+        "---\nmode: []\n---",
+        "---\ncolor: '#abc'\n---",
+        "---\ncolor: 23\n---",
+        "---\ntools: {bash: allow}\n---",
+        "---\ntools: {bash: false}\npermission: {bash: allow}\n---",
+        "---\npermission: {bash: invalid}\n---",
+        "---\npermission: {webfetch: {'*': deny}}\n---",
+    ],
+)
+def test_agent_markdown_rejects_invalid_frontmatter(content):
+    with pytest.raises(ValueError, match="OpenCode|not both"):
+        validate_config({"agent_md_content": content})
+
+
+@pytest.mark.parametrize("source", ["inline", "path"])
+def test_invalid_selected_agent_fails_before_runtime(tmp_path, monkeypatch, source):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid agent reached native execution")
+
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    content = "---\nmode: subagent\n---\nA different candidate."
+    settings = {"agent_md_content": content}
+    if source == "path":
+        path = tmp_path / "agent.md"
+        path.write_text(content)
+        settings = {"agent_md_path": str(path)}
+    with pytest.raises(ValueError, match="selected agent mode"):
+        OpenCodeAgent().setup(settings)
+
+
+def test_valid_native_agent_metadata_and_scalar_permissions():
+    validate_config(
+        {
+            "agent_md_content": """---
+description: Bounded candidate
+mode: all
+hidden: false
+disable: false
+color: '#123abc'
+permission: deny
+steps: 1
+---
+Return the numeric result.
+"""
+        }
+    )
+
+
+@pytest.mark.parametrize(
     "invalid,match",
     [
         ({"unknown_option": 1}, "Unsupported.*fields"),
@@ -32,6 +130,9 @@ from alphadiana.harness.opencode.container_runtime import (
         ({"timeout": None}, "timeout"),
         ({"enable_thinking": "false"}, "enable_thinking"),
         ({"streaming": "true"}, "streaming"),
+        ({"streaming": False}, "always streams"),
+        ({"variant": "low"}, "selectable variants"),
+        ({"max_tokens": 30, "context_limit": 100, "output_limit": 20}, "max_tokens"),
         ({"tool_call": 0}, "tool_call"),
         ({"api_base": "file:///tmp/endpoint"}, "api_base"),
         ({"api_base": "${UNRESOLVED}"}, "api_base"),
@@ -78,7 +179,7 @@ from alphadiana.harness.opencode.container_runtime import (
         ),
         (
             {"runtime": "swebench_container", "input_limit": 20},
-            "requires context_limit",
+            "input_limit is not enforced",
         ),
     ],
 )
@@ -120,7 +221,6 @@ def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
         "streaming": None,
         "context_limit": 4096,
         "output_limit": 128,
-        "input_limit": 2048,
     }
     before = copy.deepcopy(config)
     validate_config(config)
@@ -128,7 +228,10 @@ def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
     assert OPENCODE_CONFIG_API_VERSION == 1
 
 
-def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypatch):
+@pytest.mark.parametrize("request_cap", [None, 64])
+def test_actual_cli_configuration_consumer_preserves_declared_controls(
+    monkeypatch, request_cap
+):
     from alphadiana.benchmarks.base import BenchmarkTask
 
     settings = {
@@ -138,15 +241,13 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         "api_key": "fixture",
         "temperature": 0.2,
         "top_p": 0.9,
-        "max_tokens": 64,
+        "max_tokens": request_cap,
         "enable_thinking": False,
-        "streaming": False,
+        "streaming": True,
         "timeout": 15,
         "context_limit": 4096,
         "output_limit": 128,
-        "input_limit": 2048,
         "tool_call": False,
-        "variant": "low",
         "agent": "helper",
         "agent_md_content": "Use bounded tools.",
         "system_prompt": "Only answer 42.",
@@ -175,24 +276,25 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         assert agent.solve(BenchmarkTask("fixture", "question", "42")).answer == "42"
     finally:
         agent.teardown()
-    options = observed["config"]["provider"]["custom"]["options"]
-    assert options == {
+    provider = observed["config"]["provider"]["custom"]
+    assert provider["npm"] == "@ai-sdk/openai-compatible"
+    assert provider["options"] == {
         "baseURL": settings["api_base"],
         "apiKey": "fixture",
         "timeout": 15000,
-        "temperature": 0.2,
-        "top_p": 0.9,
-        "max_tokens": 64,
-        "streaming": False,
-        "chat_template_kwargs": {"enable_thinking": False},
     }
-    assert observed["config"]["provider"]["custom"]["models"]["fixture"] == {
+    assert provider["models"]["fixture"] == {
         "name": "fixture",
         "tool_call": False,
-        "limit": {"context": 4096, "output": 128, "input": 2048},
+        "limit": {"context": 4096, "output": 128},
+        "options": {
+            "temperature": 0.2,
+            "top_p": 0.9,
+            **({"max_tokens": request_cap} if request_cap is not None else {}),
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
     }
     assert observed["agent"] == settings["agent_md_content"]
-    assert observed["command"][observed["command"].index("--variant") + 1] == "low"
     assert settings["system_prompt"] in observed["command"][-1]
 
 

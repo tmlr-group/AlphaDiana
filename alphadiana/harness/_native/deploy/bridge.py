@@ -463,6 +463,58 @@ def deepseek_events(events):
     return trajectory, usage
 
 
+def deepseek_patches(config):
+    """Compose official SDK plugins; never silently replace persistent shell semantics."""
+    patches = []
+    provider = {}
+    if "request_retries" in config:
+        provider["retryPolicy"] = {"mode": "normal", "maxRetries": config["request_retries"]}
+    if "stream_idle_timeout" in config:
+        provider["streamIdleTimeoutMs"] = config["stream_idle_timeout"] * 1000
+    if provider:
+        patches.append({"id": "llm-deepseek", "config": provider})
+    if config.get("shell_mode", "persistent") == "subprocess":
+        timeout_ms = config.get("timeout", 120) * 1000
+        patches.extend(
+            [
+                {"id": "persistent-bash", "disabled": True},
+                {"id": "terminal-bash", "disabled": True},
+                {
+                    "insert": [
+                        {
+                            "id": "diana-subprocess-bash",
+                            "name": "@deepseek-ai/dsh-bash-local",
+                            "config": {
+                                "timeoutMs": timeout_ms,
+                                "maxTimeoutMs": timeout_ms,
+                            },
+                        },
+                        {"id": "diana-shell-env", "name": "@deepseek-ai/dsh-shell-env"},
+                        {
+                            "id": "diana-bash-tool",
+                            "name": "@deepseek-ai/dsh-tool-bash",
+                            "config": {"enableRunInBackground": False},
+                        },
+                    ]
+                },
+            ]
+        )
+    if "candidate_entry" in config:
+        patches.append(
+            {
+                "insert": [
+                    {
+                        "id": "diana-candidate",
+                        "name": config.get(
+                            "candidate_path", "/candidate/" + config["candidate_entry"]
+                        ),
+                    }
+                ]
+            }
+        )
+    return patches
+
+
 def deepseek_run(request):
     global PHASE
     from deepseek_harness import DeepSeekHarness
@@ -496,7 +548,8 @@ def deepseek_run(request):
         # The checkpoint contract freezes enable_thinking=False. The SDK's
         # default is high reasoning, which would otherwise change that policy.
         options["reasoning_effort"] = "off"
-    if "candidate_entry" in config:
+    patches = deepseek_patches(config)
+    if patches:
         # JSON is valid YAML. The runtime compiles the local TS plugin; no package
         # installation or candidate-controlled startup command is involved.
         patch = (
@@ -504,23 +557,7 @@ def deepseek_run(request):
             if config.get("runtime") == "process"
             else Path("/tmp/candidate.patch.yml")
         )
-        patch.write_text(
-            json.dumps(
-                [
-                    {
-                        "insert": [
-                            {
-                                "id": "diana-candidate",
-                                "name": config.get(
-                                    "candidate_path",
-                                    "/candidate/" + config["candidate_entry"],
-                                ),
-                            }
-                        ]
-                    }
-                ]
-            )
-        )
+        patch.write_text(json.dumps(patches))
         options["patches"] = (str(patch),)
     PHASE = "initialization"
     with DeepSeekHarness(**options) as harness:
