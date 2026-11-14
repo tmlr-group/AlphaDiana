@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -162,6 +163,8 @@ class NativePodmanAgent(Agent):
             if local
             else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
+        if local and sys.platform == "darwin":
+            runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )

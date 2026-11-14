@@ -36,7 +36,9 @@ def _running(pid):
 @pytest.mark.parametrize("exit_mode", ["timeout", "success", "error"])
 @pytest.mark.parametrize("capture", [False, True])
 @pytest.mark.parametrize("detached", [False, True])
-def test_native_cleanup_kills_descendant_ignoring_sigterm(tmp_path, exit_mode, capture, detached):
+def test_native_cleanup_kills_descendant_ignoring_sigterm(
+    tmp_path, exit_mode, capture, detached
+):
     pid_file = tmp_path / "child.pid"
     child = (
         "import os,signal,time; from pathlib import Path; "
@@ -61,7 +63,8 @@ def test_native_cleanup_kills_descendant_ignoring_sigterm(tmp_path, exit_mode, c
         kwargs = dict(
             cwd=tmp_path,
             env={**os.environ, "ALPHADIANA_PROCESS_INVOCATION": os.urandom(16).hex()},
-            log=tmp_path / "native.log", timeout=2
+            log=tmp_path / "native.log",
+            timeout=2,
         )
         if capture:
             kwargs["input_text"] = ""
@@ -73,8 +76,11 @@ def test_native_cleanup_kills_descendant_ignoring_sigterm(tmp_path, exit_mode, c
                 assert result is None
         else:
             error = (
-                subprocess.TimeoutExpired if exit_mode == "timeout"
-                else subprocess.CalledProcessError if capture else RuntimeError
+                subprocess.TimeoutExpired
+                if exit_mode == "timeout"
+                else subprocess.CalledProcessError
+                if capture
+                else RuntimeError
             )
             with pytest.raises(error):
                 run_native([sys.executable, "-c", parent], **kwargs)
@@ -94,7 +100,7 @@ def test_native_cleanup_kills_descendant_ignoring_sigterm(tmp_path, exit_mode, c
 
 def settings(tmp_path, program):
     binary = tmp_path / "pi"
-    binary.write_text("#!/usr/bin/env python3\n" + program)
+    binary.write_text(f"#!{sys.executable}\n" + program)
     binary.chmod(0o700)
     root = tmp_path / "processes"
     root.mkdir(mode=0o700)
@@ -112,7 +118,6 @@ def no_podman(*args, **kwargs):
     raise AssertionError("process mode invoked Podman")
 
 
-@linux_process_runtime
 def test_real_process_attachment_and_trace_without_podman(tmp_path, monkeypatch):
     monkeypatch.setattr(podman_agent, "PodmanCLI", no_podman)
     cfg = settings(
@@ -135,6 +140,8 @@ print(json.dumps({"type":"message_end","message":message}))
         assert result.answer == "answer"
         assert result.trajectory[-1]["content"] == "answer"
         assert result.metadata["runtime"] == "process"
+        if sys.platform == "darwin":
+            assert result.metadata["process_ownership"] == "macos-seatbelt-label-v1"
         assert "image" not in result.metadata
         assert result.sandbox_metadata["isolation_mode"] == "host_process_workspace"
         assert not list(Path(cfg["process_root"]).glob("diana-harness-*"))
@@ -143,7 +150,6 @@ print(json.dumps({"type":"message_end","message":message}))
         agent.teardown()
 
 
-@linux_process_runtime
 def test_timeout_kills_spawned_tool_process(tmp_path, monkeypatch):
     monkeypatch.setattr(podman_agent, "PodmanCLI", no_podman)
     marker = tmp_path / "tool-pid"
@@ -184,20 +190,25 @@ def test_explicit_mode_rejects_mixed_authority(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS capability gate")
-def test_macos_process_mode_fails_before_launch(tmp_path, monkeypatch):
+def test_macos_process_mode_requires_ownership_capability(tmp_path, monkeypatch):
+    from alphadiana.harness._native import macos_process
+
+    def unavailable():
+        raise macos_process.MacOSOwnershipError("ownership unavailable")
+
+    monkeypatch.setattr(macos_process, "validate_capability", unavailable)
     monkeypatch.setattr(podman_agent, "run_bridge", no_podman)
-    with pytest.raises(ValueError, match="requires Linux.*detached-process cleanup"):
+    with pytest.raises(RuntimeError, match="ownership unavailable"):
         PiAgent().setup(settings(tmp_path, "raise AssertionError('must not run')"))
 
 
-@linux_process_runtime
 def test_deepseek_process_uses_owned_sdk_paths_without_podman(tmp_path, monkeypatch):
     from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 
     monkeypatch.setattr(podman_agent, "PodmanCLI", no_podman)
     executable = tmp_path / "dsh-python"
     executable.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{sys.executable}\n"
         + """import json,os,sys,types
 from pathlib import Path
 from types import SimpleNamespace
@@ -332,8 +343,11 @@ def test_cleanup_rejects_reused_pid_and_preserves_other_invocations(tmp_path):
 @pytest.mark.parametrize("legacy", [False, True])
 def test_cleanup_uses_recorded_leader_identity(tmp_path, legacy):
     from alphadiana.harness._native.process import (
-        _process_lease, _start_ticks, cleanup_execution,
+        _process_lease,
+        _start_ticks,
+        cleanup_execution,
     )
+
     if legacy and sys.platform != "linux":
         pytest.skip("legacy leases were only produced on Linux")
     ident = os.urandom(16).hex()
@@ -343,7 +357,8 @@ def test_cleanup_uses_recorded_leader_identity(tmp_path, legacy):
         leases.mkdir(parents=True)
         lease = (
             {"pid": process.pid, "start_ticks": _start_ticks(process.pid)}
-            if legacy else _process_lease(process.pid)
+            if legacy
+            else _process_lease(process.pid)
         )
         (leases / "leader.json").write_text(json.dumps(lease))
         cleanup_execution(ident, tmp_path)
@@ -378,17 +393,25 @@ def test_malformed_lease_fails_before_any_process_is_killed(tmp_path):
 def test_normal_cleanup_preserves_another_invocation_in_same_execution(tmp_path):
     ident = os.urandom(16).hex()
     sibling = subprocess.Popen(
-        ["sleep", "60"], start_new_session=True,
-        env={**os.environ, "ALPHADIANA_PROCESS_EXECUTION": ident,
-             "ALPHADIANA_PROCESS_INVOCATION": os.urandom(16).hex()},
+        ["sleep", "60"],
+        start_new_session=True,
+        env={
+            **os.environ,
+            "ALPHADIANA_PROCESS_EXECUTION": ident,
+            "ALPHADIANA_PROCESS_INVOCATION": os.urandom(16).hex(),
+        },
     )
     try:
         run_native(
             [sys.executable, "-c", "print('done')"],
             cwd=tmp_path,
-            env={**os.environ, "ALPHADIANA_PROCESS_EXECUTION": ident,
-                 "ALPHADIANA_PROCESS_INVOCATION": os.urandom(16).hex()},
-            log=tmp_path / "run.log", timeout=5,
+            env={
+                **os.environ,
+                "ALPHADIANA_PROCESS_EXECUTION": ident,
+                "ALPHADIANA_PROCESS_INVOCATION": os.urandom(16).hex(),
+            },
+            log=tmp_path / "run.log",
+            timeout=5,
         )
         assert sibling.poll() is None
     finally:
@@ -396,7 +419,10 @@ def test_normal_cleanup_preserves_another_invocation_in_same_execution(tmp_path)
         sibling.wait()
 
 
-@pytest.mark.skipif(not os.environ.get("ALPHADIANA_PI_BIN"), reason="Set ALPHADIANA_PI_BIN to an installed Pi executable")
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"),
+    reason="Set ALPHADIANA_PI_BIN to an installed Pi executable",
+)
 @pytest.mark.parametrize("leader_exited", [False, True])
 @linux_process_runtime
 def test_outer_cleanup_reclaims_real_pi_detached_shell(tmp_path, leader_exited):
@@ -408,25 +434,36 @@ def test_outer_cleanup_reclaims_real_pi_detached_shell(tmp_path, leader_exited):
     marker = tmp_path / "shell.pid"
     ident = os.urandom(16).hex()
     sibling = subprocess.Popen(
-        ["sleep", "60"], start_new_session=True,
+        ["sleep", "60"],
+        start_new_session=True,
         env={**os.environ, "ALPHADIANA_PROCESS_EXECUTION": "b" * 32},
     )
     bridge_pid = shell_pid = None
-    with model_server(shell_command=f"echo $$ > {marker}; exec sleep 60") as (endpoint, _):
+    with model_server(shell_command=f"echo $$ > {marker}; exec sleep 60") as (
+        endpoint,
+        _,
+    ):
         config = {
-            "runtime": "process", "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
-            "process_root": str(root), "_execution_id": ident,
-            "model": "fixture-v1", "timeout": 30,
+            "runtime": "process",
+            "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+            "process_root": str(root),
+            "_execution_id": ident,
+            "model": "fixture-v1",
+            "timeout": 30,
             "api_base": endpoint.replace("host.containers.internal", "127.0.0.1"),
         }
         evaluator = subprocess.Popen(
-            [sys.executable, "-c",
-             "import json,sys; from alphadiana.harness.pi.agent import PiAgent; "
-             "from alphadiana.benchmarks.base import BenchmarkTask; "
-             "agent=PiAgent(); agent.setup(json.loads(sys.argv[1])); "
-             "agent.solve(BenchmarkTask('cleanup', 'Run the shell task.', None))",
-             json.dumps(config)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [
+                sys.executable,
+                "-c",
+                "import json,sys; from alphadiana.harness.pi.agent import PiAgent; "
+                "from alphadiana.benchmarks.base import BenchmarkTask; "
+                "agent=PiAgent(); agent.setup(json.loads(sys.argv[1])); "
+                "agent.solve(BenchmarkTask('cleanup', 'Run the shell task.', None))",
+                json.dumps(config),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         try:
             deadline = time.monotonic() + 10
@@ -472,10 +509,14 @@ def test_outer_cleanup_reclaims_real_pi_detached_shell(tmp_path, leader_exited):
             sibling.wait()
 
 
-@pytest.mark.skipif(not os.environ.get("ALPHADIANA_PI_BIN"), reason="Set ALPHADIANA_PI_BIN to an installed Pi executable")
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"),
+    reason="Set ALPHADIANA_PI_BIN to an installed Pi executable",
+)
 @pytest.mark.parametrize("relative", [False, True])
-@linux_process_runtime
-def test_installed_pi_process_loads_candidate_from_caller_directory(tmp_path, monkeypatch, relative):
+def test_installed_pi_process_loads_candidate_from_caller_directory(
+    tmp_path, monkeypatch, relative
+):
     from scripts.validation.native_model_fixture import model_server
 
     monkeypatch.chdir(tmp_path)
@@ -489,38 +530,53 @@ def test_installed_pi_process_loads_candidate_from_caller_directory(tmp_path, mo
     )
     with model_server() as (endpoint, requests):
         agent = PiAgent()
-        agent.setup({
-            "runtime": "process", "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
-            "process_root": str(root), "model": "fixture-v1", "timeout": 30,
-            "api_base": endpoint.replace("host.containers.internal", "127.0.0.1"),
-            "candidate_root": "candidate" if relative else str(candidate),
-            "candidate_entry": "extension.ts",
-            "candidate_digest": podman_agent.tree_digest(candidate),
-        })
+        agent.setup(
+            {
+                "runtime": "process",
+                "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+                "process_root": str(root),
+                "model": "fixture-v1",
+                "timeout": 30,
+                "api_base": endpoint.replace("host.containers.internal", "127.0.0.1"),
+                "candidate_root": "candidate" if relative else str(candidate),
+                "candidate_entry": "extension.ts",
+                "candidate_digest": podman_agent.tree_digest(candidate),
+            }
+        )
         try:
-            result = agent.solve(BenchmarkTask("candidate", "Read marker using the shell.", None))
+            result = agent.solve(
+                BenchmarkTask("candidate", "Read marker using the shell.", None)
+            )
             assert result.answer == "1"
             assert len(requests) == 2
             assert any(
-                message.get("role") == "tool" and "CANDIDATE_GOOD" in str(message.get("content"))
+                message.get("role") == "tool"
+                and "CANDIDATE_GOOD" in str(message.get("content"))
                 for message in requests[-1]["messages"]
             )
         finally:
             agent.teardown()
 
 
-@pytest.mark.skipif(not os.environ.get("ALPHADIANA_PI_BIN"), reason="Set ALPHADIANA_PI_BIN to an installed Pi executable")
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"),
+    reason="Set ALPHADIANA_PI_BIN to an installed Pi executable",
+)
 @pytest.mark.parametrize("finalize", [None, False, True])
-@linux_process_runtime
-def test_installed_pi_process_executes_tools_and_captures_native_tokens(tmp_path, finalize):
+def test_installed_pi_process_executes_tools_and_captures_native_tokens(
+    tmp_path, finalize
+):
     from scripts.validation.native_model_fixture import model_server
     from tests.unit.harness.test_pi_training import plan
     from alphadiana.harness.capture.records import CaptureConfig
 
     root = tmp_path / "processes"
     root.mkdir(mode=0o700)
-    with model_server(native_capture=finalize is not None,
-                      policy_publication="published-1", model_revision="revision-1") as (endpoint, requests):
+    with model_server(
+        native_capture=finalize is not None,
+        policy_publication="published-1",
+        model_revision="revision-1",
+    ) as (endpoint, requests):
         config = {
             "runtime": "process",
             "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
@@ -534,15 +590,24 @@ def test_installed_pi_process_executes_tools_and_captures_native_tokens(tmp_path
         if finalize is None:
             config["presence_penalty"] = 1.5
         if finalize is not None:
-            training = CaptureConfig(plan(), "task-a", 0, "fixture-v1", "attempt-1",
-                                     max_calls=2, finalize_at_budget=finalize).to_dict()
+            training = CaptureConfig(
+                plan(),
+                "task-a",
+                0,
+                "fixture-v1",
+                "attempt-1",
+                max_calls=2,
+                finalize_at_budget=finalize,
+            ).to_dict()
             training.pop("model_name")
             training.pop("attempt_id")
             config["training"] = training
         agent = PiAgent()
         agent.setup(config)
         try:
-            response = agent.solve(BenchmarkTask("task-a", "Read marker using the shell.", None))
+            response = agent.solve(
+                BenchmarkTask("task-a", "Read marker using the shell.", None)
+            )
             assert response.answer == "0"
             assert len(requests) == 2
             if finalize is None:
@@ -556,8 +621,10 @@ def test_installed_pi_process_executes_tools_and_captures_native_tokens(tmp_path
                     r["presence_penalty"] == 0 and r["max_tokens"] == 3
                     for r in requests
                 )
-            assert any(m.get("role") == "tool" and "TOOL_RAN" in str(m.get("content"))
-                       for m in requests[-1]["messages"])
+            assert any(
+                m.get("role") == "tool" and "TOOL_RAN" in str(m.get("content"))
+                for m in requests[-1]["messages"]
+            )
             assert response.metadata["runtime"] == "process"
             if finalize is not None:
                 capture = response.metadata["training_capture"]
@@ -570,11 +637,16 @@ def test_installed_pi_process_executes_tools_and_captures_native_tokens(tmp_path
         assert not list(root.glob("leases/*/*.json"))
 
 
-@pytest.mark.parametrize("harness,expected,wrong", [
-    ("pi", "pi_bin", "dsh_python"),
-    ("deepseek_harness", "dsh_python", "pi_bin"),
-])
-def test_process_validation_requires_the_selected_harness_executable(tmp_path, harness, expected, wrong):
+@pytest.mark.parametrize(
+    "harness,expected,wrong",
+    [
+        ("pi", "pi_bin", "dsh_python"),
+        ("deepseek_harness", "dsh_python", "pi_bin"),
+    ],
+)
+def test_process_validation_requires_the_selected_harness_executable(
+    tmp_path, harness, expected, wrong
+):
     cfg = settings(tmp_path, "")
     binary = cfg.pop("pi_bin")
     cfg[wrong] = binary
@@ -583,7 +655,9 @@ def test_process_validation_requires_the_selected_harness_executable(tmp_path, h
 
 
 @linux_process_runtime
-def test_process_non_deadline_timeout_is_an_error_not_a_scored_zero(tmp_path, monkeypatch):
+def test_process_non_deadline_timeout_is_an_error_not_a_scored_zero(
+    tmp_path, monkeypatch
+):
     def fail(*args):
         raise TimeoutError("fixture I/O failure")
 
@@ -599,7 +673,10 @@ def test_process_non_deadline_timeout_is_an_error_not_a_scored_zero(tmp_path, mo
 
 @linux_process_runtime
 def test_process_failure_keeps_diagnostics_out_of_the_public_error(tmp_path):
-    config = settings(tmp_path, 'import sys; print("private diagnostic", file=sys.stderr); sys.exit(7)')
+    config = settings(
+        tmp_path,
+        'import sys; print("private diagnostic", file=sys.stderr); sys.exit(7)',
+    )
     agent = PiAgent()
     agent.setup(config)
     try:

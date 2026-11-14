@@ -47,6 +47,18 @@ def run_native(
     lease_dir: Path | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
     """Execute a native command; optionally exchange a JSON request/response."""
+    if sys.platform == "darwin":
+        from .macos_process import run_native as run_macos
+
+        return run_macos(
+            argv,
+            cwd=cwd,
+            env=env,
+            log=log,
+            timeout=timeout,
+            input_text=input_text,
+            lease_dir=lease_dir,
+        )
     capture = input_text is not None
     with log.open("w", encoding="utf-8") as stream:
         process = subprocess.Popen(
@@ -99,7 +111,9 @@ def run_native(
                 process.wait()
                 invocation = env.get("ALPHADIANA_PROCESS_INVOCATION")
                 if invocation is not None:
-                    _cleanup_marked_processes("ALPHADIANA_PROCESS_INVOCATION", invocation)
+                    _cleanup_marked_processes(
+                        "ALPHADIANA_PROCESS_INVOCATION", invocation
+                    )
                 if capture and result is None:
                     stdout, stderr = process.communicate(timeout=10)
                     stream.write(stdout + stderr)
@@ -110,7 +124,9 @@ def run_native(
 def validate_process_settings(config, executable_key):
     _process_api()
     if {"pi_bin", "dsh_python"}.intersection(config) != {executable_key}:
-        raise ValueError(f"process runtime requires exactly one native executable: {executable_key}")
+        raise ValueError(
+            f"process runtime requires exactly one native executable: {executable_key}"
+        )
     for key in (executable_key, "process_root"):
         path = Path(config.get(key, ""))
         if not path.is_absolute():
@@ -123,11 +139,13 @@ def validate_process_settings(config, executable_key):
         raise ValueError("process_root must be an owned local directory")
     if root.stat().st_mode & 0o077:
         raise ValueError("process_root must have private directory permissions")
-    if sys.platform != "linux":
+    if sys.platform == "darwin":
+        from .macos_process import validate_capability
+
+        validate_capability()
+    elif sys.platform != "linux":
         raise ValueError(
-            "runtime=process requires Linux for reliable detached-process cleanup; "
-            "macOS protected system executables do not expose ownership markers. "
-            "Use an independently validated Linux container runtime."
+            "runtime=process requires Linux or a qualified native macOS host"
         )
 
 
@@ -197,7 +215,11 @@ def cleanup_execution(execution_id, process_root):
     if not directory.exists():
         return
     for ancestor in (Path(process_root), directory.parent, directory):
-        if ancestor.is_symlink() or not ancestor.is_dir() or ancestor.stat().st_uid != os.getuid():
+        if (
+            ancestor.is_symlink()
+            or not ancestor.is_dir()
+            or ancestor.stat().st_uid != os.getuid()
+        ):
             raise ValueError("process leases must be an owned local directory")
     leases = list(directory.glob("*.json"))
     records = []
@@ -205,10 +227,28 @@ def cleanup_execution(execution_id, process_root):
         if path.is_symlink() or path.stat().st_uid != os.getuid():
             raise ValueError("process cleanup lease must be an owned local file")
         lease = json.loads(path.read_text())
-        _validate_lease(lease)
-        records.append(lease)
+        if (
+            isinstance(lease, dict)
+            and lease.get("schema") == "alphadiana.native-macos-lease.v1"
+        ):
+            from .macos_process import validate_lease
+
+            if sys.platform != "darwin":
+                raise ValueError("macOS process leases require macOS cleanup")
+            validate_lease(path, lease)
+        else:
+            _validate_lease(lease)
+        records.append((path, lease))
     api = _process_api()
-    for lease in records:
+    for path, lease in records:
+        if (
+            isinstance(lease, dict)
+            and lease.get("schema") == "alphadiana.native-macos-lease.v1"
+        ):
+            from .macos_process import cleanup_lease
+
+            cleanup_lease(path)
+            continue
         pid = lease["pid"]
         try:
             process = api.Process(pid)
