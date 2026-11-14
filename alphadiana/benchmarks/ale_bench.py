@@ -82,7 +82,9 @@ def _image_bytes(image: Any) -> tuple[bytes, bytes]:
     except ImportError as exc:
         raise RuntimeError("ALE-Bench statement images require Pillow") from exc
     if not isinstance(image, Image.Image):
-        raise TypeError(f"Unsupported ALE-Bench statement image type {type(image).__name__}")
+        raise TypeError(
+            f"Unsupported ALE-Bench statement image type {type(image).__name__}"
+        )
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue(), b"image/png"
@@ -108,6 +110,13 @@ class ALEBenchBenchmark(Benchmark):
     name = "ale_bench"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
+        profile = config.get("execution_profile", "docker")
+        if profile == "macos-python-ahc027-v1":
+            return _native_tasks(config)
+        if profile != "docker" or "native" in config:
+            raise ValueError(
+                "Unsupported ALE execution profile or inapplicable native settings"
+            )
         _ale_bench, data = _require_ale_bench()
         lite_version = bool(config.get("lite_version", True))
         selected = _problem_ids(config.get("problem_ids"))
@@ -136,7 +145,9 @@ class ALEBenchBenchmark(Benchmark):
                 )
                 statement = str(problem.statement)
                 if not statement.strip():
-                    raise ValueError(f"ALE-Bench problem {problem_id} has an empty statement")
+                    raise ValueError(
+                        f"ALE-Bench problem {problem_id} has an empty statement"
+                    )
                 constraints = problem.constraints
                 score_type = getattr(
                     problem.metadata.score_type, "value", problem.metadata.score_type
@@ -146,7 +157,9 @@ class ALEBenchBenchmark(Benchmark):
                         f"ALE-Bench problem {problem_id} has unsupported score type {score_type!r}"
                     )
                 if not seeds.public:
-                    raise ValueError(f"ALE-Bench problem {problem_id} has no public seeds")
+                    raise ValueError(
+                        f"ALE-Bench problem {problem_id} has no public seeds"
+                    )
                 prompt = (
                     f"{statement}\n\n"
                     "Return a complete contest submission as a single fenced code block. "
@@ -225,7 +238,9 @@ def _public_search_reward(
 
     absolute_score = float(result.overall_absolute_score)
     if not math.isfinite(absolute_score) or absolute_score < 0:
-        raise ValueError("ALE-Bench official public absolute score must be finite and non-negative")
+        raise ValueError(
+            "ALE-Bench official public absolute score must be finite and non-negative"
+        )
     if public_seed_count < 1:
         raise ValueError("ALE-Bench public seed count must be positive")
     accepted_count = public_seed_count
@@ -261,12 +276,56 @@ class ALEBenchScorer(Scorer):
         self._session_duration_seconds: float | None = None
         self._failure_score = -1_000_000_000.0
         self._reuse_containers = False
+        self._native = None
 
     @property
     def name(self) -> str:
         return "ale_bench"
 
     def setup(self, config: dict) -> None:
+        # Keep native optional dependencies out of the default Docker path.
+        PROFILE = "macos-python-ahc027-v1"
+        profile = config.get("execution_profile", "docker")
+        if profile not in {"docker", PROFILE}:
+            raise ValueError("Unsupported ALE execution profile")
+        if profile == "docker" and "native" in config:
+            raise ValueError(
+                "Native ALE settings require its explicit execution profile"
+            )
+        if profile == PROFILE:
+            allowed = {
+                "execution_profile",
+                "native",
+                "evaluation_mode",
+                "num_workers",
+                "session_duration_seconds",
+                "failure_score",
+                "reuse_containers",
+            }
+            if set(config) - allowed:
+                raise ValueError("Unsupported native ALE scorer settings")
+            if (
+                type(config.get("num_workers", 1)) is not int
+                or config.get("num_workers", 1) != 1
+            ):
+                raise ValueError("Native ALE requires exactly one integer worker")
+            if config.get("reuse_containers", False) is not False:
+                raise ValueError("Native ALE does not reuse containers")
+            duration = config.get("session_duration_seconds")
+            if duration is not None and (
+                isinstance(duration, bool)
+                or not isinstance(duration, (int, float))
+                or not math.isfinite(duration)
+                or duration <= 0
+            ):
+                raise ValueError(
+                    "Native ALE session duration must be positive and finite"
+                )
+        self._native = None
+        if profile == PROFILE:
+            from .ale_native import NativeALEProfile
+
+            self._native = NativeALEProfile(config.get("native", {}))
         self._evaluation_mode = str(config.get("evaluation_mode", "private"))
         if self._evaluation_mode not in {"public", "private"}:
             raise ValueError("ALE-Bench evaluation_mode must be 'public' or 'private'")
@@ -279,14 +338,24 @@ class ALEBenchScorer(Scorer):
         if not math.isfinite(self._failure_score) or self._failure_score >= 0:
             raise ValueError("ALE-Bench failure_score must be finite and negative")
         self._reuse_containers = bool(config.get("reuse_containers", False))
+        if self._native is not None and (
+            self._num_workers != 1 or self._reuse_containers
+        ):
+            raise ValueError("Native ALE requires one worker and no container reuse")
 
     def score(self, task: Any, response: Any) -> ScoreResult:
         expected = str(task.ground_truth)
         predicted = complete_source_output(response)
         if not predicted or not predicted.strip():
-            return ScoreResult(False, self._failure_score, expected, predicted, "No code produced")
+            return ScoreResult(
+                False, self._failure_score, expected, predicted, "No code produced"
+            )
         session = None
         try:
+            if self._native is not None:
+                return self._score_native(task, predicted)
+            if task.metadata.get("execution_profile", "docker") != "docker":
+                raise ValueError("ALE task and scorer execution profiles differ")
             ale_bench, _data = _require_ale_bench()
             installed_version = _package_version()
             recorded_version = str(task.metadata["ale_bench_version"])
@@ -295,11 +364,15 @@ class ALEBenchScorer(Scorer):
                     "ALE-Bench version drift: "
                     f"loaded {installed_version}, expected {recorded_version}"
                 )
-            code, language = _extract_code(predicted, str(task.metadata["code_language"]))
+            code, language = _extract_code(
+                predicted, str(task.metadata["code_language"])
+            )
             if not code:
                 raise ValueError("ALE-Bench answer contains no source code")
             if len(code.encode()) > 512 * 1024:
-                raise ValueError("ALE-Bench answer exceeds the official 512 KiB code limit")
+                raise ValueError(
+                    "ALE-Bench answer exceeds the official 512 KiB code limit"
+                )
             kwargs: dict[str, Any] = {
                 "problem_id": str(task.metadata["problem_id"]),
                 "lite_version": bool(task.metadata["lite_version"]),
@@ -309,10 +382,20 @@ class ALEBenchScorer(Scorer):
             if self._session_duration_seconds is not None:
                 kwargs["session_duration"] = self._session_duration_seconds
             session = ale_bench.start(**kwargs)
-            if _digest_values(session.public_seeds) != task.metadata["public_seeds_digest"]:
-                raise RuntimeError("ALE-Bench public seed set changed after task loading")
-            if _digest_values(session._private_seeds) != task.metadata["private_seeds_digest"]:
-                raise RuntimeError("ALE-Bench private seed set changed after task loading")
+            if (
+                _digest_values(session.public_seeds)
+                != task.metadata["public_seeds_digest"]
+            ):
+                raise RuntimeError(
+                    "ALE-Bench public seed set changed after task loading"
+                )
+            if (
+                _digest_values(session._private_seeds)
+                != task.metadata["private_seeds_digest"]
+            ):
+                raise RuntimeError(
+                    "ALE-Bench private seed set changed after task loading"
+                )
             judge_version = str(task.metadata["judge_version"])
             if self._evaluation_mode == "public":
                 result = session.public_eval(
@@ -354,7 +437,9 @@ class ALEBenchScorer(Scorer):
                     "judge_result": result.overall_judge_result.value,
                 }
             correct = result.overall_judge_result.value == "ACCEPTED"
-            return ScoreResult(correct, score, expected, "<submitted code>", "", metadata)
+            return ScoreResult(
+                correct, score, expected, "<submitted code>", "", metadata
+            )
         except Exception as exc:
             raise ALEBenchEvaluationError(
                 f"Official ALE-Bench {self._evaluation_mode} evaluation failed"
@@ -363,7 +448,109 @@ class ALEBenchScorer(Scorer):
             if session is not None:
                 session.close()
 
+    def _score_native(self, task, predicted):
+        from .ale_native import PROFILE
+
+        if (
+            task.metadata.get("execution_profile") != PROFILE
+            or task.metadata.get("native_profile_digest") != self._native.digest
+            or task.metadata["ale_bench_version"] != _package_version()
+        ):
+            raise ValueError("Native ALE task/provider/profile identity changed")
+        if (
+            task.metadata["problem_id"] != "ahc027"
+            or task.metadata["code_language"] != "python"
+        ):
+            raise ValueError("Native ALE supports only Python ahc027 submissions")
+        code, _ = _extract_code(predicted, "python")
+        response = self._native.invoke(
+            "score",
+            lite_version=task.metadata["lite_version"],
+            code=code,
+            evaluation_mode=self._evaluation_mode,
+            timeout=self._session_duration_seconds or 300,
+            failure_score=self._failure_score,
+        )
+        for key in ("public_seeds_digest", "private_seeds_digest"):
+            if response[key] != task.metadata[key]:
+                raise ValueError("Native ALE official seed identity changed")
+        metadata = {
+            **response["metadata"],
+            "evaluation_mode": self._evaluation_mode,
+            "execution_profile": PROFILE,
+            "native_profile_digest": self._native.digest,
+            "source_sha256": response["source_sha256"],
+        }
+        return ScoreResult(
+            metadata["judge_result"] == "ACCEPTED",
+            response["score"],
+            str(task.ground_truth),
+            "<submitted code>",
+            "",
+            metadata,
+        )
+
+
+def _native_tasks(config):
+    from .ale_native import PROFILE, NativeALEProfile
+
+    if (
+        config.get("problem_ids") != ["ahc027"]
+        or config.get("code_language") != "python"
+    ):
+        raise ValueError(
+            "Native ALE requires explicit problem_ids=[ahc027] and code_language=python"
+        )
+    if "judge_version" in config:
+        raise ValueError(
+            "Native ALE has its own Mac execution profile, not a Docker judge_version"
+        )
+    allowed = {
+        "execution_profile",
+        "native",
+        "problem_ids",
+        "code_language",
+        "lite_version",
+    }
+    if set(config) - allowed:
+        raise ValueError("Unsupported native ALE benchmark settings")
+    lite = config.get("lite_version", True)
+    if type(lite) is not bool:
+        raise ValueError("Native ALE lite_version must be boolean")
+    profile = NativeALEProfile(config.get("native", {}))
+    response = profile.invoke("metadata", lite_version=lite)
+    prompt = (
+        f"{response['statement']}\n\nReturn a complete contest submission as one fenced Python "
+        f"code block. Evaluation uses the explicit {PROFILE} execution profile, with a "
+        f"{response['time_limit']}-second per-case wall deadline and reactive RSS limit of "
+        f"{response['memory_limit']} bytes. Only standard input/output are available."
+    )
+    return [
+        BenchmarkTask(
+            task_id="ale_bench_ahc027",
+            problem=prompt,
+            ground_truth="<protected ALE-Bench evaluator>",
+            metadata={
+                "problem_id": "ahc027",
+                "lite_version": lite,
+                "code_language": "python",
+                "judge_version": PROFILE,
+                "execution_profile": PROFILE,
+                "native_profile_digest": profile.digest,
+                "ale_bench_version": _package_version(),
+                "score_type": "minimize",
+                **{
+                    key: response[key]
+                    for key in (
+                        "public_seed_count",
+                        "public_seeds_digest",
+                        "private_seeds_digest",
+                    )
+                },
+            },
+        )
+    ]
+
 
 BenchmarkRegistry.register("ale_bench", ALEBenchBenchmark)
 ScorerRegistry.register("ale_bench", ALEBenchScorer)
-
