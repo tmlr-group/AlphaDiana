@@ -54,7 +54,7 @@ and the candidate fields below. Process mode adds the local paths documented bel
 model reasoning settings fail in the native harness. DeepSeek uses its official
 `sdk-minimal` profile and `deepseek-official` adapter; an endpoint must implement
 that adapter's compatible chat protocol. Pi uses an explicit OpenAI-compatible
-provider. Pi also accepts `context_window`, `presence_penalty`, `bash_timeout`,
+provider. Pi also accepts `context_window`, `presence_penalty`, `sampling_params`, `bash_timeout`,
 `model_compat`, `thinking_level_map`, and `thinking_budget`;
 DeepSeek rejects these Pi-only settings.
 
@@ -75,6 +75,10 @@ with candidate extensions or enabled native training capture.
 - `presence_penalty` is an optional finite number from -2 to 2, forwarded to each
   OpenAI-compatible request. Omit it to keep the provider default. Do not combine
   it with enabled `training`, whose capture policy owns the sampling parameters.
+- `sampling_params` is an optional Pi object forwarded as the official SDK
+  `samplingParams`. It may set `temperature` from 0 to 2, `top_p` from 0 to 1,
+  and integer `top_k` from 1 to 1000. Omit it to keep the provider default.
+  It cannot carry any other request field, and enabled `training` rejects it.
 - `bash_timeout` is an optional positive integer in seconds, below the overall
   `timeout`, supported in Pi Podman images with GNU timeout and Bash. Each shell
   call gets this budget; a timed-out shell returns exit 124 to Pi, allowing the
