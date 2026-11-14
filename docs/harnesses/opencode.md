@@ -92,7 +92,13 @@ for the complete run and export sequence.
 
 ## Generated provider config
 
-For the CLI path, the harness writes `xdg-config/opencode/opencode.json`. The custom OpenAI provider includes the resolved base URL, API key, timeout, optional sampling settings, streaming, thinking template arguments, logprob options, and model capabilities.
+For the CLI path, the harness writes `xdg-config/opencode/opencode.json` and selects
+the bundled `@ai-sdk/openai-compatible` provider. Its SDK initialization options
+contain only the resolved base URL, API key and timeout. Completion controls
+(`temperature`, `top_p`, `max_tokens`, thinking template arguments and logprobs)
+belong to the native model's `options`. OpenCode 1.3.2 ignores those controls when
+placed in provider initialization options. The SWE configuration uses the same
+request-options owner.
 
 When `context_limit` is set, the model entry also contains:
 
@@ -105,7 +111,10 @@ When `context_limit` is set, the model entry also contains:
 }
 ```
 
-`output_limit` is used only with `context_limit`; its default in that block is `32000`. This config declares OpenCode's proactive compaction margin and does not change the provider's `max_tokens` by itself.
+`output_limit` is used only with `context_limit`; its default in that block is
+`max_tokens` when supplied, otherwise `32000`. The model output reservation and
+request cap stay separate: an explicit `max_tokens` must not exceed
+`output_limit`. OpenCode also uses the model reservation for proactive compaction.
 
 ## CLI invocation
 
@@ -113,7 +122,7 @@ The normal command shape is:
 
 ```text
 opencode run --format json --dir <workdir> --title <task_id>
-  [--model custom/<model>] [--variant <variant>] [--agent <agent>]
+  [--model custom/<model>] [--agent <agent>]
   [--session <prior_session>] [--print-logs] [--log-level <level>]
   [--file <attachment>]... -- <prompt>
 ```
@@ -121,6 +130,13 @@ opencode run --format json --dir <workdir> --title <task_id>
 `--session` is present only when persistent memory is enabled, a prior session ID exists, and `fresh_session` is false.
 
 The harness sets `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `XDG_CONFIG_HOME`, and `OPENCODE_DISABLE_CHANNEL_DB=1`, then removes inherited proxy variables and `OPENAI_MODEL_NAME`. Disabling channel-specific DB suffixes keeps the persistent session store on a stable filename across controller invocations.
+
+Host execution also owns `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`
+inside its task workspace (or explicitly persistent workspace). It removes
+ambient `OPENCODE_*` overrides, disables model-catalog fetching, updates,
+default plugins, project configuration and external skill discovery. This keeps
+the declared provider and task state independent of the user's global session.
+System-managed OpenCode policy is still respected.
 
 ## Answer, events, and failures
 
@@ -171,7 +187,7 @@ Common keys include:
 | Runtime | `runtime`, `controller_mode`, `controller_image`, `controller_network` |
 | Provider | `model`, `model_name`, `api_model`, `api_base`, `api_key` |
 | Sampling | `temperature`, `top_p`, `max_tokens`, `streaming`, `enable_thinking` |
-| CLI | `timeout`, `opencode_bin`, `variant`, `agent`, `print_logs`, `log_level` |
+| CLI | `timeout`, `opencode_bin`, `agent`, `print_logs`, `log_level` |
 | Prompt/skills | `system_prompt`, `skill_folder`, `agent_md_path`, `agent_md_content` |
 | Memory | `persistent_memory`, `fresh_session`, `compact_after_task`, `memory_freeze`, `oracle_feedback`, `context_limit`, `output_limit` |
 | Observability | shared logprob-capture settings |
@@ -204,11 +220,29 @@ provider boundary; the provider does not guess aliases.
   model (the first provider prefix in `model` is stripped). `agent_md_path` and
   `agent_md_content` are alternatives. A custom agent name must be a simple name. `log_level` uses the documented
   `DEBUG|INFO|WARN|ERROR` CLI values ([OpenCode CLI](https://opencode.ai/docs/cli/)).
+- Agent markdown may specify native prompt, display, permissions and step controls,
+  but cannot carry model, sampling or provider request options. In pinned 1.3.2,
+  unknown frontmatter keys become agent options and override model options
+  ([native agent schema](https://github.com/anomalyco/opencode/blob/v1.3.2/packages/opencode/src/config/config.ts)).
+  Put inference controls in the top-level configuration. Setup reads and freezes
+  path-backed markdown, rejecting conflicting fields before target execution;
+  pure configuration preflight validates inline markdown without reading paths.
+  The prompt belongs in the Markdown body; frontmatter `prompt` is overwritten
+  by the native loader and is rejected. Frontmatter `name` is also rejected:
+  Diana selects the filename-derived or explicit top-level agent name.
+  The selected agent must remain enabled with mode `primary` or `all`; native
+  `run` otherwise falls back to its default agent. Display fields, tool booleans,
+  and permission actions must match the pinned native schema. Use either legacy
+  `tools` or `permission`, and either `steps` or `maxSteps`, avoiding native
+  precedence that would silently replace a declared setting.
 - Token/timeout limits are positive integers; sampling values are finite, booleans
   are actual booleans, and nullable sampling controls retain their documented
   omission behavior. `output_limit` requires `context_limit` and must be smaller,
-  including the default output reservation. SWE `input_limit` also requires
-  context; a declared input limit cannot exceed it.
+  including the default output reservation. `max_tokens` cannot exceed an
+  explicit `output_limit`. `input_limit` is rejected because the native custom
+  provider drops it; use the supported context control. The CLI always streams,
+  so `streaming: false` is rejected. Nonempty `variant` is rejected because these
+  generated custom models do not define reasoning variants.
 - `fresh_session`, `memory_freeze`, `oracle_feedback` and `compact_after_task`
   require persistent memory. Compaction is Docker-only and excludes fresh
   sessions. Freeze requires a container controller and excludes fresh sessions.
@@ -221,7 +255,8 @@ provider boundary; the provider does not guess aliases.
 
 Historical recipes with ignored options must remove those fields or select a
 supported consumer explicitly. The current API acceptance examples no longer declare the previously ignored
-`presence_penalty`; their effective OpenCode behavior is unchanged. Historical
+`presence_penalty`, `input_limit` or `streaming: false`; those declarations were
+ignored by native execution. Historical
 experiment recipes and recorded runs retain their original requested inputs and
 revision identities. Such older recipes declaring `presence_penalty` now reject
 until explicitly migrated; no historical result is relabeled as enforcing it. This change does

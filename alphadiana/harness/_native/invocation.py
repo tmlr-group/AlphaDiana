@@ -165,6 +165,15 @@ class NativePodmanAgent(Agent):
         )
         if local and sys.platform == "darwin":
             runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
+        if self.name == "deepseek_harness":
+            for field in ("request_retries", "stream_idle_timeout"):
+                runtime_metadata[field] = self.config.get(field, "sdk-default")
+            runtime_metadata["shell_mode"] = self.config.get("shell_mode", "persistent")
+            runtime_metadata["shell_profile"] = (
+                "sdk-minimal/subprocess-v1"
+                if runtime_metadata["shell_mode"] == "subprocess"
+                else "sdk-minimal/persistent"
+            )
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )

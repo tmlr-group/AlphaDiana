@@ -32,12 +32,12 @@ from alphadiana.harness.environments.container_runtime import (
 )
 from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
 from alphadiana.harness.proxies.logprob_capture import (
-    apply_openai_logprob_request,
     extract_openai_logprob_records,
     finalize_logprob_capture,
     raw_token_logprob_dict_to_record,
     resolve_logprob_capture_config,
 )
+from alphadiana.harness.opencode.request_config import model_request_options
 from alphadiana.harness.proxies.logprob_proxy import LogprobCaptureProxy
 from alphadiana.harness.proxies.preservation import (
     add_artifact_file_refs,
@@ -695,10 +695,21 @@ def _summarize_local_sqlite_db(db_path: Path) -> str:
     return json.dumps(summary, indent=2, ensure_ascii=False)
 
 
-def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict[str, Any]:
+def _collect_local_opencode_artifacts(
+    config_dir: Path, session_id: str, *, data_dir: Path | None = None,
+) -> dict[str, Any]:
     """Collect stable OpenCode artifacts before the temp workdir is deleted."""
     artifact_root = config_dir
     artifact_paths = sorted(path for path in artifact_root.rglob("*") if path.is_file())
+    if data_dir is not None:
+        # Host OpenCode stores SQLite state under XDG_DATA_HOME, not config.
+        # Preserve inventories and summaries without copying auth/cache files.
+        artifact_paths.extend(sorted(path for path in data_dir.glob("opencode.db*") if path.is_file()))
+
+    def relative(path):
+        if data_dir is not None and path.is_relative_to(data_dir):
+            return "data/" + path.relative_to(data_dir).as_posix()
+        return path.relative_to(artifact_root).as_posix()
 
     workspace_file_contents: dict[str, str] = {}
     manifest_files: dict[str, str] = {}
@@ -707,7 +718,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
 
     if artifact_paths:
         workspace_file_contents["opencode_workspace_listing.txt"] = "".join(
-            f"{path.relative_to(artifact_root).as_posix()}\t{path.stat().st_size}\n"
+            f"{relative(path)}\t{path.stat().st_size}\n"
             for path in artifact_paths
         )
         manifest_files["workspace_listing"] = "opencode_workspace_listing.txt"
@@ -722,6 +733,8 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
         state_files.append("opencode_config.json")
 
     session_dir = artifact_root / "sessions"
+    if data_dir is not None and (data_dir / "sessions").is_dir():
+        session_dir = data_dir / "sessions"
     session_text, session_name = _read_opencode_session_trace(session_dir, session_id)
     if session_text:
         workspace_file_contents["opencode_session.jsonl"] = session_text
@@ -739,7 +752,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             {
                 "files": [
                     {
-                        "path": path.relative_to(artifact_root).as_posix(),
+                        "path": relative(path),
                         "size_bytes": path.stat().st_size,
                     }
                     for path in db_paths
@@ -759,16 +772,16 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             memory_files.append(summary_alias)
 
     for path in artifact_paths:
-        relative = path.relative_to(artifact_root).as_posix()
+        relative_path = relative(path)
         if path == config_path:
             continue
-        if relative.startswith("sessions/"):
+        if relative_path.startswith("sessions/"):
             continue
         if path.name.startswith("opencode.db"):
             continue
         if path.suffix.lower() not in _PRESERVED_TEXT_ARTIFACT_SUFFIXES:
             continue
-        alias = f"state/{relative}"
+        alias = f"state/{relative_path}"
         if alias in workspace_file_contents:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -903,6 +916,11 @@ class OpenCodeAgent(Agent):
         self._agent_name = str(config.get("agent", "")).strip()
         self._agent_md_path = str(config.get("agent_md_path", "")).strip()
         self._agent_md_content = str(config.get("agent_md_content", "")).strip()
+        if self._agent_md_path:
+            from alphadiana.harness.opencode.configuration import validate_agent_markdown
+
+            self._agent_md_content = Path(self._agent_md_path).expanduser().read_text()
+            validate_agent_markdown(self._agent_md_content)
         self._print_logs = bool(config.get("print_logs", False))
         self._log_level = str(config.get("log_level", "")).strip()
         self._system_prompt = config.get("system_prompt", _DEFAULT_SYSTEM_PROMPT)
@@ -1597,6 +1615,7 @@ class OpenCodeAgent(Agent):
             model_spec: dict[str, Any] = {
                 "name": provider_model_name,
                 "tool_call": self._tool_call,
+                "options": model_request_options(self._config, self._logprob_capture),
             }
             if self._context_limit:
                 # Enables opencode's native proactive autocompact. Keep output at
@@ -1604,10 +1623,8 @@ class OpenCodeAgent(Agent):
                 # set context below the true 65536 window for a compaction-safe margin.
                 model_spec["limit"] = {
                     "context": int(self._context_limit),
-                    "output": int(self._output_limit) if self._output_limit else 32000,
+                    "output": int(self._output_limit or self._max_tokens or 32000),
                 }
-            if self._config.get("input_limit") is not None:
-                model_spec.setdefault("limit", {})["input"] = int(self._config["input_limit"])
             if _has_image_attachments(task.attachments):
                 model_spec["attachment"] = True
                 model_spec["modalities"] = {
@@ -1621,37 +1638,12 @@ class OpenCodeAgent(Agent):
                 "$schema": "https://opencode.ai/config.json",
                 "provider": {
                     "custom": {
-                        "api": "openai",
+                        "npm": "@ai-sdk/openai-compatible",
                         "name": "Custom Provider",
                         "options": {
                             "apiKey": self._api_key,
                             "baseURL": self._api_base,
                             "timeout": self._timeout * 1000,
-                            **(
-                                {"temperature": self._temperature}
-                                if self._temperature is not None
-                                else {}
-                            ),
-                            **(
-                                {"top_p": self._top_p}
-                                if self._top_p is not None
-                                else {}
-                            ),
-                            **(
-                                {"max_tokens": self._max_tokens}
-                                if self._max_tokens is not None
-                                else {}
-                            ),
-                            **(
-                                {"streaming": bool(self._streaming)}
-                                if self._streaming is not None
-                                else {}
-                            ),
-                            **(
-                                {"chat_template_kwargs": chat_template_kwargs}
-                                if chat_template_kwargs
-                                else {}
-                            ),
                         },
                         "models": {provider_model_name: model_spec},
                     }
@@ -1659,12 +1651,7 @@ class OpenCodeAgent(Agent):
                 "model": cli_model,
                 "small_model": cli_model,
             }
-            apply_openai_logprob_request(
-                provider_config["provider"]["custom"]["options"],
-                self._logprob_capture,
-            )
-            # Streaming stays as configured — the proxy intercepts SSE chunks to extract
-            # logprobs in real time, so we don't need to disable streaming.
+            # OpenCode's CLI always streams; its proxy can capture SSE logprobs.
             proxy: LogprobCaptureProxy | None = None
             effective_api_base = self._api_base
             request_overrides = {}
@@ -1701,13 +1688,7 @@ class OpenCodeAgent(Agent):
             if self._agent_name and (self._agent_md_path or self._agent_md_content):
                 agent_dir = config_dir / "agent"
                 agent_dir.mkdir(parents=True, exist_ok=True)
-                if self._agent_md_path:
-                    agent_path = Path(self._agent_md_path).expanduser()
-                    if not agent_path.is_absolute():
-                        agent_path = (Path.cwd() / agent_path).resolve()
-                    agent_text = agent_path.read_text()
-                else:
-                    agent_text = self._agent_md_content
+                agent_text = self._agent_md_content
                 (agent_dir / f"{self._agent_name}.md").write_text(agent_text)
 
             attachment_paths = write_attachments(workdir_path / "attachments", task.attachments)
@@ -1744,6 +1725,22 @@ class OpenCodeAgent(Agent):
             env["OPENAI_API_KEY"] = self._api_key
             env["OPENAI_BASE_URL"] = effective_api_base
             env["XDG_CONFIG_HOME"] = str(config_root)
+            if self._controller_mode == "host":
+                # OpenCode stores auth, sessions and caches outside XDG_CONFIG_HOME.
+                # Keep them in the owned task (or explicitly persistent) workspace.
+                for key in tuple(env):
+                    if key.startswith("OPENCODE_"):
+                        env.pop(key)
+                for kind in ("DATA", "CACHE", "STATE"):
+                    env[f"XDG_{kind}_HOME"] = str(workdir_path / f"xdg-{kind.lower()}")
+                env.update(
+                    OPENCODE_DISABLE_MODELS_FETCH="1",
+                    OPENCODE_DISABLE_AUTOUPDATE="1",
+                    OPENCODE_DISABLE_DEFAULT_PLUGINS="1",
+                    OPENCODE_DISABLE_PROJECT_CONFIG="1",
+                    OPENCODE_DISABLE_CLAUDE_CODE="1",
+                    OPENCODE_DISABLE_EXTERNAL_SKILLS="1",
+                )
             # Newer opencode builds suffix the sqlite filename by build channel;
             # pin to plain opencode.db so every container opens the same file.
             env["OPENCODE_DISABLE_CHANNEL_DB"] = "1"
@@ -1853,7 +1850,8 @@ class OpenCodeAgent(Agent):
                     "strict_memory=true: OpenCode did not return a session id, so "
                     "native memory execution cannot be verified"
                 )
-            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id)
+            data_dir = workdir_path / "xdg-data" / "opencode" if self._controller_mode == "host" else None
+            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id, data_dir=data_dir)
             session_trace = preserved_local_artifacts.get("workspace_file_contents", {}).get("opencode_session.jsonl", "")
             if self._persistent_memory and session_id:
                 frozen = self._memory_freeze and task_memory_mode == "frozen"
