@@ -10,7 +10,6 @@ agent:
     controller_mode: podman
     controller_image: ${AD_ACCEPTANCE_OPENCODE_IMAGE}
     timeout: 1200
-    streaming: false
     tool_call: true
     system_prompt: 'Solve efficiently and keep the response short.
 
@@ -26,7 +25,6 @@ agent:
     api_model: Qwen/Qwen3.5-27B
     controller_network: host
     context_limit: 32768
-    input_limit: 24576
     output_limit: 8192
 benchmark:
   name: imo_answerbench
