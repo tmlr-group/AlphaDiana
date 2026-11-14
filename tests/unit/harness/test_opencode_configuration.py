@@ -130,7 +130,10 @@ def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
     assert OPENCODE_CONFIG_API_VERSION == 1
 
 
-def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypatch):
+@pytest.mark.parametrize("request_cap", [None, 64])
+def test_actual_cli_configuration_consumer_preserves_declared_controls(
+    monkeypatch, request_cap
+):
     from alphadiana.benchmarks.base import BenchmarkTask
 
     settings = {
@@ -140,7 +143,7 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         "api_key": "fixture",
         "temperature": 0.2,
         "top_p": 0.9,
-        "max_tokens": 64,
+        "max_tokens": request_cap,
         "enable_thinking": False,
         "streaming": True,
         "timeout": 15,
@@ -189,7 +192,7 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         "options": {
             "temperature": 0.2,
             "top_p": 0.9,
-            "max_tokens": 64,
+            **({"max_tokens": request_cap} if request_cap is not None else {}),
             "chat_template_kwargs": {"enable_thinking": False},
         },
     }

@@ -695,10 +695,21 @@ def _summarize_local_sqlite_db(db_path: Path) -> str:
     return json.dumps(summary, indent=2, ensure_ascii=False)
 
 
-def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict[str, Any]:
+def _collect_local_opencode_artifacts(
+    config_dir: Path, session_id: str, *, data_dir: Path | None = None,
+) -> dict[str, Any]:
     """Collect stable OpenCode artifacts before the temp workdir is deleted."""
     artifact_root = config_dir
     artifact_paths = sorted(path for path in artifact_root.rglob("*") if path.is_file())
+    if data_dir is not None:
+        # Host OpenCode stores SQLite state under XDG_DATA_HOME, not config.
+        # Preserve inventories and summaries without copying auth/cache files.
+        artifact_paths.extend(sorted(path for path in data_dir.glob("opencode.db*") if path.is_file()))
+
+    def relative(path):
+        if data_dir is not None and path.is_relative_to(data_dir):
+            return "data/" + path.relative_to(data_dir).as_posix()
+        return path.relative_to(artifact_root).as_posix()
 
     workspace_file_contents: dict[str, str] = {}
     manifest_files: dict[str, str] = {}
@@ -707,7 +718,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
 
     if artifact_paths:
         workspace_file_contents["opencode_workspace_listing.txt"] = "".join(
-            f"{path.relative_to(artifact_root).as_posix()}\t{path.stat().st_size}\n"
+            f"{relative(path)}\t{path.stat().st_size}\n"
             for path in artifact_paths
         )
         manifest_files["workspace_listing"] = "opencode_workspace_listing.txt"
@@ -722,6 +733,8 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
         state_files.append("opencode_config.json")
 
     session_dir = artifact_root / "sessions"
+    if data_dir is not None and (data_dir / "sessions").is_dir():
+        session_dir = data_dir / "sessions"
     session_text, session_name = _read_opencode_session_trace(session_dir, session_id)
     if session_text:
         workspace_file_contents["opencode_session.jsonl"] = session_text
@@ -739,7 +752,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             {
                 "files": [
                     {
-                        "path": path.relative_to(artifact_root).as_posix(),
+                        "path": relative(path),
                         "size_bytes": path.stat().st_size,
                     }
                     for path in db_paths
@@ -759,16 +772,16 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             memory_files.append(summary_alias)
 
     for path in artifact_paths:
-        relative = path.relative_to(artifact_root).as_posix()
+        relative_path = relative(path)
         if path == config_path:
             continue
-        if relative.startswith("sessions/"):
+        if relative_path.startswith("sessions/"):
             continue
         if path.name.startswith("opencode.db"):
             continue
         if path.suffix.lower() not in _PRESERVED_TEXT_ARTIFACT_SUFFIXES:
             continue
-        alias = f"state/{relative}"
+        alias = f"state/{relative_path}"
         if alias in workspace_file_contents:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -1838,7 +1851,8 @@ class OpenCodeAgent(Agent):
                     "strict_memory=true: OpenCode did not return a session id, so "
                     "native memory execution cannot be verified"
                 )
-            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id)
+            data_dir = workdir_path / "xdg-data" / "opencode" if self._controller_mode == "host" else None
+            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id, data_dir=data_dir)
             session_trace = preserved_local_artifacts.get("workspace_file_contents", {}).get("opencode_session.jsonl", "")
             if self._persistent_memory and session_id:
                 frozen = self._memory_freeze and task_memory_mode == "frozen"

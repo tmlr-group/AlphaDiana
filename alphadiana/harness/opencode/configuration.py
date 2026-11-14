@@ -292,7 +292,11 @@ def _validate_limits(config, runtime):
         raise ValueError("OpenCode always streams; streaming=false is not supported")
     if config.get("variant"):
         raise ValueError("OpenCode custom models do not define selectable variants")
-    if output is not None and config.get("max_tokens", 0) > output:
+    if (
+        output is not None
+        and config.get("max_tokens") is not None
+        and config["max_tokens"] > output
+    ):
         raise ValueError("OpenCode max_tokens must not exceed output_limit")
     if context is not None:
         if "output_limit" in config and output is None:
