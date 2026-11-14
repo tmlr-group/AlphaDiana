@@ -13,9 +13,12 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.opencode.agent import OpenCodeAgent
 
 
+@pytest.mark.parametrize(
+    "answer", ["23", "```python\nfor i in range(2):\n    print(i)\n```"]
+)
 @pytest.mark.parametrize("markdown_source", ["inline", "path"])
 def test_native_opencode_transmits_controls_and_isolates_host_state(
-    tmp_path, monkeypatch, markdown_source
+    tmp_path, monkeypatch, markdown_source, answer
 ):
     binary = os.environ.get("ALPHADIANA_TEST_OPENCODE_BIN")
     if not binary:
@@ -33,7 +36,7 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             for delta, finish in [
-                ({"role": "assistant", "content": "23"}, None),
+                ({"role": "assistant", "content": answer}, None),
                 ({}, "stop"),
             ]:
                 event = {
@@ -43,6 +46,14 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
                     "model": body["model"],
                     "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
                 }
+                if finish:
+                    event["usage"] = {
+                        "prompt_tokens": 9,
+                        "completion_tokens": 2,
+                        "total_tokens": 11,
+                        "prompt_tokens_details": {"cached_tokens": 3},
+                        "completion_tokens_details": {"reasoning_tokens": 1},
+                    }
                 self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
@@ -94,7 +105,11 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
         response = agent.solve(
             BenchmarkTask("request-contract", "Compute 11 + 12.", "23")
         )
-        assert response.answer == "23"
+        assert response.answer == answer
+        assert response.token_usage["prompt_tokens"] == 9
+        assert response.token_usage["completion_tokens"] == 2
+        assert response.token_usage["cache_read_tokens"] == 3
+        assert response.token_usage["reasoning_tokens"] == 1
         inventory = json.loads(
             response.workspace_file_contents["memory/opencode_db_files.json"]
         )

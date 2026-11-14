@@ -166,6 +166,12 @@ class NativePodmanAgent(Agent):
         if local and sys.platform == "darwin":
             runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
         if self.name == "deepseek_harness":
+            runtime_metadata["enable_thinking"] = self.config.get("enable_thinking", "endpoint-default")
+            if "enable_thinking" in self.config:
+                runtime_metadata["thinking_extension"] = "chat-template-kwargs-v1"
+                runtime_metadata["sdk_reasoning_effort"] = self.config.get(
+                    "reasoning", "off" if self.config["enable_thinking"] is False else "sdk-default"
+                )
             for field in ("request_retries", "stream_idle_timeout"):
                 runtime_metadata[field] = self.config.get(field, "sdk-default")
             runtime_metadata["shell_mode"] = self.config.get("shell_mode", "persistent")

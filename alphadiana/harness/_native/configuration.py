@@ -44,6 +44,7 @@ FIELDS = frozenset(
         "shell_mode",
         "request_retries",
         "stream_idle_timeout",
+        "enable_thinking",
         "process_root",
         "training",
         "tool_session",
@@ -120,9 +121,18 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
-    for field in ("shell_mode", "request_retries", "stream_idle_timeout"):
+    for field in ("shell_mode", "request_retries", "stream_idle_timeout", "enable_thinking"):
         if field in config and harness != "deepseek_harness":
             raise ValueError(f"{field} is supported only by DeepSeek")
+    if "enable_thinking" in config:
+        if type(config["enable_thinking"]) is not bool:
+            raise ValueError("DeepSeek enable_thinking must be a boolean")
+        effort = config.get("reasoning")
+        if effort is not None and config["enable_thinking"] != (effort != "off"):
+            raise ValueError("DeepSeek enable_thinking conflicts with reasoning")
+        training = config.get("training")
+        if config["enable_thinking"] and isinstance(training, Mapping) and training.get("enabled", True):
+            raise ValueError("DeepSeek training requires enable_thinking=false")
     if "shell_mode" in config:
         if not isinstance(config["shell_mode"], str) or config["shell_mode"] not in {
             "persistent", "subprocess"
