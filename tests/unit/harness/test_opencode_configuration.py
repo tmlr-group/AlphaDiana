@@ -32,6 +32,9 @@ from alphadiana.harness.opencode.container_runtime import (
         ({"timeout": None}, "timeout"),
         ({"enable_thinking": "false"}, "enable_thinking"),
         ({"streaming": "true"}, "streaming"),
+        ({"streaming": False}, "always streams"),
+        ({"variant": "low"}, "selectable variants"),
+        ({"max_tokens": 30, "context_limit": 100, "output_limit": 20}, "max_tokens"),
         ({"tool_call": 0}, "tool_call"),
         ({"api_base": "file:///tmp/endpoint"}, "api_base"),
         ({"api_base": "${UNRESOLVED}"}, "api_base"),
@@ -78,7 +81,7 @@ from alphadiana.harness.opencode.container_runtime import (
         ),
         (
             {"runtime": "swebench_container", "input_limit": 20},
-            "requires context_limit",
+            "input_limit is not enforced",
         ),
     ],
 )
@@ -120,7 +123,6 @@ def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
         "streaming": None,
         "context_limit": 4096,
         "output_limit": 128,
-        "input_limit": 2048,
     }
     before = copy.deepcopy(config)
     validate_config(config)
@@ -140,13 +142,11 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         "top_p": 0.9,
         "max_tokens": 64,
         "enable_thinking": False,
-        "streaming": False,
+        "streaming": True,
         "timeout": 15,
         "context_limit": 4096,
         "output_limit": 128,
-        "input_limit": 2048,
         "tool_call": False,
-        "variant": "low",
         "agent": "helper",
         "agent_md_content": "Use bounded tools.",
         "system_prompt": "Only answer 42.",
@@ -175,24 +175,25 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypat
         assert agent.solve(BenchmarkTask("fixture", "question", "42")).answer == "42"
     finally:
         agent.teardown()
-    options = observed["config"]["provider"]["custom"]["options"]
-    assert options == {
+    provider = observed["config"]["provider"]["custom"]
+    assert provider["npm"] == "@ai-sdk/openai-compatible"
+    assert provider["options"] == {
         "baseURL": settings["api_base"],
         "apiKey": "fixture",
         "timeout": 15000,
-        "temperature": 0.2,
-        "top_p": 0.9,
-        "max_tokens": 64,
-        "streaming": False,
-        "chat_template_kwargs": {"enable_thinking": False},
     }
-    assert observed["config"]["provider"]["custom"]["models"]["fixture"] == {
+    assert provider["models"]["fixture"] == {
         "name": "fixture",
         "tool_call": False,
-        "limit": {"context": 4096, "output": 128, "input": 2048},
+        "limit": {"context": 4096, "output": 128},
+        "options": {
+            "temperature": 0.2,
+            "top_p": 0.9,
+            "max_tokens": 64,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
     }
     assert observed["agent"] == settings["agent_md_content"]
-    assert observed["command"][observed["command"].index("--variant") + 1] == "low"
     assert settings["system_prompt"] in observed["command"][-1]
 
 

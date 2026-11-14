@@ -284,20 +284,24 @@ def _validate_limits(config, runtime):
     )
     if output is not None and context is None:
         raise ValueError("OpenCode output_limit requires context_limit")
-    if incoming is not None and context is None and runtime == "swebench_container":
+    if incoming is not None:
         raise ValueError(
-            "OpenCode input_limit requires context_limit in swebench_container"
+            "OpenCode input_limit is not enforced by the native runtime; use context_limit"
         )
+    if config.get("streaming") is False:
+        raise ValueError("OpenCode always streams; streaming=false is not supported")
+    if config.get("variant"):
+        raise ValueError("OpenCode custom models do not define selectable variants")
+    if output is not None and config.get("max_tokens", 0) > output:
+        raise ValueError("OpenCode max_tokens must not exceed output_limit")
     if context is not None:
         if "output_limit" in config and output is None:
             raise ValueError("OpenCode output_limit cannot be null with context_limit")
-        default_output = (config.get("max_tokens") or 32000) if runtime else 32000
+        default_output = config.get("max_tokens") or 32000
         if not 0 < (output or default_output) < context:
             raise ValueError(
                 "OpenCode requires 0 < output_limit < context_limit (including defaults)"
             )
-        if incoming is not None and incoming > context:
-            raise ValueError("OpenCode input_limit must be within context_limit")
 
 
 def _validate_memory(config, mode):

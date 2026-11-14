@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from alphadiana.harness.proxies.logprob_capture import (
-    apply_openai_logprob_request,
     resolve_logprob_capture_config,
 )
+from alphadiana.harness.opencode.request_config import model_request_options
 from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     normalize_openai_proxy_upstream,
@@ -331,26 +331,19 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             "baseURL": api_base,
             "timeout": self._timeout * 1000,
         }
-        provider_options.update(self._provider_request_overrides())
-        if self._streaming is not None:
-            provider_options["streaming"] = self._streaming
-        if self._enable_thinking is not None:
-            provider_options["chat_template_kwargs"] = {
-                "enable_thinking": self._enable_thinking,
-            }
-        apply_openai_logprob_request(provider_options, self._logprob_capture)
 
         cfg = {
             "$schema": "https://opencode.ai/config.json",
             "provider": {
                 "custom": {
-                    "api": "openai",
+                    "npm": "@ai-sdk/openai-compatible",
                     "name": "Custom Provider",
                     "options": provider_options,
                     "models": {
                         model_name: {
                             "name": model_name,
                             "tool_call": self._tool_call,
+                            "options": model_request_options(self._config, self._logprob_capture),
                         }
                     },
                 }
@@ -364,11 +357,6 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             if not 0 < output < context:
                 raise ValueError("OpenCode requires 0 < output_limit < context_limit")
             limits = {"context": context, "output": output}
-            if self._config.get("input_limit") is not None:
-                incoming = int(self._config["input_limit"])
-                if not 0 < incoming <= context:
-                    raise ValueError("OpenCode input_limit must be within context_limit")
-                limits["input"] = incoming
             cfg["provider"]["custom"]["models"][model_name]["limit"] = limits
         permission_cfg = self._config.get("permission")
         if isinstance(permission_cfg, dict) and permission_cfg:

@@ -32,12 +32,12 @@ from alphadiana.harness.environments.container_runtime import (
 )
 from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
 from alphadiana.harness.proxies.logprob_capture import (
-    apply_openai_logprob_request,
     extract_openai_logprob_records,
     finalize_logprob_capture,
     raw_token_logprob_dict_to_record,
     resolve_logprob_capture_config,
 )
+from alphadiana.harness.opencode.request_config import model_request_options
 from alphadiana.harness.proxies.logprob_proxy import LogprobCaptureProxy
 from alphadiana.harness.proxies.preservation import (
     add_artifact_file_refs,
@@ -1597,6 +1597,7 @@ class OpenCodeAgent(Agent):
             model_spec: dict[str, Any] = {
                 "name": provider_model_name,
                 "tool_call": self._tool_call,
+                "options": model_request_options(self._config, self._logprob_capture),
             }
             if self._context_limit:
                 # Enables opencode's native proactive autocompact. Keep output at
@@ -1604,10 +1605,8 @@ class OpenCodeAgent(Agent):
                 # set context below the true 65536 window for a compaction-safe margin.
                 model_spec["limit"] = {
                     "context": int(self._context_limit),
-                    "output": int(self._output_limit) if self._output_limit else 32000,
+                    "output": int(self._output_limit or self._max_tokens or 32000),
                 }
-            if self._config.get("input_limit") is not None:
-                model_spec.setdefault("limit", {})["input"] = int(self._config["input_limit"])
             if _has_image_attachments(task.attachments):
                 model_spec["attachment"] = True
                 model_spec["modalities"] = {
@@ -1621,37 +1620,12 @@ class OpenCodeAgent(Agent):
                 "$schema": "https://opencode.ai/config.json",
                 "provider": {
                     "custom": {
-                        "api": "openai",
+                        "npm": "@ai-sdk/openai-compatible",
                         "name": "Custom Provider",
                         "options": {
                             "apiKey": self._api_key,
                             "baseURL": self._api_base,
                             "timeout": self._timeout * 1000,
-                            **(
-                                {"temperature": self._temperature}
-                                if self._temperature is not None
-                                else {}
-                            ),
-                            **(
-                                {"top_p": self._top_p}
-                                if self._top_p is not None
-                                else {}
-                            ),
-                            **(
-                                {"max_tokens": self._max_tokens}
-                                if self._max_tokens is not None
-                                else {}
-                            ),
-                            **(
-                                {"streaming": bool(self._streaming)}
-                                if self._streaming is not None
-                                else {}
-                            ),
-                            **(
-                                {"chat_template_kwargs": chat_template_kwargs}
-                                if chat_template_kwargs
-                                else {}
-                            ),
                         },
                         "models": {provider_model_name: model_spec},
                     }
@@ -1659,12 +1633,7 @@ class OpenCodeAgent(Agent):
                 "model": cli_model,
                 "small_model": cli_model,
             }
-            apply_openai_logprob_request(
-                provider_config["provider"]["custom"]["options"],
-                self._logprob_capture,
-            )
-            # Streaming stays as configured — the proxy intercepts SSE chunks to extract
-            # logprobs in real time, so we don't need to disable streaming.
+            # OpenCode's CLI always streams; its proxy can capture SSE logprobs.
             proxy: LogprobCaptureProxy | None = None
             effective_api_base = self._api_base
             request_overrides = {}
@@ -1744,6 +1713,22 @@ class OpenCodeAgent(Agent):
             env["OPENAI_API_KEY"] = self._api_key
             env["OPENAI_BASE_URL"] = effective_api_base
             env["XDG_CONFIG_HOME"] = str(config_root)
+            if self._controller_mode == "host":
+                # OpenCode stores auth, sessions and caches outside XDG_CONFIG_HOME.
+                # Keep them in the owned task (or explicitly persistent) workspace.
+                for key in tuple(env):
+                    if key.startswith("OPENCODE_"):
+                        env.pop(key)
+                for kind in ("DATA", "CACHE", "STATE"):
+                    env[f"XDG_{kind}_HOME"] = str(workdir_path / f"xdg-{kind.lower()}")
+                env.update(
+                    OPENCODE_DISABLE_MODELS_FETCH="1",
+                    OPENCODE_DISABLE_AUTOUPDATE="1",
+                    OPENCODE_DISABLE_DEFAULT_PLUGINS="1",
+                    OPENCODE_DISABLE_PROJECT_CONFIG="1",
+                    OPENCODE_DISABLE_CLAUDE_CODE="1",
+                    OPENCODE_DISABLE_EXTERNAL_SKILLS="1",
+                )
             # Newer opencode builds suffix the sqlite filename by build channel;
             # pin to plain opencode.db so every container opens the same file.
             env["OPENCODE_DISABLE_CHANNEL_DB"] = "1"
