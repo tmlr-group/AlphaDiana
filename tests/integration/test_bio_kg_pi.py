@@ -2,6 +2,9 @@
 
 Set ALPHADIANA_KG_PROVIDER to qualify an operator-prepared real excerpt instead
 of the default constructed graph. This verifies evidence transport, not ranking.
+Full snapshots may also set KG_EXPECTED_RESULT, KG_DATABASE_TMPDIR and
+KG_STARTUP_TIMEOUT_S (each prefixed with ALPHADIANA_) for captured direct-call
+evidence, provider scratch storage and the admission timeout.
 """
 
 import hashlib
@@ -69,22 +72,30 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
     from alphadiana.harness.pi.agent import PiAgent
 
     config = provider_config(tmp_path)
+    startup_timeout = int(os.environ.get("ALPHADIANA_KG_STARTUP_TIMEOUT_S", "15"))
     candidates = list(config["candidate_nodes"])
     path = tmp_path / "provider.json"
     path.write_text(json.dumps(config))
-    executor = make_kg_executor(config)
-    try:
-        from alphaapollo.domains.bio.tools.knowledge_graph import (
-            KnowledgeGraphQueryInput,
-        )
-
-        expected = executor._knowledge_graph.query(
-            KnowledgeGraphQueryInput(
-                candidate_ids=candidates, max_hops=2, max_edges=100
+    expected_path = os.environ.get("ALPHADIANA_KG_EXPECTED_RESULT")
+    if expected_path:
+        # A captured direct-call result avoids a second full database admission
+        # in a low-memory VM; actual MCP evidence must still match it exactly.
+        expected = json.loads(Path(expected_path).read_text())
+        assert expected["snapshot_digest"] == config["snapshot"]["sha256"]
+    else:
+        executor = make_kg_executor(config)
+        try:
+            from alphaapollo.domains.bio.tools.knowledge_graph import (
+                KnowledgeGraphQueryInput,
             )
-        )
-    finally:
-        executor.close()
+
+            expected = executor._knowledge_graph.query(
+                KnowledgeGraphQueryInput(
+                    candidate_ids=candidates, max_hops=2, max_edges=100
+                )
+            )
+        finally:
+            executor.close()
     requests, observed = [], []
 
     class Handler(BaseHTTPRequestHandler):
@@ -175,6 +186,9 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
             max_tool_calls=1,
         )
         bridge["args"] += ["--session-id", "{task_session_id}"]
+        database_tmpdir = os.environ.get("ALPHADIANA_KG_DATABASE_TMPDIR")
+        if database_tmpdir:
+            bridge["env"] = {"TMPDIR": database_tmpdir}
         agent.setup(
             {
                 "runtime": "process",
@@ -183,13 +197,14 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
                 "api_base": f"http://127.0.0.1:{server.server_port}/v1",
                 "api_key": "keyless",
                 "model": "fixture",
-                "timeout": 60,
+                "timeout": max(60, startup_timeout + 45),
                 "max_tokens": 1024,
                 "max_turns": 2,
                 "tool_session": {
                     "server": bridge,
                     "tool_ids": ["bio_kg_query"],
                     "max_calls": 1,
+                    "startup_timeout_s": startup_timeout,
                     "files": [
                         {
                             "path": str(path),

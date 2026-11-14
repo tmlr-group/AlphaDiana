@@ -249,3 +249,27 @@ def test_streamed_json_metadata_number_crosses_a_read_boundary(tmp_path):
     path.write_text('{"nodes":[],"edges":[],}')
     with pytest.raises(ValueError, match="trailing comma"):
         list(_json_events(path))
+
+
+def test_publisher_names_can_vary_for_the_same_stable_id(tmp_path):
+    header = "relation,x_id,x_type,x_name,x_source,y_id,y_type,y_name,y_source\n"
+    # Captured PrimeKG names for NCBI 57700; relations/endpoints are constructed.
+    rows = [
+        "ppi,57700,gene/protein," + name + ",NCBI,2,gene/protein,B,NCBI\n"
+        for name in ("FHIP2A", "FAM160B1", "FHIP2A", "FAM160B1")
+    ]
+    src = source(
+        tmp_path, "primekg", "primekg_csv", files={"edges": header + "".join(rows)}
+    )
+    ref = prepare_snapshot([src], base=tmp_path, out=tmp_path / "snapshot")
+    with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
+        matches = graph.lookup("57700")["nodes"]
+        assert len(matches) == 1
+        assert matches[0]["name"] == "FHIP2A"
+        assert matches[0]["attributes"]["source_name_variants"] == [
+            "FAM160B1",
+            "FHIP2A",
+        ]
+        edges = graph.query([matches[0]["node_id"]])["edges"]
+        assert len(edges) == 4
+        assert {e["attributes"]["x_name"] for e in edges} == {"FHIP2A", "FAM160B1"}
