@@ -815,31 +815,18 @@ class OpenCodeAgent(Agent):
     @classmethod
     def validate_experiment_config(cls, config):
         try:
-            cls._validate_software_config(config.agent_config)
+            from alphadiana.harness.opencode import validate_config
+
+            validate_config(config.agent_config)
         except ValueError as error:
             return [str(error)]
         return []
 
     @staticmethod
     def _validate_software_config(config):
-        from alphadiana.harness.opencode.preparation import validate_prepared_runtime
+        from alphadiana.harness.opencode.configuration import validate_software_config
 
-        installation = OpenCodeInstallation.from_config(config)
-        if installation.version:
-            installation.require_pin()
-            runtime = str(config.get("runtime", "") or "").strip()
-            mode = str(config.get("controller_mode", "host") or "host").strip().lower()
-            if runtime not in {"", "swebench_container"}:
-                raise ValueError("Pinned OpenCode runtime must be empty or swebench_container")
-            if runtime != "swebench_container" and mode != "podman":
-                raise ValueError("opencode_version requires Podman or swebench_container execution")
-        if "prepared_runtime" in config:
-            if "controller_image" in config:
-                raise ValueError("Use prepared_runtime or controller_image, not both")
-            if config.get("runtime") or config.get("controller_mode", "host") != "podman":
-                raise ValueError("prepared_runtime requires the Podman controller")
-            installation.require_pin()
-            validate_prepared_runtime(config["prepared_runtime"], version=installation.version)
+        validate_software_config(config)
 
     def execution_identity(self):
         if not self._installation.version:
@@ -860,7 +847,9 @@ class OpenCodeAgent(Agent):
             raise ValueError("OpenCode runtime identity changed or is absent; use a new run_id")
 
     def setup(self, config: dict) -> None:
-        self._validate_software_config(config)
+        from alphadiana.harness.opencode import validate_config
+
+        validate_config(config)
         self._installation = OpenCodeInstallation.from_config(config)
         self._prepared_runtime = dict(config.get("prepared_runtime") or {})
         self._runtime = str(config.get("runtime", "") or "").strip()

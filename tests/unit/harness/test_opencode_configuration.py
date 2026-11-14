@@ -1,0 +1,220 @@
+"""Public and runtime OpenCode preflight share strict, no-execution settings."""
+
+import copy
+import json
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.harness.opencode import OPENCODE_CONFIG_API_VERSION, validate_config
+from alphadiana.harness.opencode.agent import OpenCodeAgent
+from alphadiana.harness.opencode.container_runtime import (
+    OpenCodeContainerRuntimeManager,
+)
+
+
+@pytest.mark.parametrize(
+    "invalid,match",
+    [
+        ({"unknown_option": 1}, "Unsupported.*fields"),
+        ({"image": "unused"}, "Unsupported.*fields"),
+        ({"runtime": "process"}, "runtime must"),
+        ({"runtime": "podman"}, "runtime must"),
+        ({"controller_mode": "other"}, "controller_mode"),
+        ({"temperature": float("nan")}, "temperature"),
+        ({"temperature": -1}, "temperature"),
+        ({"top_p": 1.1}, "top_p"),
+        ({"max_tokens": True}, "max_tokens"),
+        ({"max_tokens": 0}, "max_tokens"),
+        ({"timeout": 0.5}, "timeout"),
+        ({"timeout": None}, "timeout"),
+        ({"enable_thinking": "false"}, "enable_thinking"),
+        ({"streaming": "true"}, "streaming"),
+        ({"tool_call": 0}, "tool_call"),
+        ({"api_base": "file:///tmp/endpoint"}, "api_base"),
+        ({"api_base": "${UNRESOLVED}"}, "api_base"),
+        (
+            {"runtime": "swebench_container", "logprob_proxy_host": "fixture"},
+            "capture_logprobs",
+        ),
+        (
+            {
+                "runtime": "swebench_container",
+                "capture_logprobs": True,
+                "logprob_proxy_host": "first",
+                "logprob_proxy_advertise_host": "second",
+            },
+            "not both",
+        ),
+        ({"model": "custom/a", "model_name": "b"}, "same provider model"),
+        ({"model_name": "a", "api_model": "b"}, "same provider model"),
+        ({"agent_md_path": "file.md", "agent_md_content": "override"}, "not both"),
+        ({"agent": "../agent"}, "simple agent name"),
+        ({"log_level": "TYPO"}, "log_level"),
+        ({"controller_image": "ignored"}, "require.*controller"),
+        ({"controller_mode": "docker", "opencode_bin": "ignored"}, "fixed.*image"),
+        ({"skill_folder": "ignored"}, "require.*controller"),
+        ({"permission": {"bash": "deny"}}, "swebench_container"),
+        ({"runtime": "swebench_container", "persistent_memory": False}, "not consumed"),
+        ({"runtime": "swebench_container", "controller_mode": "host"}, "not consumed"),
+        ({"output_limit": 20}, "requires context_limit"),
+        ({"context_limit": 100}, "including defaults"),
+        ({"context_limit": 100, "output_limit": 100}, "output_limit"),
+        ({"context_limit": 100, "output_limit": 20, "input_limit": 101}, "input_limit"),
+        ({"top_logprobs": 1}, "capture_logprobs"),
+        ({"capture_logprobs": True, "top_logprobs": -1}, "top_logprobs"),
+        ({"fresh_session": True}, "persistent_memory"),
+        ({"memory_freeze": True, "persistent_memory": True}, "requires a controller"),
+        ({"compact_after_task": True, "persistent_memory": True}, "requires Docker"),
+        ({"strict_memory": True}, "memory_enabled"),
+        ({"memory_enabled": True}, "only controls.*strict_memory"),
+        ({"memory_scope": "cross_sample"}, "persistent_memory"),
+        ({"memory_scope": "unknown"}, "memory_scope"),
+        (
+            {"runtime": "swebench_container", "permission": {"bash": "yes"}},
+            "permission actions",
+        ),
+        (
+            {"runtime": "swebench_container", "input_limit": 20},
+            "requires context_limit",
+        ),
+    ],
+)
+def test_invalid_options_fail_before_setup_effects(monkeypatch, invalid, match):
+    import alphadiana.harness.opencode.agent as module
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid configuration reached a runtime effect")
+
+    monkeypatch.setattr(module, "PodmanCLI", unexpected)
+    monkeypatch.setattr(module, "resolve_runtime_skill_folder", unexpected)
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    with pytest.raises(ValueError, match=match):
+        validate_config(invalid)
+    with pytest.raises(ValueError, match=match):
+        OpenCodeAgent().setup(invalid)
+    errors = OpenCodeAgent.validate_experiment_config(
+        SimpleNamespace(agent_config=invalid)
+    )
+    assert len(errors) == 1
+
+
+def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("configuration validation launched work")
+
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    config = {
+        "model": "custom/organization/model",
+        "model_name": "organization/model",
+        "api_model": "organization/model",
+        "api_base": "http://localhost:1234/v1",
+        "controller_mode": "host",
+        "opencode_bin": "/not-installed/opencode",
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "max_tokens": 64,
+        "enable_thinking": False,
+        "streaming": None,
+        "context_limit": 4096,
+        "output_limit": 128,
+        "input_limit": 2048,
+    }
+    before = copy.deepcopy(config)
+    validate_config(config)
+    assert config == before
+    assert OPENCODE_CONFIG_API_VERSION == 1
+
+
+def test_actual_cli_configuration_consumer_preserves_declared_controls(monkeypatch):
+    from alphadiana.benchmarks.base import BenchmarkTask
+
+    settings = {
+        "controller_mode": "podman",
+        "model": "custom/fixture",
+        "api_base": "http://localhost:1234/v1",
+        "api_key": "fixture",
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "max_tokens": 64,
+        "enable_thinking": False,
+        "streaming": False,
+        "timeout": 15,
+        "context_limit": 4096,
+        "output_limit": 128,
+        "input_limit": 2048,
+        "tool_call": False,
+        "variant": "low",
+        "agent": "helper",
+        "agent_md_content": "Use bounded tools.",
+        "system_prompt": "Only answer 42.",
+    }
+    validate_config(settings)
+    agent = OpenCodeAgent()
+    agent.setup(settings)
+    observed = {}
+
+    def execute(command, workdir, env):
+        observed["config"] = json.loads(
+            (Path(env["XDG_CONFIG_HOME"]) / "opencode/opencode.json").read_text()
+        )
+        observed["command"] = command
+        observed["agent"] = (
+            Path(env["XDG_CONFIG_HOME"]) / "opencode/agent/helper.md"
+        ).read_text()
+        return (
+            json.dumps({"type": "text", "part": {"type": "text", "text": "42"}}),
+            "",
+            0,
+        )
+
+    monkeypatch.setattr(agent, "_run_in_podman", execute)
+    try:
+        assert agent.solve(BenchmarkTask("fixture", "question", "42")).answer == "42"
+    finally:
+        agent.teardown()
+    options = observed["config"]["provider"]["custom"]["options"]
+    assert options == {
+        "baseURL": settings["api_base"],
+        "apiKey": "fixture",
+        "timeout": 15000,
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "max_tokens": 64,
+        "streaming": False,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    assert observed["config"]["provider"]["custom"]["models"]["fixture"] == {
+        "name": "fixture",
+        "tool_call": False,
+        "limit": {"context": 4096, "output": 128, "input": 2048},
+    }
+    assert observed["agent"] == settings["agent_md_content"]
+    assert observed["command"][observed["command"].index("--variant") + 1] == "low"
+    assert settings["system_prompt"] in observed["command"][-1]
+
+
+def test_direct_task_container_owner_rejects_ignored_options():
+    with pytest.raises(ValueError, match="Unsupported.*fields"):
+        OpenCodeContainerRuntimeManager({"logprob_capture": False})
+    with pytest.raises(ValueError, match="not consumed"):
+        OpenCodeContainerRuntimeManager({"agent_md_content": "ignored"})
+
+
+def test_preparation_rejects_unknown_before_cache_or_runtime_effects(
+    tmp_path, monkeypatch
+):
+    from alphadiana.harness.opencode.preparation import prepare_opencode
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid preparation reached a subprocess")
+
+    monkeypatch.setattr(subprocess, "Popen", unexpected)
+    cache = tmp_path / "not-created"
+    with pytest.raises(ValueError, match="Unsupported.*fields"):
+        prepare_opencode(
+            {"opencode_version": "1.3.2", "ignored_typo": True}, cache_dir=cache
+        )
+    assert not cache.exists()
