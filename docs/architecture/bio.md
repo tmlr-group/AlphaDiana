@@ -1,10 +1,14 @@
 # Bio evaluation: first delivery of issue #135
 
+Curated KG import/query contracts are described in
+[Bio knowledge graphs](../bio-knowledge-graphs.md).
+
 Diana composes PerturbHD through its existing Benchmark, Agent, Scorer, Runner
 and ResultStore. It supports saved/direct methods and tool-assisted Pi answers
 under the same candidate-score and continuous Recall contracts. Scientific
-tools run in Apollo, outside Pi. Real VC execution, KG fusion and additional
-models retain their separate acceptance work. The governing RFC stays open.
+tools run in Apollo, outside Pi. Diana owns KG curation/query contracts and
+Apollo exposes task-bound KG tools. Real VC execution, KG fusion and additional
+models retain their separate acceptance work.
 
 ## Run the constructed example
 
