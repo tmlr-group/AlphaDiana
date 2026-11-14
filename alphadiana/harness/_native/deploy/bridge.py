@@ -196,10 +196,24 @@ def validate_pi_final_response_retries(config, harness="pi"):
     return retries
 
 
+def validate_pi_progress_logging(config, harness="pi"):
+    enabled = config.get("progress_logging", False)
+    if type(enabled) is not bool:
+        raise ValueError("progress_logging must be a boolean")
+    if "progress_logging" in config and harness != "pi":
+        raise ValueError("progress_logging is supported only for Pi")
+    if enabled and config.get("runtime", "podman") != "podman":
+        raise ValueError(
+            "Live progress_logging requires the protected Podman log spool"
+        )
+    return enabled
+
+
 def pi_run(request):
     global PHASE
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
+    progress_logging = validate_pi_progress_logging(config)
     runtime_settings = config.get("runtime_settings")
     if runtime_settings is not None:
         validate_pi_runtime_settings(runtime_settings, config)
@@ -439,16 +453,29 @@ export default function(pi) {{
     budget = None
     delivery = None
     try:
-        process = subprocess.run(
-            command,
-            input=request["problem"],
-            env=environment,
-            text=True,
-            capture_output=True,
-            cwd=request.get("work_dir"),
-            check=True,
-            timeout=timeout,
-        )
+        if progress_logging:
+            if __package__:
+                from .pi_progress import run_pi_with_progress
+            else:
+                from pi_progress import run_pi_with_progress
+            process = run_pi_with_progress(
+                command,
+                input=request["problem"],
+                env=environment,
+                cwd=request.get("work_dir"),
+                timeout=timeout,
+            )
+        else:
+            process = subprocess.run(
+                command,
+                input=request["problem"],
+                env=environment,
+                text=True,
+                capture_output=True,
+                cwd=request.get("work_dir"),
+                check=True,
+                timeout=timeout,
+            )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
         if delivery_file.exists():
@@ -668,7 +695,10 @@ def deepseek_patches(config, *, tools_guard_path=None):
     patches = []
     provider = {}
     if "request_retries" in config:
-        provider["retryPolicy"] = {"mode": "normal", "maxRetries": config["request_retries"]}
+        provider["retryPolicy"] = {
+            "mode": "normal",
+            "maxRetries": config["request_retries"],
+        }
     if "stream_idle_timeout" in config:
         provider["streamIdleTimeoutMs"] = config["stream_idle_timeout"] * 1000
     if provider:
