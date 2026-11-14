@@ -78,7 +78,7 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
         "enable_thinking": False,
         "streaming": True,
         "tool_call": False,
-        "agent_md_content": '---\nmode: primary\nsteps: 1\npermission:\n  "*": deny\n---\nReturn the answer.',
+        "agent_md_content": '---\nmode: primary\ndescription: Native contract candidate\nhidden: false\ndisable: false\ncolor: accent\nsteps: 1\npermission:\n  "*": deny\n---\nCandidate identity: native-contract-marker. Return the answer.',
         "system_prompt": "Only return the number.",
     }
     if markdown_source == "path":
@@ -120,6 +120,7 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
     assert body["top_p"] == 0.9
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
     assert body["stream"] is True
+    assert "native-contract-marker" in json.dumps(body["messages"])
     assert not body.get("tools")
     environment = observed[-1]["env"]
     assert "OPENCODE_CONFIG" not in environment

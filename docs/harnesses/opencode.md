@@ -227,6 +227,14 @@ provider boundary; the provider does not guess aliases.
   Put inference controls in the top-level configuration. Setup reads and freezes
   path-backed markdown, rejecting conflicting fields before target execution;
   pure configuration preflight validates inline markdown without reading paths.
+  The prompt belongs in the Markdown body; frontmatter `prompt` is overwritten
+  by the native loader and is rejected. Frontmatter `name` is also rejected:
+  Diana selects the filename-derived or explicit top-level agent name.
+  The selected agent must remain enabled with mode `primary` or `all`; native
+  `run` otherwise falls back to its default agent. Display fields, tool booleans,
+  and permission actions must match the pinned native schema. Use either legacy
+  `tools` or `permission`, and either `steps` or `maxSteps`, avoiding native
+  precedence that would silently replace a declared setting.
 - Token/timeout limits are positive integers; sampling values are finite, booleans
   are actual booleans, and nullable sampling controls retain their documented
   omission behavior. `output_limit` requires `context_limit` and must be smaller,

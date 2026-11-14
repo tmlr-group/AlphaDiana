@@ -306,8 +306,6 @@ def validate_agent_markdown(content: str) -> None:
     if not isinstance(metadata, dict) or any(not isinstance(k, str) for k in metadata):
         raise ValueError("OpenCode agent frontmatter must be a string-keyed mapping")
     allowed = {
-        "name",
-        "prompt",
         "description",
         "mode",
         "hidden",
@@ -329,6 +327,61 @@ def validate_agent_markdown(content: str) -> None:
             raise ValueError(f"OpenCode agent {key} must be a positive integer")
     if "steps" in metadata and "maxSteps" in metadata:
         raise ValueError("Use agent steps or maxSteps, not both")
+    if "description" in metadata and not isinstance(metadata["description"], str):
+        raise ValueError("OpenCode agent description must be text")
+    for key in ("hidden", "disable"):
+        if key in metadata and type(metadata[key]) is not bool:
+            raise ValueError(f"OpenCode agent {key} must be a boolean")
+    if metadata.get("disable"):
+        raise ValueError("OpenCode selected agent cannot be disabled")
+    if "mode" in metadata and (
+        not isinstance(metadata["mode"], str)
+        or metadata["mode"] not in {"primary", "all"}
+    ):
+        raise ValueError("OpenCode selected agent mode must be primary or all")
+    if "color" in metadata:
+        color = metadata["color"]
+        if not isinstance(color, str) or (
+            not re.fullmatch(r"#[0-9a-fA-F]{6}", color)
+            and color
+            not in {
+                "primary",
+                "secondary",
+                "accent",
+                "success",
+                "warning",
+                "error",
+                "info",
+            }
+        ):
+            raise ValueError("OpenCode agent color must be a native hex or theme color")
+    if "tools" in metadata:
+        tools = metadata["tools"]
+        if not isinstance(tools, dict) or any(
+            not isinstance(key, str) or type(value) is not bool
+            for key, value in tools.items()
+        ):
+            raise ValueError("OpenCode agent tools must map tool names to booleans")
+        if "permission" in metadata:
+            raise ValueError("Use agent tools or permission, not both")
+    if "permission" in metadata:
+        permissions = metadata["permission"]
+        if isinstance(permissions, str):
+            permissions = {"*": permissions}
+        _validate_permission({"permission": permissions})
+        for key in {
+            "todowrite",
+            "todoread",
+            "question",
+            "webfetch",
+            "websearch",
+            "codesearch",
+            "doom_loop",
+        }:
+            if isinstance(permissions.get(key), dict):
+                raise ValueError(
+                    f"OpenCode agent permission {key} requires a scalar action"
+                )
 
 
 def _validate_limits(config, runtime):

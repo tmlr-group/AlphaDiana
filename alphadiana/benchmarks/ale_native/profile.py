@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from alphacore.identity import component_identity as core_identity
-from alphadiana.harness import native_program
+import alphadiana.harness.native_program as native_program
 from alphadiana.harness.native_program import cleanup_native_processes
 
 from .official import verify_official
