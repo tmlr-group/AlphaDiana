@@ -561,6 +561,8 @@ def deepseek_run(request):
     ):
         if field in config:
             options[target] = config[field]
+    if config.get("enable_thinking") is False and "reasoning" not in config:
+        options["reasoning_effort"] = "off"
     if config.get("training", {}).get("enabled", True) and "training" in config:
         # The checkpoint contract freezes enable_thinking=False. The SDK's
         # default is high reasoning, which would otherwise change that policy.

@@ -2034,6 +2034,10 @@ class OpenCodeAgent(Agent):
             answer = None
         elif _is_swe_bench_task(task):
             answer = _extract_patch_from_text(full_content)
+        elif re.search(r"(?m)^\s*(?:`{3,}|~{3,})", full_content):
+            # A program/text block is a task answer, not a competition-math
+            # final line. Its evaluator owns source extraction and validation.
+            answer = full_content.strip()
         else:
             answer = extract_answer_candidate(full_content, source=answer_source)
 
