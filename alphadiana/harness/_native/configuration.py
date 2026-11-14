@@ -32,6 +32,7 @@ FIELDS = frozenset(
         "thinking_budget",
         "thinking_level_map",
         "presence_penalty",
+        "sampling_params",
         "bash_timeout",
         "max_turns",
         "reasoning",
@@ -102,6 +103,27 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
             target.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
     if tree_digest(destination) != config["candidate_digest"]:
         raise ValueError("Candidate content identity differs")
+
+
+def _validate_sampling_params(value: object) -> None:
+    ranges = {"temperature": (0, 2), "top_p": (0, 1)}
+    if not isinstance(value, dict) or not value or set(value) - (set(ranges) | {"top_k"}):
+        raise ValueError(
+            "sampling_params must set temperature, top_p, or top_k and no other fields"
+        )
+    for name, bounds in ranges.items():
+        if name not in value:
+            continue
+        item = value[name]
+        if (
+            isinstance(item, bool)
+            or not isinstance(item, (int, float))
+            or not math.isfinite(item)
+            or not bounds[0] <= item <= bounds[1]
+        ):
+            raise ValueError(f"sampling_params.{name} is outside its supported range")
+    if "top_k" in value and (type(value["top_k"]) is not int or not 1 <= value["top_k"] <= 1000):
+        raise ValueError("sampling_params.top_k must be an integer from 1 to 1000")
 
 
 def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
@@ -231,6 +253,7 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     for field in (
         "context_window",
         "presence_penalty",
+        "sampling_params",
         "bash_timeout",
         "model_compat",
         "thinking_budget",
@@ -253,6 +276,8 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             raise ValueError(
                 "presence_penalty must be a finite number between -2 and 2"
             )
+    if "sampling_params" in config:
+        _validate_sampling_params(config["sampling_params"])
     if "bash_timeout" in config:
         budget = config["bash_timeout"]
         if (
@@ -285,9 +310,9 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
 
         validate_training_config(config["training"])
         if (
-            "presence_penalty" in config
-            and config["training"] is not None
+            config["training"] is not None
             and config["training"].get("enabled", True)
+            and ({"presence_penalty", "sampling_params"} & set(config))
         ):
             raise ValueError(
                 "presence_penalty cannot be combined with enabled training; "
