@@ -427,7 +427,9 @@ endpoint disabled thinking. The optional DeepSeek-only boolean
 `chat_template_kwargs: {enable_thinking: <boolean>}` through the pinned SDK's
 public `deepseekLlmApiExtensions` registry. No arbitrary request-extension map is
 accepted. Conflicting explicit `reasoning` and `enable_thinking` settings fail
-before runtime effects. Pi rejects this field. Omission preserves the previous
+before runtime effects. If `enable_thinking: false` is explicit and `reasoning`
+is omitted, the SDK reasoning policy defaults to `off` so both wire fields agree.
+Pi rejects this field. Omission preserves the previous
 endpoint behavior; declare both `reasoning: off` and `enable_thinking: false`
 for the Qwen no-thinking profile.
 

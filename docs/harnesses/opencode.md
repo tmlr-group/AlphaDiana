@@ -319,3 +319,8 @@ mark observed totals partial. These counters cover reported native steps, not
 unreported work before interrupted requests. They measure token usage, not a
 monetary cost estimate. The pinned native consumer's accounting is documented in
 [OpenCode 1.3.2 Session.getUsage](https://github.com/anomalyco/opencode/blob/v1.3.2/packages/opencode/src/session/index.ts).
+
+Fenced assistant output is preserved in full as the task answer, including
+multiline programs and indentation. The evaluator owns source extraction;
+OpenCode does not reduce a fenced program to its closing fence or last integer.
+Non-fenced arithmetic output retains the existing answer extraction behavior.
