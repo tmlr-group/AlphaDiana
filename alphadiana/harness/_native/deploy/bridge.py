@@ -96,8 +96,13 @@ def pi_run(request):
         "maxTokens": config.get("max_tokens", 4096),
         "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
     }
+    sampling = {}
     if "presence_penalty" in config:
-        model["samplingParams"] = {"presence_penalty": config["presence_penalty"]}
+        sampling["presence_penalty"] = config["presence_penalty"]
+    if "sampling_params" in config:
+        sampling.update(config["sampling_params"])
+    if sampling:
+        model["samplingParams"] = sampling
     if "model_compat" in config:
         model["compat"] = config["model_compat"]
     if "thinking_level_map" in config:
