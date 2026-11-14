@@ -515,6 +515,23 @@ def deepseek_patches(config):
     return patches
 
 
+def deepseek_thinking_patch(config):
+    """Own exactly one typed field through the SDK's public extension registry."""
+    plugin = Path(os.environ["HOME"]) / "diana-thinking-v1.ts"
+    plugin.write_text(
+        "export const name = 'diana-thinking-v1';\n"
+        "export const inject = ['deepseekLlmApiExtensions'];\n"
+        "export function apply(ctx) {\n"
+        "  ctx.deepseekLlmApiExtensions.register('chat_template_kwargs', {\n"
+        "    prepare() { return { value: { enable_thinking: "
+        + json.dumps(config["enable_thinking"])
+        + " } }; }\n"
+        "  });\n"
+        "}\n"
+    )
+    return {"insert": [{"id": "diana-thinking-v1", "name": str(plugin)}]}
+
+
 def deepseek_run(request):
     global PHASE
     from deepseek_harness import DeepSeekHarness
@@ -544,11 +561,15 @@ def deepseek_run(request):
     ):
         if field in config:
             options[target] = config[field]
+    if config.get("enable_thinking") is False and "reasoning" not in config:
+        options["reasoning_effort"] = "off"
     if config.get("training", {}).get("enabled", True) and "training" in config:
         # The checkpoint contract freezes enable_thinking=False. The SDK's
         # default is high reasoning, which would otherwise change that policy.
         options["reasoning_effort"] = "off"
     patches = deepseek_patches(config)
+    if "enable_thinking" in config:
+        patches.append(deepseek_thinking_patch(config))
     if patches:
         # JSON is valid YAML. The runtime compiles the local TS plugin; no package
         # installation or candidate-controlled startup command is involved.
