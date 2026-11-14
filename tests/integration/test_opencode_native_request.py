@@ -43,6 +43,14 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
                     "model": body["model"],
                     "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
                 }
+                if finish:
+                    event["usage"] = {
+                        "prompt_tokens": 9,
+                        "completion_tokens": 2,
+                        "total_tokens": 11,
+                        "prompt_tokens_details": {"cached_tokens": 3},
+                        "completion_tokens_details": {"reasoning_tokens": 1},
+                    }
                 self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
@@ -95,6 +103,10 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
             BenchmarkTask("request-contract", "Compute 11 + 12.", "23")
         )
         assert response.answer == "23"
+        assert response.token_usage["prompt_tokens"] == 9
+        assert response.token_usage["completion_tokens"] == 2
+        assert response.token_usage["cache_read_tokens"] == 3
+        assert response.token_usage["reasoning_tokens"] == 1
         inventory = json.loads(
             response.workspace_file_contents["memory/opencode_db_files.json"]
         )

@@ -288,3 +288,65 @@ def test_actual_sdk_request_failure_limits_are_enforced(tmp_path, failure, retri
         == expected
         for event in events
     )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"enable_thinking": "false"},
+        {"enable_thinking": 0},
+        {"enable_thinking": False, "reasoning": "high"},
+        {"enable_thinking": True, "reasoning": "off"},
+    ],
+)
+def test_thinking_switch_rejects_ambiguous_or_conflicting_controls(settings):
+    with pytest.raises(ValueError, match="enable_thinking"):
+        configuration.validate_config({**CONFIG, **settings}, harness="deepseek_harness")
+
+
+def test_pi_rejects_deepseek_chat_template_extension():
+    with pytest.raises(ValueError, match="only by DeepSeek"):
+        configuration.validate_config({**CONFIG, "enable_thinking": False}, harness="pi")
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin" or not os.environ.get("ALPHADIANA_DSH_PYTHON"),
+    reason="Requires the pinned actual SDK interpreter on this Mac",
+)
+@pytest.mark.parametrize("thinking", [False, True])
+def test_actual_sdk_consumes_only_the_typed_chat_template_field(tmp_path, thinking):
+    root = tmp_path / "processes"
+    root.mkdir(mode=0o700)
+    with model_server() as (endpoint, requests):
+        agent = DeepSeekHarnessAgent()
+        agent.setup(
+            {
+                "runtime": "process",
+                "dsh_python": os.environ["ALPHADIANA_DSH_PYTHON"],
+                "process_root": str(root),
+                "shell_mode": "subprocess",
+                "model": "fixture-v1",
+                "api_base": endpoint.replace("host.containers.internal", "127.0.0.1"),
+                "enable_thinking": thinking,
+                "reasoning": "high" if thinking else "off",
+                "request_retries": 0,
+                "max_tokens": 256,
+                "max_turns": 3,
+                "timeout": 30,
+            }
+        )
+        try:
+            response = agent.solve(
+                BenchmarkTask("thinking", "Read marker with shell.", "0")
+            )
+        finally:
+            agent.teardown()
+    assert response.answer.strip() == "0"
+    assert response.metadata["enable_thinking"] is thinking
+    assert response.metadata["thinking_extension"] == "chat-template-kwargs-v1"
+    assert requests
+    for body in requests:
+        assert body["chat_template_kwargs"] == {"enable_thinking": thinking}
+        assert body["thinking"] == {"type": "enabled" if thinking else "disabled"}
+        assert body["max_tokens"] == 256
+    assert not list(root.rglob("macos-*.json"))
