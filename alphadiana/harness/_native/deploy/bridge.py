@@ -20,6 +20,95 @@ from types import SimpleNamespace
 PHASE = "initialization"
 
 
+def validate_pi_runtime_settings(value, config):
+    """One strict authority for the host validator and container request policy."""
+    if not isinstance(value, dict) or set(value) != {
+        "context_window",
+        "output_budget",
+        "sampling",
+        "reasoning",
+        "compaction",
+        "transient_retries",
+    }:
+        raise ValueError("Invalid Pi runtime_settings fields")
+    window = value["context_window"]
+    if "sampling_params" in config:
+        raise ValueError("runtime_settings and sampling_params are conflicting sampling authorities")
+    if type(window) is not int or window <= 0 or window != config.get("context_window"):
+        raise ValueError("runtime_settings context window must match the model")
+    if (
+        value["output_budget"] != "remaining_context"
+        or config.get("max_tokens") is not None
+    ):
+        raise ValueError("remaining_context runtime forbids a fixed max_tokens")
+    if value["reasoning"] != config.get("reasoning") or value["reasoning"] not in {
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+    }:
+        raise ValueError("runtime_settings reasoning must match the model")
+    training = config.get("training")
+    if (
+        "thinking_budget" in config
+        or (config.get("model_compat") or {}).get("thinkingTokenBudgetField")
+        is not None
+        or training is not None
+        and (not isinstance(training, dict) or training.get("enabled", True))
+    ):
+        raise ValueError(
+            "Dynamic context runtime forbids fixed thinking budgets and training capture"
+        )
+    sampling = value["sampling"]
+    if not isinstance(sampling, dict) or set(sampling) != {
+        "temperature",
+        "top_p",
+        "seed",
+    }:
+        raise ValueError("runtime sampling requires temperature, top_p and seed")
+    if (
+        type(sampling["temperature"]) not in (int, float)
+        or not 0 <= sampling["temperature"] <= 2
+    ):
+        raise ValueError("Invalid runtime temperature")
+    if type(sampling["top_p"]) not in (int, float) or not 0 < sampling["top_p"] <= 1:
+        raise ValueError("Invalid runtime top_p")
+    if type(sampling["seed"]) is not int or not 0 <= sampling["seed"] <= 2**53 - 1:
+        raise ValueError("Invalid runtime seed")
+    compact = value["compaction"]
+    if not isinstance(compact, dict) or set(compact) != {
+        "enabled",
+        "reserve_tokens",
+        "keep_recent_tokens",
+    }:
+        raise ValueError("Invalid runtime compaction settings")
+    if type(compact["enabled"]) is not bool or any(
+        type(compact[key]) is not int or compact[key] <= 0
+        for key in ("reserve_tokens", "keep_recent_tokens")
+    ):
+        raise ValueError("Invalid compaction token values")
+    if compact["reserve_tokens"] + compact["keep_recent_tokens"] >= window:
+        raise ValueError("Compaction must leave room for retained context")
+    if (
+        type(value["transient_retries"]) is not int
+        or not 0 <= value["transient_retries"] <= 10
+    ):
+        raise ValueError("transient_retries must be an integer from0 to10")
+    return value
+
+
+def _pi_sdk_root(executable):
+    for parent in Path(executable).resolve().parents:
+        manifest = parent / "package.json"
+        if manifest.is_file():
+            info = json.loads(manifest.read_text())
+            if info.get("name") == "@earendil-works/pi-coding-agent":
+                if info.get("version") != "0.85.1":
+                    raise ValueError("runtime_settings requires pinned Pi0.85.1")
+                return parent
+    raise ValueError("Cannot locate pinned Pi SDK from pi_bin")
+
+
 def pi_compaction_settings(context_window):
     # Pi also uses 80% of this reserve as the summary output budget. Scaling it
     # with the solver's max_tokens produces oversized summaries; keep its default.
@@ -75,15 +164,45 @@ def _check_pi_thinking_budget_runtime(executable, timeout):
             f"Unsupported Pi version {version[:100]!r} at {executable}; {requirement}",
             version=(
                 version
-                if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version)
+                if re.fullmatch(
+                    r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version
+                )
                 else None
             ),
         )
 
 
+def validate_pi_final_response_retries(config, harness="pi"):
+    """Opt-in delivery recovery must stay within the ordinary turn budget."""
+    retries = config.get("final_response_retries", 0)
+    if type(retries) is not int or not 0 <= retries <= 2:
+        raise ValueError("final_response_retries must be an integer between 0 and 2")
+    if retries:
+        if (
+            harness != "pi"
+            or type(config.get("max_turns")) is not int
+            or config["max_turns"] < 1
+        ):
+            raise ValueError(
+                "final_response_retries requires Pi with explicit max_turns"
+            )
+        training = config.get("training")
+        if training is not None and (
+            not isinstance(training, dict) or training.get("enabled", True)
+        ):
+            raise ValueError(
+                "final_response_retries is not supported with native training capture"
+            )
+    return retries
+
+
 def pi_run(request):
     global PHASE
     config = request["config"]
+    final_response_retries = validate_pi_final_response_retries(config)
+    runtime_settings = config.get("runtime_settings")
+    if runtime_settings is not None:
+        validate_pi_runtime_settings(runtime_settings, config)
     timeout = config.get("timeout", 120)
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
     home.mkdir(parents=True, exist_ok=True)
@@ -93,7 +212,9 @@ def pi_run(request):
         "reasoning": bool(config.get("reasoning")),
         "input": ["text"],
         "contextWindow": config.get("context_window", 128000),
-        "maxTokens": config.get("max_tokens", 4096),
+        "maxTokens": config["context_window"]
+        if runtime_settings
+        else config.get("max_tokens", 4096),
         "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
     }
     sampling = {}
@@ -117,7 +238,20 @@ def pi_run(request):
     settings.setdefault(
         "httpIdleTimeoutMs", 0 if timeout is None else max(1, int(timeout * 1000))
     )
-    if "context_window" in config:
+    if runtime_settings:
+        compact = runtime_settings["compaction"]
+        settings["compaction"] = {
+            "enabled": compact["enabled"],
+            "reserveTokens": compact["reserve_tokens"],
+            "keepRecentTokens": compact["keep_recent_tokens"],
+        }
+        settings["retry"] = {
+            "enabled": True,
+            "maxRetries": runtime_settings["transient_retries"],
+            "baseDelayMs": 1000,
+            "provider": {"maxRetries": 0},
+        }
+    elif "context_window" in config:
         settings.setdefault(
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
@@ -207,15 +341,28 @@ def pi_run(request):
         client = request["tool_session"]
         command += ["--extension", client["extension_path"]]
         environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
+    runtime_extension = None
+    if runtime_settings:
+        runtime_extension = home / "runtime-settings.mjs"
+        module = Path(__file__).with_name("pi_runtime.mjs").resolve().as_uri()
+        sdk = str(_pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi")))
+        runtime_extension.write_text(
+            f"import policy from {json.dumps(module)};\n"
+            f"export default async function(pi) {{ await policy(pi, "
+            f"{json.dumps(runtime_settings)}, {json.dumps(sdk)}); }}\n"
+        )
     if "candidate_entry" in config:
         command += [
             "--extension",
             config.get("candidate_path", "/candidate/" + config["candidate_entry"]),
         ]
+    if runtime_extension is not None:
+        command += ["--extension", str(runtime_extension)]
     # Each solve gets its own marker so concurrent or repeated calls cannot
     # mistake an earlier turn-limit termination for the current one.
     run_id = uuid.uuid4().hex
     budget_file = home / f"turn-budget-{run_id}.json"
+    delivery_file = home / f"final-response-{run_id}.json"
     extension = None
     if "max_turns" in config:
         extension = home / f"turn-budget-{run_id}.mjs"
@@ -236,6 +383,7 @@ export default function(pi) {{
   const maxTurns = {config["max_turns"]};
   const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
   let turns = 0;
+  let deliveryRetries = 0;
   if ({json.dumps(remind)}) {{
     pi.on('context', (event) => {{
       const remaining = Math.max(0, maxTurns - turns);
@@ -255,6 +403,26 @@ export default function(pi) {{
   }}
   pi.on('turn_end', (event, ctx) => {{
     turns += 1;
+    const message = event.message;
+    const content = message?.content ?? [];
+    const hasText = content.some(block => block.type === 'text' && block.text?.trim());
+    const hasTools = content.some(block => block.type === 'toolCall');
+    if (message?.role === 'assistant' && message.stopReason === 'stop' &&
+        !hasText && !hasTools && turns < maxTurns &&
+        deliveryRetries < {final_response_retries}) {{
+      deliveryRetries += 1;
+      writeFileSync({json.dumps(str(delivery_file))}, JSON.stringify({{retries: deliveryRetries}}));
+      // Pi omits reasoning-only assistant messages from OpenAI requests. Carry
+      // these public working notes as context, never as a submitted answer.
+      const notes = content.filter(block => block.type === 'thinking')
+        .map(block => block.thinking ?? '').join(' ');
+      pi.sendUserMessage('Your previous turn ended without a final visible answer. ' +
+        'Deliver the final answer in the format required by the task now, ' +
+        'not more analysis or plans. ' +
+        'Reasoning text and files alone are not final delivery. ' +
+        'Continue from these previous public working notes rather than restarting: ' +
+        JSON.stringify(notes), {{deliverAs: 'followUp'}});
+    }}
     if (turns >= maxTurns && event.message?.stopReason === 'toolUse') {{
       writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{
         max_turns: maxTurns, completed_turns: turns, termination_reason: 'max_turns'
@@ -269,6 +437,7 @@ export default function(pi) {{
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
     budget = None
+    delivery = None
     try:
         process = subprocess.run(
             command,
@@ -282,10 +451,20 @@ export default function(pi) {{
         )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
+        if delivery_file.exists():
+            delivery = json.loads(delivery_file.read_text())
     finally:
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
+        delivery_file.unlink(missing_ok=True)
+        if runtime_extension is not None:
+            runtime_extension.unlink(missing_ok=True)
+    if "DIANA_RUNTIME_FAILURE " in process.stderr:
+        PHASE = "execution"
+        raise RuntimeError(
+            "Pi runtime request policy failed; no partial answer accepted"
+        )
     if any(
         marker in process.stderr.lower()
         for marker in (
@@ -310,7 +489,9 @@ export default function(pi) {{
     completed_assistants = [
         message for message in assistants if message.get("stopReason") != "aborted"
     ]
-    final = completed_assistants[-1] if budget and completed_assistants else assistants[-1]
+    final = (
+        completed_assistants[-1] if budget and completed_assistants else assistants[-1]
+    )
     if final.get("stopReason") in {"error", "aborted"} and budget is None:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
@@ -342,7 +523,19 @@ export default function(pi) {{
         ),
         "response_json": {
             "native_events": events,
+            **(
+                {
+                    "runtime_budgets": [
+                        json.loads(line.removeprefix("DIANA_RUNTIME_BUDGET "))
+                        for line in process.stderr.splitlines()
+                        if line.startswith("DIANA_RUNTIME_BUDGET ")
+                    ]
+                }
+                if runtime_settings
+                else {}
+            ),
             **({"turn_budget": budget} if budget else {}),
+            **({"final_response_delivery": delivery} if delivery else {}),
         },
         "reasoning_trajectory": [
             {
