@@ -339,7 +339,7 @@ def test_interleaved_sandboxes_retain_their_own_observed_version():
     )
 
     runtime = OpenCodeContainerRuntimeManager(
-        {"api_base": "http://fixture/v1", "logprob_capture": False}
+        {"api_base": "http://fixture/v1", "capture_logprobs": False}
     )
     barrier = threading.Barrier(2)
 
@@ -387,7 +387,7 @@ def test_null_runtime_uses_immutable_controller_identity(runtime_selector):
                 _podman_runtime=runtime,
                 model="custom/fixture",
                 api_base="http://fixture/v1",
-                logprob_capture=False,
+                capture_logprobs=False,
             )
         )
         assert agent.execution_identity()["image"] == BASE
@@ -491,7 +491,7 @@ def test_cross_sample_reset_rejects_a_retargeted_controller_tag(tmp_path):
         _podman_runtime=runtime,
         model="custom/fixture",
         api_base="http://fixture/v1",
-        logprob_capture=False,
+        capture_logprobs=False,
         memory_scope="cross_sample",
         persistent_memory=True,
     )
