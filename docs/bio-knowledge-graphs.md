@@ -76,6 +76,12 @@ JSON `null`; required identities reject missing/nonfinite values. Hetionet
 backward endpoints are normalized with `source_direction` retained. Unknown
 direction/sign stays unknown; PPI is not converted into signed causal evidence.
 
+When a publisher uses multiple names for the same stable namespace/type/ID,
+curation retains the first primary name and records `source_name_variants` in
+node attributes; original row names remain on their edges. Lookup matches IDs
+and the primary name. This records publisher naming variation without guessing
+equivalence between different IDs.
+
 Traversal explores both endpoints, bounded to two hops, 50 starting nodes,
 50 relation filters and 100 returned edges. Empty starting nodes return empty
 evidence with provenance. Results expose snapshot/input hashes, citations,

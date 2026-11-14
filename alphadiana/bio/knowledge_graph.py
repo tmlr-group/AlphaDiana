@@ -146,6 +146,8 @@ class KnowledgeGraphSnapshot:
     def __init__(
         self, manifest: BoundFile, *, base: Path, max_database_bytes: int = 8 * 1024**3
     ):
+        if type(max_database_bytes) is not int or max_database_bytes < 1:
+            raise ValueError("KG database byte budget must be a positive integer")
         payload = manifest.read(base)
         self.manifest_digest = "sha256:" + hashlib.sha256(payload).hexdigest()
         self.manifest = KGSnapshotManifest.model_validate_json(payload)
