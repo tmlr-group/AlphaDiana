@@ -87,7 +87,7 @@ not a claim that all imported provider code was hashed.
 
 Both the supported Linux `runtime=process` profile and rootless Podman use the
 same service and task endpoint. Process ownership remains Linux-only; this
-change does not relax the macOS capability gate. In Podman, the endpoint is
+change does not bypass the macOS native ownership capability probe. In Podman, the endpoint is
 reached through `host.containers.internal` over the existing native network.
 Each solve gets an ephemeral bearer credential. Default Pi tools and inherited
 extensions are disabled; only the task's selected functions are active.

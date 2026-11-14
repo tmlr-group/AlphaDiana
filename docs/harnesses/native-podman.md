@@ -190,7 +190,7 @@ No host credentials/configuration are discovered by the solvers.
 
 ## Explicit host process execution
 
-For trusted tasks on Linux, install `alphadiana[native-process]`, select
+For trusted tasks on Linux or a qualified native macOS host, install `alphadiana[native-process]`, select
 `runtime: process`, and use an installed executable.
 Pi uses `pi_bin`; DeepSeek uses `dsh_python`, the Python interpreter containing
 its SDK. Use absolute executable paths and an existing, owned `process_root`
@@ -227,12 +227,38 @@ so another solve in the same execution stays running. Other executions are left
 running. Markers do not constrain hostile code running with the user's privileges:
 this runtime is not a protected-gold or holdout filesystem boundary.
 
-macOS rejects `runtime: process` before launching a solver. Portable PID creation
-identities work, but protected system executables such as `/bin/sleep` expose no
-environment through the operating system. After they detach and their leader
-exits, the execution marker cannot safely identify them. Use a separately tested
-Linux container runtime; polling descendants is not a reliable replacement for
-this ownership guarantee.
+On macOS, setup probes the available Seatbelt ownership APIs and a protected
+`/bin/sleep` child before any target/model work. Each invocation receives a unique
+kernel container label before its target starts. The label is inherited across
+fork, exec and detached sessions, including protected system executables with
+unreadable environments. The allow-default profile establishes **ownership only**;
+it does not protect evaluator files or restrict the target's ordinary host access.
+Do not treat `host_process_workspace` as a protected-data sandbox.
+
+A durable private invocation lease is published before spawning the wrapper.
+Launch and cleanup synchronize on that lease: a cancelled late wrapper cannot
+start target code after cleanup. Normal completion settles only that invocation;
+`cleanup_execution` settles all recorded invocations after an evaluator is killed,
+even if both the target leader and its intermediate parents already exited.
+Cleanup checks same-user PID creation identities and exact kernel labels, freezes
+owned processes before terminating them, and verifies no live labelled processes
+remain. Unknown new ownership or failed cleanup raises and retains the lease for
+reconciliation. Unreadable **pre-existing** application identities are recorded
+before launch and excluded only while their PID and creation time still match.
+
+The macOS path uses private Seatbelt APIs also declared by Apple WebKit. Missing
+APIs, failed inheritance, or a nested/restricted sandbox refuse native target
+execution; they never silently fall back to process-tree polling. OS upgrades need
+renewed native qualification. Developer-tool shims such as `/usr/bin/python3` or
+`/usr/bin/clang` may invoke `xcrun`, which refuses execution inside an App Sandbox
+label even with an allow-default profile. Select the actual installed interpreter
+or compiler executable (and put its directory on the inherited `PATH`) instead.
+Installed Node/Pi and the actual DeepSeek SDK Python remain explicit prerequisites.
+Privileged helpers, launchd/service-mediated detached work, and hostile code that
+tries to escape its owning runtime are outside this trusted host profile.
+
+See [native Mac qualification](../validation/native-macos-process-ownership.md)
+for the tested source, process failure cases, runtime checks and limitations.
 
 ## Candidate modules
 
