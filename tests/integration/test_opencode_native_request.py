@@ -13,8 +13,9 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.opencode.agent import OpenCodeAgent
 
 
+@pytest.mark.parametrize("markdown_source", ["inline", "path"])
 def test_native_opencode_transmits_controls_and_isolates_host_state(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, markdown_source
 ):
     binary = os.environ.get("ALPHADIANA_TEST_OPENCODE_BIN")
     if not binary:
@@ -61,27 +62,34 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "ambient-data"))
     monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", '{"model":"ambient/wrong-model"}')
     monkeypatch.setenv("OPENCODE_CONFIG", str(tmp_path / "missing-config.json"))
-    agent.setup(
-        {
-            "controller_mode": "host",
-            "opencode_bin": binary,
-            "model": "custom/request-contract-model",
-            "model_name": "request-contract-model",
-            "api_base": f"http://127.0.0.1:{server.server_port}/v1",
-            "api_key": "synthetic",
-            "timeout": 30,
-            "temperature": 0.2,
-            "top_p": 0.9,
-            "max_tokens": 128,
-            "context_limit": 8192,
-            "output_limit": 256,
-            "enable_thinking": False,
-            "streaming": True,
-            "tool_call": False,
-            "agent_md_content": '---\nmode: primary\nsteps: 1\npermission:\n  "*": deny\n---\nReturn the answer.',
-            "system_prompt": "Only return the number.",
-        }
-    )
+    settings = {
+        "controller_mode": "host",
+        "opencode_bin": binary,
+        "model": "custom/request-contract-model",
+        "model_name": "request-contract-model",
+        "api_base": f"http://127.0.0.1:{server.server_port}/v1",
+        "api_key": "synthetic",
+        "timeout": 30,
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "max_tokens": 128,
+        "context_limit": 8192,
+        "output_limit": 256,
+        "enable_thinking": False,
+        "streaming": True,
+        "tool_call": False,
+        "agent_md_content": '---\nmode: primary\nsteps: 1\npermission:\n  "*": deny\n---\nReturn the answer.',
+        "system_prompt": "Only return the number.",
+    }
+    if markdown_source == "path":
+        markdown_path = tmp_path / "bounded-agent.md"
+        markdown_path.write_text(settings.pop("agent_md_content"))
+        settings["agent_md_path"] = str(markdown_path)
+    agent.setup(settings)
+    if markdown_source == "path":
+        # Setup freezes the validated bytes: a later file edit cannot inject
+        # native agent options that override the top-level request budget.
+        markdown_path.write_text("---\nmax_tokens: 1024\n---\nReturn 23.")
     try:
         response = agent.solve(
             BenchmarkTask("request-contract", "Compute 11 + 12.", "23")

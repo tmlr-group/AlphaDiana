@@ -11,6 +11,8 @@ import re
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
+import yaml
+
 _BOOLEAN = {
     "tool_call",
     "print_logs",
@@ -240,6 +242,8 @@ def validate_config(config: Mapping) -> None:
         )
     if config.get("agent_md_path") and config.get("agent_md_content"):
         raise ValueError("Use agent_md_path or agent_md_content, not both")
+    if config.get("agent_md_content"):
+        validate_agent_markdown(config["agent_md_content"])
     if config.get("log_level", "") not in {"", "DEBUG", "INFO", "WARN", "ERROR"}:
         raise ValueError("OpenCode log_level must be DEBUG, INFO, WARN or ERROR")
     if config.get("agent") and not re.fullmatch(r"[A-Za-z0-9_.-]+", config["agent"]):
@@ -276,6 +280,55 @@ def validate_config(config: Mapping) -> None:
     _validate_memory(config, mode)
     _validate_permission(config)
     validate_software_config(config)
+
+
+def validate_agent_markdown(content: str) -> None:
+    """Keep inference settings in their canonical owner, outside native agent options.
+
+    OpenCode promotes unknown frontmatter keys into agent.options, which override
+    model.options. Even a max_tokens key would otherwise bypass the declared cap.
+    Path-backed content is read and frozen by setup, not by pure config validation.
+    """
+    content = content.strip()
+    if not content.startswith("---"):
+        return
+    frontmatter = re.match(r"\A---[ \t]*\r?\n(.*?)\r?\n---(?:\s|$)", content, re.S)
+    if frontmatter is None:
+        raise ValueError("OpenCode agent markdown requires closed YAML frontmatter")
+    try:
+        metadata = yaml.safe_load(frontmatter.group(1))
+    except yaml.YAMLError as exc:
+        raise ValueError(
+            "OpenCode agent markdown has invalid YAML frontmatter"
+        ) from exc
+    if metadata is None:
+        return
+    if not isinstance(metadata, dict) or any(not isinstance(k, str) for k in metadata):
+        raise ValueError("OpenCode agent frontmatter must be a string-keyed mapping")
+    allowed = {
+        "name",
+        "prompt",
+        "description",
+        "mode",
+        "hidden",
+        "color",
+        "steps",
+        "maxSteps",
+        "permission",
+        "disable",
+        "tools",
+    }
+    unsupported = set(metadata) - allowed
+    if unsupported:
+        raise ValueError(
+            f"OpenCode agent frontmatter settings {sorted(unsupported)} are unsupported; "
+            "declare model and inference controls in the top-level configuration"
+        )
+    for key in ("steps", "maxSteps"):
+        if key in metadata and (type(metadata[key]) is not int or metadata[key] <= 0):
+            raise ValueError(f"OpenCode agent {key} must be a positive integer")
+    if "steps" in metadata and "maxSteps" in metadata:
+        raise ValueError("Use agent steps or maxSteps, not both")
 
 
 def _validate_limits(config, runtime):

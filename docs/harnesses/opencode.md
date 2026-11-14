@@ -220,6 +220,13 @@ provider boundary; the provider does not guess aliases.
   model (the first provider prefix in `model` is stripped). `agent_md_path` and
   `agent_md_content` are alternatives. A custom agent name must be a simple name. `log_level` uses the documented
   `DEBUG|INFO|WARN|ERROR` CLI values ([OpenCode CLI](https://opencode.ai/docs/cli/)).
+- Agent markdown may specify native prompt, display, permissions and step controls,
+  but cannot carry model, sampling or provider request options. In pinned 1.3.2,
+  unknown frontmatter keys become agent options and override model options
+  ([native agent schema](https://github.com/anomalyco/opencode/blob/v1.3.2/packages/opencode/src/config/config.ts)).
+  Put inference controls in the top-level configuration. Setup reads and freezes
+  path-backed markdown, rejecting conflicting fields before target execution;
+  pure configuration preflight validates inline markdown without reading paths.
 - Token/timeout limits are positive integers; sampling values are finite, booleans
   are actual booleans, and nullable sampling controls retain their documented
   omission behavior. `output_limit` requires `context_limit` and must be smaller,

@@ -916,6 +916,11 @@ class OpenCodeAgent(Agent):
         self._agent_name = str(config.get("agent", "")).strip()
         self._agent_md_path = str(config.get("agent_md_path", "")).strip()
         self._agent_md_content = str(config.get("agent_md_content", "")).strip()
+        if self._agent_md_path:
+            from alphadiana.harness.opencode.configuration import validate_agent_markdown
+
+            self._agent_md_content = Path(self._agent_md_path).expanduser().read_text()
+            validate_agent_markdown(self._agent_md_content)
         self._print_logs = bool(config.get("print_logs", False))
         self._log_level = str(config.get("log_level", "")).strip()
         self._system_prompt = config.get("system_prompt", _DEFAULT_SYSTEM_PROMPT)
@@ -1683,13 +1688,7 @@ class OpenCodeAgent(Agent):
             if self._agent_name and (self._agent_md_path or self._agent_md_content):
                 agent_dir = config_dir / "agent"
                 agent_dir.mkdir(parents=True, exist_ok=True)
-                if self._agent_md_path:
-                    agent_path = Path(self._agent_md_path).expanduser()
-                    if not agent_path.is_absolute():
-                        agent_path = (Path.cwd() / agent_path).resolve()
-                    agent_text = agent_path.read_text()
-                else:
-                    agent_text = self._agent_md_content
+                agent_text = self._agent_md_content
                 (agent_dir / f"{self._agent_name}.md").write_text(agent_text)
 
             attachment_paths = write_attachments(workdir_path / "attachments", task.attachments)
