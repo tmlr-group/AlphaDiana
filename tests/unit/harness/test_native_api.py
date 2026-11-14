@@ -120,7 +120,7 @@ def test_process_configuration_preserves_private_root_and_platform_checks(tmp_pa
         native.validate_process_settings(
             {**config, "dsh_python": sys.executable}, "pi_bin"
         )
-    if sys.platform == "linux":
+    if sys.platform in {"linux", "darwin"}:
         native.validate_process_settings(config, "pi_bin")
     else:
         with pytest.raises(ValueError, match="requires Linux"):

@@ -226,11 +226,11 @@ def test_real_pi_podman_task_roundtrip(tool_settings, tmp_path, tool_name):
 
 
 @pytest.mark.skipif(
-    sys.platform != "linux" or not os.environ.get("ALPHADIANA_PI_BIN"),
-    reason="Full process ownership requires Linux and pinned Pi",
+    sys.platform not in {"linux", "darwin"} or not os.environ.get("ALPHADIANA_PI_BIN"),
+    reason="Native process ownership requires a qualified host and pinned Pi",
 )
 @pytest.mark.parametrize("tool_name", ["echo", "fail", "slow", "crash"])
-def test_real_pi_linux_process_task(tool_settings, tmp_path, tool_name):
+def test_real_pi_native_process_task(tool_settings, tmp_path, tool_name):
     fatal = tool_name in {"slow", "crash"}
     tool_settings["tool_ids"].append("crash")
     if fatal:
