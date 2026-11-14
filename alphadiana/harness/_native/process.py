@@ -45,6 +45,7 @@ def run_native(
     timeout: float | None,
     input_text: str | None = None,
     lease_dir: Path | None = None,
+    sandbox_profile: str | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
     """Execute a native command; optionally exchange a JSON request/response."""
     if sys.platform == "darwin":
@@ -58,7 +59,10 @@ def run_native(
             timeout=timeout,
             input_text=input_text,
             lease_dir=lease_dir,
+            sandbox_profile=sandbox_profile,
         )
+    if sandbox_profile is not None:
+        raise ValueError("Native sandbox profiles require macOS")
     capture = input_text is not None
     with log.open("w", encoding="utf-8") as stream:
         process = subprocess.Popen(
@@ -294,6 +298,12 @@ def run_bridge(request, public, root, config, timeout, execution_id):
         ALPHADIANA_PROCESS_INVOCATION=uuid.uuid4().hex,
     )
     bridge = Path(__file__).with_name("deploy") / "bridge.py"
+    from .macos_sandbox import profile
+
+    sandbox_profile = profile(config, root, config.get("candidate_root"))
+    if sandbox_profile is not None:
+        environment["TMPDIR"] = str(work)
+        environment["PYTHONNOUSERSITE"] = "1"
     leases = Path(config["process_root"]) / "leases" / execution_id
     leases.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
@@ -305,6 +315,11 @@ def run_bridge(request, public, root, config, timeout, execution_id):
             timeout=timeout,
             input_text=json.dumps(request),
             lease_dir=leases,
+            **(
+                {"sandbox_profile": sandbox_profile}
+                if sandbox_profile is not None
+                else {}
+            ),
         )
     finally:
         try:

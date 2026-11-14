@@ -440,3 +440,50 @@ extension identity separately from the native SDK reasoning policy. Actual
 pinned-SDK transport tests verify both boolean values, the exact serialized
 field and unchanged output cap. Effective model behavior must still be verified
 from the endpoint response; a request field alone is not backend attestation.
+
+## Protected native generation on macOS
+
+For prompt/configuration-only generation, `disable_tools: true` uses Pi's real
+`--no-tools` switch or disables DeepSeek's stock tool plugins and installs an
+official monotonic registry guard. Forced read, bash and delegation calls return
+native tool errors. Candidate plugins and MCP extensions are rejected with this
+setting: disabling model tools does not constrain code executed during startup.
+
+Editable native source can instead use an explicit `macos_sandbox` policy:
+
+```json
+{
+  "runtime": "process",
+  "api_base": "http://127.0.0.1:18952/v1",
+  "macos_sandbox": {
+    "read_roots": ["/absolute/canonical/trusted/runtime-directory"]
+  }
+}
+```
+
+The experiment owner must supply every required Python/Node/SDK installation
+and the installed bridge directory as canonical existing directories. Roots are
+trusted software grants; never include datasets, evaluator assets, credentials,
+or a parent containing them. The actual policy is applied before executing the
+bridge or loading candidate code. It allows reads only from those roots, the
+candidate snapshot, public task workspace and named system runtime directories;
+writes only inside the invocation's `home` and `work`; and outgoing TCP only to
+the configured loopback model port. It denies Mach IPC, hardlink/clone creation,
+and other filesystem/network operations by default. Forked/exec'd children inherit
+both this policy and the existing kernel ownership label. All matching descendants
+are reclaimed by the outside owner on success, failure or timeout.
+
+This mode reports `isolation_mode=macos_seatbelt_allowlist_v1`; ordinary process
+mode keeps `host_process_workspace`. Protected leases use the strict v2 schema;
+legacy v1 cleanup remains supported. The configuration, including read roots,
+participates in the existing execution identity and must remain immutable during
+optimization. The endpoint must be explicit HTTP `127.0.0.1:PORT`; the kernel
+loopback rule covers that port on localhost. The trusted endpoint itself must not
+offer host-file access or proxy arbitrary destinations. Training-capture proxies
+and external MCP services are unsupported in this profile and fail preflight.
+
+This is a filesystem/network boundary on the qualified Mac, not a CPU/memory
+quota or protection against kernel exploits. Software admitted by the owner can
+read all bytes inside its read roots. Defaults and Podman execution are unchanged.
+See [qualification evidence](../validation/native-generation-isolation.md) for
+actual malicious plugin and child-process checks and their experimental limits.

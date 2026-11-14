@@ -48,6 +48,8 @@ FIELDS = frozenset(
         "process_root",
         "training",
         "tool_session",
+        "disable_tools",
+        "macos_sandbox",
         "_execution_id",
     }
 )
@@ -105,6 +107,20 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
 def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
+    from .macos_sandbox import validate_settings
+
+    validate_settings(config)
+    if "disable_tools" in config and type(config["disable_tools"]) is not bool:
+        raise ValueError("disable_tools must be a boolean")
+    if config.get("disable_tools", False) and {
+        "tool_session",
+        "candidate_root",
+        "candidate_entry",
+        "candidate_digest",
+    }.intersection(config):
+        raise ValueError(
+            "disable_tools cannot be combined with candidate or MCP extensions"
+        )
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")

@@ -2,7 +2,8 @@
 
 Seatbelt's container label survives fork, exec, setsid and parent exit, including
 Apple-protected executables whose environments cannot be inspected. The profile
-allows ordinary host access: this is a lifecycle identity, not a data sandbox.
+defaults to ordinary host access. The explicit protected generation profile
+adds a deny-default data sandbox to the same inherited ownership identity.
 Private SPI availability and label inheritance are checked before target launch.
 """
 
@@ -26,6 +27,7 @@ import uuid
 from pathlib import Path
 
 SCHEMA = "alphadiana.native-macos-lease.v1"
+PROTECTED_SCHEMA = "alphadiana.native-macos-lease.v2"
 _NAME = re.compile(r"macos-([0-9a-f]{32})\.json\Z")
 
 
@@ -86,16 +88,23 @@ def container_label(pid):
     return os.fsdecode(buffer.value)
 
 
-def _apply(label):
+def _apply(label, sandbox_profile=None):
     lib = _library()
     error = ctypes.c_char_p()
     profile = lib.sandbox_compile_string(
-        b"(version 1)(allow default)", None, ctypes.byref(error)
+        (sandbox_profile or "(version 1)(allow default)").encode(),
+        None,
+        ctypes.byref(error),
     )
     if not profile:
+        diagnostic = (
+            error.value.decode(errors="replace") if error.value else "unknown error"
+        )
         if error:
             lib.sandbox_free_error(error)
-        raise MacOSOwnershipError("Cannot compile macOS ownership profile")
+        raise MacOSOwnershipError(
+            "Cannot compile macOS ownership profile: " + diagnostic
+        )
     try:
         if (
             lib.sandbox_apply_bytecode(
@@ -118,8 +127,22 @@ def validate_lease(path, record):
     if (
         not match
         or not isinstance(record, dict)
-        or set(record) != {"schema", "invocation", "uninspectable"}
-        or record["schema"] != SCHEMA
+        or set(record)
+        not in (
+            {"schema", "invocation", "uninspectable"},
+            {"schema", "invocation", "uninspectable", "sandbox_profile"},
+        )
+        or (
+            "sandbox_profile" in record
+            and (
+                not isinstance(record["sandbox_profile"], str)
+                or not record["sandbox_profile"].startswith(
+                    "(version 1)\n(deny default)\n"
+                )
+            )
+        )
+        or record["schema"]
+        != (PROTECTED_SCHEMA if "sandbox_profile" in record else SCHEMA)
         or record["invocation"] != match[1]
         or not isinstance(record["uninspectable"], list)
     ):
@@ -166,7 +189,7 @@ def _launch(path, argv):
     # a wrapper that wins labels itself before cleanup can inspect descendants.
     stream, label, record = _locked_record(path)
     try:
-        _apply(label)
+        _apply(label, record.get("sandbox_profile"))
     finally:
         stream.close()
     os.execvpe(argv[0], argv, os.environ)
@@ -276,7 +299,17 @@ def _uninspectable_before_launch():
     return excluded
 
 
-def run_native(argv, *, cwd, env, log, timeout, input_text=None, lease_dir=None):
+def run_native(
+    argv,
+    *,
+    cwd,
+    env,
+    log,
+    timeout,
+    input_text=None,
+    lease_dir=None,
+    sandbox_profile=None,
+):
     started = time.monotonic()
     temporary = (
         Path(tempfile.mkdtemp(prefix="diana-macos-")) if lease_dir is None else None
@@ -290,7 +323,18 @@ def run_native(argv, *, cwd, env, log, timeout, input_text=None, lease_dir=None)
         descriptor = os.open(lease, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(descriptor, "w") as stream:
             json.dump(
-                {"schema": SCHEMA, "invocation": token, "uninspectable": excluded},
+                {
+                    "schema": PROTECTED_SCHEMA
+                    if sandbox_profile is not None
+                    else SCHEMA,
+                    "invocation": token,
+                    "uninspectable": excluded,
+                    **(
+                        {"sandbox_profile": sandbox_profile}
+                        if sandbox_profile is not None
+                        else {}
+                    ),
+                },
                 stream,
             )
             stream.flush()

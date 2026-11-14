@@ -183,6 +183,9 @@ class NativePodmanAgent(Agent):
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )
+        if local and "macos_sandbox" in self.config:
+            isolation = "macos_seatbelt_allowlist_v1"
+            runtime_metadata["macos_sandbox"] = self.config["macos_sandbox"]
         if not local:
             try:
                 remaining = (
