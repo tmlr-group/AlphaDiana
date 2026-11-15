@@ -201,7 +201,8 @@ reopen accepted receipts and verify the source/asset/case identity before use.
 
 Native SQLite, password/session auth, local RBAC, scoped keys, masking, bounded
 exports and local receiver delivery are implemented here. Upstream Postgres,
-ClickHouse, queues and blob services are not part of this native profile. Halo,
+ClickHouse, queues and blob services are an explicit optional Core service
+profile; see [deployment and recovery](native-optional-engine.md). Halo,
 Gateway, SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
 licensed upstream audit/retention, Government/FIPS and UI customization are not
 qualified. Native operation history is not a claim to licensed upstream audit.
