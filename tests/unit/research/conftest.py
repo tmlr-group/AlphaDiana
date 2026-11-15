@@ -28,9 +28,18 @@ def receiver():
             state["calls"].append(request)
             state["entered"].set()
             if state["error"]:
-                self.send_error(503)
+                if state.get("gateway_headers"):
+                    self.send_response(503)
+                    for name, value in state["gateway_headers"].items():
+                        self.send_header(name, value)
+                    self.end_headers()
+                    self.wfile.write(b'{"error":{"message":"local failure"}}')
+                else:
+                    self.send_error(503)
                 return
             self.send_response(200)
+            for name, value in state.get("gateway_headers", {}).items():
+                self.send_header(name, value)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             chunks = [
@@ -38,7 +47,7 @@ def receiver():
                     "choices": [
                         {
                             "index": 0,
-                            "delta": {"content": "Hello "},
+                            "delta": {"content": state.get("first_text", "Hello ")},
                             "finish_reason": None,
                         }
                     ]

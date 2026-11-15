@@ -268,6 +268,34 @@ def test_restore_rejects_an_incomplete_inventory_before_creating_a_target(tmp_pa
     assert not target.exists()
 
 
+def test_doctor_distinguishes_native_assistant_from_configured_optional_engines(
+    tmp_path,
+):
+    from alphadiana.research.service import ResearchService
+
+    service = ResearchService(tmp_path)
+    try:
+        offline = service.execute("governance.doctor")
+        assert offline["capabilities"]["halo"] == "not_configured"
+        assert offline["capabilities"]["langfuse_gateway"] == "not_configured"
+        assert service.capabilities()["provider_protocols"] == [
+            "openai_chat_completions"
+        ]
+        service.engine_status = lambda: {
+            "ready": False,
+            "features": {"halo": "configured_beta", "gateway": "disabled"},
+        }
+        configured = service.execute("governance.doctor")
+        assert configured["capabilities"]["halo"] == "configured_beta"
+        assert configured["capabilities"]["langfuse_gateway"] == "disabled"
+        assert (
+            configured["capabilities"]["native_assistant"] == "explicit_budget_required"
+        )
+        assert configured["engine"]["ready"] is False
+    finally:
+        service.close()
+
+
 def test_cooldown_defers_transition_and_ignored_nodata_keeps_recovery(
     source, monkeypatch
 ):
