@@ -131,6 +131,10 @@ class _JSONStream:
                     # remain in the stream. Do not accept a partial number.
                     self._more()
                     continue
+                if end < len(self.buffer) and self.buffer[end] not in " \t\r\n,:]}":
+                    # raw_decode accepts the numeric prefix of "1.2e" or "1.".
+                    # Refill before accepting it as a complete scalar token.
+                    raise json.JSONDecodeError("incomplete KG JSON token", self.buffer, end)
                 self.position = end
                 return value
             except json.JSONDecodeError:
@@ -281,10 +285,13 @@ def _rows(source, paths):
             if not {"source", "metaedge", "target"} <= set(reader.fieldnames or ()):
                 raise ValueError("Hetionet edge header mismatch")
             for index, row in enumerate(reader, 2):
+                a, b = nodes[row["source"]], nodes[row["target"]]
+                if "<" in row["metaedge"]:
+                    a, b = b, a
                 yield (
-                    nodes[row["source"]],
+                    a,
                     _name(row["metaedge"]),
-                    nodes[row["target"]],
+                    b,
                     row,
                     f"edges:row:{index}",
                     source.evidence_kind,

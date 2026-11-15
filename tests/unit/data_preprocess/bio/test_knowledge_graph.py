@@ -7,8 +7,10 @@ import pytest
 
 from alphadiana.bio.knowledge_graph import KGSource, KnowledgeGraphSnapshot
 from alphadiana.bio.score_artifact import BoundFile
-from alphadiana.data_preprocess.bio.prepare_knowledge_graph import prepare_snapshot
-from alphadiana.data_preprocess.bio.prepare_knowledge_graph import _json_events
+from alphadiana.data_preprocess.bio.prepare_knowledge_graph import (
+    _json_events,
+    prepare_snapshot,
+)
 
 
 def bind(path):
@@ -250,6 +252,68 @@ def test_streamed_json_metadata_number_crosses_a_read_boundary(tmp_path):
     path.write_text('{"nodes":[],"edges":[],}')
     with pytest.raises(ValueError, match="trailing comma"):
         list(_json_events(path))
+
+
+@pytest.mark.parametrize("number", ["1.2e3", "1.2e-3", "1.2e+3", "-1.25e2"])
+def test_streamed_json_accepts_numeric_tokens_at_every_chunk_boundary(tmp_path, number):
+    path = tmp_path / "graph.json"
+    prefix = '{"count":'
+    for split in range(1, len(number)):
+        path.write_text(
+            prefix
+            + " " * (65536 - split - len(prefix))
+            + number
+            + ',"nodes":[],"edges":[]}'
+        )
+        assert list(_json_events(path)) == [("metadata:count", json.loads(number))]
+
+
+@pytest.mark.parametrize("number", ["1.2e", "1.", "01"])
+def test_streamed_json_rejects_incomplete_or_invalid_numbers(tmp_path, number):
+    path = tmp_path / "graph.json"
+    prefix = '{"count":'
+    path.write_text(
+        prefix + " " * (65535 - len(prefix)) + number + ',"nodes":[],"edges":[]}'
+    )
+    with pytest.raises(ValueError):
+        list(_json_events(path))
+
+
+@pytest.mark.parametrize(
+    "metaedge,subject,object_,directed",
+    [
+        ("Gr>G", "Gene::1", "Gene::2", True),
+        ("G<rG", "Gene::2", "Gene::1", True),
+        ("GiG", "Gene::1", "Gene::2", False),
+    ],
+)
+def test_hetionet_tsv_retains_relation_direction(
+    tmp_path, metaedge, subject, object_, directed
+):
+    src = source(
+        tmp_path,
+        "hetionet",
+        "hetionet_tsv",
+        files={
+            "nodes": "id\tname\tkind\nGene::1\tA\tGene\nGene::2\tB\tGene\n",
+            "edges": "source\tmetaedge\ttarget\nGene::1\t" + metaedge + "\tGene::2\n",
+        },
+    )
+    ref = prepare_snapshot([src], base=tmp_path, out=tmp_path / "snapshot")
+    with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
+        a = graph.lookup("A")["nodes"][0]["node_id"]
+        result = graph.query([a])
+        nodes = {n["node_id"]: n["raw_id"] for n in result["nodes"]}
+        (edge,) = result["edges"]
+        assert nodes[edge["subject"]] == subject
+        assert nodes[edge["object"]] == object_
+        assert edge["directed"] is directed
+        assert edge["relation"] == metaedge
+        assert edge["attributes"] == {
+            "source": "Gene::1",
+            "metaedge": metaedge,
+            "target": "Gene::2",
+        }
 
 
 def test_publisher_names_can_vary_for_the_same_stable_id(tmp_path):
