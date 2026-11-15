@@ -202,8 +202,13 @@ reopen accepted receipts and verify the source/asset/case identity before use.
 Native SQLite, password/session auth, local RBAC, scoped keys, masking, bounded
 exports and local receiver delivery are implemented here. Upstream Postgres,
 ClickHouse, queues and blob services are an explicit optional Core service
-profile; see [deployment and recovery](native-optional-engine.md). Halo,
-Gateway, SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
+profile; see [deployment and recovery](native-optional-engine.md). Core 0.1.4 /
+Diana 0.2.3 add an explicitly configured 4.80.0 Halo/Gateway beta profile; see
+[qualified protocols and acceptance](validation/native-beta-acceptance.md).
+The native provider protocol is OpenAI Chat Completions. FULL/USAGE capture,
+scoped personal/service keys and source-linked response identities retain the
+existing Core admission and Diana execution owners. Ordinary inspection starts
+no services or models. SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
 licensed upstream audit/retention, Government/FIPS and UI customization are not
 qualified. Native operation history is not a claim to licensed upstream audit.
 Doctor exposes these states. [Topics readiness](topics-readiness.md) records its
@@ -213,4 +218,5 @@ The [native observation lifecycle](native-observation-lifecycle.md) documents
 server-owned remote index destinations, queue/reconciliation/purge, full public IO
 and media, versioned price estimates and evaluator activation/backfill recovery.
 Both observation and evaluator pollers require explicit operator opt-in. The
-paired distribution minimums are Diana 0.2.2 / Core 0.1.3 / GUI 0.2.4.
+paired distribution minimums for the beta profile are Diana 0.2.3 / Core 0.1.4 /
+GUI 0.2.4. Existing six-service and offline profiles retain their defaults.

@@ -485,6 +485,11 @@ class ResearchService:
 
     def observation_doctor(self, governance):
         report = governance.doctor()
+        engine = self.engine_status()
+        features = engine.get("features", {})
+        for capability, feature in (("langfuse_gateway", "gateway"), ("halo", "halo")):
+            report["capabilities"][capability] = features.get(feature, "not_configured")
+        report["capabilities"]["native_assistant"] = "explicit_budget_required"
         destinations = self.observation_targets.available()
         report["capabilities"]["otlp_engine"] = (
             "configured" if destinations else "not_configured"
@@ -499,7 +504,7 @@ class ResearchService:
             ]
         return {
             **report,
-            "engine": self.engine_status(),
+            "engine": engine,
             "observations": {
                 "destinations": destinations,
                 "polling_enabled": self.observation_scheduler is not None,
@@ -606,7 +611,10 @@ class ResearchService:
             "provider_execution": "explicit_budget_required",
             "assistant_conversation": "canonical_execution_events",
             "assistant_read_tools": sorted(READ_OPERATIONS),
-            "gateway": "not_qualified",
+            "gateway": "operator_configured_beta_connection",
+            "provider_protocols": ["openai_chat_completions"],
+            "gateway_identity": "response_headers_do_not_prove_ingestion",
+            "halo_engine": "separately_configured_optional_profile",
             "sso": "external_provider_required",
             "python_execution": "requires_admitted_sandbox",
             "notification_effects": "server_configured_destinations_only",

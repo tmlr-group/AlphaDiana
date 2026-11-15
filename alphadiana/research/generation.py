@@ -252,11 +252,20 @@ def generate(manifest, limits, *, request_id, secret, control=None, observer=Non
     if settings.get("response_format"):
         import json
 
-        parsed = json.loads(response.content)
-        if settings["response_format"]["type"] == "json_schema":
-            from jsonschema import validate
+        from jsonschema import ValidationError, validate
 
-            validate(parsed, settings["response_format"]["json_schema"]["schema"])
+        try:
+            parsed = json.loads(response.content)
+            if settings["response_format"]["type"] == "json_object" and not isinstance(
+                parsed, dict
+            ):
+                raise ValueError("Structured response must be a JSON object")
+            if settings["response_format"]["type"] == "json_schema":
+                validate(parsed, settings["response_format"]["json_schema"]["schema"])
+        except (ValueError, TypeError, RecursionError, ValidationError) as error:
+            result["validation_error"] = (
+                f"Invalid structured response ({type(error).__name__})"
+            )
     # A provider may report absent usage; preserve it rather than inventing zero.
     contracts.canonical(result)
     return result
