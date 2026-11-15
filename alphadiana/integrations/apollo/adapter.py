@@ -183,11 +183,8 @@ class ApolloAgent(Agent):
 
 
 def _jsonl(path):
-    records = [
-        json.loads(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    with path.open(encoding="utf-8") as stream:
+        records = [json.loads(line) for line in stream if line.strip()]
     if not all(isinstance(record, dict) for record in records):
         raise ValueError("Apollo trajectory artifact must contain JSON objects")
     return records

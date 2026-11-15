@@ -46,7 +46,7 @@ def evaluate_from_files(
     from .evaluation import evaluate_measurements, write_evaluation_report
 
     prepared = HLEEvaluationDataset.read(dataset)
-    records = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines() if line.strip()]
+    records = read_jsonl(results)
     report = evaluate_measurements(prepared, records, expected_repeats=repeats,
         pricing_per_million=pricing_per_million)
     write_evaluation_report(output, report)
@@ -64,8 +64,7 @@ def calibrate_from_files(
     from .runtime import MeasurementConfig, MeasurementJudge
 
     manifest_value = CalibrationManifest.read(manifest)
-    request_values = tuple(JudgmentRequest.from_dict(json.loads(line))
-        for line in requests.read_text(encoding="utf-8").splitlines() if line.strip())
+    request_values = tuple(JudgmentRequest.from_dict(row) for row in read_jsonl(requests))
     manifest_value.validate_requests(request_values)
     config_value = MeasurementConfig(**json.loads(config.read_text(encoding="utf-8")))
     callbacks = {}
@@ -82,13 +81,14 @@ def calibrate_from_files(
 
 def read_jsonl(path: Path) -> list[Mapping[str, object]]:
     rows: list[Mapping[str, object]] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
-            continue
-        value = json.loads(line)
-        if not isinstance(value, Mapping):
-            raise ValueError(f"{path}:{number} must contain a JSON object")
-        rows.append(value)
+    with path.open(encoding="utf-8") as stream:
+        for number, line in enumerate(stream, start=1):
+            if not line.strip():
+                continue
+            value = json.loads(line)
+            if not isinstance(value, Mapping):
+                raise ValueError(f"{path}:{number} must contain a JSON object")
+            rows.append(value)
     return rows
 
 

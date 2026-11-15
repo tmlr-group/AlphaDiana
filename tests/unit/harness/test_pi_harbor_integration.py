@@ -133,6 +133,7 @@ def _write_harbor_trial(
 
 
 def test_pi_trace_extracts_final_visible_answer(tmp_path: Path) -> None:
+    answer = "final\u0085answer\u2028with\u2029separators"
     trace = _write(
         tmp_path / "pi.jsonl",
         "\n".join(
@@ -163,17 +164,18 @@ def test_pi_trace_extracts_final_visible_answer(tmp_path: Path) -> None:
                         "type": "message_end",
                         "message": {
                             "role": "assistant",
-                            "content": [{"type": "text", "text": "final answer"}],
+                            "content": [{"type": "text", "text": answer}],
                         },
-                    }
+                    },
+                    ensure_ascii=False,
                 ),
             ]
         )
         + "\n",
     )
     trajectory, reasoning, final_answer = _read_pi_trace(trace)
-    assert final_answer == "final answer"
-    assert trajectory[-1]["content"] == "final answer"
+    assert final_answer == answer
+    assert trajectory[-1]["content"] == answer
     assert reasoning == [
         {"role": "assistant", "content": "secret", "type": "reasoning"}
     ]

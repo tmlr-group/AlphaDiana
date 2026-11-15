@@ -143,7 +143,7 @@ def _read_pi_trace(path: Path) -> tuple[list[dict], list[dict], str]:
     final_answer = ""
     if not path.is_file():
         return trajectory, reasoning, final_answer
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
@@ -188,7 +188,7 @@ def _explicit_provider_error(path: Path) -> str:
             for child in value:
                 yield from messages(child)
 
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
@@ -208,7 +208,7 @@ def _request_audit_error(
         return "request-audit.jsonl is missing"
     records = 0
     for line_number, line in enumerate(
-        path.read_text(errors="replace").splitlines(), 1
+        path.read_text(encoding="utf-8", errors="replace").split("\n"), 1
     ):
         if not line.strip():
             continue
