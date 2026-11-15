@@ -689,3 +689,50 @@ def test_retention_blocks_live_rules_and_rechecks_new_activation_at_commit(
         )
     finally:
         runtime.close()
+
+
+@pytest.mark.parametrize("operator", ["is_json", "json_pointer"])
+def test_deep_json_input_retains_a_typed_evaluator_failure(setup_rule, operator):
+    workspace, definition, rule, state = setup_rule
+    definition["program"] = {
+        "operator": operator,
+        "argument": "" if operator == "json_pointer" else None,
+    }
+    save_rule(workspace, definition, rule)
+    path = workspace.root / "saved.jsonl"
+    record = json.loads(path.read_text())
+    record["predicted"] = "[" * 20000 + "0" + "]" * 20000
+    path.write_text(json.dumps(record) + "\n")
+    original = path.read_bytes()
+    result = workspace.run_rule(rule_id="samples", version=1, request_id="deep-json")
+    score = result["evaluations"][0]["content"]
+    assert score["state"] == "failed"
+    assert score["score"] == {"state": "error", "error": "RecursionError"}
+    assert score["request_digest"] and score["source"]["sha256"]
+    assert path.read_bytes() == original and not state["calls"]
+
+
+def test_deep_provider_json_preserves_known_usage_and_typed_failure(setup_rule):
+    from alphadiana.research.evaluators import complete_evaluation
+
+    workspace, definition, rule, state = setup_rule
+    definition.update(
+        kind="llm", program="Judge nonempty", connection={"id": "local", "version": 1}
+    )
+    save_rule(workspace, definition, rule)
+    prepared = workspace.run_rule(
+        rule_id="samples",
+        version=1,
+        limits={"max_calls": 1, "max_output_tokens": 128, "deadline_seconds": 3},
+        request_id="prepare",
+    )
+    result = {
+        "content": "[" * 20000 + "0" + "]" * 20000,
+        "usage": {"input_tokens": 3, "output_tokens": 2},
+    }
+    variant = prepared["execution"]["variants"][0]
+    value = complete_evaluation(workspace, result, variant)
+    assert value["score"] == {"state": "error", "error": "RecursionError"}
+    score = workspace.scores()[0]["content"]
+    assert score["state"] == "failed" and score["usage"] == result["usage"]
+    assert not state["calls"]

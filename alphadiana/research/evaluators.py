@@ -442,7 +442,13 @@ class EvaluatorWorkspace(StudioWorkspace):
                     }
                     contracts.assessment({config["dimension"]: score}, rubric)
                     evaluation.update(score=score, state="completed")
-                except (ValueError, TypeError, KeyError, IndexError) as error:
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    IndexError,
+                    RecursionError,
+                ) as error:
                     evaluation.update(
                         score={"state": "error", "error": type(error).__name__},
                         state="failed",
@@ -582,7 +588,7 @@ def complete_evaluation(store, result, variant):
             score = json.loads(result["content"])
             contracts.assessment({body["dimension"]: score}, rubric)
             body.update(score=score, state="completed", usage=result["usage"])
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError, RecursionError) as error:
             body.update(
                 score={"state": "error", "error": type(error).__name__},
                 state="failed",
