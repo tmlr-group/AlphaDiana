@@ -197,6 +197,11 @@ class NativeExecutions(WorkspaceStore):
         result = WorkspaceStore(self.root, actor=actor)._write(
             request_id, {"operation": "cancel_execution", "id": execution_id}, action
         )
+        current = self.get_execution(execution_id=execution_id)
+        if current["kind"] == "evaluator" and current["status"] == "cancelled":
+            from alphadiana.research.evaluators import fail_pending_evaluations
+
+            fail_pending_evaluations(self, current, "cancelled")
         with self._lock:
             control = self._controls.get(execution_id)
             if control:

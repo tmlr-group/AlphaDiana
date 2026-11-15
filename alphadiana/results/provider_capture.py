@@ -5,6 +5,18 @@ import json
 import math
 
 
+def cache_usage(usage):
+    """Preserve declared cache counts; an absent breakdown stays unknown."""
+    usage = usage or {}
+    details = usage.get("prompt_tokens_details") or {}
+    if not isinstance(details, dict):
+        details = {}
+    read = usage.get("cache_read_tokens", details.get("cached_tokens"))
+    write = usage.get("cache_write_tokens", usage.get("cache_creation_input_tokens"))
+    return {"cache_read_tokens": read if type(read) is int and read >= 0 else None,
+            "cache_write_tokens": write if type(write) is int and write >= 0 else None}
+
+
 def read_requests(source, record):
     capture = read_capture(source, record)
     if capture is not None:
@@ -22,6 +34,7 @@ def read_requests(source, record):
             "follows_tool_result": any(m.get("role") == "tool" for m in row["request"].get("messages", [])),
             "input_tokens": row["usage"]["prompt_tokens"] if valid_request_usage(row) else None,
             "output_tokens": row["usage"]["completion_tokens"] if valid_request_usage(row) else None,
+            **cache_usage(row.get("usage") if valid_request_usage(row) else {}),
             "finish_reasons": row.get("finish_reasons"),
             "started_at": row.get("started_at"), "ended_at": row.get("ended_at"),
             "duration_sec": row.get("duration_sec"),
@@ -76,6 +89,7 @@ def read_requests(source, record):
             "message_count": request.get("message_count"),
             "follows_tool_result": request.get("follows_tool_result"),
             "input_tokens": usage["prompt_tokens"], "output_tokens": usage["completion_tokens"],
+            **cache_usage(response if not conflict else {}),
             "finish_reasons": response.get("finish_reasons"),
             "reported_tool_call_counts": response.get("tool_call_counts"),
             "usage_status": "conflicting_zero" if conflict else "measured" if all(v is not None for v in usage.values()) else "unavailable",

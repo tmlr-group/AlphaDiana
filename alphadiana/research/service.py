@@ -9,10 +9,12 @@ from functools import partial
 from alphacore.access import AccessDenied, Principal
 from alphacore.callouts import CalloutTargets
 from alphacore.objectstores import ObjectStoreTargets
+from alphacore.observation_targets import ObservationTargets
 
 from alphadiana.research.assistant import AssistantWorkspace
 from alphadiana.research.delivery import WorkspaceDelivery
 from alphadiana.research.discussions import Discussions
+from alphadiana.research.evaluation_lifecycle import EvaluationLifecycle
 from alphadiana.research.evaluators import EvaluatorWorkspace
 from alphadiana.research.executions import NativeExecutions
 from alphadiana.research.experiments import ExperimentWorkspace
@@ -23,7 +25,12 @@ from alphadiana.research.governance import GovernanceWorkspace
 from alphadiana.research.indexing import ObservationIndex
 from alphadiana.research.inspection import WorkflowInspection
 from alphadiana.research.investigation import READ_OPERATIONS
+from alphadiana.research.media import MediaWorkspace
 from alphadiana.research.monitoring import MonitoringWorkspace
+from alphadiana.research.observation_queue import ObservationQueue
+from alphadiana.research.observation_scheduler import ObservationScheduler
+from alphadiana.research.payloads import PayloadReader
+from alphadiana.research.pricing import PriceWorkspace
 from alphadiana.research.publications import ExportPublications
 from alphadiana.research.scheduler import ExportScheduler, MonitorScheduler
 from alphadiana.research.score_analysis import ScoreAnalysis
@@ -55,8 +62,18 @@ class ResearchService:
         export_interval=0,
         export_actor_provider=None,
         engine_status=None,
+        observation_targets=None,
+        observation_interval=0,
+        observation_actor_provider=None,
+        evaluation_interval=0,
+        evaluation_actor_provider=None,
     ):
-        for interval in (monitor_interval, export_interval):
+        for interval in (
+            monitor_interval,
+            export_interval,
+            observation_interval,
+            evaluation_interval,
+        ):
             if interval and (
                 type(interval) not in {int, float} or not 0 < interval <= 3600
             ):
@@ -65,12 +82,25 @@ class ResearchService:
             raise ValueError(
                 "authenticated export polling requires a fresh service-principal resolver"
             )
+        if (
+            observation_interval
+            and observation_actor_provider is None
+            and not local_mode
+        ):
+            raise ValueError(
+                "authenticated observation polling requires a fresh service-principal resolver"
+            )
+        if evaluation_interval and evaluation_actor_provider is None and not local_mode:
+            raise ValueError(
+                "Authenticated evaluation polling requires a fresh service-principal resolver"
+            )
         self.root = GovernanceWorkspace(results_dir).root
         self.workspace_id = workspace_id
         self.dashboard = dashboard
         self.resolve_credential = resolve_credential or (lambda _: "")
         self.targets = targets or CalloutTargets()
         self.object_targets = object_targets or ObjectStoreTargets()
+        self.observation_targets = observation_targets or ObservationTargets()
         self.identity_path = identity_path
         self.local_mode = local_mode
         self.provider_grants = provider_grants
@@ -85,6 +115,8 @@ class ResearchService:
         self.exports = ExportJobs(self.root, mask_factory=self._projection_policy)
         self.scheduler = None
         self.export_scheduler = None
+        self.observation_scheduler = None
+        self.evaluation_scheduler = None
         self.runtime = NativeExecutions(
             self.root,
             resolve_credential=self.resolve_credential,
@@ -117,19 +149,38 @@ class ResearchService:
                 or (lambda: Principal.local(workspace_id)),
             )
 
+        if observation_interval:
+            self.observation_scheduler = ObservationScheduler(
+                self,
+                interval=observation_interval,
+                actor_provider=observation_actor_provider
+                or (lambda: Principal.local(workspace_id)),
+            )
+        if evaluation_interval:
+            from alphadiana.research.scheduler import EvaluationScheduler
+
+            self.evaluation_scheduler = EvaluationScheduler(
+                self,
+                interval=evaluation_interval,
+                actor_provider=evaluation_actor_provider
+                or (lambda: Principal.local(workspace_id)),
+            )
+
     def close(self):
+        if self.evaluation_scheduler is not None:
+            self.evaluation_scheduler.close()
+        if self.observation_scheduler is not None:
+            self.observation_scheduler.close()
         if self.export_scheduler is not None:
             self.export_scheduler.close()
         if self.scheduler is not None:
             self.scheduler.close()
         self.runtime.close()
+        if self.observation_scheduler is not None:
+            self.observation_scheduler.finish()
         self.exports.close()
 
     def _execution_principal(self, context):
-        from pathlib import Path
-
-        from alphacore.access import AccessStore
-
         if context.get("profile") == "local" and self.local_mode:
             return Principal.local(self.workspace_id)
         if not self.identity_path or context.get("profile") != "authenticated":
@@ -142,14 +193,29 @@ class ResearchService:
             frozenset(context["scopes"]),
             context["credential_id"],
         )
-        authority = AccessStore(Path(self.identity_path).parent)
-        actor = authority.refresh(actor)
-        if (
-            actor.workspace_id != self.workspace_id
-            or Path(authority.root_for(actor.workspace_id)).resolve() != self.root
-        ):
-            raise AccessDenied("Background assistant workspace binding changed")
-        actor.require("trial")
+        return self._refresh_actor(actor, scope="trial")
+
+    def _refresh_observation_actor(self, actor):
+        return self._refresh_actor(actor, scope="manage")
+
+    def _refresh_actor(self, actor, *, scope):
+        from pathlib import Path
+
+        from alphacore.access import AccessStore
+
+        if actor.profile == "local" and self.local_mode:
+            actor = Principal.local(self.workspace_id)
+        elif actor.profile != "authenticated" or not self.identity_path:
+            raise AccessDenied("Background workspace credentials cannot be refreshed")
+        else:
+            authority = AccessStore(Path(self.identity_path).parent)
+            actor = authority.refresh(actor)
+            if (
+                actor.workspace_id != self.workspace_id
+                or Path(authority.root_for(actor.workspace_id)).resolve() != self.root
+            ):
+                raise AccessDenied("Background workspace binding changed")
+        actor.require(scope)
         actor.require("read")
         return actor
 
@@ -161,7 +227,17 @@ class ResearchService:
         mask = self._projection_policy()
         reviews = ReviewWorkspace(self.root, actor=actor, mask=mask)
         inspection = WorkflowInspection(self.root, mask=mask)
+        media = MediaWorkspace(self.root, actor=actor, mask=mask)
+        payloads = PayloadReader(self.root, mask=mask)
+        prices = PriceWorkspace(self.root, actor=actor, mask=mask)
         index = ObservationIndex(self.root, actor=actor, mask=mask)
+        observations = ObservationQueue(
+            self.root,
+            targets=self.observation_targets,
+            actor=actor,
+            mask_factory=self._projection_policy,
+            validate_actor=lambda: self._refresh_observation_actor(actor),
+        )
         discussions = Discussions(
             self.root,
             actor=actor,
@@ -178,6 +254,13 @@ class ResearchService:
             ),
         )
         evaluators = EvaluatorWorkspace(self.root, actor=actor, mask=mask)
+        evaluation_lifecycle = EvaluationLifecycle(
+            self.root,
+            runtime=self.runtime,
+            actor=actor,
+            mask=mask,
+            refresh_actor=lambda: self._refresh_actor(actor, scope="experiment"),
+        )
         analysis = ScoreAnalysis(self.root, actor=actor)
         gates = GateWorkspace(self.root, actor=actor)
         monitoring = MonitoringWorkspace(self.root, actor=actor, targets=self.targets)
@@ -196,6 +279,42 @@ class ResearchService:
             self.root, exports=self.exports, targets=self.object_targets, actor=actor
         )
         operations = {
+            "evaluation.activations": ("read", evaluation_lifecycle.activations),
+            "evaluation.activation": ("read", evaluation_lifecycle.activation),
+            "evaluation.activate": ("experiment", evaluation_lifecycle.activate),
+            "evaluation.activation_state": (
+                "experiment",
+                evaluation_lifecycle.change_state,
+            ),
+            "evaluation.step": ("experiment", evaluation_lifecycle.step),
+            "evaluation.abandon_pending": (
+                "experiment",
+                evaluation_lifecycle.abandon_pending,
+            ),
+            "evaluation.tick": ("experiment", evaluation_lifecycle.tick),
+            "pricing.catalogs": ("read", prices.catalogs),
+            "pricing.save": ("manage", prices.save_catalog),
+            "pricing.estimate": ("read", prices.estimate),
+            "pricing.freeze": ("edit", prices.freeze_report),
+            "pricing.report": ("read", prices.report),
+            "media.list": ("read", media.media),
+            "media.read": ("read", media.read_media),
+            "media.upload": ("edit", media.upload_media),
+            "payload.read": ("read", payloads.read),
+            "payload.compare": ("read", payloads.compare),
+            "mirror.destinations": ("read", self.observation_targets.available),
+            "mirror.streams": ("read", observations.streams),
+            "mirror.stream": ("read", observations.stream),
+            "mirror.batches": ("read", observations.batches),
+            "mirror.prepare": ("manage", observations.prepare),
+            "mirror.collect": ("manage", observations.collect),
+            "mirror.advance": ("manage", observations.advance),
+            "mirror.reconcile": ("manage", observations.reconcile),
+            "mirror.audit": ("manage", observations.audit),
+            "mirror.quiesce": ("manage", observations.quiesce),
+            "mirror.resume": ("manage", observations.resume),
+            "mirror.flush": ("manage", observations.flush),
+            "mirror.purge": ("manage", observations.purge),
             "help.read": ("read", self.usage_guidance),
             "people.list": ("read", partial(self.people_provider, actor)),
             "queue.assignment": ("read", discussions.queue_assignment),
@@ -208,6 +327,7 @@ class ResearchService:
             "discussion.react": ("review", discussions.react),
             "observe": ("read", reviews.observe),
             "inspect": ("read", reviews.inspect),
+            "inspect.summary": ("read", reviews.inspect_summary),
             "workflow.graph": ("read", inspection.graph),
             "workflow.report": ("read", inspection.report),
             "index.status": ("read", index.status),
@@ -303,7 +423,7 @@ class ResearchService:
             "engine.status": ("read", self.engine_status),
             "governance.doctor": (
                 "read",
-                lambda: {**governance.doctor(), "engine": self.engine_status()},
+                partial(self.observation_doctor, governance),
             ),
             "history.list": ("manage", governance.operation_history),
             "export.prepare": (
@@ -362,6 +482,35 @@ class ResearchService:
             )
             operations["runs.list"] = ("read", self.dashboard.list_runs)
         return operations
+
+    def observation_doctor(self, governance):
+        report = governance.doctor()
+        destinations = self.observation_targets.available()
+        report["capabilities"]["otlp_engine"] = (
+            "configured" if destinations else "not_configured"
+        )
+        with self.runtime._read() as db:
+            states = [
+                json.loads(row[0])["status"]
+                for row in db.execute(
+                    "SELECT o.body FROM objects o JOIN (SELECT id,MAX(version) v FROM objects WHERE kind='observation_batch' GROUP BY id) latest "
+                    "ON o.kind='observation_batch' AND o.id=latest.id AND o.version=latest.v"
+                )
+            ]
+        return {
+            **report,
+            "engine": self.engine_status(),
+            "observations": {
+                "destinations": destinations,
+                "polling_enabled": self.observation_scheduler is not None,
+                "queued_batches": states.count("queued"),
+                "visible_batches": states.count("visible"),
+                "awaiting_reconciliation": sum(
+                    state not in {"queued", "visible"} for state in states
+                ),
+                "job_completion": "independent",
+            },
+        }
 
     def monitor_status(self):
         if self.scheduler is None:
@@ -423,7 +572,8 @@ class ResearchService:
             return value
 
         object_mask = self.object_targets.projection_policy()
-        return lambda value: object_mask(mask(value))
+        observation_mask = self.observation_targets.projection_policy()
+        return lambda value: observation_mask(object_mask(mask(value)))
 
     @staticmethod
     def _action_approval_schema(*, action_id, approved):
