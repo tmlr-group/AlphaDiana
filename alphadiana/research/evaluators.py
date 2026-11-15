@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 
 from alphadiana.measurement.calibration import CalibrationManifest, request_digest
 from alphadiana.measurement.contracts import JudgmentRequest, project_solver_record
@@ -227,7 +228,7 @@ class EvaluatorWorkspace(StudioWorkspace):
             )
         return request
 
-    def preview_rule(self, *, rule_id, version):
+    def preview_rule(self, *, rule_id, version, evaluation_ids=None):
         with self._read() as db:
             rule = self._object(db, "evaluator_rule", rule_id, version)
             definition, _ = self._definition(
@@ -270,9 +271,9 @@ class EvaluatorWorkspace(StudioWorkspace):
             )
         with self._read() as db:
             existing = {
-                row[0]: json.loads(row[1])
+                row[0]: {"definition": json.loads(row[1] or "null")}
                 for row in db.execute(
-                    "SELECT id,body FROM objects WHERE kind='evaluation' ORDER BY version"
+                    "SELECT id,json_extract(body,'$.definition') FROM objects WHERE kind='evaluation' ORDER BY version"
                 )
             }
         lineage = {
@@ -296,6 +297,23 @@ class EvaluatorWorkspace(StudioWorkspace):
             ):
                 identity = legacy
             identities.append(identity)
+        if evaluation_ids is not None:
+            if (
+                not isinstance(evaluation_ids, list)
+                or any(not isinstance(key, str) for key in evaluation_ids)
+                or len(evaluation_ids) > 1000
+                or len(set(evaluation_ids)) != len(evaluation_ids)
+                or set(evaluation_ids) - set(identities)
+            ):
+                raise ValueError(
+                    "Selected evaluations must belong to the exact rule preview"
+                )
+            pairs = [
+                (source, identity)
+                for source, identity in zip(selected, identities)
+                if identity in evaluation_ids
+            ]
+            selected, identities = [row[0] for row in pairs], [row[1] for row in pairs]
         calls = (
             sum(identity not in existing for identity in identities)
             if definition["content"]["kind"] == "llm"
@@ -327,11 +345,14 @@ class EvaluatorWorkspace(StudioWorkspace):
         limits=None,
         mode="backfill",
         calibration_id=None,
+        evaluation_ids=None,
         request_id,
     ):
         if mode not in {"live", "backfill"}:
             raise ValueError("evaluation mode must be live or backfill")
-        preview = self.preview_rule(rule_id=rule_id, version=version)
+        preview = self.preview_rule(
+            rule_id=rule_id, version=version, evaluation_ids=evaluation_ids
+        )
         if not preview["within_budget"]:
             raise ValueError("rule exceeds its provider-call admission")
         with self._read() as db:
@@ -409,6 +430,7 @@ class EvaluatorWorkspace(StudioWorkspace):
                 "mode": mode,
                 "authority": "ancillary_evaluator",
                 "usage": {},
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
             if config["kind"] != "llm":
                 try:
@@ -436,6 +458,10 @@ class EvaluatorWorkspace(StudioWorkspace):
                     },
                     {"role": "user", "content": contracts.canonical(request.to_dict())},
                 ]
+                if len(contracts.canonical(messages).encode()) > 131072:
+                    raise ValueError(
+                        "Evaluator messages exceed the admitted 128 KiB input reservation"
+                    )
                 manifest = frozen_messages(
                     messages, provider, consumer="managed_evaluator"
                 )
@@ -479,16 +505,19 @@ class EvaluatorWorkspace(StudioWorkspace):
                 ],
             }
 
+        payload = {
+            "operation": "run_evaluator_rule",
+            "rule_id": rule_id,
+            "version": version,
+            "limits": limits,
+            "mode": mode,
+            "calibration_id": calibration_id,
+        }
+        if evaluation_ids is not None:
+            payload["evaluation_ids"] = evaluation_ids
         return self._write(
             request_id,
-            {
-                "operation": "run_evaluator_rule",
-                "rule_id": rule_id,
-                "version": version,
-                "limits": limits,
-                "mode": mode,
-                "calibration_id": calibration_id,
-            },
+            payload,
             action,
         )
 

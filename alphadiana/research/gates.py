@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from datetime import datetime, timezone
 
 from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.results.artifacts import Artifacts
@@ -12,7 +13,91 @@ from alphadiana.review import contracts
 from alphadiana.review.evidence import rows
 
 
+def gate_exit_code(state):
+    if state == "pass":
+        return 0
+    if state in {"quality_regression", "critical_regression"}:
+        return 1
+    if state in {
+        "unapproved_baseline",
+        "stale_baseline",
+        "insufficient_coverage",
+        "incomplete_evidence",
+        "no_data",
+    }:
+        return 2
+    if state in {"execution_failure", "evaluation_failure"}:
+        return 3
+    raise ValueError("unsupported canonical gate outcome")
+
+
+def _outcome(base, state, **details):
+    result = {**base, **details, "state": state, "exit_code": gate_exit_code(state)}
+    result["decision_sha256"] = contracts.digest(result)
+    return result
+
+
 class GateWorkspace(ExperimentWorkspace):
+    def decisions(self):
+        return self.objects("gate_decision")
+
+    def record_gate(
+        self, *, policy, baseline, candidate, approved_baseline=None, request_id
+    ):
+        payload = {
+            "operation": "record_gate",
+            "policy": policy,
+            "baseline": baseline,
+            "candidate": candidate,
+            "approved_baseline": approved_baseline,
+        }
+        retained = self.retained_receipt(request_id, payload)
+        if retained is not None:
+            return retained
+        before = {run: rows(self.root, run)[0] for run in (baseline, candidate)}
+        manifests = {
+            run: Artifacts(self.root / f"{run}.jsonl").manifest() for run in before
+        }
+        decision = self.evaluate_gate(
+            policy=policy,
+            baseline=baseline,
+            candidate=candidate,
+            approved_baseline=approved_baseline,
+        )
+        if any(rows(self.root, run)[0] != content for run, content in before.items()):
+            raise ValueError("Gate sources changed before recording")
+        if any(
+            Artifacts(self.root / f"{run}.jsonl").manifest() != manifest
+            for run, manifest in manifests.items()
+        ):
+            raise ValueError("Gate manifests changed before recording")
+        content = {
+            "decision": decision,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "source_watermarks": {
+                run: {
+                    "result_sha256": hashlib.sha256(raw).hexdigest(),
+                    "manifest_sha256": contracts.digest(manifests[run]),
+                }
+                for run, raw in before.items()
+            },
+        }
+        identity = contracts.digest(
+            {"decision": decision, "sources": content["source_watermarks"]}
+        )
+
+        def action(db):
+            existing = db.execute(
+                "SELECT 1 FROM objects WHERE kind='gate_decision' AND id=?", (identity,)
+            ).fetchone()
+            return (
+                self._object(db, "gate_decision", identity)
+                if existing
+                else self._save_object(db, "gate_decision", identity, 0, content)
+            )
+
+        return self._write(request_id, payload, action)
+
     def policies(self):
         return self.objects("gate_policy")
 
@@ -90,6 +175,19 @@ class GateWorkspace(ExperimentWorkspace):
             "manifest_sha256": contracts.digest(manifest),
             "approved_by": self.actor.subject if self.actor else "local",
         }
+        if (
+            manifest.get("config_metadata", {}).get("metadata", {}).get("campaign_plan")
+            is not None
+        ):
+            facts = self.populations(run_ids=[run_id])["runs"][0]
+            if (
+                facts["binding_state"] != "verified_recorded_binding"
+                or facts["campaign"].get("runtime_identity_status") != "available"
+            ):
+                raise ValueError(
+                    "baseline approval requires a complete recorded campaign runtime binding"
+                )
+            content["campaign_binding_sha256"] = facts["campaign"]["binding_sha256"]
         return self._write(
             request_id,
             {
@@ -143,7 +241,7 @@ class GateWorkspace(ExperimentWorkspace):
             else None,
         }
         if config["require_approved_baseline"] and approval is None:
-            return {**base, "state": "unapproved_baseline"}
+            return _outcome(base, "unapproved_baseline")
         if approval:
             raw, _ = rows(self.root, baseline)
             manifest = Artifacts(self.root / f"{baseline}.jsonl").manifest()
@@ -153,13 +251,18 @@ class GateWorkspace(ExperimentWorkspace):
                 != hashlib.sha256(raw).hexdigest()
                 or approval["content"]["manifest_sha256"] != contracts.digest(manifest)
             ):
-                return {**base, "state": "stale_baseline"}
+                return _outcome(base, "stale_baseline")
         comparison = self.comparison_gate(
             baseline=baseline,
             candidate=candidate,
             minimum_coverage=config["minimum_coverage"],
             maximum_regression=config["maximum_regression"],
         )
+        if approval:
+            campaign = comparison["variants"][0]["campaign"]
+            actual = campaign.get("binding_sha256") if campaign else None
+            if actual != approval["content"].get("campaign_binding_sha256"):
+                return _outcome(base, "stale_baseline")
         observed_cases = {row["task_id"] for row in comparison["per_case"]}
         critical_missing = [
             identity
@@ -174,7 +277,9 @@ class GateWorkspace(ExperimentWorkspace):
             }
         )
         state = (
-            "execution_failure"
+            "evaluation_failure"
+            if comparison["evaluation_failures"]
+            else "execution_failure"
             if comparison["execution_failures"]
             else "critical_regression"
             if critical_regressions
@@ -184,12 +289,10 @@ class GateWorkspace(ExperimentWorkspace):
             if comparison["state"] == "fail"
             else comparison["state"]
         )
-        result = {
-            **base,
-            "state": state,
-            "comparison": comparison,
-            "critical_missing": critical_missing,
-            "critical_regressions": critical_regressions,
-        }
-        result["decision_sha256"] = contracts.digest(result)
-        return result
+        return _outcome(
+            base,
+            state,
+            comparison=comparison,
+            critical_missing=critical_missing,
+            critical_regressions=critical_regressions,
+        )

@@ -1,5 +1,12 @@
 # Native research workspace
 
+Native [object exports and schedules](native-object-exports.md) reuse the durable
+public export owner and the server's workspace grants. Their optional receiver
+and polling require explicit configuration.
+
+Follow-up evidence/Studio/monitoring/assistant behavior and outstanding acceptance
+are recorded in [completion work](validation/native-workspace-completion.md).
+
 Diana owns research state and admission. Core supplies the optional HTTP server,
 packaged GUI, identity, transport, generation and thin clients. The profile uses
 one SQLite workspace store and ordinary Diana JobManager/Runner/scorer owners.
@@ -110,8 +117,13 @@ credential. Other workspaces require their own explicitly configured process.
   findings link to actual selected sources; hypotheses remain distinct. Preview
   and explicitly approve permitted queue/case actions through canonical owners.
   Native assistant runs have their own event history/cancel/reopen lifecycle.
+  [Conversation and read-tool admission](native-assistant-conversations.md) covers
+  explicit follow-up turns, durable tool receipts and replay without dispatch.
 - **Workspace:** inspect doctor/capabilities, members/keys, public exports, private
   coordinated backup, and explicit retention-impact previews.
+
+[The native observation index](native-observation-index.md) adds bounded live
+source batches, typed queries, saved views and offline rebuild to the inspector.
 
 Prepared-dataset and environment restoration remain under their canonical owners.
 The text Studio consumer rejects media/environment inputs it cannot execute.
@@ -142,9 +154,19 @@ No client import starts the engine or model runtime. Product agent guidance is i
 [`research/skills/research-workspace/SKILL.md`](../alphadiana/research/skills/research-workspace/SKILL.md).
 
 For CI, `alpha-workspace ... gate --input gate.json` consumes saved evidence and
-the exact policy/baseline. It exits 0 only for pass, 3 for a non-pass decision and
-2 for transport/input failure. See the inert [CI example](../examples/ci/native-workspace-gate.yml).
+the exact policy/baseline. Canonical decisions include their machine exit code:
+0 for pass, 1 for quality/critical regression, 2 for incomplete evidence or a
+missing/stale approval, and 3 for execution/scoring failure. Transport/input
+failure also exits 2 and reports an error on stderr. An older provider without
+an explicit exit code retains the historical 0/pass, 3/non-pass client behavior.
+See the inert [CI example](../examples/ci/native-workspace-gate.yml).
 It contains no model launch or PR reporting command.
+
+Saved versioned campaigns appear in the same native run selectors and regression
+gate. `experiment.population` exposes declared, attempted, terminal and valid-scored
+sample counts, retained attempt-record counts, status counts and resource coverage.
+The [campaign analysis](workflows/versioned-campaigns.md#native-comparison-and-gates)
+uses the same `RunStatistics` and usage owners in Python, Analyzer, CLI and GUI.
 
 ## Export, backup and recovery
 
@@ -179,9 +201,16 @@ reopen accepted receipts and verify the source/asset/case identity before use.
 
 Native SQLite, password/session auth, local RBAC, scoped keys, masking, bounded
 exports and local receiver delivery are implemented here. Upstream Postgres,
-ClickHouse, queues and blob services are not part of this native profile. Halo,
+ClickHouse, queues and blob services are an explicit optional Core service
+profile; see [deployment and recovery](native-optional-engine.md). Halo,
 Gateway, SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
 licensed upstream audit/retention, Government/FIPS and UI customization are not
 qualified. Native operation history is not a claim to licensed upstream audit.
 Doctor exposes these states. [Topics readiness](topics-readiness.md) records its
 separate project/preview-gated assessment.
+
+The [native observation lifecycle](native-observation-lifecycle.md) documents
+server-owned remote index destinations, queue/reconciliation/purge, full public IO
+and media, versioned price estimates and evaluator activation/backfill recovery.
+Both observation and evaluator pollers require explicit operator opt-in. The
+paired distribution minimums are Diana 0.2.2 / Core 0.1.3 / GUI 0.2.4.

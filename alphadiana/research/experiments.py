@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from uuid import uuid4
 
-from alphacore.storage import FileLease
+from alphacore.storage import FileLease, read_bytes
 
+from alphadiana.analysis.campaigns import population, run_facts
 from alphadiana.evaluation_service.models import CreateJobRequest
+from alphadiana.research.evidence import workspace_artifacts
 from alphadiana.research.generation import budget
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.paths import (
+    checked_result_file,
+    relative_result_path,
+    require_active_run,
+)
 from alphadiana.results.statistics import RunStatistics
 from alphadiana.review import contracts
 from alphadiana.review.evidence import ReviewConflict
@@ -32,6 +39,58 @@ class ExperimentWorkspace(StudioWorkspace):
     def experiments(self):
         return [self._public(r) for r in self.objects("experiment")]
 
+    def populations(self, *, run_ids):
+        if not isinstance(run_ids, list) or not 1 <= len(run_ids) <= 50:
+            raise ValueError("select 1–50 saved run IDs")
+        for run in run_ids:
+            relative_result_path(run, label="run_id")
+        if len(set(run_ids)) != len(run_ids):
+            raise ValueError("population run IDs must be unique")
+        result, consumed = [], 0
+        for run in run_ids:
+            require_active_run(self.root, run)
+            if checked_result_file(
+                self.root, relative_result_path(run + ".jsonl", label="result")
+            ).exists():
+                with workspace_artifacts(self.root, run) as source:
+                    manifest = source.manifest()
+                    statistics = RunStatistics.from_records(
+                        source.records(latest=False), manifest
+                    )
+                    facts = run_facts(source, statistics)
+                    consumed += source.path.stat().st_size + sum(
+                        v[2] for v in source.retained.values()
+                    )
+                    facts["state"] = "published_results"
+            else:
+                try:
+                    raw = read_bytes(
+                        self.root, f"{run}/run_manifest.json", limit=64 * 1024 * 1024
+                    )
+                except FileNotFoundError:
+                    result.append(
+                        {
+                            "run_id": run,
+                            "state": "not_admitted_or_unavailable",
+                            "population": None,
+                        }
+                    )
+                    continue
+                consumed += len(raw)
+                manifest = json.loads(raw)
+                facts = {
+                    "run_id": run,
+                    "state": "missing_results",
+                    "population": population(RunStatistics.from_records([], manifest)),
+                    "resources": None,
+                }
+            if consumed > 64 * 1024 * 1024:
+                raise ValueError(
+                    "population evidence exceeds the bounded 64 MiB profile"
+                )
+            result.append(facts)
+        return {"schema": "diana.experiment-population.v1", "runs": result}
+
     def prepare_experiment(
         self,
         *,
@@ -41,9 +100,11 @@ class ExperimentWorkspace(StudioWorkspace):
         limits,
         assignment="paired",
         seed=None,
+        problem_variable="problem",
         request_id,
     ):
         contracts.text(name, "experiment name")
+        contracts.text(problem_variable, "problem variable")
         if assignment not in {"paired", "seeded"} or (
             assignment == "seeded" and not isinstance(seed, str)
         ):
@@ -56,7 +117,11 @@ class ExperimentWorkspace(StudioWorkspace):
         cases = frozen["cases"]
         calls = len(cases) * (len(variants) if assignment == "paired" else 1)
         budget(limits, calls=calls)
-        if any(case["attachments"] for case in cases):
+        if any(
+            case["attachments"]
+            or ((case.get("task_origin") or {}).get("environment") or {}).get("name")
+            for case in cases
+        ):
             raise ValueError(
                 "Studio text consumer cannot admit media or environment inputs"
             )
@@ -89,13 +154,19 @@ class ExperimentWorkspace(StudioWorkspace):
                     **variant,
                     "variables": {
                         **variant.get("variables", {}),
-                        "problem": case["problem"],
+                        problem_variable: case["problem"],
                     },
                 }
                 # The same Studio admission freezes the entire dependency tree.
                 selected = self._prepare_variant(public_variant, limits)
                 manifests[case["id"]] = selected["manifest"]
-            by_variant.append({"name": variant.get("name"), "manifests": manifests})
+            by_variant.append(
+                {
+                    "name": variant.get("name"),
+                    "manifests": manifests,
+                    "selection": selected.get("selection") if manifests else None,
+                }
+            )
         if len({v["name"] for v in by_variant}) != len(variants):
             raise ValueError("variant names must be unique")
         # Complete scorer configuration stays server-side.
@@ -166,6 +237,7 @@ class ExperimentWorkspace(StudioWorkspace):
                         "job_id": None,
                         "task_count": len(variant["manifests"]),
                         "manifest_sha256": contracts.digest(variant["manifests"]),
+                        "trial_selection": variant["selection"],
                     }
                 )
             body = {
@@ -174,6 +246,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "limits": limits,
                 "assignment": assignment,
                 "seed": seed,
+                "problem_variable": problem_variable,
                 "assignments": assignments,
                 "runs": runs,
                 "requests": requests,
@@ -191,6 +264,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "limits": limits,
                 "assignment": assignment,
                 "seed": seed,
+                "problem_variable": problem_variable,
             },
             action,
         )
@@ -303,17 +377,18 @@ class ExperimentWorkspace(StudioWorkspace):
             raise ValueError("gate coverage/regression thresholds must be bounded")
         from alphadiana.review.evidence import rows
 
-        stats, manifests, provenance, references = [], [], [], []
+        stats, manifests, provenance, references, variants = [], [], [], [], []
         for run in [baseline, candidate]:
             raw, retained = rows(self.root, run)
             references.append(
                 {(r["task_id"], r.get("sample_index", 0)): ref for ref, r in retained}
             )
-            source = Artifacts(self.root / f"{run}.jsonl")
-            manifest = source.manifest()
-            statistics = RunStatistics.from_records(
-                source.records(latest=False), manifest
-            )
+            with workspace_artifacts(self.root, run) as source:
+                manifest = source.manifest()
+                statistics = RunStatistics.from_records(
+                    source.records(latest=False), manifest
+                )
+                variants.append(run_facts(source, statistics))
             stats.append(statistics)
             manifests.append(manifest)
             provenance.append(
@@ -332,6 +407,26 @@ class ExperimentWorkspace(StudioWorkspace):
         if any(manifests[0].get(k) != manifests[1].get(k) for k in fields):
             raise ValueError(
                 "comparison requires compatible benchmark/scorer contracts"
+            )
+        task_contracts = [manifest.get("task_contract") or {} for manifest in manifests]
+        if any(
+            task_contracts[0].get(key) != task_contracts[1].get(key)
+            for key in ("scorer", "environment")
+        ):
+            raise ValueError(
+                "comparison requires compatible saved scorer/environment bindings"
+            )
+        if any(
+            component.get("name") is not None
+            and component.get("configuration_state") != "complete"
+            for contract in task_contracts
+            for component in [
+                contract.get("scorer") or {},
+                contract.get("environment") or {},
+            ]
+        ):
+            raise ValueError(
+                "comparison requires complete saved scorer/environment bindings"
             )
         if manifests[0].get("benchmark_name") == "review_cases":
             freezes = [
@@ -389,6 +484,15 @@ class ExperimentWorkspace(StudioWorkspace):
             if delta < -maximum_regression
             else "pass"
         )
+        if state == "pass" and any(
+            v["campaign"] is not None
+            and (
+                v["binding_state"] != "verified_recorded_binding"
+                or v["campaign"].get("runtime_identity_status") != "available"
+            )
+            for v in variants
+        ):
+            state = "incomplete_evidence"
         return {
             "schema": "diana.comparison-gate.v1",
             "state": state,
@@ -404,6 +508,7 @@ class ExperimentWorkspace(StudioWorkspace):
                 "maximum_regression": maximum_regression,
             },
             "provenance": provenance,
+            "variants": variants,
             "per_case": [
                 {
                     "task_id": key[0],
@@ -417,7 +522,21 @@ class ExperimentWorkspace(StudioWorkspace):
                 for key in pairs
             ],
             "execution_failures": sum(
-                bool(row.get("error")) for s in stats for row in s.results
+                bool(row.get("error"))
+                or row["score_status"]
+                in {
+                    "provider_error",
+                    "agent_error",
+                    "runtime_error",
+                    "preserved_failure",
+                }
+                for s in stats
+                for row in s.results
+            ),
+            "evaluation_failures": sum(
+                row["score_status"] in {"verifier_error", "scorer_error"}
+                for s in stats
+                for row in s.results
             ),
             "authority": "ancillary_gate",
             "official_results": "unchanged",

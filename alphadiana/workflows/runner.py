@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import logging
@@ -56,6 +57,8 @@ if TYPE_CHECKING:
     from alphadiana.harness.base import Agent
     from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
+
+from alphadiana.workflows.workflow_observation import AttemptObservation, window_id
 
 logger = logging.getLogger(__name__)
 _VALID_MEMORY_SCOPES = frozenset({"intra_task", "cross_sample", "cross_task"})
@@ -535,6 +538,7 @@ class Runner:
                 run_metadata={
                     **({"score_contract":score_contract} if score_contract.get("kind")=="continuous" else {}),
                     "run_id": self.config.run_id,
+                    "observe_workflow": self.config.metadata.get("observe_workflow", True),
                     "agent_name": self.config.agent_name,
                     "agent_version": self.config.agent_version,
                     "benchmark_name": self.config.benchmark_name,
@@ -554,6 +558,33 @@ class Runner:
             format=f"%(asctime)s [%(levelname)s] [{self.config.run_id}] %(name)s: %(message)s",
         )
         logger.info("Setup complete for run %s", self.config.run_id)
+
+    def _task_contract(self):
+        from alphadiana.results.store import _redact_for_persistence
+
+        def retained(name, config):
+            projected = _redact_for_persistence(config)
+            try:
+                encoded = json.dumps(projected, allow_nan=False, sort_keys=True)
+                if json.loads(encoded) != projected:
+                    raise ValueError("configuration does not round-trip as JSON")
+            except (TypeError, ValueError):
+                return {"name": name, "config": {}, "configuration_state": "unavailable"}
+            return {
+                "name": name,
+                "config": projected,
+                "configuration_state": "complete" if projected == config else "redacted",
+            }
+
+        return {
+            "schema": "diana.task-contract.v1",
+            "benchmark": retained(self.config.benchmark_name, self.config.benchmark_config),
+            "scorer": retained(self.config.scorer_name, self.config.scorer_config),
+            "environment": {
+                **retained(self.config.sandbox_name, self.config.sandbox_config),
+                "restart_mode": "fresh_task_only",
+            },
+        }
 
     def run(self) -> RunSummary:
         """Execute the full evaluation loop and return a summary report."""
@@ -588,6 +619,9 @@ class Runner:
         if self._attempt_limiter is not None and self.cancel_event is not None and self.cancel_event.is_set():
             raise RuntimeError("Campaign cancelled before attempt admission")
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
+        observation_enabled = self.config.metadata.get("observe_workflow", True)
+        observation_window = window_id()
+        previous_windows = self.result_store.load_manifest().get("workflow_windows", [])
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
         manifest = self.result_store.load_manifest()
@@ -625,6 +659,7 @@ class Runner:
             "num_samples": num_samples,
             "memory_scope": memory_scope,
             "samples_independent": memory_scope not in {"cross_sample", "cross_task"},
+            "workflow_windows": previous_windows,
             "expected_task_count": len(tasks),
             "expected_sample_count": len(tasks) * num_samples,
             "expected_task_ids": [task.task_id for task in tasks],
@@ -638,6 +673,7 @@ class Runner:
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
             },
+            "task_contract": self._task_contract(),
         })
 
         # Expand tasks into (task, sample_index) work items.
@@ -935,6 +971,7 @@ class Runner:
                 shared_session = self._reset_cross_sample_state(shared_session)
             memory_lifecycle.commit(task.task_id)
             runtime_task = _bind_runtime_task(task, sample_index)
+            observation = AttemptObservation(observation_window, runtime_task.metadata["execution_id"], enabled=observation_enabled)
             if memory_scope:
                 runtime_task.metadata["memory_scope"] = memory_scope
             runtime_task.metadata["_lifecycle_path"] = str(
@@ -1006,6 +1043,7 @@ class Runner:
                     error_response,
                     _agent_error_provenance_metadata(self.agent),
                 )
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -1055,6 +1093,7 @@ class Runner:
                 if not isinstance(agent_task, BenchmarkTask) or agent_task.task_id != task.task_id:
                     raise ValueError("Benchmark public task must preserve the canonical task ID")
                 response = self.agent.solve(agent_task, sandbox_session)
+                observation.finish(response)
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -1268,6 +1307,7 @@ class Runner:
                         setattr(exc, "task_retry_reason", task_retry_reason)
                 except Exception:
                     pass
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -1372,9 +1412,29 @@ class Runner:
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
             attempt_limiter=self._attempt_limiter,
         )
+        dispatch_started_at = time.time()
+        dispatch_started = time.monotonic()
+        dispatch_complete = False
         try:
             outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
+            dispatch_complete = len(outcomes) == len(work_items) and not (self.cancel_event and self.cancel_event.is_set())
         finally:
+            if observation_enabled:
+                try:
+                    manifest = self.result_store.load_manifest()
+                    manifest["workflow_windows"] = [*previous_windows, {
+                        "window_id": observation_window,
+                        "started_at": dispatch_started_at,
+                        "ended_at": time.time(),
+                        "duration_sec": time.monotonic() - dispatch_started,
+                        "complete": dispatch_complete,
+                        "cohort": [[task.task_id, sample] for task, sample in work_items],
+                        "max_concurrent": effective_max_concurrent,
+                        "boundary": "dispatch_including_retry_backoff_scoring_and_task_cleanup",
+                    }]
+                    self.result_store.save_manifest(manifest)
+                except Exception:
+                    logger.exception("Could not persist workflow window")
             # Teardown pool / shared session even if dispatch raises.
             if pool is not None:
                 try:

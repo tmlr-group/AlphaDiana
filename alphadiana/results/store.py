@@ -654,6 +654,29 @@ class ResultStore:
             files["workspace_files"] = workspace_files
             self._resolve_workspace_artifact_refs(files, workspace_files)
 
+        # Keep unprojected observations: the legacy display normalization drops
+        # tool correlation IDs and event timing. Freeze this sidecar per attempt
+        # through the existing archival path; parsers operate only after execution.
+        files.pop("workflow_evidence", None)
+        if self._run_metadata.get("observe_workflow", True):
+            try:
+                evidence = {
+                    "schema_version": 1,
+                    "trajectory": response.trajectory,
+                    "request_messages": response.request_messages,
+                    "reasoning_trajectory": response.reasoning_trajectory,
+                }
+                rel = sample_prefix / "agent" / "workflow_evidence.json"
+                path = self.artifacts_dir / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(
+                    _redact_for_persistence(evidence), ensure_ascii=False, allow_nan=False,
+                ), encoding="utf-8")
+                files["workflow_evidence"] = str(rel)
+            except Exception as exc:
+                manifest["workflow_evidence_error"] = type(exc).__name__
+                logger.exception("Could not preserve workflow evidence")
+
         normalized_trace = build_normalized_trace(
             task_id=task.task_id,
             sample_index=sample_index,

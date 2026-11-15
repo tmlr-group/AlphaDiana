@@ -701,7 +701,7 @@ def test_analyzer_owns_only_its_judges_and_closes_them_on_failure(
     monkeypatch.setattr(ActionAnnotations, "measure", measure)
     monkeypatch.setattr(FailureAnnotations, "measure", measure)
     offline = ad.analyzer([]).compute()
-    assert set(offline["analyses"]) == {"execution", "request_entropy", "entropy"}
+    assert set(offline["analyses"]) == {"execution", "request_entropy", "entropy", "workflow"}
     assert not clients
     report = ad.analyzer([], model="override")
     assert {"annotated_actions", "failure_annotations"} <= set(
