@@ -89,7 +89,7 @@ def saved_provider_events(record: dict, evidence: dict) -> list[dict]:
                         tool["status"] = "success" if parsed["exit_code"] == 0 else "error"
                 tool["outputs"].append({"id": tid + ":return", "kind": "tool_result",
                     "content": value, "source": {**source, "field": f"messages[{ri}]",
-                        "pointer": source["pointer"] + f"/native_messages/{ri}/content"}})
+                        "pointer": source["pointer"] + f"/{ri}/content"}})
             else:
                 tool["gaps"] = ["saved_tool_return_missing"]
             calls[cid] = (mi, tool)
