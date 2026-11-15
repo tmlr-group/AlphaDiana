@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sys
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
@@ -26,13 +27,17 @@ FIELDS = frozenset(
         "system_prompt",
         "timeout",
         "max_tokens",
+        "runtime_settings",
+        "progress_logging",
         "context_window",
         "model_compat",
         "thinking_budget",
         "thinking_level_map",
         "presence_penalty",
+        "sampling_params",
         "bash_timeout",
         "max_turns",
+        "final_response_retries",
         "reasoning",
         "candidate_root",
         "candidate_entry",
@@ -40,9 +45,15 @@ FIELDS = frozenset(
         "runtime",
         "pi_bin",
         "dsh_python",
+        "shell_mode",
+        "request_retries",
+        "stream_idle_timeout",
+        "enable_thinking",
         "process_root",
         "training",
         "tool_session",
+        "disable_tools",
+        "macos_sandbox",
         "_execution_id",
     }
 )
@@ -97,9 +108,58 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
         raise ValueError("Candidate content identity differs")
 
 
+def _validate_sampling_params(value: object) -> None:
+    ranges = {"temperature": (0, 2), "top_p": (0, 1)}
+    if not isinstance(value, dict) or not value or set(value) - (set(ranges) | {"top_k"}):
+        raise ValueError(
+            "sampling_params must set temperature, top_p, or top_k and no other fields"
+        )
+    for name, bounds in ranges.items():
+        if name not in value:
+            continue
+        item = value[name]
+        if (
+            isinstance(item, bool)
+            or not isinstance(item, (int, float))
+            or not math.isfinite(item)
+            or not bounds[0] <= item <= bounds[1]
+        ):
+            raise ValueError(f"sampling_params.{name} is outside its supported range")
+    if "top_k" in value and (type(value["top_k"]) is not int or not 1 <= value["top_k"] <= 1000):
+        raise ValueError("sampling_params.top_k must be an integer from 1 to 1000")
+
+
 def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
+    from .deploy.bridge import (
+        validate_pi_final_response_retries,
+        validate_pi_progress_logging,
+        validate_pi_runtime_settings,
+    )
+
+    validate_pi_final_response_retries(config, harness)
+    validate_pi_progress_logging(config, harness)
+    if "runtime_settings" in config:
+        if harness != "pi":
+            raise ValueError("runtime_settings is supported only for Pi")
+        validate_pi_runtime_settings(config["runtime_settings"], config)
+    from .macos_sandbox import validate_settings
+
+    validate_settings(config)
+    if "disable_tools" in config and type(config["disable_tools"]) is not bool:
+        raise ValueError("disable_tools must be a boolean")
+    if config.get("disable_tools", False):
+        if "tool_session" in config:
+            raise ValueError("disable_tools cannot be combined with MCP extensions")
+        if "macos_sandbox" not in config and {
+            "candidate_root",
+            "candidate_entry",
+            "candidate_digest",
+        }.intersection(config):
+            raise ValueError(
+                "disable_tools cannot be combined with candidate extensions without macos_sandbox"
+            )
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")
@@ -116,6 +176,33 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
+    for field in ("shell_mode", "request_retries", "stream_idle_timeout", "enable_thinking"):
+        if field in config and harness != "deepseek_harness":
+            raise ValueError(f"{field} is supported only by DeepSeek")
+    if "enable_thinking" in config:
+        if type(config["enable_thinking"]) is not bool:
+            raise ValueError("DeepSeek enable_thinking must be a boolean")
+        effort = config.get("reasoning")
+        if effort is not None and config["enable_thinking"] != (effort != "off"):
+            raise ValueError("DeepSeek enable_thinking conflicts with reasoning")
+        training = config.get("training")
+        if config["enable_thinking"] and isinstance(training, Mapping) and training.get("enabled", True):
+            raise ValueError("DeepSeek training requires enable_thinking=false")
+    if "shell_mode" in config:
+        if not isinstance(config["shell_mode"], str) or config["shell_mode"] not in {
+            "persistent", "subprocess"
+        }:
+            raise ValueError("DeepSeek shell_mode must be persistent or subprocess")
+    if (
+        harness == "deepseek_harness"
+        and runtime == "process"
+        and sys.platform == "darwin"
+        and config.get("shell_mode", "persistent") != "subprocess"
+    ):
+        raise ValueError(
+            "Native macOS DeepSeek requires shell_mode=subprocess: its persistent "
+            "PTY shell invokes setuid /bin/ps, incompatible with owned execution"
+        )
     if runtime == "process":
         if "image" in config:
             raise ValueError("process runtime uses a local executable, not an image")
@@ -152,6 +239,28 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         or timeout <= 0
     ):
         raise ValueError("timeout must be positive and finite")
+    if (
+        harness == "deepseek_harness"
+        and config.get("shell_mode") == "subprocess"
+        and timeout * 1000 > 2147483647
+    ):
+        raise ValueError("subprocess shell timeout exceeds the SDK timer limit")
+    if "request_retries" in config and (
+        type(config["request_retries"]) is not int
+        or not 0 <= config["request_retries"] <= 9007199254740991
+    ):
+        raise ValueError("request_retries must be a nonnegative JavaScript-safe integer")
+    if "stream_idle_timeout" in config:
+        idle = config["stream_idle_timeout"]
+        if (
+            isinstance(idle, bool)
+            or not isinstance(idle, (int, float))
+            or not math.isfinite(idle)
+            or idle <= 0
+            or idle * 1000 > 2147483647
+            or idle > timeout
+        ):
+            raise ValueError("stream_idle_timeout must be positive and within the task timeout")
     if "max_tokens" in config and (
         type(config["max_tokens"]) is not int or config["max_tokens"] < 1
     ):
@@ -159,6 +268,7 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     for field in (
         "context_window",
         "presence_penalty",
+        "sampling_params",
         "bash_timeout",
         "model_compat",
         "thinking_budget",
@@ -181,6 +291,8 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             raise ValueError(
                 "presence_penalty must be a finite number between -2 and 2"
             )
+    if "sampling_params" in config:
+        _validate_sampling_params(config["sampling_params"])
     if "bash_timeout" in config:
         budget = config["bash_timeout"]
         if (
@@ -213,9 +325,9 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
 
         validate_training_config(config["training"])
         if (
-            "presence_penalty" in config
-            and config["training"] is not None
+            config["training"] is not None
             and config["training"].get("enabled", True)
+            and ({"presence_penalty", "sampling_params"} & set(config))
         ):
             raise ValueError(
                 "presence_penalty cannot be combined with enabled training; "

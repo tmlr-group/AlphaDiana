@@ -210,11 +210,12 @@ class HLEEvaluationDataset:
             raise ValueError("protected manifest fields do not match the dataset schema")
 
         def read_requests(name: str) -> tuple[JudgmentRequest, ...]:
-            return tuple(
-                JudgmentRequest.from_dict(json.loads(line))
-                for line in (directory / name).read_text(encoding="utf-8").splitlines()
-                if line.strip()
-            )
+            with (directory / name).open(encoding="utf-8") as stream:
+                return tuple(
+                    JudgmentRequest.from_dict(json.loads(line))
+                    for line in stream
+                    if line.strip()
+                )
 
         samples = protected["samples"]
         if not isinstance(samples, list):

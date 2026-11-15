@@ -92,7 +92,12 @@ def test_all_cell_configs_pass_normal_runner_validation(monkeypatch, tmp_path):
     for cell in manifest["cells"]:
         path = ROOT / cell["config"]
         for name in re.findall(r"\$\{([^}]+)\}", path.read_text()):
-            monkeypatch.setenv(name, str(tmp_path / name))
+            monkeypatch.setenv(
+                name,
+                "http://fixture.invalid/v1"
+                if name == "AD_ACCEPTANCE_API_BASE"
+                else str(tmp_path / name),
+            )
             if name == "AD_ACCEPTANCE_TB2_DIR":
                 (tmp_path / name).mkdir(exist_ok=True)
         config = ExperimentConfig.from_yaml(path)

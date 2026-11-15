@@ -107,6 +107,55 @@ def test_invalid_presence_penalty_fails_before_launch(penalty):
         validate_config(config(presence_penalty=penalty))
 
 
+def test_sampling_params_reach_the_official_sdk_field(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    seen = []
+
+    def native(*args, **kwargs):
+        home = tmp_path / ".pi" / "agent"
+        model = json.loads((home / "models.json").read_text())["providers"]["diana"]["models"][0]
+        assert model["samplingParams"] == {"presence_penalty": 0.2, "temperature": 0}
+        seen.append(True)
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    settings = config(presence_penalty=0.2, sampling_params={"temperature": 0})
+    validate_config(settings)
+    validate_config(config(sampling_params={"temperature": 0, "top_p": 1, "top_k": 20}))
+    result = bridge.pi_run({"config": settings, "problem": "fixture"})
+    assert seen and result["answer"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{}, {"temperature": True}, {"temperature": -0.1}, {"top_p": 1.1}, {"top_k": 0}, {"tools": []}],
+)
+def test_invalid_sampling_params_fail_before_launch(params):
+    with pytest.raises(ValueError, match="sampling_params"):
+        validate_config(config(sampling_params=params))
+
+
+def test_deepseek_rejects_sampling_params():
+    from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
+
+    settings = config(sampling_params={"temperature": 0})
+    settings.pop("context_window")
+    with pytest.raises(ValueError, match="sampling_params is supported only by Pi"):
+        DeepSeekHarnessAgent().setup(settings)
+
+
 def test_deepseek_rejects_presence_penalty():
     from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 
@@ -114,6 +163,18 @@ def test_deepseek_rejects_presence_penalty():
     settings.pop("context_window")
     with pytest.raises(ValueError, match="presence_penalty is supported only by Pi"):
         DeepSeekHarnessAgent().setup(settings)
+
+
+def test_sampling_params_cannot_override_training_capture():
+    from dataclasses import asdict
+    from tests.unit.harness.test_pi_training import plan
+
+    settings = config(
+        sampling_params={"temperature": 0},
+        training={"sampling_plan": asdict(plan()), "enabled": True},
+    )
+    with pytest.raises(ValueError, match="native capture owns the sampling policy"):
+        validate_config(settings)
 
 
 @pytest.mark.parametrize("enabled", [None, True, False])
