@@ -129,3 +129,22 @@ class ExportScheduler(MonitorScheduler):
         return self.service.execute(
             "export.schedule_tick", actor=actor, cancellation=self._stop
         )
+
+
+class EvaluationScheduler(MonitorScheduler):
+    """Opt-in evaluator polling reuses durable evaluation and execution admission."""
+
+    def __init__(self, service, *, interval, actor_provider):
+        super().__init__(
+            service,
+            interval=interval,
+            actor_provider=actor_provider,
+            status_kind="evaluation_scheduler_status",
+            name="diana-evaluations",
+        )
+
+    def tick(self):
+        actor = self.actor_provider()
+        actor.require("read")
+        actor.require("experiment")
+        return self.service.execute("evaluation.tick", actor=actor)

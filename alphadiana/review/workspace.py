@@ -64,6 +64,30 @@ class ReviewWorkspace(WorkspaceStore):
             source, resolve(self.root, source), detail=True, mask=self.mask
         )
 
+    def inspect_summary(self, *, source):
+        result = self.inspect(source)
+        remaining, clipped = 65536, False
+
+        def bounded(value):
+            nonlocal remaining, clipped
+            if isinstance(value, str):
+                raw = value.encode()
+                part = raw[:remaining]
+                remaining -= len(part)
+                clipped |= len(part) < len(raw)
+                return part.decode(errors="ignore")
+            if isinstance(value, list):
+                clipped |= len(value) > 100
+                return [bounded(item) for item in value[:100]]
+            if isinstance(value, dict):
+                return {key: bounded(item) for key, item in value.items()}
+            return value
+
+        for key in ("problem", "raw_output", "predicted", "request_messages", "trajectory"):
+            result[key] = bounded(result.get(key))
+        result["payload_coverage"] = "partial; read full public payload by source path" if clipped else "complete"
+        return result
+
     def put_rubric(self, *, definition, request_id):
         contracts.rubric(definition)
         identity = contracts.digest(definition)

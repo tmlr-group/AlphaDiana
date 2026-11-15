@@ -208,3 +208,9 @@ licensed upstream audit/retention, Government/FIPS and UI customization are not
 qualified. Native operation history is not a claim to licensed upstream audit.
 Doctor exposes these states. [Topics readiness](topics-readiness.md) records its
 separate project/preview-gated assessment.
+
+The [native observation lifecycle](native-observation-lifecycle.md) documents
+server-owned remote index destinations, queue/reconciliation/purge, full public IO
+and media, versioned price estimates and evaluator activation/backfill recovery.
+Both observation and evaluator pollers require explicit operator opt-in. The
+paired distribution minimums are Diana 0.2.2 / Core 0.1.3 / GUI 0.2.4.

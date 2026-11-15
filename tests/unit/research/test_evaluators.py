@@ -272,3 +272,420 @@ def test_calibration_reuses_frozen_manifest_and_rejects_cross_split_items(setup_
         request_id="calibrated",
     )
     assert result["evaluations"][0]["content"]["score"]["value"] is True
+
+
+def lifecycle(workspace):
+    from alphadiana.research.evaluation_lifecycle import EvaluationLifecycle
+
+    runtime = NativeExecutions(
+        workspace.root, resolve_credential=lambda _: "fixture-key"
+    )
+    return EvaluationLifecycle(workspace.root, runtime=runtime), runtime
+
+
+def append_sample(workspace, task_id, metadata=None):
+    path = workspace.root / "saved.jsonl"
+    record = json.loads(path.read_text().splitlines()[0])
+    record.update(task_id=task_id, metadata=metadata or {})
+    with path.open("a") as stream:
+        stream.write(json.dumps(record) + "\n")
+
+
+def test_live_activation_uses_one_population_and_lifetime_limit_across_reopen(
+    setup_rule,
+):
+    workspace, definition, rule, state = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="live",
+            max_evaluations=1,
+            max_calls=0,
+            request_id="activate",
+        )
+        assert (
+            owner.step(activation_id=activation["id"], request_id="empty")["state"]
+            == "idle"
+        )
+        append_sample(workspace, "late")
+        append_sample(workspace, "recursive", {"research_kind": "assistant"})
+        preview = workspace.preview_rule(rule_id="samples", version=1)
+        assert preview["population"] == 2
+        result = owner.step(activation_id=activation["id"], request_id="live")
+        assert (
+            result["evaluations"] == 1
+            and workspace.scores()[0]["content"]["source"] == preview["sources"][1]
+        )
+        reopened, _runtime = lifecycle(workspace)
+        try:
+            assert (
+                reopened.step(
+                    activation_id=activation["id"], request_id="after-restart"
+                )["state"]
+                == "budget_exhausted"
+            )
+            assert len(workspace.scores()) == 1 and state["calls"] == []
+        finally:
+            _runtime.close()
+    finally:
+        runtime.close()
+
+
+def test_activation_pause_stale_rule_retirement_and_replacement(setup_rule):
+    workspace, definition, rule, state = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=10,
+            max_calls=0,
+            request_id="activate",
+        )
+        identity = activation["id"]
+        owner.change_state(activation_id=identity, state="paused", request_id="pause")
+        assert (
+            owner.step(activation_id=identity, request_id="paused")["state"] == "paused"
+        )
+        owner.change_state(activation_id=identity, state="active", request_id="resume")
+        workspace.save_rule(
+            rule_id="samples",
+            expected_version=1,
+            content={**rule, "enabled": False},
+            request_id="disable",
+        )
+        result = owner.step(activation_id=identity, request_id="stale")
+        assert result == owner.step(activation_id=identity, request_id="stale")
+        assert result["reason"] == "rule_version_changed" and not workspace.scores()
+        owner.change_state(activation_id=identity, state="retired", request_id="retire")
+        with pytest.raises(ValueError, match="Retired"):
+            owner.change_state(
+                activation_id=identity, state="active", request_id="resurrect"
+            )
+        assert not state["calls"]
+    finally:
+        runtime.close()
+
+
+def test_crash_after_evaluator_admission_restores_same_batch_without_duplicate_scores(
+    setup_rule, monkeypatch
+):
+    workspace, definition, rule, _state = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=10,
+            max_calls=0,
+            request_id="activate",
+        )
+        write = owner._write
+
+        def crash(request, payload, action):
+            if request == "crash":
+                raise RuntimeError("constructed crash before activation receipt")
+            return write(request, payload, action)
+
+        monkeypatch.setattr(owner, "_write", crash)
+        with pytest.raises(RuntimeError, match="constructed"):
+            owner.step(activation_id=activation["id"], request_id="crash")
+        assert len(workspace.scores()) == 1
+        reopened, runtime2 = lifecycle(workspace)
+        try:
+            result = reopened.step(activation_id=activation["id"], request_id="recover")
+            assert result["evaluations"] == 1 and len(workspace.scores()) == 1
+            value = reopened.activation(activation_id=activation["id"])["content"]
+            assert (
+                value["admitted_evaluations"] == 1
+                and value["pending"] is None
+                and value["reserved_calls"] == 0
+            )
+        finally:
+            runtime2.close()
+    finally:
+        runtime.close()
+
+
+def test_model_activation_reserves_once_and_cancelled_prepared_scores_are_terminal(
+    setup_rule,
+):
+    workspace, definition, rule, state = setup_rule
+    definition.update(
+        kind="llm", program="Judge nonempty", connection={"id": "local", "version": 1}
+    )
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=10,
+            max_calls=1,
+            limits={"max_calls": 1, "max_output_tokens": 128, "deadline_seconds": 3},
+            request_id="activate",
+        )
+        result = owner.step(activation_id=activation["id"], request_id="prepare")
+        execution = result["execution"]
+        assert execution["status"] == "prepared" and result["reserved_calls"] == 1
+        runtime.cancel_execution(execution_id=execution["id"], request_id="cancel")
+        owner.step(activation_id=activation["id"], request_id="reconcile-cancel")
+        score = workspace.scores()[0]["content"]
+        assert (
+            score["state"] == "failed" and score["score"]["error"] == "not_dispatched"
+        )
+        append_sample(workspace, "after-cancel")
+        assert (
+            owner.step(activation_id=activation["id"], request_id="no-refund")["state"]
+            == "budget_exhausted"
+        )
+        assert not state["calls"]
+    finally:
+        runtime.close()
+
+
+def test_catalog_budget_blocks_before_model_preparation_and_freezes_rates(setup_rule):
+    from alphadiana.research.pricing import PriceWorkspace
+
+    workspace, definition, rule, state = setup_rule
+    definition.update(
+        kind="llm", program="Judge nonempty", connection={"id": "local", "version": 1}
+    )
+    save_rule(workspace, definition, rule)
+    prices = PriceWorkspace(workspace.root)
+    content = {
+        "name": "Declared fixture",
+        "currency": "USD",
+        "as_of": "2026-11-15",
+        "source": "Local constructed rates",
+        "models": [
+            {
+                "model": "fixture",
+                "provider": "local",
+                "usd_per_million": dict.fromkeys(
+                    ("input", "output", "cache_read", "cache_write"), 1
+                ),
+            }
+        ],
+    }
+    prices.save_catalog(
+        catalog_id="local", expected_version=0, content=content, request_id="prices"
+    )
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=1,
+            max_calls=1,
+            limits={"max_calls": 1, "max_output_tokens": 128, "deadline_seconds": 3},
+            price_budget={
+                "catalog_id": "local",
+                "version": 1,
+                "max_estimated_usd": "0.01",
+            },
+            request_id="activate",
+        )
+        assert (
+            owner.step(activation_id=activation["id"], request_id="budget")["state"]
+            == "budget_exhausted"
+        )
+        assert not workspace.scores() and not state["calls"]
+        prices.save_catalog(
+            catalog_id="local",
+            expected_version=1,
+            content={
+                **content,
+                "models": [
+                    {
+                        **content["models"][0],
+                        "usd_per_million": dict.fromkeys(
+                            ("input", "output", "cache_read", "cache_write"), 0
+                        ),
+                    }
+                ],
+            },
+            request_id="free",
+        )
+        assert (
+            owner.activation(activation_id=activation["id"])["content"]["price_budget"][
+                "catalog"
+            ]["version"]
+            == 1
+        )
+        assert (
+            owner.step(activation_id=activation["id"], request_id="no-moving-price")[
+                "state"
+            ]
+            == "budget_exhausted"
+        )
+    finally:
+        runtime.close()
+
+
+def test_automatic_model_dispatch_uses_existing_runtime_and_stops_at_lifetime_budget(
+    setup_rule,
+):
+    workspace, definition, rule, state = setup_rule
+    definition.update(
+        kind="llm", program="Judge nonempty", connection={"id": "local", "version": 1}
+    )
+    save_rule(workspace, definition, rule)
+    state["reply"] = '{"state":"present","value":true}'
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=2,
+            max_calls=1,
+            limits={"max_calls": 1, "max_output_tokens": 128, "deadline_seconds": 3},
+            dispatch=True,
+            request_id="activate",
+        )
+        result = owner.step(activation_id=activation["id"], request_id="run")
+        for _ in range(200):
+            execution = runtime.get_execution(execution_id=result["execution"]["id"])
+            if execution["status"] not in {"prepared", "queued", "running"}:
+                break
+            time.sleep(0.01)
+        assert execution["status"] == "completed"
+        assert workspace.scores()[0]["content"]["score"] == {
+            "state": "present",
+            "value": True,
+        }
+        append_sample(workspace, "next")
+        owner.step(activation_id=activation["id"], request_id="no-more")
+        assert len(state["calls"]) == 1
+    finally:
+        runtime.close()
+
+
+def test_unusable_pending_cut_can_be_abandoned_without_refunding_budget(
+    setup_rule, monkeypatch
+):
+    workspace, definition, rule, _ = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        activation = owner.activate(
+            rule_id="samples",
+            version=1,
+            mode="backfill",
+            max_evaluations=1,
+            max_calls=0,
+            request_id="activate",
+        )
+        monkeypatch.setattr(
+            owner.evaluators,
+            "run_rule",
+            lambda **kwargs: (_ for _ in ()).throw(ValueError("source changed")),
+        )
+        with pytest.raises(ValueError, match="source changed"):
+            owner.step(activation_id=activation["id"], request_id="prepare")
+        with pytest.raises(ValueError, match="Pause"):
+            owner.abandon_pending(activation_id=activation["id"], request_id="early")
+        owner.change_state(
+            activation_id=activation["id"], state="paused", request_id="pause"
+        )
+        saved = owner.abandon_pending(
+            activation_id=activation["id"], request_id="abandon"
+        )["content"]
+        assert saved["pending"] is None and saved["admitted_evaluations"] == 1
+        assert saved["admissions"][0]["state"] == "abandoned; reservation retained"
+    finally:
+        runtime.close()
+
+
+def test_lifecycle_tick_rotates_more_than_ten_rules_across_reopen(
+    setup_rule, monkeypatch
+):
+    workspace, definition, rule, _ = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        for i in range(12):
+            workspace.save_rule(
+                rule_id=f"rule-{i}",
+                expected_version=0,
+                content=rule,
+                request_id=f"rule-{i}",
+            )
+            owner.activate(
+                rule_id=f"rule-{i}",
+                version=1,
+                mode="backfill",
+                max_evaluations=1,
+                max_calls=0,
+                request_id=f"activation-{i}",
+            )
+        seen = []
+        monkeypatch.setattr(
+            owner,
+            "step",
+            lambda **kwargs: (
+                seen.append(kwargs["activation_id"]) or {"state": "fixture"}
+            ),
+        )
+        assert owner.tick()["activations"] == 10
+        reopened = type(owner)(workspace.root, runtime=runtime)
+        monkeypatch.setattr(
+            reopened,
+            "step",
+            lambda **kwargs: (
+                seen.append(kwargs["activation_id"]) or {"state": "fixture"}
+            ),
+        )
+        reopened.tick()
+        assert len(set(seen)) == 12
+    finally:
+        runtime.close()
+
+
+def test_retention_blocks_live_rules_and_rechecks_new_activation_at_commit(
+    setup_rule, monkeypatch
+):
+    from alphadiana.research.governance import GovernanceWorkspace
+    from alphadiana.review.evidence import ReviewConflict
+
+    workspace, definition, rule, _ = setup_rule
+    save_rule(workspace, definition, rule)
+    owner, runtime = lifecycle(workspace)
+    try:
+        governance = GovernanceWorkspace(workspace.root)
+        preview = governance.retention_preview(run_ids=["saved"])
+        write = governance._write
+
+        def activation_before_write(request, payload, action):
+            owner.activate(
+                rule_id="samples",
+                version=1,
+                mode="live",
+                max_evaluations=10,
+                max_calls=0,
+                request_id="concurrent-activation",
+            )
+            return write(request, payload, action)
+
+        monkeypatch.setattr(governance, "_write", activation_before_write)
+        with pytest.raises(ReviewConflict, match="Evaluation dependencies"):
+            governance.apply_retention(
+                preview=preview, confirm=True, request_id="retention"
+            )
+        assert (workspace.root / "saved.jsonl").is_file()
+        assert (
+            governance.retention_preview(run_ids=["saved"])["blockers"][0]["kind"]
+            == "evaluation_activation"
+        )
+    finally:
+        runtime.close()
