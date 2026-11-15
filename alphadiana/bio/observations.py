@@ -2,11 +2,121 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 from collections import Counter
 
 from alphadiana.bio.materialization import materialization_report
 from alphadiana.results.saved_provider import saved_provider_events
+
+
+def _canonical_json(native):
+    if not isinstance(native, str):
+        return None
+    try:
+        return json.dumps(
+            json.loads(native),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    except (ValueError, TypeError):
+        return None
+
+
+def _projection(content, native):
+    try:
+        page = json.loads(content) if isinstance(content, str) else content
+    except ValueError:
+        page = None
+    if not isinstance(page, dict) or not isinstance(page.get("observation_page"), str):
+        return {
+            "kind": "verbatim"
+            if native is not None and content == native
+            else "unverified"
+        }
+    offset, total, text = (
+        page.get("offset"),
+        page.get("total_characters"),
+        page["observation_page"],
+    )
+    valid = (
+        type(offset) is int
+        and offset >= 0
+        and type(total) is int
+        and total >= 0
+        and offset + len(text) <= total
+        and isinstance(native, str)
+        and total == len(native)
+        and native[offset : offset + len(text)] == text
+    )
+    canonical = _canonical_json(native)
+    canonical_match = (
+        canonical is not None
+        and type(offset) is int
+        and offset >= 0
+        and type(total) is int
+        and total == len(canonical)
+        and offset + len(text) <= total
+        and canonical[offset : offset + len(text)] == text
+    )
+    return {
+        "kind": "observation_page",
+        "offset": offset,
+        "characters": len(text),
+        "total_characters": total,
+        "advertised_complete": page.get("complete")
+        if type(page.get("complete")) is bool
+        else None,
+        "recall": page.get("recall"),
+        "matches_native_slice": valid,
+        "matches_canonical_json_slice": canonical_match,
+    }
+
+
+def _coverage(supplied, native):
+    if native is not None and any(item["equals_native"] for item in supplied):
+        return {
+            "verified_characters": len(native) if isinstance(native, str) else None,
+            "complete": True,
+            "basis": "verbatim_saved_request",
+        }
+    intervals = sorted(
+        (p["offset"], p["offset"] + p["characters"])
+        for item in supplied
+        for p in [item["projection"]]
+        if p.get("matches_native_slice")
+    )
+    representation, basis = native, "union_of_saved_native_slices"
+    if not intervals:
+        intervals = sorted(
+            (p["offset"], p["offset"] + p["characters"])
+            for item in supplied
+            for p in [item["projection"]]
+            if p.get("matches_canonical_json_slice")
+        )
+        representation, basis = (
+            _canonical_json(native),
+            "union_of_sorted_compact_json_slices",
+        )
+    if not intervals:
+        return {"verified_characters": None, "complete": None, "basis": "unverified"}
+    end, size = 0, 0
+    for left, right in intervals:
+        size += max(0, right - max(left, end))
+        end = max(end, right)
+    return {
+        "verified_characters": size,
+        "complete": size == len(representation),
+        "basis": basis,
+        **(
+            {"representation_characters": len(representation)}
+            if basis != "union_of_saved_native_slices"
+            else {}
+        ),
+    }
 
 
 def inspect_bio_trace(trace: dict, published: dict) -> dict:
@@ -66,6 +176,7 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
                                 if isinstance(content, str)
                                 else None,
                                 "equals_native": content == value,
+                                "projection": _projection(content, value),
                                 "source": exchange.get("request_source"),
                                 "pointer": (
                                     (exchange.get("request_source") or {}).get(
@@ -83,10 +194,11 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
                 "arguments": args,
                 "native_characters": len(value) if isinstance(value, str) else None,
                 "produced_pointer": trace["source"]["pointer"]
-                + f"/native_messages/{messages.index(native)}/content"
+                + f"/{messages.index(native)}/content"
                 if native
                 else None,
                 "supplied": supplied,
+                "supplied_coverage": _coverage(supplied, value),
                 "internal_use": None,
             }
             rows.append(row)
@@ -102,6 +214,99 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
                             "cumulative": result["cumulative_evidence"],
                         }
                     )
+    by_id = {row["call_id"]: row for row in rows}
+    for row in rows:
+        if row["tool"] != "evidence_recall":
+            continue
+        try:
+            result = json.loads(returns[row["call_id"]]["content"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not isinstance(result, dict) or not isinstance(row["arguments"], dict):
+            continue
+        cid = row["arguments"].get("call_id")
+        original = by_id.get(cid)
+        if original is None or cid == row["call_id"]:
+            continue
+        native = returns.get(cid, {}).get("content")
+        offset, text = result.get("offset"), result.get("text")
+        representation, matching = None, None
+        for name, candidate in (
+            ("native", native),
+            ("sorted_compact_json.v1", _canonical_json(native)),
+        ):
+            if (
+                isinstance(candidate, str)
+                and result.get("total_characters") == len(candidate)
+                and result.get("sha256")
+                == hashlib.sha256(candidate.encode()).hexdigest()
+            ):
+                representation, matching = candidate, name
+                break
+        verified = (
+            representation is not None
+            and isinstance(text, str)
+            and type(offset) is int
+            and offset >= 0
+            and rows.index(original) < rows.index(row)
+            and type(row["arguments"].get("offset")) is int
+            and row["arguments"].get("offset") == offset
+            and result.get("call_id") == cid
+            and result.get("next_offset") == offset + len(text) <= len(representation)
+            and representation[offset : offset + len(text)] == text
+        )
+        full = verified and row["supplied_coverage"]["complete"] is True
+        original.setdefault("recalls", []).append(
+            {
+                "call_id": row["call_id"],
+                "offset": offset,
+                "produced_characters": len(text) if isinstance(text, str) else None,
+                "source_verified": verified,
+                "source_representation": matching,
+                "whole_recalled_text_supplied": full,
+                "supplied_return_coverage": row["supplied_coverage"],
+                "source": row["produced_pointer"],
+                "partial_recall_to_original_mapping": "unverified"
+                if not full
+                else "verified",
+            }
+        )
+        if full:
+            original.setdefault("verified_recall_intervals", []).append(
+                {
+                    "equals_native": False,
+                    "projection": {
+                        "matches_native_slice": matching == "native",
+                        "matches_canonical_json_slice": matching
+                        == "sorted_compact_json.v1",
+                        "offset": offset,
+                        "characters": len(text),
+                    },
+                }
+            )
+    for row in rows:
+        intervals = row.pop("verified_recall_intervals", [])
+        if intervals:
+            row["supplied_coverage"] = _coverage(
+                row["supplied"] + intervals, returns[row["call_id"]]["content"]
+            )
+    for index, row in enumerate(rows):
+        if row["status"] != "error":
+            continue
+        following = next(
+            (item for item in rows[index + 1 :] if item["tool"] == row["tool"]), None
+        )
+        row["following_comparable_request"] = (
+            None
+            if following is None
+            else {
+                "call_id": following["call_id"],
+                "basis": "same_tool_name_in_same_episode",
+                "arguments_changed": following["arguments"] != row["arguments"],
+                "status": following["status"],
+                "error_code": following["error_code"],
+            }
+        )
     summary = {
         "schema_version": 1,
         "source": trace["source"],
@@ -130,6 +335,21 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
         for key in ("prompt_tokens", "completion_tokens", "total_tokens")
     }
     summary["usage"]["source"] = "saved provider responses; not billed currency"
+    durations = [
+        (exchange.get("outcome") or {}).get("elapsed_seconds") for exchange in exchanges
+    ]
+    summary["timing"] = {
+        "request_elapsed_sum_seconds": sum(durations)
+        if durations
+        and all(
+            type(value) in {int, float} and math.isfinite(value) and value >= 0
+            for value in durations
+        )
+        else None,
+        "request_duration_scope": "saved request-outcome elapsed_seconds; not absolute intervals",
+        "episode": trace.get("episode_timing"),
+        "source": trace.get("timing_source"),
+    }
     summary["model_patches"] = []
     for index, exchange in enumerate(exchanges):
         message = messages[exchange["message_index"]]
@@ -161,9 +381,12 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
             "receipt_duration_ms": sum(
                 c["execution_receipt"]["duration_ms"] for c in state
             ),
-            "sampled_cell_counts": dict(
-                Counter(final["columns"]["sampled_cells"]["values"])
-            ),
+            "sampled_cell_counts": {
+                str(cells): count
+                for cells, count in Counter(
+                    final["columns"]["sampled_cells"]["values"]
+                ).items()
+            },
             "published_latest_mean_agreements": sum(
                 g in published and abs(published[g] - v) <= 1e-12
                 for g, v in means.items()
@@ -177,5 +400,17 @@ def inspect_bio_trace(trace: dict, published: dict) -> dict:
                 new_candidate_coverage=len(candidates - set(scout["candidate_ids"])),
                 scout_receipt_duration_ms=scout["execution_receipt"]["duration_ms"],
                 scout_source=trace.get("scout_source"),
+                resampled_updated_mean_agreements=sum(
+                    candidate in published
+                    and abs(published[candidate] - means[candidate]) <= 1e-12
+                    for candidate in candidates
+                    if candidate in means
+                ),
+                resampled_initial_scout_agreements=sum(
+                    candidate in published
+                    and abs(published[candidate] - scout["effects"][candidate]) <= 1e-12
+                    for candidate in candidates
+                    if candidate in scout.get("effects", {})
+                ),
             )
     return summary
