@@ -54,6 +54,7 @@ class ResearchService:
         object_targets=None,
         export_interval=0,
         export_actor_provider=None,
+        engine_status=None,
     ):
         for interval in (monitor_interval, export_interval):
             if interval and (
@@ -73,6 +74,9 @@ class ResearchService:
         self.identity_path = identity_path
         self.local_mode = local_mode
         self.provider_grants = provider_grants
+        self.engine_status = engine_status or (
+            lambda: {"configured": False, "autostart": False}
+        )
         self.people_provider = people_provider or (
             lambda actor: [
                 {"subject": actor.subject, "username": actor.label, "role": actor.role}
@@ -296,7 +300,11 @@ class ResearchService:
             "delivery.send": ("notify", delivery.deliver),
             "delivery.reconcile": ("notify", delivery.reconcile_delivery),
             "monitor.status": ("read", self.monitor_status),
-            "governance.doctor": ("read", governance.doctor),
+            "engine.status": ("read", self.engine_status),
+            "governance.doctor": (
+                "read",
+                lambda: {**governance.doctor(), "engine": self.engine_status()},
+            ),
             "history.list": ("manage", governance.operation_history),
             "export.prepare": (
                 "read",
