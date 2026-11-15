@@ -99,6 +99,48 @@ and remain fixed in the saved plan. The printed summary contains IDs and counts.
 
 ## Evidence and comparison
 
+### Native comparison and gates
+
+The scoped `experiment.population` operation and native Studio gate selectors
+reopen saved campaign runs, including runs created by the existing Python/CLI
+campaign API. No experiment launch is required to inspect their population.
+
+```python
+from alphadiana.analysis import Campaigns
+
+analysis = ad.analyzer(plan.artifacts(), plugins=[Campaigns()]).compute()
+variants = analysis["analyses"]["campaigns"]["tables"]["variants"]
+```
+
+The native API, Analyzer plugin and GUI use one projection of `RunStatistics`
+and canonical usage measurements. Every variant retains its campaign/variant ID,
+configuration digest, recorded runtime identity and checked admission binding.
+Observed executable versions come from the saved installation receipts, separately
+from declared deployment labels. A missing binding or unavailable runtime identity
+keeps a prospective passing campaign gate in `incomplete_evidence`.
+
+Population fields distinguish planned samples, attempted sample keys, published
+terminal outcomes (including failures), valid official scores and retained attempt
+records. Retries do not enlarge the task/sample denominator. Missing setup/results
+and verifier failures remain explicit. Resource coverage refers to canonical latest
+samples; a known zero is retained, and missing measurements include coverage and
+known subtotals. This projection does not turn per-sample measurements into a
+complete physical campaign bill.
+
+Comparisons pair exact task/sample identities and retain separate versions.
+Native approval freezes the source/manifest and campaign-binding digests. Changing
+the binding invalidates an existing approval. Source rows and official scores stay
+unchanged. Canonical machine decisions use exits 0/pass, 1/quality regression,
+2/incomplete or stale evidence and 3/execution or scoring failure. The CLI consumes
+the producer's explicit code; its fallback for older providers remains available.
+
+The local qualification uses actual OpenCode 1.3.2/1.3.3 executables and a scripted
+HTTP/SSE provider for one toy task. Both variants retain valid numeric scores,
+separate observed versions, one output token each and recorded durations. Offline
+Analyzer/native comparison and exact restart add zero provider requests. Actual
+Chromium opens those saved versions and their approved gate at desktop and 390px
+widths. These are software/runtime checks with constructed model responses.
+
 Each run writes normal result JSONL, attempt receipts, task manifest and summary.
 The manifest retains campaign/variant IDs, configuration digest, task/sample
 population and available runtime identity. The private `campaign_binding.json`

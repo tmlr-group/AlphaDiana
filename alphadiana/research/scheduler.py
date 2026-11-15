@@ -9,7 +9,16 @@ from alphadiana.review import contracts
 
 
 class MonitorScheduler:
-    def __init__(self, service, *, interval, actor_provider, deliver=False):
+    def __init__(
+        self,
+        service,
+        *,
+        interval,
+        actor_provider,
+        deliver=False,
+        status_kind="monitor_status",
+        name="diana-monitor",
+    ):
         if type(interval) not in {int, float} or not 0 < interval <= 3600:
             raise ValueError("monitor interval must be in (0,3600] seconds")
         self.service, self.interval, self.actor_provider, self.deliver = (
@@ -19,10 +28,9 @@ class MonitorScheduler:
             deliver,
         )
         self._stop = threading.Event()
+        self.status_kind = status_kind
         self._cursor = 0
-        self._thread = threading.Thread(
-            target=self._run, name="diana-monitor", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
         self._thread.start()
 
     def tick(self):
@@ -75,11 +83,12 @@ class MonitorScheduler:
         with store._read() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT version,body FROM objects WHERE kind='monitor_status' AND id='current' ORDER BY version DESC LIMIT 1"
+                "SELECT version,body FROM objects WHERE kind=? AND id='current' ORDER BY version DESC LIMIT 1",
+                (self.status_kind,),
             ).fetchone()
             if row is None or row["body"] != contracts.canonical(value):
                 store._save_object(
-                    db, "monitor_status", "current", row["version"] if row else 0, value
+                    db, self.status_kind, "current", row["version"] if row else 0, value
                 )
             db.commit()
 
@@ -100,3 +109,42 @@ class MonitorScheduler:
     def close(self):
         self._stop.set()
         self._thread.join()
+
+
+class ExportScheduler(MonitorScheduler):
+    """Opt-in polling; resolve current service authority before every batch."""
+
+    def __init__(self, service, *, interval, actor_provider):
+        super().__init__(
+            service,
+            interval=interval,
+            actor_provider=actor_provider,
+            status_kind="export_scheduler_status",
+            name="diana-exports",
+        )
+
+    def tick(self):
+        actor = self.actor_provider()
+        actor.require("manage")
+        return self.service.execute(
+            "export.schedule_tick", actor=actor, cancellation=self._stop
+        )
+
+
+class EvaluationScheduler(MonitorScheduler):
+    """Opt-in evaluator polling reuses durable evaluation and execution admission."""
+
+    def __init__(self, service, *, interval, actor_provider):
+        super().__init__(
+            service,
+            interval=interval,
+            actor_provider=actor_provider,
+            status_kind="evaluation_scheduler_status",
+            name="diana-evaluations",
+        )
+
+    def tick(self):
+        actor = self.actor_provider()
+        actor.require("read")
+        actor.require("experiment")
+        return self.service.execute("evaluation.tick", actor=actor)

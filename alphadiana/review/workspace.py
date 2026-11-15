@@ -33,7 +33,9 @@ def _now():
 
 
 def _public_case(case):
-    return {
+    from alphadiana.review.origin import public_origin
+
+    result = {
         k: case[k]
         for k in (
             "id",
@@ -47,6 +49,8 @@ def _public_case(case):
             "attachments",
         )
     }
+    origin = public_origin(case)
+    return {**result, **({"task_origin": origin} if origin is not None else {})}
 
 
 class ReviewWorkspace(WorkspaceStore):
@@ -59,6 +63,30 @@ class ReviewWorkspace(WorkspaceStore):
         return public_record(
             source, resolve(self.root, source), detail=True, mask=self.mask
         )
+
+    def inspect_summary(self, *, source):
+        result = self.inspect(source)
+        remaining, clipped = 65536, False
+
+        def bounded(value):
+            nonlocal remaining, clipped
+            if isinstance(value, str):
+                raw = value.encode()
+                part = raw[:remaining]
+                remaining -= len(part)
+                clipped |= len(part) < len(raw)
+                return part.decode(errors="ignore")
+            if isinstance(value, list):
+                clipped |= len(value) > 100
+                return [bounded(item) for item in value[:100]]
+            if isinstance(value, dict):
+                return {key: bounded(item) for key, item in value.items()}
+            return value
+
+        for key in ("problem", "raw_output", "predicted", "request_messages", "trajectory"):
+            result[key] = bounded(result.get(key))
+        result["payload_coverage"] = "partial; read full public payload by source path" if clipped else "complete"
+        return result
 
     def put_rubric(self, *, definition, request_id):
         contracts.rubric(definition)
@@ -349,6 +377,18 @@ class ReviewWorkspace(WorkspaceStore):
                 raise ReviewConflict("Case version changed; reload before editing")
             if source is not None:
                 record = resolve(self.root, source)
+                from alphadiana.review.origin import saved_task_origin
+
+                origin = saved_task_origin(self.root, source, record, db=db)
+                retained_scorer_config = (origin.get("scorer") or {}).get("config")
+                if (
+                    scorer_config is not None
+                    and retained_scorer_config is not None
+                    and scorer_config != retained_scorer_config
+                ):
+                    raise ReviewConflict(
+                        "Declared scorer_config conflicts with the frozen source contract"
+                    )
                 if (
                     scorer_config is not None
                     and "scorer_config" in record
@@ -366,7 +406,13 @@ class ReviewWorkspace(WorkspaceStore):
                     "ground_truth": record.get("ground_truth"),
                     "task_metadata": record.get("task_metadata", {}),
                     "scorer_name": record.get("scorer_name"),
-                    "scorer_config": record.get("scorer_config", scorer_config),
+                    "scorer_config": record.get(
+                        "scorer_config",
+                        retained_scorer_config
+                        if retained_scorer_config is not None
+                        else scorer_config,
+                    ),
+                    "task_origin": origin,
                     "attachments": self._attachments(
                         {**record, "_review_run": source["run_id"]}
                     ),

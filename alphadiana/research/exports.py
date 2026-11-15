@@ -77,7 +77,7 @@ class ExportJobs(WorkspaceStore):
             db.commit()
         return result
 
-    def start_export(self, *, export_id, request_id, actor=None):
+    def start_export(self, *, export_id, request_id, actor=None, expected_version=None):
         revision = self.get_export(export_id=export_id)
         if actor and revision["content"]["owner"] != actor.subject:
             actor.require("manage")
@@ -87,6 +87,11 @@ class ExportJobs(WorkspaceStore):
 
             def action(db):
                 latest = self._object(db, "public_export", export_id)
+                if (
+                    expected_version is not None
+                    and expected_version != latest["version"]
+                ):
+                    raise ReviewConflict("export version changed")
                 body = latest["content"]
                 if body["status"] not in {"completed", "queued", "running"}:
                     body.update(status="queued", cancel_requested=False)
@@ -95,9 +100,12 @@ class ExportJobs(WorkspaceStore):
                     )
                 return {"id": export_id, "admitted": True}
 
+            payload = {"operation": "start_export", "export_id": export_id}
+            if expected_version is not None:
+                payload["expected_version"] = expected_version
             receipt = WorkspaceStore(self.root, actor=actor)._write(
                 request_id,
-                {"operation": "start_export", "export_id": export_id},
+                payload,
                 action,
             )
             future = self._pool.submit(self._run, export_id)
@@ -107,13 +115,17 @@ class ExportJobs(WorkspaceStore):
             self._slots.release()
             raise
 
-    def cancel_export(self, *, export_id, request_id, actor=None):
+    def cancel_export(
+        self, *, export_id, request_id, actor=None, expected_version=None
+    ):
         revision = self.get_export(export_id=export_id)
         if actor and revision["content"]["owner"] != actor.subject:
             actor.require("manage")
 
         def action(db):
             latest = self._object(db, "public_export", export_id)
+            if expected_version is not None and expected_version != latest["version"]:
+                raise ReviewConflict("export version changed")
             body = latest["content"]
             if body["status"] != "completed":
                 body.update(cancel_requested=True)
@@ -124,8 +136,11 @@ class ExportJobs(WorkspaceStore):
                 )
             return latest
 
+        payload = {"operation": "cancel_export", "export_id": export_id}
+        if expected_version is not None:
+            payload["expected_version"] = expected_version
         return WorkspaceStore(self.root, actor=actor)._write(
-            request_id, {"operation": "cancel_export", "export_id": export_id}, action
+            request_id, payload, action
         )
 
     def _run(self, identity):

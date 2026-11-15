@@ -9,8 +9,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from alphadiana.analysis.measurements import measured_usage
+from alphadiana.research.evidence import workspace_artifacts
 from alphadiana.research.storage import WorkspaceStore
-from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.statistics import RunStatistics
 from alphadiana.review import contracts
 from alphadiana.review.evidence import ReviewConflict, rows
@@ -29,11 +29,13 @@ _QUERY_KEYS = {
     "to_time",
     "limit",
 }
-_FILTERS = {"agent", "environment", "release", "task_id"}
+_FILTERS = {"agent", "environment", "release", "task_id", "evaluator", "gate", "state"}
 _SCOPES = {
     "run_samples": {"accuracy", "score", "seconds", "output_tokens"},
     "review_scores": {"value"},
     "studio_calls": {"seconds", "output_tokens", "input_tokens", "calls"},
+    "evaluator_scores": {"value"},
+    "gate_decisions": {"pass", "coverage", "decisions"},
 }
 
 
@@ -69,6 +71,9 @@ def validate_query(query):
         "environment",
         "release",
         "day",
+        "evaluator",
+        "gate",
+        "state",
     }:
         raise ValueError("unsupported breakdown")
     if query["time_basis"] not in {"execution", "recorded", "accepted"}:
@@ -95,10 +100,10 @@ def validate_query(query):
         raise ValueError("select at most 50 unique runs")
     if query["population"] == "run_samples" and not query["run_ids"]:
         raise ValueError("run_samples requires saved run IDs")
-    if query["population"] == "review_scores" and (
+    if query["population"] in {"review_scores", "evaluator_scores"} and (
         not isinstance(query["rubric_id"], str) or not query["dimension"]
     ):
-        raise ValueError("review-score queries require an exact rubric and dimension")
+        raise ValueError("score queries require an exact rubric and dimension")
     return query
 
 
@@ -152,77 +157,92 @@ class MonitoringWorkspace(WorkspaceStore):
                 total_source_bytes += len(content)
                 if total_source_bytes > 64 * 1024 * 1024:
                     raise ValueError("monitoring sources exceed the 64 MiB profile")
-                source = Artifacts(self.root / f"{run}.jsonl")
-                manifest = source.manifest()
-                canonical = RunStatistics.from_records(
-                    source.records(latest=False), manifest
-                )
-                references = {
-                    (r["task_id"], r.get("sample_index", 0)): ref for ref, r in retained
-                }
-                raw_by_id = {
-                    (r["task_id"], r.get("sample_index", 0)): r for _, r in retained
-                }
-                expected[run] = canonical.expected_sample_count
-                valid_ids = {
-                    (r["task_id"], r.get("sample_index", 0)) for r in canonical.valid
-                }
-                if len(facts) + len(canonical.results) > 100000:
-                    raise ValueError(
-                        "monitoring population exceeds 100000 observations"
+                with workspace_artifacts(self.root, run) as source:
+                    manifest = source.manifest()
+                    canonical = RunStatistics.from_records(
+                        source.records(latest=False), manifest
                     )
-                for record in canonical.results:
-                    check()
-                    key = record["task_id"], record.get("sample_index", 0)
-                    value = None
-                    metric = query["metric"]
-                    if metric == "accuracy":
-                        value = (
-                            1
-                            if key in valid_ids and record.get("correct") is True
-                            else 0
+                    references = {
+                        (r["task_id"], r.get("sample_index", 0)): ref
+                        for ref, r in retained
+                    }
+                    raw_by_id = {
+                        (r["task_id"], r.get("sample_index", 0)): r for _, r in retained
+                    }
+                    expected[run] = canonical.expected_sample_count
+                    valid_ids = {
+                        (r["task_id"], r.get("sample_index", 0))
+                        for r in canonical.valid
+                    }
+                    if len(facts) + len(canonical.results) > 100000:
+                        raise ValueError(
+                            "monitoring population exceeds 100000 observations"
                         )
-                    elif metric == "score":
-                        value = record.get("score") if key in valid_ids else None
-                        scorer_identities.add(
-                            contracts.digest(
-                                {
-                                    "scorer": record.get("scorer_name"),
-                                    "contract": record.get(
-                                        "score_contract", manifest.get("score_contract")
-                                    ),
-                                    "config": record.get("scorer_config"),
-                                }
+                    for record in canonical.results:
+                        check()
+                        key = record["task_id"], record.get("sample_index", 0)
+                        value = None
+                        metric = query["metric"]
+                        if metric == "accuracy":
+                            value = (
+                                1
+                                if key in valid_ids and record.get("correct") is True
+                                else 0
                             )
+                        elif metric == "score":
+                            value = record.get("score") if key in valid_ids else None
+                            scorer_identities.add(
+                                contracts.digest(
+                                    {
+                                        "scorer": record.get("scorer_name"),
+                                        "contract": record.get(
+                                            "score_contract",
+                                            manifest.get("score_contract"),
+                                        ),
+                                        "config": record.get("scorer_config"),
+                                    }
+                                )
+                            )
+                        elif metric == "seconds":
+                            value = record.get("wall_time_sec")
+                        else:
+                            value = measured_usage(source, record).output_tokens
+                        meta = record.get("metadata") or {}
+                        task_meta = record.get("task_metadata") or {}
+                        execution_time = meta.get("execution_started_at")
+                        facts.append(
+                            {
+                                "value": value,
+                                "scored": key in valid_ids,
+                                "source": references[key],
+                                "run": run,
+                                "task_id": record["task_id"],
+                                "agent": record.get("agent_name", "unknown"),
+                                "environment": meta.get("environment", "unknown"),
+                                "release": meta.get("release", "unknown"),
+                                "execution": execution_time,
+                                "recorded": raw_by_id[key].get("timestamp"),
+                                "accepted": None,
+                                "case_binding": {
+                                    "freeze_id": task_meta.get("review_freeze"),
+                                    "id": record["task_id"],
+                                    "version": task_meta.get("review_case_version"),
+                                }
+                                if manifest.get("benchmark_name") == "review_cases"
+                                and task_meta.get("review_freeze")
+                                == manifest.get("config_metadata", {})
+                                .get("benchmark_config", {})
+                                .get("freeze_id")
+                                else None,
+                            }
                         )
-                    elif metric == "seconds":
-                        value = record.get("wall_time_sec")
-                    else:
-                        value = measured_usage(source, record).output_tokens
-                    meta = record.get("metadata") or {}
-                    execution_time = meta.get("execution_started_at")
-                    facts.append(
-                        {
-                            "value": value,
-                            "scored": key in valid_ids,
-                            "source": references[key],
-                            "run": run,
-                            "task_id": record["task_id"],
-                            "agent": record.get("agent_name", "unknown"),
-                            "environment": meta.get("environment", "unknown"),
-                            "release": meta.get("release", "unknown"),
-                            "execution": execution_time,
-                            "recorded": raw_by_id[key].get("timestamp"),
-                            "accepted": None,
-                        }
-                    )
-                from hashlib import sha256
+                    from hashlib import sha256
 
-                if rows(self.root, run)[0] != content:
-                    raise ReviewConflict("Source changed during monitoring query")
-                provenance.append(
-                    {"run_id": run, "sha256": sha256(content).hexdigest()}
-                )
+                    if rows(self.root, run)[0] != content:
+                        raise ReviewConflict("Source changed during monitoring query")
+                    provenance.append(
+                        {"run_id": run, "sha256": sha256(content).hexdigest()}
+                    )
             if len(scorer_identities) > 1:
                 raise ValueError(
                     "score query mixes incompatible scorer contracts/configurations"
@@ -276,6 +296,10 @@ class MonitoringWorkspace(WorkspaceStore):
                             "sha256": contracts.digest(accepted),
                         }
                     )
+        elif query["population"] in {"evaluator_scores", "gate_decisions"}:
+            from alphadiana.research.monitoring_facts import assessment_facts
+
+            facts, provenance = assessment_facts(self, query, check)
         else:
             with self._read() as db:
                 for row in db.execute(
@@ -342,6 +366,9 @@ class MonitoringWorkspace(WorkspaceStore):
                     continue
                 fact["day"] = timestamp(at).date().isoformat()
             selected.append(fact)
+        from alphadiana.research.monitoring_facts import related_work
+
+        related_work(self, selected[: query["limit"]], check)
         groups = defaultdict(list)
         for fact in selected:
             groups[

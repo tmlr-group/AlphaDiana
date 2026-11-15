@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import sqlite3
 from contextlib import ExitStack
 from pathlib import Path
@@ -282,11 +283,61 @@ class GovernanceWorkspace(WorkspaceStore):
                 raise ValueError(
                     "canonical JobManager snapshot is required; use the owning research service"
                 )
+            # The workspace cut includes every observation admission/receipt.
+            # An active HTTP owner must settle before that cut is copied.
+            resources.callback(
+                FileLease.acquire(self.directory / "observation-admission.lock").close
+            )
+            with self._read() as db:
+                streams = [
+                    row[0]
+                    for row in db.execute(
+                        "SELECT DISTINCT id FROM objects WHERE kind='observation_stream' ORDER BY id"
+                    )
+                ]
+            observation_locks = self.directory / "observation-leases"
+            observation_locks.mkdir(exist_ok=True)
+            for identity in streams:
+                if not re.fullmatch(r"[0-9a-f]{32}", identity):
+                    raise ValueError("Invalid observation stream in backup")
+                resources.callback(
+                    FileLease.acquire(observation_locks / (identity + ".lock")).close
+                )
             sources = {"workspace.sqlite3": self.path}
             if self.identity_path:
                 sources["identity.sqlite3"] = self.identity_path
             with coordinated_sqlite_snapshot(sources, limit=BUNDLE_LIMIT) as snapshots:
                 files = self._declared_files(run_ids)
+                retained_bytes = sum(map(len, files.values()))
+                # The database cursor is authoritative. Copy only pages already
+                # committed at this cut; an in-flight uncommitted page is rebuilt
+                # at the same cursor after restore.
+                with sqlite3.connect(snapshots["workspace.sqlite3"]) as snapshot:
+                    exports = snapshot.execute(
+                        "SELECT o.id,o.body FROM objects o JOIN "
+                        "(SELECT id,MAX(version) v FROM objects WHERE kind='public_export' GROUP BY id) latest "
+                        "ON o.id=latest.id AND o.version=latest.v WHERE o.kind='public_export'"
+                    )
+                    for export_id, body in exports:
+                        if not re.fullmatch(r"[0-9a-f]{32}", export_id):
+                            raise ValueError("invalid retained export identity")
+                        for index, page in enumerate(json.loads(body)["pages"]):
+                            if page["index"] != index:
+                                raise ReviewConflict(
+                                    "retained export page order changed"
+                                )
+                            name = f".research-workspace/public-exports/{export_id}/page-{index}.json"
+                            data = read_bytes(self.root, name, limit=16 * 1024 * 1024)
+                            if contracts.digest(json.loads(data)) != page["sha256"]:
+                                raise ReviewConflict(
+                                    "retained export page digest changed"
+                                )
+                            files[name] = data
+                            retained_bytes += len(data)
+                            if len(files) > 10000 or retained_bytes > BUNDLE_LIMIT:
+                                raise ValueError(
+                                    "retained export pages exceed the bounded backup profile"
+                                )
                 files.update(job_files)
                 files.update(
                     {
@@ -443,6 +494,11 @@ class GovernanceWorkspace(WorkspaceStore):
         }
 
     def retention_preview(self, *, run_ids):
+        from alphadiana.research.evaluation_lifecycle import retention_dependencies
+        from alphadiana.research.indexing import ObservationIndex
+        from alphadiana.research.media import MediaWorkspace
+        from alphadiana.research.observation_queue import ObservationQueue
+
         if (
             not isinstance(run_ids, list)
             or not 1 <= len(run_ids) <= 50
@@ -452,6 +508,41 @@ class GovernanceWorkspace(WorkspaceStore):
         files = self._declared_files(run_ids)
         blockers, stale = [], []
         with self._read() as db:
+            derived_index = ObservationIndex.retention_objects(db, run_ids)
+            derived_media = MediaWorkspace.retention_objects(db, run_ids)
+            remote = ObservationQueue.retention_state(db, run_ids)
+            blockers.extend(remote["blockers"])
+            evaluation_dependencies, evaluation_blockers = retention_dependencies(
+                db, run_ids
+            )
+            blockers.extend(evaluation_blockers)
+            for row in db.execute(
+                "SELECT o.kind,o.id,o.body FROM objects o JOIN "
+                "(SELECT kind,id,MAX(version) v FROM objects WHERE kind IN ('public_export','export_publication','export_schedule') GROUP BY kind,id) latest "
+                "ON o.kind=latest.kind AND o.id=latest.id AND o.version=latest.v"
+            ):
+                body = json.loads(row["body"])
+                if row["kind"] == "export_publication":
+                    exported = self._object(db, "public_export", body["export_id"])[
+                        "content"
+                    ]
+                    affected = set(run_ids).intersection(exported["run_ids"])
+                    active = body["status"] not in {"completed", "cancelled"}
+                else:
+                    affected = set(run_ids).intersection(body["run_ids"])
+                    active = (
+                        body["enabled"]
+                        if row["kind"] == "export_schedule"
+                        else body["status"] not in {"completed", "cancelled", "failed"}
+                    )
+                if affected and active:
+                    blockers.append(
+                        {
+                            "kind": row["kind"],
+                            "id": row["id"],
+                            "reason": "cancel or disable this active export dependency before deletion",
+                        }
+                    )
             for row in db.execute(
                 "SELECT queue_id,position,source,accepted_id FROM items"
             ):
@@ -485,6 +576,11 @@ class GovernanceWorkspace(WorkspaceStore):
             "blockers": blockers,
             "frozen_input_policy": "materialized_inputs_retained",
             "automatic_deletion": False,
+            "derived_index": derived_index,
+            "derived_media": derived_media,
+            "evaluation_dependencies": evaluation_dependencies,
+            "derived_observations": remote["objects"],
+            "observation_streams": remote["streams"],
         }
         return {**preview, "sha256": contracts.digest(preview)}
 
@@ -510,6 +606,16 @@ class GovernanceWorkspace(WorkspaceStore):
                 lock.parent.mkdir(parents=True, exist_ok=True)
                 lease = FileLease.acquire(lock)
                 resources.callback(lease.close)
+            observation_locks = self.directory / "observation-leases"
+            observation_locks.mkdir(exist_ok=True)
+            for identity in sorted(preview.get("observation_streams", [])):
+                if not isinstance(identity, str) or not re.fullmatch(
+                    r"[0-9a-f]{32}", identity
+                ):
+                    raise ValueError("Invalid observation stream in retention preview")
+                resources.callback(
+                    FileLease.acquire(observation_locks / (identity + ".lock")).close
+                )
             payload = {"operation": "retention", "preview": preview["sha256"]}
             receipt = self.retained_receipt(request_id, payload)
             if receipt is None:
@@ -526,6 +632,35 @@ class GovernanceWorkspace(WorkspaceStore):
                     return {**receipt, "state": "deleted", "frozen_inputs": "retained"}
 
             def action(db):
+                from alphadiana.research.evaluation_lifecycle import (
+                    retention_dependencies,
+                )
+                from alphadiana.research.indexing import ObservationIndex
+                from alphadiana.research.media import MediaWorkspace
+                from alphadiana.research.observation_queue import ObservationQueue
+
+                dependencies, blockers = retention_dependencies(db, preview["run_ids"])
+                if blockers or dependencies != preview.get(
+                    "evaluation_dependencies", []
+                ):
+                    raise ReviewConflict(
+                        "Evaluation dependencies changed; preview retention again"
+                    )
+                derived = ObservationIndex.retention_objects(db, preview["run_ids"])
+                media = MediaWorkspace.retention_objects(db, preview["run_ids"])
+                if media != preview.get("derived_media", []):
+                    raise ReviewConflict("Media changed; preview retention again")
+                if derived != preview.get("derived_index", []):
+                    raise ReviewConflict(
+                        "Derived index changed; preview retention again"
+                    )
+                remote = ObservationQueue.retention_state(db, preview["run_ids"])
+                if remote["blockers"] or remote["objects"] != preview.get(
+                    "derived_observations", []
+                ):
+                    raise ReviewConflict(
+                        "Remote observation dependencies changed; preview retention again"
+                    )
                 for run in preview["run_ids"]:
                     row = db.execute(
                         "SELECT MAX(version) FROM objects WHERE kind='tombstone' AND id=?",
@@ -537,6 +672,11 @@ class GovernanceWorkspace(WorkspaceStore):
                         run,
                         row[0] or 0,
                         {"state": "deleting", "preview_sha256": preview["sha256"]},
+                    )
+                for item in [*derived, *media, *remote["objects"]]:
+                    db.execute(
+                        "DELETE FROM objects WHERE kind=? AND id=? AND version=?",
+                        (item["kind"], item["id"], item["version"]),
                     )
                 return {"run_ids": preview["run_ids"], "state": "deletion_admitted"}
 

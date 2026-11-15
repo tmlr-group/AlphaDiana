@@ -2,14 +2,74 @@
 
 from __future__ import annotations
 
+import json
 from uuid import uuid4
 
 from alphadiana.research.assets import AssetWorkspace, _selector
 from alphadiana.research.generation import admit, budget, connection
 from alphadiana.review import contracts
+from alphadiana.review.evidence import ReviewConflict
 
 
 class StudioWorkspace(AssetWorkspace):
+    def trial_selections(self):
+        return self.objects("trial_selection")
+
+    def select_trial_variant(
+        self, *, trial_id, variant_name, selection_id, expected_version, request_id
+    ):
+        def action(db):
+            row = db.execute(
+                "SELECT * FROM executions WHERE id=?", (trial_id,)
+            ).fetchone()
+            if row is None:
+                raise FileNotFoundError("Trial is unavailable")
+            trial = json.loads(row["body"])
+            if row["kind"] != "trial" or row["status"] != "completed":
+                raise ReviewConflict("Choose a completed retained trial")
+            if self.actor is not None and trial["owner"] != self.actor.subject:
+                self.actor.require("manage")
+            variants = [v for v in trial["variants"] if v["name"] == variant_name]
+            results = [r for r in trial["results"] if r["name"] == variant_name]
+            if (
+                len(variants) != 1
+                or len(results) != 1
+                or results[0].get("validation_error")
+            ):
+                raise ValueError("Choose one successfully completed variant")
+            variant = variants[0]
+            if "recipe" not in variant:
+                raise ValueError(
+                    "This historical trial has no retained template recipe"
+                )
+            content = {
+                "schema": "diana.trial-selection.v1",
+                "name": trial["name"] + " · " + variant_name,
+                "trial_id": trial_id,
+                "variant_name": variant_name,
+                "manifest_sha256": variant["manifest"]["sha256"],
+                "result_sha256": contracts.digest(results[0]),
+                "result": results[0],
+                "recipe": variant["recipe"],
+                "manifest": variant["manifest"],
+                "owner": self.actor.subject if self.actor else "local",
+            }
+            return self._save_object(
+                db, "trial_selection", selection_id, expected_version, content
+            )
+
+        return self._write(
+            request_id,
+            {
+                "operation": "select_trial_variant",
+                "trial_id": trial_id,
+                "variant_name": variant_name,
+                "selection_id": selection_id,
+                "expected_version": expected_version,
+            },
+            action,
+        )
+
     def open_generation(self, *, source):
         from alphadiana.review.evidence import public_record, resolve
 
@@ -108,6 +168,42 @@ class StudioWorkspace(AssetWorkspace):
         )
 
     def _prepare_variant(self, variant, limits):
+        if isinstance(variant, dict) and set(variant) == {
+            "name",
+            "selection",
+            "variables",
+        }:
+            selector = _selector(variant["selection"])
+            if "version" not in selector:
+                raise ValueError("Selected trials require an exact selection version")
+            with self._read() as db:
+                selected = self._object(
+                    db, "trial_selection", selector["id"], selector["version"]
+                )
+            content = selected["content"]
+            if contracts.digest(content) != selected["sha256"]:
+                raise ValueError("Selected trial content changed")
+            recipe = content["recipe"]
+            original = content["manifest"]["content"]
+            assets = self._resolve_assets(
+                prompt=recipe["prompt"],
+                skills=recipe["skills"],
+                config=recipe["config"],
+                variables={**recipe["variables"], **variant["variables"]},
+                frozen=original["assets"]["content"],
+            )
+            body = {"assets": assets, "connection": original["connection"]}
+            manifest = {"sha256": contracts.digest(body), "content": body}
+            admit(manifest, limits, request_id="selected-trial-preparation-only")
+            return {
+                "name": variant["name"],
+                "manifest": manifest,
+                "selection": {
+                    "id": selected["id"],
+                    "version": selected["version"],
+                    "sha256": selected["sha256"],
+                },
+            }
         if not isinstance(variant, dict) or set(variant) != {
             "name",
             "prompt",
@@ -136,4 +232,4 @@ class StudioWorkspace(AssetWorkspace):
         content = {"assets": assets, "connection": provider}
         manifest = {"sha256": contracts.digest(content), "content": content}
         admit(manifest, limits, request_id="preparation-only")
-        return {"name": variant["name"], "manifest": manifest}
+        return {"name": variant["name"], "manifest": manifest, "recipe": variant}

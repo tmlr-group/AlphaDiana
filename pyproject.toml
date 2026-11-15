@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana"
-version = "0.2.1"
+version = "0.2.2"
 description = "Evaluation system for foundation models on frontier reasoning benchmarks"
 requires-python = ">=3.10"
 dependencies = [
-    "alphacore>=0.1.2,<0.2",
+    "alphacore>=0.1.3,<0.2",
     "pyyaml>=6.0",
     "datasets>=2.0",
     "openai>=1.0",
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-workspace = ["alphacore-gui[evaluation]>=0.2.1,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<3", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
+workspace = ["alphacore-gui[evaluation]>=0.2.4,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<3", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
 cli = ["alphacore-cli[evaluation]>=0.2.0,<0.3"]
 apollo = ["alphaapollo>=4.0.0.dev0,<5"]
 data = ["pydantic>=2,<3"]
