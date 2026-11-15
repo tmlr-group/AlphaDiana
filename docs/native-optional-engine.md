@@ -6,7 +6,7 @@ it does not introduce another Runner or scorer. Default imports and offline
 inspection need no engine, SDK, Node runtime or model calls.
 
 Install the paired Core/GUI/Diana wheels, then follow Core's
-[service operations](https://github.com/tmlr-group/AlphaCore/blob/codex/native-workspace-completion/docs/langfuse-services.md).
+[service operations](https://github.com/tmlr-group/AlphaCore/blob/main/docs/langfuse-services.md).
 The supported CPU profile uses six digest-pinned rootless Podman services,
 Langfuse 4.77.0 and loopback-only ports. Lifecycle operations are explicit CLI
 commands. `--engine-profile` on the packaged GUI adds read-only status for the
@@ -29,7 +29,16 @@ verified stable identities on replay. These checks used no real model calls.
 
 Native source indexing and remote OTLP publication remain distinct. The current
 Core transport returns accepted/partial/unknown/rejected receipts and supports
-observations-first reads; a native durable publication queue, capture binding
-and remote reconciliation are still required by #152. This profile alone does
+observations-first reads. The native durable publication queue, capture binding
+and remote reconciliation are [qualified](native-observation-lifecycle.md).
+This profile alone does
 not enable live mirroring, multi-workspace project provisioning or licensed
 upstream capabilities. Credentials remain server-side in private files.
+
+The additional 4.80.0 AI beta profile uses a separate immutable image lock and
+explicit `--ai-profile` configuration. Gateway adds one owned service and a
+loopback port; Halo has an explicit provider reference and concurrency bounds.
+Actual seven-writer snapshot/restore preserves engine identities, defaults AI
+off on recovery, and requires separate readmission before model access. See
+[beta acceptance](validation/native-beta-acceptance.md). It does not change the
+default 4.77.0 deployment or admit an automatic upgrade between these releases.
