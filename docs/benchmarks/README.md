@@ -43,7 +43,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `mmmu_pro` | `exact_match` | `MMMU/MMMU_Pro`; multimodal MCQ. |
 | `imo_answerbench` | `imo_verify` | `Hwilner/imo-answerbench`; math-answer verify. |
 | `custom` | `numeric` | Inline `problems` defined in YAML. |
-| `flashinfer_bench` | `flashinfer_bench` | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); Direct Python/Triton, GPU acceptance pending. |
+| `flashinfer_bench` | `flashinfer_bench` | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); Direct Python/Triton, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
 | `evox_native` | `evox_native` | Pinned original verifier/catalog; isolated Python submission. |
 | `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |

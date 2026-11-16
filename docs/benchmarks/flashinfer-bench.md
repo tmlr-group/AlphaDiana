@@ -112,8 +112,31 @@ across op types in sorted order. It requires at least ten eligible definitions a
 always retains all their workloads. Confirm official Traces, artifact completeness
 and zero unexplained integration failures. Kernels may be incorrect without failing
 the integration acceptance. Then create a **new run_id** with `stage: full`, retaining
-the other settings. Full means every hardware-eligible definition, not a fixed 50.
-Do not reuse a run ID after changing inventory, stage, model or language.
+the other settings, and import the initial ten results:
+
+```sh
+python -m examples.flashinfer_direct path/to/frozen-full.yaml \
+  --model-revision EXACT_MODEL_REVISION --reuse-smoke results/SMOKE_RUN_ID.jsonl
+```
+
+This checks the same manifest, model revision, resolved generation settings,
+language and prompts, reconciles the original evidence, and seeds the new result
+file with all ten records, including scored zeros and candidate-format failures.
+The ordinary Runner checkpoint generates only the remaining definitions. Repeating
+the same command validates the import and resumes; it does not resample the ten.
+Duplicate attempts, unscored infrastructure failures, changed evidence or an
+unrelated existing destination are rejected before generation. The full inventory
+gate still applies, including unresolved dataset gaps.
+
+The source JSONL and artifact tree remain unchanged and must remain available:
+imported records carry their original artifact root and source JSONL SHA256.
+Offline full reporting verifies these references and reports `reused_definitions`.
+Python callers can use `alphadiana.workflows.flashinfer.prepare_full_run` with the
+resolved configuration from `execution.configuration(**components)` before compute.
+
+Full means every hardware-eligible definition, not a fixed 50. Do not reuse a run
+ID after changing inventory, stage, model or language. A full run without
+`--reuse-smoke` is a separate from-scratch cohort, not the staged continuation.
 
 ## Evidence, metrics and offline handoff
 
@@ -142,7 +165,11 @@ python -m alphadiana.analysis.flashinfer results RUN_ID manifest.json report.jso
 ```
 
 This performs no generation or scoring. It uses the last persisted attempt per
-sample, never the best score. Corrupt JSONL is rejected. The report includes the
+sample, never the best score. Corrupt JSONL is rejected. Saved candidates are
+reconstructed from their final outputs, and official Trace identities, workload
+contents, statuses and performance are re-summarized without executing kernels.
+Any disagreement with the saved evaluation summary or score rejects the report,
+even when the number of traces is unchanged. The report includes the
 full inventory/eligibility denominator, missing tasks/workloads, statuses, correctness
 categories, per-workload latency/reference/speedup, definition all-workload coverage,
 and geometric mean speedup **only for fully passing definitions**, paired with that

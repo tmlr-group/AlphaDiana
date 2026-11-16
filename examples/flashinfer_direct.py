@@ -56,10 +56,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     parser.add_argument("--model-revision", required=True)
+    parser.add_argument(
+        "--reuse-smoke", type=Path, help="Original smoke10 result JSONL for a full run"
+    )
     args = parser.parse_args()
     execution, components = recipe(
         ExperimentConfig.from_yaml(str(args.config)), args.model_revision
     )
+    if args.reuse_smoke is not None:
+        from alphadiana.workflows.flashinfer import prepare_full_run
+
+        prepare_full_run(execution.configuration(**components), args.reuse_smoke)
     artifacts = execution.compute(**components)
     print(artifacts.path)
 

@@ -754,3 +754,178 @@ def test_example_recipe_freezes_resolved_settings_without_credentials(monkeypatc
         protocol
     )
     assert FlashInferBenchmark.validate_experiment_config(frozen) == []
+
+
+@pytest.mark.parametrize(
+    "fault", ["status", "solution", "workload", "speedup", "score"]
+)
+def test_offline_reopen_reconciles_trace_contents(dataset, scorer, tmp_path, fault):
+    task = tasks_for(dataset)[0]
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    store = ResultStore(
+        str(tmp_path), "conflict", run_metadata={"benchmark_name": "flashinfer_bench"}
+    )
+    store.append(task, response, scorer.score(task, response))
+    if fault == "score":
+        path = tmp_path / "conflict.jsonl"
+        record = json.loads(path.read_text())
+        record["correct"], record["score"] = False, 0
+        path.write_text(json.dumps(record) + "\n")
+    else:
+        path = next(tmp_path.rglob("traces.json"))
+        traces = json.loads(path.read_text())
+        if fault == "status":
+            traces[0]["evaluation"]["status"] = "INCORRECT_NUMERICAL"
+        elif fault == "solution":
+            traces[0]["solution"] = "foreign_candidate"
+        elif fault == "workload":
+            traces[0]["workload"]["axes"]["N"] = 999
+        else:
+            traces[0]["evaluation"]["performance"]["speedup_factor"] = 100
+        path.write_text(json.dumps(traces))
+    with pytest.raises(ValueError, match="Official traces differ"):
+        report(tmp_path, "conflict", dataset[1], "smoke10")
+
+
+@pytest.fixture
+def reusable_smoke(dataset, scorer, tmp_path, monkeypatch):
+    from examples.flashinfer_direct import recipe
+    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+
+    requests = []
+    client = direct_client_fixture(requests)
+    create = client.chat.completions.create
+
+    def with_failed_candidate(**kwargs):
+        response = create(**kwargs)
+        if len(requests) == 1:
+            response.choices[0].message.content = "No source produced."
+        return response
+
+    client.chat.completions.create = with_failed_candidate
+    monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: client)
+    config = ExperimentConfig(
+        run_id="smoke",
+        output_dir=str(tmp_path / "results"),
+        agent_name="direct_llm",
+        agent_version="1.0",
+        benchmark_name="flashinfer_bench",
+        scorer_name="flashinfer_bench",
+        max_concurrent=1,
+        num_samples=1,
+        task_retries=0,
+        agent_config={
+            "model": "cpu-fixture",
+            "max_tokens": 4096,
+            "temperature": 0,
+            "api_base": "https://cpu-fixture.invalid/v1",
+            "max_retries": 0,
+            "system_prompt": SYSTEM_PROMPT,
+            "stream": False,
+            "capture_logprobs": False,
+        },
+        benchmark_config={
+            "dataset_root": str(dataset[0]),
+            "manifest_path": str(dataset[1]),
+            "stage": "smoke10",
+        },
+        scorer_config={"allow_execution": True},
+    )
+    execution, components = recipe(config, "weights-sha")
+    original = execution.compute(**components)
+    config.run_id = "full"
+    config.benchmark_config["stage"] = "full"
+    return config, original, requests
+
+
+def test_full_reuses_smoke_zeros_and_resumes_without_regeneration(
+    dataset, reusable_smoke
+):
+    from examples.flashinfer_direct import recipe
+    from alphadiana.workflows.flashinfer import prepare_full_run
+
+    config, original, requests = reusable_smoke
+    original_bytes = original.path.read_bytes()
+    execution, components = recipe(config, "weights-sha")
+    frozen = execution.configuration(**components)
+    prepare_full_run(frozen, original.path)
+    result = execution.compute(**components)
+    assert len(requests) == 12  # Ten initial definitions plus only two remaining.
+    assert original.path.read_bytes() == original_bytes
+    assert result.records()[0]["score"] == 0
+    assert len(result.records()) == 12
+    output = report(result.path.parent, "full", dataset[1], "full")
+    assert output["expected_definitions"] == output["recorded_definitions"] == 12
+    assert output["all_workloads_passed_definitions"] == 11
+    assert output["workload_categories"]["candidate_format_error"] == 2
+    prepare_full_run(frozen, original.path)
+    execution.compute(**components)
+    assert len(requests) == 12
+    # Reopening full evidence must detect an altered source, not silently trust imports.
+    original.path.write_bytes(original_bytes + b"\n")
+    with pytest.raises(ValueError, match="reuse source changed"):
+        report(result.path.parent, "full", dataset[1], "full")
+
+
+@pytest.mark.parametrize(
+    "change", ["model", "budget", "revision", "language", "prompt"]
+)
+def test_full_reuse_rejects_changed_protocol(dataset, reusable_smoke, change):
+    from examples.flashinfer_direct import recipe
+    from alphadiana.workflows.flashinfer import prepare_full_run
+
+    config, original, requests = reusable_smoke
+    revision = "weights-sha"
+    if change == "model":
+        config.agent_config["model"] = "different-model"
+    elif change == "budget":
+        config.agent_config["max_tokens"] = 8192
+    elif change == "revision":
+        revision = "different-weights"
+    elif change == "language":
+        config.benchmark_config["language"] = "python"
+    else:
+        config.agent_config["system_prompt"] = "different prompt"
+    execution, components = recipe(config, revision)
+    with pytest.raises(ValueError):
+        prepare_full_run(execution.configuration(**components), original.path)
+    assert len(requests) == 10
+    assert not (original.path.parent / "full.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    "fault", ["duplicate", "missing", "unscored", "manifest", "trace"]
+)
+def test_full_reuse_rejects_incomplete_or_inconsistent_smoke(
+    dataset, reusable_smoke, fault
+):
+    from examples.flashinfer_direct import recipe
+    from alphadiana.workflows.flashinfer import prepare_full_run
+
+    config, original, requests = reusable_smoke
+    rows = original.records(latest=False)
+    if fault == "duplicate":
+        rows.append(rows[0])
+    elif fault == "missing":
+        rows.pop()
+    elif fault == "unscored":
+        rows[0]["score_metadata"] = {"error": "fixture infrastructure failure"}
+        rows[0]["correct"] = rows[0]["score"] = None
+        rows[0]["score_status"] = "runtime_error"
+    elif fault == "manifest":
+        manifest = json.loads(dataset[1].read_text())
+        manifest["dataset_revision"] = "changed"
+        manifest["manifest_sha256"] = digest(
+            {k: v for k, v in manifest.items() if k != "manifest_sha256"}
+        )
+        dataset[1].write_text(json.dumps(manifest))
+    else:
+        trace_path = next(original.path.parent.rglob("traces.json"))
+        trace_path.write_text("[]")
+    if fault in {"duplicate", "missing", "unscored"}:
+        original.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    execution, components = recipe(config, "weights-sha")
+    with pytest.raises(ValueError):
+        prepare_full_run(execution.configuration(**components), original.path)
+    assert len(requests) == 10
+    assert not (original.path.parent / "full.jsonl").exists()
