@@ -256,7 +256,7 @@ def test_predeclared_hardware_exclusion(dataset):
         )
 
 
-def test_dataset_gap_is_visible_in_smoke_and_blocks_full(dataset):
+def test_dataset_gap_is_visible_without_blocking_supported_full_set(dataset):
     root, _, manifest = dataset
     path = root / "definitions/kernel_00.json"
     definition = json.loads(path.read_text())
@@ -277,8 +277,17 @@ def test_dataset_gap_is_visible_in_smoke_and_blocks_full(dataset):
     assert len(reviewed["definitions"]) == 12
     assert len(select_definitions(reviewed, "smoke10")) == 10
     assert "kernel_00" not in select_definitions(reviewed, "smoke10")
-    with pytest.raises(ValueError, match="review incomplete"):
-        select_definitions(reviewed, "full")
+    selected = select_definitions(reviewed, "full")
+    assert selected == [f"kernel_{i:02}" for i in range(1, 12)]
+    dataset[1].write_text(json.dumps(reviewed))
+    results = root.parent / "full-fixture.jsonl"
+    results.write_text("")
+    output = report(results.parent, results.stem, dataset[1], "full")
+    assert output["total_inventory_definitions"] == 12
+    assert output["expected_definitions"] == 11
+    assert output["recorded_definitions"] == 0
+    assert output["inventory_status_counts"] == {"dataset_gap": 1, "eligible": 11}
+    assert output["eligibility"]["kernel_00"] == decisions["kernel_00"]
     decisions["kernel_01"] = {"status": "dataset_gap", "reason": "Not a real gap"}
     with pytest.raises(ValueError, match="no observed dataset gap"):
         build_manifest(
@@ -793,8 +802,8 @@ def test_offline_reopen_reconciles_trace_contents(dataset, scorer, tmp_path, fau
 
 @pytest.fixture
 def reusable_smoke(dataset, scorer, tmp_path, monkeypatch):
-    from examples.flashinfer_direct import recipe
     from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+    from examples.flashinfer_direct import recipe
 
     requests = []
     client = direct_client_fixture(requests)
@@ -845,8 +854,8 @@ def reusable_smoke(dataset, scorer, tmp_path, monkeypatch):
 def test_full_reuses_smoke_zeros_and_resumes_without_regeneration(
     dataset, reusable_smoke
 ):
-    from examples.flashinfer_direct import recipe
     from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
 
     config, original, requests = reusable_smoke
     original_bytes = original.path.read_bytes()
@@ -885,8 +894,8 @@ def test_full_reuses_smoke_zeros_and_resumes_without_regeneration(
     "change", ["model", "budget", "revision", "language", "prompt"]
 )
 def test_full_reuse_rejects_changed_protocol(dataset, reusable_smoke, change):
-    from examples.flashinfer_direct import recipe
     from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
 
     config, original, requests = reusable_smoke
     revision = "weights-sha"
@@ -913,8 +922,8 @@ def test_full_reuse_rejects_changed_protocol(dataset, reusable_smoke, change):
 def test_full_reuse_rejects_incomplete_or_inconsistent_smoke(
     dataset, reusable_smoke, fault
 ):
-    from examples.flashinfer_direct import recipe
     from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
 
     config, original, requests = reusable_smoke
     rows = original.records(latest=False)
@@ -934,7 +943,16 @@ def test_full_reuse_rejects_incomplete_or_inconsistent_smoke(
         )
         dataset[1].write_text(json.dumps(manifest))
     else:
-        trace_path = next(original.path.parent.rglob("traces.json"))
+        # ResultStore also creates task views; corrupt the canonical attempt
+        # referenced by the record, independent of filesystem traversal order.
+        scored = next(
+            row
+            for row in rows
+            if row["score_metadata"]["flashinfer"]["category"] == "scored"
+        )
+        trace_path = original.file(scored, "flashinfer_traces")
+        assert trace_path is not None
+        assert json.loads(trace_path.read_text())
         trace_path.write_text("[]")
     if fault in {"duplicate", "missing", "unscored"}:
         original.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -946,9 +964,9 @@ def test_full_reuse_rejects_incomplete_or_inconsistent_smoke(
 
 
 def test_full_import_recovers_interrupted_task_views(reusable_smoke, monkeypatch):
-    from examples.flashinfer_direct import recipe
     from alphadiana.results.store import ResultViewWriteError
     from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
 
     config, original, requests = reusable_smoke
     execution, components = recipe(config, "weights-sha")
@@ -1006,8 +1024,8 @@ def test_ten_generations_overlap_but_official_evaluation_is_serial(
     import time
     from pathlib import Path
 
-    from examples.flashinfer_direct import recipe
     from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+    from examples.flashinfer_direct import recipe
 
     for key, value in {
         "OPENAI_MODEL_NAME": "cpu-fixture",
