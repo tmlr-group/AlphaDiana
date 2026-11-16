@@ -98,7 +98,10 @@ class DirectLLMAgent(Agent):
         self._top_p = config.get("top_p", None)
         self._max_tokens = config.get("max_tokens", None)
         self._max_completion_tokens = config.get("max_completion_tokens", None)
-        self._request_timeout = float(config.get("request_timeout", 600))
+        raw_request_timeout = config.get("request_timeout", 600)
+        self._request_timeout = (
+            None if raw_request_timeout is None else float(raw_request_timeout)
+        )
         raw_stream_total_timeout = config.get("stream_total_timeout", self._request_timeout)
         self._stream_total_timeout = (
             None if raw_stream_total_timeout in (None, "", 0)

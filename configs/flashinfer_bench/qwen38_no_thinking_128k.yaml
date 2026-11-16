@@ -12,8 +12,8 @@ agent:
     temperature: 1.0
     top_p: 0.95
     max_tokens: 131072
-    request_timeout: 7200
-    stream_total_timeout: 7200
+    request_timeout: null
+    stream_total_timeout: null
     stream: true
     max_retries: 0
     capture_logprobs: false
