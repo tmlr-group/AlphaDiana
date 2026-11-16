@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import re
+import threading
 import time
 
 from alphadiana.data_preprocess.flashinfer import digest
@@ -158,6 +159,12 @@ class FlashInferScorer(Scorer):
     name = "flashinfer_bench"
     requires_environment = True
 
+    def __init__(self) -> None:
+        # One shared scorer serves the Runner's concurrent Direct requests.
+        # Hold this through runtime validation, evaluation and cleanup so GPU
+        # timing never overlaps another task's official evaluation in this run.
+        self._runtime_lock = threading.RLock()
+
     def setup(self, config: dict) -> None:
         if set(config) - {"allow_execution"}:
             raise ValueError(
@@ -168,6 +175,10 @@ class FlashInferScorer(Scorer):
         self._target_gpu = None
 
     def validate_task(self, task) -> None:
+        with self._runtime_lock:
+            self._validate_task(task)
+
+    def _validate_task(self, task) -> None:
         if not getattr(self, "_allow_execution", False):
             raise RuntimeError(
                 "Enable allow_execution only inside an isolated, approved GPU environment"
@@ -184,6 +195,13 @@ class FlashInferScorer(Scorer):
         self._runtime.validate(binding["definition"], binding["workloads"])
 
     def score(self, task, response) -> ScoreResult:
+        queued_at = time.monotonic()
+        with self._runtime_lock:
+            return self._score(
+                task, response, scoring_queue_time_sec=time.monotonic() - queued_at
+            )
+
+    def _score(self, task, response, *, scoring_queue_time_sec: float) -> ScoreResult:
         self.validate_task(task)
         binding = task.metadata["flashinfer"]
         manifest = binding["inventory"]
@@ -199,6 +217,7 @@ class FlashInferScorer(Scorer):
             "prompt_version": binding["prompt_version"],
             "prompt_sha256": binding["prompt_sha256"],
             "generation_time_sec": response.wall_time_sec,
+            "scoring_queue_time_sec": scoring_queue_time_sec,
             "compilation_time_sec": None,
             "evaluation_wall_time_sec": None,
         }
@@ -287,5 +306,6 @@ class FlashInferScorer(Scorer):
         ] = path
 
     def teardown(self) -> None:
-        self._runtime = None
-        self._target_gpu = None
+        with self._runtime_lock:
+            self._runtime = None
+            self._target_gpu = None

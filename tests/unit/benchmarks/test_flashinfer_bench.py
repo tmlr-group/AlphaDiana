@@ -585,7 +585,11 @@ def test_config_prevents_multisampling_or_retries():
     config.num_samples = 2
     config.task_retries = 1
     config.max_concurrent = 2
-    assert len(FlashInferBenchmark.validate_experiment_config(config)) == 3
+    assert len(FlashInferBenchmark.validate_experiment_config(config)) == 2
+    config.num_samples = 1
+    config.task_retries = 0
+    config.max_concurrent = 10
+    assert FlashInferBenchmark.validate_experiment_config(config) == []
 
 
 def direct_client_fixture(requests):
@@ -992,3 +996,114 @@ def test_rebuild_task_views_keeps_latest_failure_and_rejects_corrupt_rows(
     with pytest.raises(ValueError, match="Invalid artifact record"):
         store.rebuild_task_views()
     assert not path.exists()
+
+
+@pytest.mark.parametrize("evaluation_fails", [False, True])
+def test_ten_generations_overlap_but_official_evaluation_is_serial(
+    dataset, scorer, tmp_path, monkeypatch, evaluation_fails
+):
+    import threading
+    import time
+    from pathlib import Path
+
+    from examples.flashinfer_direct import recipe
+    from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+
+    for key, value in {
+        "OPENAI_MODEL_NAME": "cpu-fixture",
+        "OPENAI_BASE_URL": "https://cpu-fixture.invalid/v1",
+        "FIB_DATASET_PATH": str(dataset[0]),
+        "FIB_MANIFEST_PATH": str(dataset[1]),
+    }.items():
+        monkeypatch.setenv(key, value)
+    config = ExperimentConfig.from_yaml(
+        str(
+            Path(__file__).resolve().parents[3]
+            / "configs/flashinfer_bench/qwen38_no_thinking_128k.yaml"
+        )
+    )
+    config.output_dir = str(tmp_path / "parallel")
+    config.scorer_config["allow_execution"] = True
+    generation_barrier = threading.Barrier(10)
+    scoring_barrier = threading.Barrier(10)
+    counters_lock = threading.Lock()
+    counts = {
+        "generating": 0,
+        "generation_peak": 0,
+        "evaluating": 0,
+        "evaluation_peak": 0,
+        "evaluations": 0,
+    }
+    requests = []
+
+    def generate(self, kwargs):
+        assert kwargs["max_tokens"] == 131072
+        assert kwargs["extra_body"]["chat_template_kwargs"] == {
+            "enable_thinking": False
+        }
+        with counters_lock:
+            requests.append(kwargs)
+            counts["generating"] += 1
+            counts["generation_peak"] = max(
+                counts["generation_peak"], counts["generating"]
+            )
+        try:
+            # If the public Runner serializes requests, this bounded test fails.
+            generation_barrier.wait(timeout=10)
+            return SOURCE, "stop", {}, "", []
+        finally:
+            with counters_lock:
+                counts["generating"] -= 1
+
+    original_score = FlashInferScorer.score
+
+    def score_together(self, task, response):
+        scoring_barrier.wait(timeout=10)
+        return original_score(self, task, response)
+
+    original_evaluate = FakeRuntime.evaluate
+
+    def evaluate(self, definition, workloads, solution, dataset_root):
+        with counters_lock:
+            counts["evaluations"] += 1
+            counts["evaluating"] += 1
+            counts["evaluation_peak"] = max(
+                counts["evaluation_peak"], counts["evaluating"]
+            )
+        try:
+            time.sleep(0.03)  # Let competing worker threads reach the runtime boundary.
+            if evaluation_fails and definition["name"] == "kernel_00":
+                raise RuntimeError("fixture official evaluation failure")
+            return original_evaluate(
+                self, definition, workloads, solution, dataset_root
+            )
+        finally:
+            with counters_lock:
+                counts["evaluating"] -= 1
+
+    monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: None)
+    monkeypatch.setattr(DirectLLMAgent, "_call_streaming", generate)
+    monkeypatch.setattr(FlashInferScorer, "score", score_together)
+    monkeypatch.setattr(FakeRuntime, "evaluate", evaluate)
+    execution, components = recipe(config, "fixture-weights")
+    artifacts = execution.compute(**components)
+    assert len(requests) == counts["generation_peak"] == counts["evaluations"] == 10
+    assert counts["evaluation_peak"] == 1
+    rows = artifacts.records()
+    assert len(rows) == 10
+    assert sum(r["score_status"] == "valid_scored" for r in rows) == 10 - int(
+        evaluation_fails
+    )
+    summary = report(artifacts.path.parent, config.run_id, dataset[1], "smoke10")
+    assert summary["all_workloads_passed_definitions"] == 10 - int(evaluation_fails)
+    assert all(d["scoring_queue_time_sec"] >= 0 for d in summary["definitions"])
+    if evaluation_fails:
+        failed = next(r for r in rows if r["task_id"] == "kernel_00")
+        assert failed["score"] is None
+        assert (
+            failed["score_metadata"]["flashinfer"]["category"]
+            == "infrastructure_or_adapter"
+        )
+    else:
+        execution.compute(**components)
+        assert len(requests) == 10  # Resume does not regenerate completed samples.

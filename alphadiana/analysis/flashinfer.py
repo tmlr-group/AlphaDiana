@@ -160,6 +160,7 @@ def report(results_dir: Path, run_id: str, manifest_path: Path, stage: str) -> d
                 "score_status": (record or {}).get("score_status", "not_run"),
                 "category": metadata.get("category", "not_run"),
                 "generation_time_sec": metadata.get("generation_time_sec"),
+                "scoring_queue_time_sec": metadata.get("scoring_queue_time_sec"),
                 "evaluation_wall_time_sec": metadata.get("evaluation_wall_time_sec"),
                 "compilation_time_sec": metadata.get("compilation_time_sec"),
             }
