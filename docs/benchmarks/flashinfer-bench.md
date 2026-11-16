@@ -143,6 +143,27 @@ ID after changing inventory, stage, model or language. A full run without
 
 ## Evidence, metrics and offline handoff
 
+### Optional 128k non-thinking experiment
+
+`configs/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
+`max_tokens: 131072`, `chat_template_kwargs.enable_thinking: false`, and no
+`reasoning_effort` override. Both request and total streaming timeouts are 7200
+seconds; the old 300-second client limit belonged to the 4k profile, not the
+official evaluator. These are upper bounds, not a required response length or
+duration. Other sampling settings remain unchanged.
+
+Use a new run ID and do not import the old 4k/thinking smoke: those generation
+protocols differ. This template has not been validated with live generation or
+GPU scoring. Execution opt-in remains disabled until the intended isolated
+environment and service are checked.
+
+`max_concurrent` remains 1. It controls whole tasks, including GPU timing, and
+the FlashInfer adapter requires serial execution. Ten concurrent generations
+would need a separate generation queue followed by serial official evaluation;
+setting this field to 10 is rejected and does not implement that separation.
+
+### Saved artifacts
+
 The standard ResultStore retains prompts, final/raw model output, request messages,
 response envelope, usage, generation time and task metadata. Per-task workspace
 artifacts under `flashinfer/` include `inventory.json`, `definition.json`,
