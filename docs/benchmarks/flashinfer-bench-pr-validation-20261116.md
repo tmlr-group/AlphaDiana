@@ -125,3 +125,9 @@ ten initial calls and only two additional calls, preserves the initial zero, and
 adds no calls on resume. Modifying the original JSONL invalidates full replay.
 No model service, GPU evaluation, new benchmark score or full-set acceptance is
 claimed. The historical experiment results above remain unchanged.
+
+A follow-up to `2628ccc3` restores the standard per-task JSON views for imported
+records. The same suite now reports **139 passed, 2 skipped**. New regressions
+inject a view-write failure after the canonical import, recover without changing
+the JSONL or making new model calls, retain the latest failed sample when rebuilding
+views, and reject malformed canonical rows before writing any repaired views.
