@@ -26,12 +26,13 @@ on 2026-10-22. Their canonical producer and packaged authority now live under
 revision/digest sidecars. `benchmark.py` reads those resources without importing
 preparation or simulator code. The two files in this directory remain generated,
 byte-identical compatibility views for existing resource readers; they are not
-independently editable task definitions. Historical source links:
+independently editable task definitions. Current catalog and runtime references
+are listed below.
 
-- [LIBERO-Pro catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
-- [RoboCasa365 target50 catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
-- [LIBERO suite horizons](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/common/execution/robotics/backends/libero/runtime.py)
-- [AlphaApollo upstream provenance](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/UPSTREAM.md)
+- [LIBERO-Pro catalog](../../data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
+- [RoboCasa365 target50 catalog](../../data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
+- [AlphaApollo LIBERO backend](https://github.com/tmlr-group/AlphaApollo/blob/402fc3d9c667d226b730bf82551bfeb9ca1eace0/alphaapollo/domains/robotics/runtime/backends/libero/runtime.py)
+- [Upstream provenance](../../data_preprocess/robotics/UPSTREAM.md)
 
 Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
 tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
