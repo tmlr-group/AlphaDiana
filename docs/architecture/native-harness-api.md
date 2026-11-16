@@ -1,7 +1,7 @@
 # Native harness runtime API
 
-AlphaDiana 0.1.1 exposes `alphadiana.harness.native` for consumers that configure
-or supervise Diana's Pi and DeepSeek harnesses. Consumers check
+AlphaDiana exposes `alphadiana.harness.native` for consumers that configure
+or supervise its Pi and DeepSeek harnesses. Consumers check
 `NATIVE_HARNESS_API_VERSION == 1` before calling this port. Importing it performs
 no runtime discovery, process startup or optional dependency import.
 
@@ -33,7 +33,7 @@ part of this public contract. The package version identifies availability of
 the port, while the approved artifact digest identifies the exact executable
 implementation. Use the same release combination and checksum manifest for
 installation and private-worker verification. The [independent package
-installation profiles](../../README.md#1-install) explain the base API,
+installation profiles](../getting-started/installation.md#install-the-package) explain the base API,
 optional first-party adapters and shared combination procedure.
 
 `tests/unit/harness/test_native_api.py` covers import independence, real candidate

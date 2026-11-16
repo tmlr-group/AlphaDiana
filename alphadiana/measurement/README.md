@@ -16,11 +16,11 @@ Persisted `alphahebe.*` schema identifiers and sandbox cleanup labels intentiona
 retain their historical values. Relocating Python modules does not change the
 measurement protocol, validity rules, or historical record interpretation.
 
-The `data_cli`, `evaluation_cli`, and module entry point preserve the existing
-invocation behavior during the coordinated move to the Core interaction layer.
-The domain APIs remain `build_hle_evaluation_dataset`, `evaluate_measurements`,
-`write_evaluation_report`, and `run_calibration`; these functions own validation
-and measurement policy regardless of the command parser's eventual home.
+The AlphaCore CLI provides `alpha-measure-build`, `alpha-measure-evaluate`,
+and `alpha-measure-calibrate`. It delegates to the versioned
+`alphadiana.measurement.commands` provider. AlphaDiana owns dataset
+construction, measurement, and validity rules. Install the compatible
+AlphaCore CLI wheel to use these commands.
 
 Tests use constructed examples and local fixture servers. Real Pi and container
 checks require an explicitly pinned `ALPHAHEBE_MEASUREMENT_IMAGE`; fixture passes

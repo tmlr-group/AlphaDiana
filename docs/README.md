@@ -1,69 +1,103 @@
-# Welcome to AlphaDiana
+# AlphaDiana documentation
 
-**AlphaDiana** is an open-source measurement system for LLM-based agents on
-verifiable reasoning tasks. It runs configured agents against benchmarks,
-scores their outputs, and saves execution evidence for analysis.
+Start with the [system flows](../README.md#how-it-fits-together) for a
+[benchmark](../README.md#run-a-benchmark), an
+[AlphaApollo subject](../README.md#evaluate-an-alphaapollo-workflow), or
+[AlphaHebe evidence](../README.md#supply-evidence-to-alphahebe). This index
+follows an evaluation from setup through scoring, analysis, and extension.
 
-## Choose your starting point
+[Start](#install-and-run) · [Runtimes](#harnesses-and-environments) · [Benchmarks](#benchmarks-and-experiment-design) · [Results](#results-and-analysis) · [Develop](#develop-and-integrate) · [Migrate](#migrations-and-historical-records)
 
-| Goal | Guide |
+## Install and run
+
+| Guide | What it gives you |
 | --- | --- |
-| Install and run a one-task DirectLLM baseline | [Installation](getting-started/installation.md) → [Quick Start](getting-started/quick-start.md) |
-| Run the README's OpenCode Python example | [Python API and analysis](getting-started/python-api.md) |
-| Choose a native runtime or benchmark | [Harnesses](harnesses/) and [Benchmarks](benchmarks/) |
-| Reopen, rescore, and analyze saved evidence | [Python API](getting-started/python-api.md#reopen-and-rescore) and [Scoring & Results](architecture/scoring-and-results.md) |
-| Enable model-based action and failure annotations | [Optional model judgments](getting-started/python-api.md#optional-model-judgments) |
-| Browse local runs and trajectories | [Dashboard](dashboard.md) |
+| [Installation](getting-started/installation.md) | Verified packages, optional CLI and dashboard, environment setup, provider variables and optional ROCK services. See also [installer entry points](../install/README.md). |
+| [Offline Quickstart](getting-started/offline-quick-start.md) | Execute, score and resume a fixture task. Inspect the result files and analyze them through the CLI. |
+| [DirectLLM quick start](getting-started/quick-start.md) | Validate YAML, run one AIME task against a configured endpoint and inspect the saved result. |
+| [OpenCode walkthrough](getting-started/python-api.md#run-opencode-on-three-aime-tasks) | Build the Podman controller, then run and analyze three tasks with the CLI or Python. |
+| [Configuration](configuration/README.md) and [CLI overrides](configuration/cli-and-overrides.md) | Set components, sampling, budgets, run identity, isolation and resume controls. |
+| [Single rollout](getting-started/single-rollout.md) and [versioned campaigns](workflows/versioned-campaigns.md) | Execute a controller-facing task or materialize a repeatable run matrix. |
+| [Troubleshooting](getting-started/troubleshooting.md) | Diagnose installation, config validation, runtime and result validity failures. |
 
-## Why AlphaDiana?
+## Harnesses and environments
 
-AlphaDiana connects final scores with trajectories, failures, and resource use.
-Researchers can compare complete agents under recorded conditions, inspect
-their execution, and compare tool, skill, or memory settings. The saved
-task, model, environment, budget, and evidence coverage support those comparisons.
+A harness owns its model and tool loop. Select an environment that matches its
+requirements, then verify the actual runtime binding in the result.
 
-## What a run does
+| Runtime type | Start here |
+| --- | --- |
+| Single API request | [DirectLLM](harnesses/direct-llm.md) is the single-turn baseline. |
+| Native agent or gateway | [OpenCode](harnesses/opencode.md), [OpenClaw](harnesses/openclaw.md) and [ZeroClaw](harnesses/zeroclaw.md) have distinct setup and isolation options. |
+| Pi or DeepSeek Harness | [Native Podman](harnesses/native-podman.md), [Pi tool protocol](harnesses/pi-mcp-tools.md), [Pi runtime settings](pi-runtime-settings.md) and [Pi progress](pi-live-progress.md). |
+| Benchmark-owned controller | [SWE-Agent for SWE-bench Verified Mini](benchmarks/swebench-verified-mini.md), [Terminus2 on Harbor](benchmarks/terminal-bench-2.md) and [Pi on Harbor](harnesses/pi-harbor.md) describe task images and verifier evidence. |
+| Evaluate AlphaApollo as a subject | [AlphaApollo adapter](harnesses/apollo.md) describes the optional public execution provider. |
+| Choose an execution boundary | [Harness catalog](harnesses/README.md), [sandboxes and isolation](architecture/sandboxes.md), [Podman guide](benchmarks/podman.md). |
 
-A run is one YAML config. The `Runner` orchestrates it end to end:
+For a worker that completes execution but fails to return its response, see
+[native response delivery](native-response-delivery.md). For runtime capture
+and request or token evidence, see [observability](architecture/observability.md).
 
-1. **Load tasks** from a benchmark (AIME, GPQA-Diamond, HLE, MMMU-Pro, SWE-bench, TerminalBench2, IMO-AnswerBench, or an inline `custom` problem set).
-2. **Run an agent** on each task: the sandbox-free `direct_llm` baseline, or a native harness such as OpenCode, OpenClaw, ZeroClaw, SWE-Agent, or Terminus2. Supported tool-using paths use task-scoped `local`, ROCK, Podman, or SWE task-container runtimes.
-3. **Score** each answer against ground truth with a pluggable scorer (`numeric`, `math_verify`, `exact_match`, `llm_judge`, or a benchmark-specific one).
-4. **Persist** one JSON record per `(task, sample, attempt)` to `results/<run_id>.jsonl` (plus per-task artifacts, trajectories, and logprob sidecars) and emit a report with accuracy, Pass@k, and Avg@k.
+## Benchmarks and experiment design
 
-## Key ideas
+- [Benchmark catalog](benchmarks/README.md) lists registered task families,
+  default scorers and benchmark-specific guides. Start there for AIME, GPQA,
+  HLE, IMO-AnswerBench, MMMU-Pro, SWE-bench and Terminal-Bench 2.
+- [Math optimization](benchmarks/math-optimization.md),
+  [native EvoX](benchmarks/evox-native.md), [robotics](benchmarks/robotics.md)
+  and [Bio evaluation](architecture/bio.md) cover specialized data, environment
+  and verifier requirements.
+- [Preset map](../configs/README.md), [experiment provenance](../configs/experiments/README.md)
+  and [API acceptance configs](../configs/acceptance/api/README.md) help find
+  a checkout-backed workload and the scope of its recipe.
+- [Evaluation axes](concepts/evaluation-axes.md),
+  [harness-aware evaluation](concepts/harness-aware-evaluation.md) and
+  [isolation and fairness](concepts/isolation-and-fairness.md) explain how to
+  compare harnesses or interventions under matched task, sampling and budget
+  conditions.
+- [Config schema](configuration/config-schema.md) describes the supported keys.
+  Check the selected benchmark and harness guides for their component-specific
+  options.
 
-- **Registry-driven.** Agents, benchmarks, sandboxes, and scorers are all resolved by string name from component registries. Adding a backend means registering it and importing it; there is no plugin auto-discovery to fight.
-- **Checkpoint-resume off the result file.** Completion is inferred from the result JSONL itself (a scorer-matching record whose `score_status == valid_scored`). Provider/runtime failures and no-answer records remain retryable. Timeout-classified harness outcomes that are normalized to scored zero are valid scored records and are therefore checkpoint-complete. `--redo-all` bypasses the checkpoint.
-- **Isolation modes.** A run records its `isolation_mode` (`shared_gateway`, `explicit_sandbox`, `auto_single_sandbox`, `predeployed_pool`, `fresh_predeployed_pool`, ...). Check this recorded value rather than inferring isolation from `strict_isolation` alone.
-- **Observability.** Optional per-token logprob capture, normalized trajectories, and a two-tier `score_status` validity model that separates real model outcomes from infrastructure failures when computing metrics.
-- **Evaluation axes.** The paper micro study compares matched **Tool** and **Skill** conditions; **Memory** is documented as a separate framework extension. Because a condition can change both prompts and runtime behavior, its delta describes the intervention bundle rather than an isolated causal contribution.
+## Results and analysis
 
-## How it relates to training frameworks
+| Task | Reference |
+| --- | --- |
+| Find JSONL, trajectories, per-task artifacts and score validity | [Scoring and results](architecture/scoring-and-results.md) |
+| Read completion, retries and lifecycle evidence | [Engine and runner](architecture/engine-and-runner.md), [architecture overview](architecture/README.md) |
+| Score authorized AlphaApollo captures for AlphaHebe SFT | [Training export example](https://github.com/tmlr-group/AlphaApollo/blob/main/examples/training_export/README.md) |
+| Reopen or rescore existing records | [Reopen and rescore](getting-started/python-api.md#reopen-and-rescore) |
+| Compare runs, export figures or extend measurements | [Built-in measurements](getting-started/python-api.md#built-in-measurements), [analysis package](../alphadiana/analysis/README.md) |
+| Label saved behavior using an explicit analysis model | [Optional model judgments](getting-started/python-api.md#optional-model-judgments) |
+| Launch and monitor jobs or inspect records in a browser | [Evaluation dashboard](dashboard.md) |
+| Review source-linked outputs and freeze regression cases | [Review workspace](native-review-workspace.md), [research workspace](native-research-workspace.md) |
+| Inspect native observations, tool calls, and execution timing | [Workflow observability](workflow-observability.md), [observation lifecycle](native-observation-lifecycle.md) |
+| Set up optional storage or inspect its validation scope | [Optional engine](native-optional-engine.md), [beta acceptance](validation/native-beta-acceptance.md) |
 
-AlphaDiana **evaluates**; it does not train. It runs inference-time agents and scores them. This is the complement to RL/post-training systems such as AlphaApollo, which can plug into AlphaDiana as one candidate agent and have its solves scored here.
+When comparing runs, check the number of planned and valid scored samples,
+recorded isolation and evidence coverage. Token, tool and probability
+measurements depend on what the selected runtime actually captured.
 
-## Where to go next
+## Develop and integrate
 
-- **[Getting Started](./getting-started/)**: install, run your first benchmark, fix common issues.
-- **[Concepts & Design](./concepts/)**: harness-aware evaluation, the scaffold tax, isolation and fairness.
-- **[Architecture](./architecture/)**: the engine, registries, sandboxes, scoring, and observability proxies.
-- **[Harnesses](./harnesses/)**: `direct_llm`, `opencode`, `openclaw`, `zeroclaw`, and skills.
-- **[Benchmarks](./benchmarks/)**: the supported task sets and how to add one.
-- **[Configuration](./configuration/)**: the YAML schema, CLI overrides, and run-id conventions.
-- **[Dashboard](./dashboard.md)**: launch, monitor, browse, and compare local runs.
-- **[Contributing](./contribution/)**: adding harnesses and benchmarks, engineering conventions.
+| Change | Read |
+| --- | --- |
+| Trace configuration, dispatch, registries and persistence | [Architecture](architecture/README.md), [registries](architecture/registries.md), [package map](../alphadiana/README.md) |
+| Add a benchmark or harness | [New benchmark](contribution/new-benchmark.md), [new harness](contribution/new-harness.md), [engineering conventions](contribution/engineering-conventions.md) |
+| Embed the CLI's provider operations or native execution | [Command API](command-api.md), [native harness API](architecture/native-harness-api.md) |
+| Consume capture and training trajectory evidence | [Native capture API](harnesses/native-capture-api.md), [Pi training contract](harnesses/pi-training.md) |
+| Integrate Bio STATE preflight | [Saved readout precheck](bio-state-readout-precheck.md) |
+| Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
 
-## Python API and analysis
+## Migrations and historical records
 
-See [Python API and analysis](getting-started/python-api.md) for execution, rescoring, extensible analysis, and vector figure exports.
+| Document | Scope |
+| --- | --- |
+| [AlphaDiana 0.2 migration](migrations/0.2-canonical-layout.md), [issue 139 layout](migrations/issue-139-final-layout.md) | Canonical modules and mappings for removed or relocated imports. |
+| [Dashboard ownership and migration](dashboard-migration.md) | Provider and presentation responsibilities after the split. |
+| [Refactor records](refactor/README.md) | Historical issue scope, staged ownership moves and Linux/A800 qualification. |
+| [Validation receipts](validation/README.md), [configuration validation](configuration/release-validation.md), [macOS FP8](macos-fp8-validation.md) | Observed workloads, versions, environments and limits. |
+| [Topics readiness](topics-readiness.md) | Historical Langfuse upstream assessment for issue 179. Use the current workspace guides for review and research. |
 
-See [Package paths](../alphadiana/README.md#path-migration) and [Analysis imports](../alphadiana/analysis/README.md#import-migration) for import migrations.
-
-## Developer navigation
-
-- [Package ownership](../alphadiana/README.md)
-- [Executable examples](../examples/README.md)
-- [Installation workflows](../install/README.md)
-- [Test taxonomy](../tests/README.md)
-- [Final layout migration](migrations/issue-139-final-layout.md)
+Match old evidence to its original artifact identities before using it for
+reproduction. Follow the current validation guide to qualify a new candidate.

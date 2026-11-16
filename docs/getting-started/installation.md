@@ -1,8 +1,8 @@
 # Installation
 
 This page covers installing AlphaDiana, optionally bringing up the ROCK
-services that the sandboxed harnesses depend on, and setting the model-provider
-environment variables that every run reads.
+services required by selected sandboxed harnesses, and configuring the model
+provider for live evaluations. The offline fixture needs no provider credentials.
 
 For the first end-to-end evaluation, continue to [Quickstart](./quick-start.md).
 For per-harness configuration, see the harness pages such as
@@ -11,89 +11,66 @@ For per-harness configuration, see the harness pages such as
 
 ## Install the package
 
-Use Python 3.10 or later and an existing OpenAI-compatible model endpoint.
-The checked-in `artifacts/combination.json` and `artifacts/registry.json` select
-one approved combination. The shared fetcher verifies its manifest, canonical
-validator, wheel hashes, metadata and RECORD before installation. No private
-Alpha dependency is resolved from a public package index.
+Use Python 3.10+ with venv support and uv. Obtain a reviewed Core checkout and
+the corresponding approved wheelhouse. Ordinary Python dependencies resolve from
+your configured package index or populated cache. A local bundle supplies the
+first-party wheels without Docker, registry login or a model endpoint.
 
-The current approved provider selection is `652-foundation`. This refactor uses
-its offline bundle; no registry access or permission grant is required. The
-bundle still contains its explicitly pinned historical Diana artifact. It does
-not qualify the current Diana source candidate, which has separate tests and
-will receive a separately validated candidate combination. Automated main
-pushes verify artifacts without publishing to GHCR; registry publication needs
-an explicit manual dispatch with `publish_registry=true`.
+| Goal | `alpha_packages` | Pip requirement | Extra runtime inputs |
+| --- | --- | --- | --- |
+| Python API and deterministic smoke | `alphacore,alphadiana` | `alphadiana` | The matching checkout supplies `examples/evaluate_local.py`. |
+| CLI, one-task DirectLLM, or saved JSON measurements | `alphacore,alphacore-cli,alphadiana` | `alphadiana[cli]` | A live run needs benchmark data and a compatible endpoint. Config validation and saved-result analysis run locally. |
+| Plot exports | Same selection as CLI | `alphadiana[cli,analysis]` | Saved run JSONL. The analysis extra pulls in the plotting and statistics libraries. |
+| Evaluation dashboard | `alphacore,alphacore-gui,alphadiana` | `alphadiana[dashboard,analysis]` | Config and results directories. Add the CLI wheel and `cli` extra if you also need `alphadiana` commands. |
+| Evaluate Apollo | `alphacore,alphaapollo,alphadiana` | `alphadiana[apollo]` | An Apollo workflow and whatever execution profile it selects. |
+| OpenCode AIME walkthrough | `alphacore,alphadiana` for Python. Add `alphacore-cli` for CLI. | `alphadiana[analysis,benchmarks,agents]`. Add `cli` for the command form. | Working Podman, matching controller build files, model endpoint and AIME data. |
 
-Run from a checkout of this repository. For an offline installation, obtain the
-approved bundle containing `manifest.json`, `package_combination.py` and `wheels/`:
+For Pi, DeepSeek, ROCK and benchmark-owned containers, use the
+[harness guides](../harnesses/README.md) to select the executable or image and
+the runtime-specific package extras. For hosted artifact retrieval, use the
+[artifact distribution guide](https://github.com/tmlr-group/AlphaCore/blob/main/docs/artifact-distribution.md)
+and the manifest/registry pair approved for that transport.
 
+### Create a clean environment
+
+Set the profile in the same Bash shell you will use for the examples.
+The example selects CLI so you can analyze the saved result after the fixture. Substitute another table row for a different profile.
+
+<!-- quickstart-check: diana-profile -->
 ```bash
-git clone https://github.com/tmlr-group/AlphaDiana.git
-cd AlphaDiana-dev
-python3 -m venv .venv
-source .venv/bin/activate
-export ALPHADIANA_ARTIFACT_BUNDLE=/absolute/path/to/approved-bundle
-source install/setup/system_wheels.sh
-install_alpha_system_wheels cli python -m pip
-python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[cli,analysis,benchmarks,agents]'
-alphadiana --help
+alpha_packages=alphacore,alphacore-cli,alphadiana
+alpha_requirements=('alphadiana[cli]')
 ```
 
-Omit `ALPHADIANA_ARTIFACT_BUNDLE` to retrieve the same artifacts from GHCR using
-Docker. Private packages require read access and an existing `docker login ghcr.io`;
-public packages can be retrieved without authentication. Repository visibility
-alone does not grant access to a private package. The fetcher only creates stopped
-transport containers, copies their payload and removes them; it never runs an
-image. Offline fetching requires only Python 3.10+, without Docker or a registry.
+Open `docs/getting-started.md` in the reviewed AlphaCore checkout. Set the
+inputs under **Install an approved wheel profile**, keep the package
+selection above, and run **Install the selected profile** in the same
+Bash shell from this checkout.
 
-The helper retains the verified bundle and receipt at
-`$ALPHADIANA_SYSTEM_ARTIFACTS`. Set `ALPHADIANA_ARTIFACT_OUTPUT` to a new directory
-to choose that location. `ALPHADIANA_FETCH_PYTHON` selects the bootstrap interpreter
-when `python3` is unsuitable. The old `ALPHADIANA_WHEELHOUSE` variable is rejected:
-a matching filename does not establish an artifact's identity.
+Check the selected versions and status in the Core export receipt. Then continue to [offline Quickstart](offline-quick-start.md) or install the current source as shown below.
 
-`PIP_CONSTRAINT` stays exported for subsequent pip commands. Only this explicit
-Diana source candidate is excluded from the approved wheel constraints; every
-unselected Alpha provider points to a missing local sentinel and fails instead
-of falling back to an index. Ordinary third-party dependencies still resolve
-from the configured index. This source candidate requires its own validation;
-it is not the previously approved Diana wheel.
+### Run the current source checkout
 
-The current checkout's README describes current setup; it does not replace the
-approved Diana wheel built from the manifest's immutable source revision.
-Rebuilding this checkout can change wheel METADATA because the README supplies
-its long description, even when the runtime package is unchanged. Such a build
-needs its own artifact approval; the existing approved wheel and hash remain
-unchanged.
+Start with the matching profile above in a dedicated fresh environment. Replace
+only the installed Diana wheel with an editable source install. Keep the selected
+providers and ordinary dependencies from the verified profile.
 
-For library-only work, use `install_alpha_system_wheels '' python -m pip`, then
-`python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[analysis,benchmarks,agents]'`.
-The Python API works without Core CLI or GUI. Historical `alphadiana` and
-`python -m alphacore_cli.evaluation.commands` commands require `cli`.
+```sh
+uv pip install --python "$VIRTUAL_ENV/bin/python" --no-deps -e .
+python -m pip check
+```
 
-To add the Dashboard, select `cli,dashboard` in the helper and install
-`'.[cli,dashboard,analysis]'` with the same constraint. To use the optional Apollo
-adapter, include `apollo` in both selections. Other evaluators do not require
-Apollo. Use a new `ALPHADIANA_ARTIFACT_OUTPUT` for a changed selection.
+If a requirement has changed, select a reviewed provider combination and resolve
+the ordinary dependencies for that source revision before continuing. The current
+AlphaDiana 0.2.3 source declares `alphacore>=0.1.4,<0.2`. The November 15
+approved bundle supplies AlphaCore 0.1.4 and the separately validated
+AlphaDiana 0.2.1 wheel. Installing this checkout in editable mode replaces
+that AlphaDiana wheel with the current source. The checkout's
+`artifacts/combination.json` records the older structural release with
+AlphaCore 0.1.1. [Source requirements](../../pyproject.toml)
 
-For an installed wheel outside a checkout, set `ALPHADIANA_RESULTS_DIR` and
-`ALPHADIANA_CONFIGS_DIR` explicitly before `python -m alphacore_gui.evaluation`.
-Config recipes and the historical `alphadiana/dashboard/run.sh` launcher belong
-to the source checkout; they are not promised as top-level installed files.
-The legacy module-relative defaults are preserved and do not migrate existing
-user results into `site-packages`.
-
-The DirectLLM quick start needs neither a GPU nor container services on the
-client host. A GPU is needed when you serve the model yourself. OpenCode's
-README example additionally needs Podman and its locally built controller image;
-see [OpenCode](../harnesses/opencode.md#build-the-podman-controller-image).
-Other native runtimes have their own [harness prerequisites](../harnesses/).
-
-Set the provider variables as shown in [Quick Start](quick-start.md).
-The checked-in Qwen preset requires streaming, logprobs, and thinking-template
-support. Select or adapt a config for another endpoint through
-[Configuration](../configuration/).
+Continue to [offline Quickstart](offline-quick-start.md). For a real endpoint,
+see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../dashboard.md#install).
 
 ### Installer contract checks
 
@@ -111,6 +88,11 @@ fixture as skips; the source-version checks still run. This is a test prerequisi
 not permission to omit provider validation in an installation.
 
 ### Optional ROCK service installation
+
+The setup helpers in this section use the providers pinned by the checkout's
+release manifest. Use them with that release and a matching offline bundle.
+For current source, prepare the verified Python environment above and use an
+existing ROCK deployment as described under [ROCK bring-up](#rock-bring-up-for-rock-backed-configs).
 
 ROCK-backed runs require Linux, Docker, Conda, and checkout-owned ROCK services.
 Use Python 3.10–3.12 for this stack; its dependencies do not support Python 3.13.
@@ -182,8 +164,8 @@ GCS address into a runtime ROCK config.
 source scripts/activate.sh
 export OPENCLAW_GATEWAY_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export OPENAI_BASE_URL=https://provider.example/v1
-export OPENAI_API_KEY=<provider-key>
-export OPENAI_MODEL_NAME=<provider-model>
+export OPENAI_API_KEY="your-provider-key"
+export OPENAI_MODEL_NAME="your-provider-model"
 
 # OpenClaw ROCK control plane. The runner creates gateway sandboxes.
 bash install/setup/start_openclaw.sh
@@ -290,8 +272,8 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 >
 > ```bash
 > export OPENAI_BASE_URL=https://openrouter.ai/api/v1
-> export OPENAI_API_KEY=<provider-key>
-> export OPENAI_MODEL_NAME=<provider-model>
+> export OPENAI_API_KEY="your-provider-key"
+> export OPENAI_MODEL_NAME="your-provider-model"
 >
 > python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
 >   -o run_id=endpoint_demo_openclaw_aime_t1_k1 \

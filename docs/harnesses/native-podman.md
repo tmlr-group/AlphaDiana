@@ -251,8 +251,8 @@ isolation when required. Model settings and native token capture use the same
 contracts in both modes.
 
 Controllers that terminate an evaluator abruptly can reclaim its recorded process
-groups with `native_process.cleanup_execution(execution_id, process_root)` from
-`alphadiana.harness._internal`. Pass the evaluator's `_execution_id` and configured
+groups with `cleanup_process_execution(execution_id, process_root)` from
+`alphadiana.harness.native`. Pass the evaluator's `_execution_id` and configured
 root. Cleanup checks recorded leader identities and uses the inherited execution
 marker to reclaim detached tools, including Pi shells. Portable leases include
 the process creation time to reject reused PIDs; older Linux start-tick leases

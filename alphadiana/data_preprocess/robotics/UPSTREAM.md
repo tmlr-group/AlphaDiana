@@ -6,7 +6,7 @@ documents only the upstream it reads, and neither vendors upstream source.
 
 ## LIBERO upstream and provenance boundary
 
-AlphaApollo packages `snapshots/libero_task_catalog.jsonl`, generated from
+AlphaDiana packages `snapshots/libero_task_catalog.jsonl`, generated from
 official LIBERO revision `8f1084e3132a39270c3a13ebe37270a43ece2a01`
 through the pinned VLA harness boundary. `prepare_libero.py` validates the
 catalog digest and source pins, then emits one row per Task. It does not accept
@@ -254,7 +254,8 @@ Native LIBERO-Pro follows issue #463 and profile `liberopro_native_v1`:
   Pro checkout with the digest-bound catalog. Older builds must be rebuilt rather
   than relabeled.
 
-See [asset preparation commands](../README.md#prepare-libero-pro-task-metadata).
+Use the [AlphaApollo robotics provisioning guide](https://github.com/tmlr-group/AlphaApollo/blob/402fc3d9c667d226b730bf82551bfeb9ca1eace0/docs/guides/environments/robotics.md)
+for the preparation command and pinned asset snapshot.
 No packaged LIBERO-Pro distribution is an accepted source of benchmark identity.
 
 ## RoboCasa365 official OpenPI protocol
