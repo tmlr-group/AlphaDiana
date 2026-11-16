@@ -92,3 +92,36 @@ full supported-set acceptance remains unfinished. #148 must remain open.
 Later changes in this PR that only add this report or clarify dates do not alter
 the tested runtime tree. Post-merge validation applies to the actual future merge
 SHA and has not been performed by this PR-only handoff.
+
+## Review-fix validation
+
+Follow-up to PR head `8c01b445d6b8b0f395b4b09ff6539adcd22bfe28`:
+offline reporting now reconciles raw official traces and the packaged candidate
+with persisted scores, rather than checking only the trace count. The public
+example accepts `--reuse-smoke` to seed a full run from the unchanged initial ten
+records. Source identity and generation settings must match; scored failures are
+retained, and only the remaining definitions are generated.
+
+Validation used macOS, Python 3.13.5, pytest 9.2.0 and Core/CLI source
+`16435f677648fb8239fe5eb8738fde25d385a419`. This is a separate source compatibility
+check, not the earlier Linux wheel environment or approved release qualification.
+Set `CORE_SOURCE` to that checkout and run from the Diana candidate:
+
+```sh
+PYTHONPATH="$CORE_SOURCE/src:$CORE_SOURCE/apps/cli/src:$PWD" \
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES='' \
+python -m pytest -q -p no:cacheprovider --tb=short \
+  tests/unit/benchmarks/test_flashinfer_bench.py \
+  tests/unit/harness/test_direct_llm_provider_parameters.py \
+  tests/unit/data_preprocess/test_prepared_datasets.py \
+  tests/contracts tests/integration/test_layer_boundaries.py
+```
+
+Result: **137 passed, 2 skipped**. Regression coverage includes changed trace
+status, candidate identity, workload, speedup and result score; changed generation
+settings and manifest; incomplete/duplicate/unscored smoke records; and the real
+public Runner with CPU model/evaluator doubles. A twelve-definition fixture makes
+ten initial calls and only two additional calls, preserves the initial zero, and
+adds no calls on resume. Modifying the original JSONL invalidates full replay.
+No model service, GPU evaluation, new benchmark score or full-set acceptance is
+claimed. The historical experiment results above remain unchanged.
