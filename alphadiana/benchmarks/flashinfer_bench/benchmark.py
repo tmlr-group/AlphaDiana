@@ -23,7 +23,8 @@ SYSTEM_PROMPT = (
 @register_benchmark("flashinfer_bench")
 class FlashInferBenchmark(Benchmark):
     name = "flashinfer_bench"
-    requires_serial_execution = True
+    # Direct requests may overlap; the scorer serializes official GPU evaluation.
+    requires_serial_execution = False
 
     @classmethod
     def validate_experiment_config(cls, config) -> list[str]:

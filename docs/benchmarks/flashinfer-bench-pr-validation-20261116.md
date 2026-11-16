@@ -131,3 +131,23 @@ records. The same suite now reports **139 passed, 2 skipped**. New regressions
 inject a view-write failure after the canonical import, recover without changing
 the JSONL or making new model calls, retain the latest failed sample when rebuilding
 views, and reject malformed canonical rows before writing any repaired views.
+
+## Concurrent generation with serial scoring
+
+Follow-up to `7fea84a2`: the 128k non-thinking profile now uses ten in-flight task
+slots. FlashInfer's shared scorer serializes validation, official evaluation and
+cleanup; queue wait is recorded independently of evaluation time. The profile
+retains null HTTP/stream deadlines, one sample per definition and zero retries.
+
+Using the same CPU source environment, run the review-fix command above plus
+`tests/unit/api/test_result_paths.py` and
+`tests/unit/workflows/test_committed_result_failure.py`.
+Result: **170 passed, 2 skipped**. New tests use the actual public recipe, Direct
+agent and Runner with model/evaluator boundary doubles. Ten requests meet at a
+barrier (observed generation peak 10), while evaluator peak stays 1. Both normal
+completion and an injected evaluator failure finish all ten attempts without
+resampling; the failed evaluation remains unscored. Completed runs resume without
+new model requests. Modified Python files pass Ruff; whitespace checks pass.
+
+These are scheduling and persistence checks, not a live vLLM load test or GPU
+timing qualification. The documented historical GPU evidence is unchanged.

@@ -160,10 +160,19 @@ protocols differ. This template has not been validated with live generation or
 GPU scoring. Execution opt-in remains disabled until the intended isolated
 environment and service are checked.
 
-`max_concurrent` remains 1. It controls whole tasks, including GPU timing, and
-the FlashInfer adapter requires serial execution. Ten concurrent generations
-would need a separate generation queue followed by serial official evaluation;
-setting this field to 10 is rejected and does not implement that separation.
+This profile sets `max_concurrent: 10`: up to ten Direct generation requests can
+overlap. The Runner has ten in-flight task slots; a finished generation waits for
+the shared scorer's lock before official evaluation. Waiting tasks retain their
+slots, providing backpressure instead of an unbounded candidate queue. A freed
+slot admits the next definition. Only one official evaluation (including cleanup)
+can run at a time within this Runner, even if other tasks are still generating.
+
+`scoring_queue_time_sec` records the wait separately from `evaluation_wall_time_sec`
+and the official latency measurements. The same lock protects runtime validation
+and is released on scoring failure; no automatic retry or extra sample is added.
+This is coordination within one run, not a reservation across independent
+processes. The operator must still isolate the evaluator GPU from model serving
+and other GPU jobs. Historical single-task profiles remain unchanged.
 
 ### Saved artifacts
 

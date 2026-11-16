@@ -1,6 +1,6 @@
 # New experiment protocol: 128k completion cap, thinking disabled.
 # No live benchmark result is claimed; do not reuse the earlier 4k smoke.
-run_id: flashinfer-qwen38-no-thinking-128k-smoke10
+run_id: flashinfer-qwen38-no-thinking-128k-gen10-smoke10
 agent:
   name: direct_llm
   version: "1.0"
@@ -36,7 +36,7 @@ scorer:
   name: flashinfer_bench
   config:
     allow_execution: false # Enable only in the isolated GPU environment.
-max_concurrent: 1
+max_concurrent: 10 # Direct generation overlaps; the official scorer stays serial.
 num_samples: 1
 task_retries: 0
 output_dir: ./results
