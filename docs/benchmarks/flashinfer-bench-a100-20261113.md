@@ -1,8 +1,9 @@
 # A100-1 live validation and handoff, 2026-11-13
 
 Work item: [issue #148](https://github.com/tmlr-group/AlphaDiana/issues/148).
-Branch: `feat/flashinfer-bench-148`. No PR was opened. This record separates source
-completion, native Pi integration, official kernel correctness and smoke acceptance.
+Branch: `feat/flashinfer-bench-148`. No PR had been opened as of this dated run.
+This record separates source completion, native Pi integration, official kernel
+correctness and smoke acceptance.
 
 ## Measured results
 
