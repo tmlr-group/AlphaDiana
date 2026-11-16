@@ -147,10 +147,13 @@ ID after changing inventory, stage, model or language. A full run without
 
 `configs/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
 `max_tokens: 131072`, `chat_template_kwargs.enable_thinking: false`, and no
-`reasoning_effort` override. Both request and total streaming timeouts are 7200
-seconds; the old 300-second client limit belonged to the 4k profile, not the
-official evaluator. These are upper bounds, not a required response length or
-duration. Other sampling settings remain unchanged.
+`reasoning_effort` override. Both `request_timeout` and `stream_total_timeout`
+are explicitly `null`, disabling Diana's HTTP and total streaming deadlines.
+The old 300-second client limit belonged to the 4k profile, not the official
+evaluator. Omitting the fields would retain defaults rather than disabling them.
+The 131072-token limit remains an output cap, not a required response length.
+Other sampling settings remain unchanged; this does not reconfigure external
+services or the official evaluator.
 
 Use a new run ID and do not import the old 4k/thinking smoke: those generation
 protocols differ. This template has not been validated with live generation or
