@@ -5,10 +5,16 @@ from pathlib import Path
 from collections.abc import Sequence
 
 from .rollout_campaign import (
-    DEFAULT_MANIFEST_PATH, ConcreteRun, collect_preflight_failures,
-    expand_campaign, filter_runs, preflight_campaign, render_preflight_report,
-    render_run_command, render_validate_command, summarize_runs,
+    DEFAULT_MANIFEST_PATH, ConcreteRun, _require_unique_run_ids,
+    collect_preflight_failures as collect_preflight_failures,
+    expand_campaign, filter_runs,
+    preflight_campaign as preflight_campaign,
+    render_preflight_report as render_preflight_report,
+    render_run_command, render_validate_command,
+    summarize_runs as summarize_runs,
 )
+
+from .campaign import CampaignPlan as CampaignPlan, plan_campaign as plan_campaign
 
 CAMPAIGN_API_VERSION = 1
 
@@ -59,6 +65,11 @@ def materialize_runs(
         raise ValueError("kind must be validate, run, or both")
     if not runs:
         return []
+    from alphadiana.results.paths import relative_result_path
+
+    _require_unique_run_ids(runs)
+    for run in runs:
+        relative_result_path(run.run_id, label="Campaign run ID")
     output_dir = output_dir or Path("generated") / "rollout_campaigns" / runs[0].campaign_id
     output_dir.mkdir(parents=True, exist_ok=True)
     created = []
@@ -88,16 +99,18 @@ def _write_scripts_for_run(output_dir: Path, run, *, kind: str) -> list[Path]:
 
 
 def _script_body(run, command: str, *, label: str) -> str:
-    return (
-        "#!/usr/bin/env bash\n"
-        "set -euo pipefail\n\n"
-        f"# run_id: {run.run_id}\n"
-        f"# label: {label}\n"
-        f"# benchmark: {run.path.benchmark}\n"
-        f"# harness: {run.path.harness}\n"
-        f"# model: {run.model.id}\n"
-        f"# wave: {run.wave}\n"
-        f"# risk: {run.risk}\n\n"
-        f"{command}\n"
-    )
+    metadata = {
+        "run_id": run.run_id,
+        "label": label,
+        "benchmark": run.path.benchmark,
+        "harness": run.path.harness,
+        "model": run.model.id,
+        "wave": run.wave,
+        "risk": run.risk,
+    }
+    comments = []
+    for key, value in metadata.items():
+        escaped = value.replace("\r", "\\r").replace("\n", "\\n")
+        comments.append(f"# {key}: {escaped}\n")
+    return "#!/usr/bin/env bash\nset -euo pipefail\n\n" + "".join(comments) + f"\n{command}\n"
 

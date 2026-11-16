@@ -143,6 +143,11 @@ try:
 except ImportError:
     ProxyServiceConfig = None  # type: ignore[assignment]
 
+try:
+    from rock.actions.sandbox.request import ReadFileRequest
+except ImportError:
+    ReadFileRequest = None  # type: ignore[assignment]
+
 
 def _require_rock_sdk() -> None:
     if ROCKClientSandbox is None or SandboxConfig is None:
@@ -370,6 +375,14 @@ async def _upload_file(sandbox: Any, remote_path: str, content: bytes) -> None:
 
 
 async def _read_file(sandbox: Any, remote_path: str) -> str:
+    if (
+        ReadFileRequest is not None
+        and ROCKClientSandbox is not None
+        and isinstance(sandbox, ROCKClientSandbox)
+    ):
+        response = await sandbox.read_file(ReadFileRequest(path=remote_path))
+        return response.content
+
     for name in ("read_file", "read_text", "download"):
         # Try sandbox.file.<method> first
         file_api = getattr(sandbox, "file", None)
@@ -560,7 +573,11 @@ class ROCKSession(SandboxSession):
         self._sandbox = self._start_sandbox()
         self._session_name = "default"
         _progress(f"creating bash session for sandbox_id={self.sandbox_id}")
-        _run_async(_resolve_runtime_session(self._sandbox))
+        try:
+            _run_async(_resolve_runtime_session(self._sandbox))
+        except BaseException:
+            self._stop_sandbox()
+            raise
         _progress(f"bash session ready for sandbox_id={self.sandbox_id}")
 
     def _start_sandbox(self) -> Any:
@@ -903,12 +920,24 @@ class ROCKSession(SandboxSession):
             self._command_history.clear()
 
     def close(self) -> None:
+        self._close(require_stopped=False)
+
+    def close_confirmed(self) -> None:
+        """Close the owned sandbox, raising if shutdown cannot be confirmed."""
+        self._close(require_stopped=True)
+
+    def _close(self, *, require_stopped: bool) -> None:
         try:
             self._cleanup_workspace()
         except Exception:
             logger.debug("Workspace cleanup failed for sandbox_id=%s", self.sandbox_id, exc_info=True)
+        self._stop_sandbox(require_stopped=require_stopped)
+
+    def _stop_sandbox(self, *, require_stopped: bool = False) -> None:
         stop = getattr(self._sandbox, "stop", None)
         if stop is None:
+            if require_stopped:
+                raise RuntimeError("ROCK sandbox shutdown is unavailable")
             return
         self._sandbox.url = f"{self._admin_base_url}/apis/envs/sandbox/v1"
         max_stop_attempts = 3
@@ -928,6 +957,8 @@ class ROCKSession(SandboxSession):
             "Failed to stop sandbox %s after %d attempts — container may be leaked",
             self.sandbox_id, max_stop_attempts,
         )
+        if require_stopped:
+            raise RuntimeError("ROCK sandbox shutdown could not be confirmed")
 
 
 @register_sandbox("rock")

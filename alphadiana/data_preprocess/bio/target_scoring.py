@@ -11,7 +11,9 @@ def mean_by_label(adata: Any, labels: Any) -> dict[str, Any]:
     import numpy as np
 
     return {
-        label: np.asarray(adata.X[np.flatnonzero(labels == label)].mean(axis=0)).reshape(-1)
+        label: np.asarray(
+            adata.X[np.flatnonzero(labels == label)].mean(axis=0)
+        ).reshape(-1)
         for label in np.unique(labels)
     }
 
@@ -59,7 +61,9 @@ def fit_train_mapping(
     if not np.isfinite(x).all() or not np.isfinite(y).all():
         raise ValueError("training features and targets must be finite")
     features = pd.DataFrame(x, columns=training_matrix.var_names)
-    model = make_pipeline(StandardScaler(), RidgeCV(alphas=list(alphas))).fit(features, y)
+    model = make_pipeline(StandardScaler(), RidgeCV(alphas=list(alphas))).fit(
+        features, y
+    )
     return model, ids, float(model.score(features, y))
 
 
@@ -85,6 +89,33 @@ def freeze_mapping(
     }
 
 
+def score_arrays(
+    candidate_means: Any, control_mean: Any, mapping: dict[str, Any]
+) -> Any:
+    """Apply the canonical frozen linear readout to already aligned mean arrays."""
+    import numpy as np
+
+    coefficients = np.asarray(mapping["coefficients"], dtype=float)
+    means = np.asarray(candidate_means, dtype=float)
+    control = np.asarray(control_mean, dtype=float)
+    size = len(mapping["feature_ids"])
+    if (
+        coefficients.shape != (size,)
+        or means.ndim != 2
+        or means.shape[1] != size
+        or control.shape != (size,)
+        or not np.isfinite(coefficients).all()
+        or not np.isfinite(means).all()
+        or not np.isfinite(control).all()
+        or not np.isfinite(mapping["intercept"])
+    ):
+        raise ValueError("invalid frozen target coefficients or prediction arrays")
+    scores = (means - control) @ coefficients + mapping["intercept"]
+    if not np.isfinite(scores).all():
+        raise ValueError("target scores must be finite")
+    return scores
+
+
 def score_matrix(
     path: Path, mapping: dict[str, Any], candidate_ids: Sequence[str], *, control: str
 ) -> dict[str, float]:
@@ -94,17 +125,23 @@ def score_matrix(
     matrix = ad.read_h5ad(path, backed="r")
     try:
         if matrix.var_names.tolist() != mapping["feature_ids"]:
-            raise ValueError("prediction gene axis does not match the frozen target mapping")
+            raise ValueError(
+                "prediction gene axis does not match the frozen target mapping"
+            )
         means = mean_by_label(matrix, matrix.obs["gene"].astype(str).to_numpy())
     finally:
         matrix.file.close()
-    coefficients = np.asarray(mapping["coefficients"], dtype=float)
-    if coefficients.shape != (len(mapping["feature_ids"]),) or not np.isfinite(coefficients).all():
-        raise ValueError("invalid frozen target coefficients")
-    scores = {
-        gene: float((means[gene] - means[control]) @ coefficients + mapping["intercept"])
-        for gene in candidate_ids
+    if len(candidate_ids) == 0:
+        coefficients = np.asarray(mapping["coefficients"], dtype=float)
+        if (
+            coefficients.shape != (len(mapping["feature_ids"]),)
+            or not np.isfinite(coefficients).all()
+        ):
+            raise ValueError("invalid frozen target coefficients")
+        return {}
+    scores = score_arrays(
+        np.stack([means[gene] for gene in candidate_ids]), means[control], mapping
+    )
+    return {
+        gene: float(score) for gene, score in zip(candidate_ids, scores, strict=True)
     }
-    if not all(np.isfinite(score) for score in scores.values()):
-        raise ValueError("target scores must be finite")
-    return scores

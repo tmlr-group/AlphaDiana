@@ -32,6 +32,7 @@ def register_scorer(name: str):
 
 def load_builtin_scorers() -> None:
     import alphadiana.benchmarks.flashinfer_bench
+    import alphadiana.benchmarks.perturbhd.scorer  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
     import alphadiana.benchmarks.ale_bench  # noqa: F401
     import alphadiana.benchmarks.evox_problems  # noqa: F401

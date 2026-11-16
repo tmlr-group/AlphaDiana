@@ -8,12 +8,35 @@ import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.swe_bench import scorer as module
 from alphadiana.harness.base import AgentResponse
+from alphadiana.results.statistics import RunStatistics
+from alphadiana.results.store import ResultStore
+
+
+_PATCH_FAILED = ">>>>> Patch Apply Failed"
+_RESET_FAILED = ">>>>> Reset Failed"
+_TESTS_ERROR = ">>>>> Tests Errored"
+_TESTS_TIMEOUT = ">>>>> Tests Timed Out"
+_TIMEOUT_FOOTER = "Timeout error: 1800 seconds exceeded."
 
 
 @pytest.mark.parametrize("ending", ["\n", " \n", ""])
-def test_remote_image_skips_builds_and_preserves_patch_context(
-    tmp_path, monkeypatch, ending
-):
+def test_remote_image_skips_builds_and_preserves_patch_context(swe_evaluation, ending):
+    scorer, task, tmp_path = swe_evaluation
+    patch = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new" + ending
+    expected = patch if patch.endswith("\n") else patch + "\n"
+    report = {"fixture": {"resolved": True, "patch_successfully_applied": True}}
+    (tmp_path / "report.json").write_text(json.dumps(report))
+
+    def run_instance(spec, prediction, *args, **kwargs):
+        assert prediction["model_patch"] == expected
+        return {"completed": True}
+
+    scorer._runtime_api()["run_instance"] = run_instance
+    assert scorer.score(task, AgentResponse(patch)).correct
+
+
+@pytest.fixture
+def swe_evaluation(tmp_path, monkeypatch):
     task = BenchmarkTask(
         "swe_fixture",
         "Fix",
@@ -24,23 +47,22 @@ def test_remote_image_skips_builds_and_preserves_patch_context(
             "base_commit": "commit",
         },
     )
-    patch = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new" + ending
-    expected = patch if patch.endswith("\n") else patch + "\n"
-    (tmp_path / "report.json").write_text(json.dumps({"fixture": {"resolved": True}}))
-
-    def run_instance(spec, prediction, *args, **kwargs):
-        assert prediction["model_patch"] == expected
-        return {"completed": True}
-
     runtime = {
         "docker": object(),
         "make_test_spec": lambda *args, **kwargs: SimpleNamespace(is_remote_image=True),
-        "run_instance": run_instance,
+        "run_instance": lambda *args, **kwargs: {
+            "completed": (tmp_path / "report.json").exists()
+        },
         "KEY_INSTANCE_ID": "instance_id",
         "KEY_MODEL": "model_name_or_path",
         "KEY_PREDICTION": "model_patch",
         "LOG_REPORT": "report.json",
         "LOG_INSTANCE": "run_instance.log",
+        "LOG_TEST_OUTPUT": "test_output.txt",
+        "APPLY_PATCH_FAIL": _PATCH_FAILED,
+        "RESET_FAILED": _RESET_FAILED,
+        "TESTS_ERROR": _TESTS_ERROR,
+        "TESTS_TIMEOUT": _TESTS_TIMEOUT,
     }
     scorer = module.SWEBenchScorer()
     monkeypatch.setattr(scorer, "_runtime_api", lambda: runtime)
@@ -50,8 +72,63 @@ def test_remote_image_skips_builds_and_preserves_patch_context(
     monkeypatch.setattr(
         module, "harden_test_spec_repo_clone", lambda *args, **kwargs: None
     )
-    result = scorer.score(task, AgentResponse(patch))
-    assert result.correct
+    return scorer, task, tmp_path
+
+
+@pytest.mark.parametrize(
+    "patch,patch_applied,instance_log,test_output,score,marker",
+    [
+        ("", None, "", "", 0.0, None),
+        (
+            "diff",
+            None,
+            f"2026-11-13 - INFO - {_PATCH_FAILED}:\ninvalid patch",
+            "",
+            0.0,
+            _PATCH_FAILED,
+        ),
+        ("diff", None, _TESTS_TIMEOUT, "", None, _TESTS_TIMEOUT),
+        (
+            "diff",
+            None,
+            "",
+            f"partial output\n\n{_TIMEOUT_FOOTER}",
+            None,
+            _TIMEOUT_FOOTER,
+        ),
+        ("diff", False, "", _RESET_FAILED, None, _RESET_FAILED),
+        ("diff", False, "", _TESTS_ERROR, None, _TESTS_ERROR),
+        ("diff", False, "", _PATCH_FAILED, None, "invalid_test_report"),
+        ("diff", True, "", "", 0.0, None),
+    ],
+)
+def test_swe_verifier_failures_remain_unmeasured(
+    swe_evaluation, patch, patch_applied, instance_log, test_output, score, marker
+):
+    scorer, task, tmp_path = swe_evaluation
+    if patch_applied is not None:
+        report = {
+            "fixture": {"resolved": False, "patch_successfully_applied": patch_applied}
+        }
+        (tmp_path / "report.json").write_text(json.dumps(report))
+    (tmp_path / "run_instance.log").write_text(instance_log)
+    (tmp_path / "test_output.txt").write_text(test_output)
+
+    response = AgentResponse(patch)
+    result = scorer.score(task, response)
+    assert result.score == score
+    assert result.correct is (None if score is None else False)
+    store = ResultStore(
+        str(tmp_path), "results", run_metadata={"scorer_name": "swe_bench"}
+    )
+    store.append(task, response, result)
+    records = store.load()
+    assert records[0]["score_status"] == (
+        "scorer_error" if score is None else "valid_scored"
+    )
+    assert records[0]["score_metadata"].get("status_marker") == marker
+    stats = RunStatistics.from_records(records)
+    assert len(stats.valid) == int(score is not None)
 
 
 @pytest.mark.parametrize("cached,force", [(True, False), (False, False), (True, True)])

@@ -52,6 +52,7 @@ class DashboardService:
             "yes",
         ):
             os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+        self.results_dir = Path(results_dir).expanduser().resolve()
         self.loader = DataLoader(str(results_dir), str(configs_dir))
         self.job_manager = JobManager(str(results_dir), str(configs_dir))
         self.sandbox_manager = SandboxManager()
@@ -90,6 +91,21 @@ class DashboardService:
         if detail is None:
             raise DashboardError(status_code=404, detail=f"Run '{run_id}' not found")
         return detail
+
+    def get_workflow(self, run_id: str):
+        result = self._get_loader().get_workflow(run_id)
+        if result is None:
+            raise DashboardError(404, f"Run '{run_id}' not found")
+        return result
+
+    def get_information_flow(self, run_id: str, task_id: str, sample_index: int = 0,
+                             attempt_id: str | None = None, execution_index: int | None = None):
+        result = self._get_loader().get_information_flow(
+            run_id, task_id, sample_index, attempt_id, execution_index
+        )
+        if result is None:
+            raise DashboardError(404, "Workflow attempt not found")
+        return result
 
     def get_run_config(self, run_id: str):
         """Get the saved YAML config for a run (used by NewJobPage to auto-fill form on resume)."""
@@ -185,6 +201,12 @@ class DashboardService:
         """No-op: kept for API compatibility. OpenClaw now always uses deploy-and-run."""
         pass
 
+    def backup_job_snapshot(self, run_ids):
+        return self._get_job_manager().backup_job_snapshot(run_ids)
+
+    def backup_job_files(self, run_ids):
+        return self._get_job_manager().backup_job_files(run_ids)
+
     def list_env_keys(self):
         """List environment variable names from .env that look like API keys/tokens.
 
@@ -213,9 +235,16 @@ class DashboardService:
         jobs = mgr.list_jobs()
         return [job.model_dump(exclude={"original_request"}) for job in jobs]
 
+    def _bind_studio_workspace(self, req):
+        # Frozen model inputs are path independent. A restored operational
+        # case-store location always comes from this service's owned root.
+        if req.agent_name == "studio_llm" and req.benchmark_name == "review_cases":
+            req.benchmark_config = {**req.benchmark_config, "results_dir": str(self.results_dir)}
+
     def create_job(self, req: CreateJobRequest):
         """Create and start a new evaluation job."""
         self._validate_openclaw_submission_mode(req)
+        self._bind_studio_workspace(req)
         # Stash original $VAR_NAME references before resolution (for resume)
         self._stash_env_refs(req)
         # Resolve $ENV_VAR references in agent config
@@ -298,6 +327,7 @@ class DashboardService:
                 )
 
         req = CreateJobRequest(**req_data)
+        self._bind_studio_workspace(req)
 
         # Stash env refs again for the new job, then resolve
         self._stash_env_refs(req)
