@@ -105,7 +105,7 @@ def read_records(path: Path | str) -> list[dict[str, Any]]:
     elif format_ is OutputFormat.JSONL:
         rows = [
             json.loads(line)
-            for line in path.read_text(encoding="utf-8").splitlines()
+            for line in path.read_text(encoding="utf-8").split("\n")
             if line.strip()
         ]
     else:

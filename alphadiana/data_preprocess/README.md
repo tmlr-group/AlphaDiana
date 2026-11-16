@@ -47,6 +47,11 @@ digests, catalog ordering, and private-field exclusions remain unchanged.
 
 ## Bio and formal evaluation
 
+The [Bio evaluation composition](../../docs/architecture/bio.md) connects a
+hash-bound PerturbHD manifest to Diana's existing Runner, direct offline methods
+and continuous Recall reports. Prepared data and protected metric semantics
+remain owned by the existing packages below.
+
 `bio` owns public task packages, STATE mapping resources, evidence capture,
 drug/gene preparation, and the PerturbHD source, reconstruction, freeze, and image
 pipeline. Importing public Bio contracts loads their data models only. Generic
@@ -55,6 +60,9 @@ retain their published model/image digests; including a recipe does not mean its
 GPU runtime or public assets have been installed or accepted on this machine.
 
 Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
+The [saved readout precheck](../../docs/bio-state-readout-precheck.md) evaluates
+already saved TRAIN-held-out predictions and owns the versioned decision consumed
+by Apollo. Loading a decision performs only identity/digest admission checks.
 The full raw PerturbHD reconstruction requires its recorded scientific runtime
 and explicitly available upstream assets. `perturbhd-conformance` preserves the
 existing pinned comparison environment; it must be installed independently when

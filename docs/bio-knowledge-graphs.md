@@ -1,0 +1,97 @@
+# Curated Bio knowledge graphs
+
+`alphadiana.data_preprocess.bio.prepare_knowledge_graph` imports local publisher
+files into a content-bound SQLite snapshot. Apollo exposes it through optional
+`bio_kg_query`; Pi uses the existing Apollo MCP server. Preparation/querying
+needs CPU only, without a STATE checkpoint or model API.
+
+## Source formats
+
+| Source | Format | Input roles | Published data |
+| --- | --- | --- | --- |
+| VCWorld KG | `vcworld_json` | `nodes`, `edges` | `KG/nodes.json` and `KG/edges.json` in [Zenodo 18513982](https://doi.org/10.5281/zenodo.18513982) |
+| PrimeKG | `primekg_csv` | `edges` | Original [PrimeKG CSV](https://doi.org/10.7910/DVN/IXA7BM), with relation and x/y ID/type/name/source columns |
+| Hetionet | `hetionet_json` | `graph` | [Hetionet v1.0 JSON](https://github.com/hetio/hetionet/tree/main/hetnet/json), optionally `.bz2` |
+| Hetionet | `hetionet_tsv` | `nodes`, `edges` | Official node TSV + edge SIF, optionally `.gz`; omits the JSON's individual attribution properties |
+| PertKGE | `pertkge_tsv` | One or more of `process,cause,effect,test` | Headerless `head<TAB>relation<TAB>tail` from the [official demo data links](https://github.com/myzhengSIMM/PertKGE/tree/main/demo); Zenodo contains code, not the KG data |
+| BioKG | `biokg_tsv` | `edges` | Headerless `biokg.links.tsv` or official ZIP from [v1.0.0](https://github.com/dsi-bdi/biokg/releases/tag/v1.0.0) |
+
+Download/extract files outside Git. Record exact revision, citation, applicable
+dataset/upstream terms and SHA256 per input. Code licenses do not replace data
+terms. VCWorld's archive declares CC BY 4.0; BioKG v1 declares CC BY-NC 4.0 with
+additional upstream restrictions. The command never downloads data or unpickles
+objects. Each source declares `coverage` (`complete`/`subset`) and `selection`;
+a sampled file must be a subset. Input digests bind imported bytes, not the
+entire original archive.
+
+## Prepare and inspect
+
+Install Diana's `data` or `bio` extra. Write `spec.json` beside the input files:
+
+```json
+{"sources": [{
+  "source_id": "primekg",
+  "revision": "dataverse-file-6180620",
+  "citation_url": "https://doi.org/10.7910/DVN/IXA7BM",
+  "license": "record the applicable dataset and upstream terms here",
+  "coverage": "subset",
+  "selection": "first 20 edges; original header retained",
+  "format": "primekg_csv",
+  "inputs": {"edges": {
+    "path": "primekg-excerpt.csv",
+    "sha256": "sha256:REPLACE_WITH_64_HEX_DIGITS"
+  }}
+}]}
+```
+
+```bash
+python -m alphadiana.data_preprocess.bio.prepare_knowledge_graph \
+  --spec /data/kg/spec.json --out /data/kg/snapshot
+```
+
+The output directory must be new. Preparation prints a `BoundFile` containing
+the absolute manifest path and SHA256. The manifest pins the database, source
+provenance and counts. Failed preparation publishes no manifest; inspect/remove
+its incomplete directory before retrying. Budget overflow fails instead of
+silently sampling. The Python function also accepts `max_input_bytes`,
+`max_nodes` and `max_edges` budgets.
+
+```python
+from pathlib import Path
+from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot
+from alphadiana.bio.score_artifact import BoundFile
+
+ref = BoundFile(path="/data/kg/snapshot/manifest.json", sha256="sha256:...")
+with KnowledgeGraphSnapshot(ref, base=Path.cwd()) as kg:
+    print(kg.lookup("PHYHIP"))  # exact matches; inspect ambiguity
+    # Select explicit node_id values, then kg.query([node_id], max_hops=2).
+```
+
+## Evidence semantics
+
+Nodes retain source IDs, namespaces, types and attributes. Similar names never
+merge across sources. BioKG/PertKGE triplet IDs remain source-local entities;
+protein/gene aliases are not guessed. VCWorld optional `NaN` annotations become
+JSON `null`; required identities reject missing/nonfinite values. Hetionet
+backward endpoints are normalized with `source_direction` retained. Unknown
+direction/sign stays unknown; PPI is not converted into signed causal evidence.
+
+When a publisher uses multiple names for the same stable namespace/type/ID,
+curation retains the first primary name and records `source_name_variants` in
+node attributes; original row names remain on their edges. Lookup matches IDs
+and the primary name. This records publisher naming variation without guessing
+equivalence between different IDs.
+
+Traversal explores both endpoints, bounded to two hops, 50 starting nodes,
+50 relation filters and 100 returned edges. Empty starting nodes return empty
+evidence with provenance. Results expose snapshot/input hashes, citations,
+subset warnings and truncation. Missing evidence describes coverage, not a
+measured zero perturbation effect; neighborhoods are not causal paths.
+
+`effect`/`test` roles require explicit non-background source admission. Queries
+default to `background` edges only. Direct operator queries can explicitly
+include other evidence; Apollo's model tool always excludes it. Never import
+private benchmark outcomes as public background. KG evidence is not a score.
+
+The reader verifies/copies the pinned database privately before opening it
+read-only. Its context manager or `close()` releases that owned copy.

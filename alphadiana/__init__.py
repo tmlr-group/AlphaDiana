@@ -2,7 +2,7 @@
 
 from importlib import import_module
 
-__version__ = "0.2.0"
+__version__ = "0.2.3"
 __all__ = [
     "AgentSpec",
     "DatasetSpec",
@@ -16,6 +16,8 @@ __all__ = [
     "dataset",
     "environment",
     "runner",
+    "prepare_agent",
+    "campaign",
     "scorer",
 ]
 

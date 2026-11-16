@@ -9,7 +9,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.artifacts import Artifacts, WORKFLOW_SIDECARS, ARTIFACT_LOCATION_METADATA
 
 
 def _relative_file(root: Path, reference: str) -> Path:
@@ -23,9 +23,44 @@ def _relative_file(root: Path, reference: str) -> Path:
 @dataclass(frozen=True)
 class _ProjectedArtifacts(Artifacts):
     original_paths: dict[Path, Path]
+    observation_sidecars: dict[str, Path]
+    original_digest: str
+    execution_source: Artifacts | None
+    external_files: dict[tuple[str, str], Path]
+    saved_campaign_binding: bytes | None
+
+    def campaign_binding(self):
+        return self.saved_campaign_binding
+
+    def file(self, record, key):
+        reference = (record.get("artifact_manifest") or {}).get("files", {}).get(key)
+        if isinstance(reference, dict):
+            identity = (reference.get("path"), reference.get("sha256"))
+            if identity not in self.external_files:
+                raise ValueError("External evidence was not admitted into this snapshot")
+            path = self.external_files[identity]
+            raw = path.read_bytes()
+            if (len(raw) != reference.get("bytes")
+                or hashlib.sha256(raw).hexdigest() != reference.get("sha256")):
+                raise ValueError("Frozen external evidence content changed")
+            return path
+        return super().file(record, key)
+
+    def result_digest(self) -> str:
+        return self.original_digest
+
+    def sidecar(self, suffix: str) -> Path | None:
+        return self.observation_sidecars.get(suffix)
+
+    def rescore_source(self) -> Artifacts | None:
+        return self.execution_source
 
     def provenance_path(self, path: Path) -> Path:
-        return self.original_paths[path]
+        if path in self.original_paths:
+            return self.original_paths[path]
+        if self.execution_source is not None:
+            return self.execution_source.provenance_path(path)
+        return path
 
 
 class EvidenceSnapshot:
@@ -36,19 +71,36 @@ class EvidenceSnapshot:
     Large sidecars stay on disk rather than in a process-wide memory cache.
     """
 
-    def __init__(self, source: Artifacts, directory: Path):
+    def __init__(self, source: Artifacts, directory: Path, visited: frozenset[Path] = frozenset()):
+        if source.path in visited:
+            raise ValueError("Cycle in rescoring provenance")
+        visited = visited | {source.path}
         directory.mkdir()
         content = source.path.read_bytes()
         self.provenance = {
             "path": str(source.path),
             "sha256": hashlib.sha256(content).hexdigest(),
         }
+        self.digest = source.result_digest()
+        self.sidecars = {}
+        for suffix in WORKFLOW_SIDECARS:
+            original = source.sidecar(suffix)
+            if original is not None:
+                retained = directory / original.name
+                shutil.copyfile(original, retained)
+                self.sidecars[suffix] = retained
+        parent = source.rescore_source()
+        self.execution_source = (
+            EvidenceSnapshot(parent, directory / "execution-source", visited)
+            if parent is not None else None
+        )
         self.name = source.path.name
         self.source_path = source.path
         admitted = directory / self.name
         admitted.write_bytes(content)
         self.rows = Artifacts(admitted).records(latest=False)
         self.manifest = copy.deepcopy(source.manifest())
+        self.campaign_binding = source.campaign_binding()
         self.files: dict[Path, Path] = {}
         self.references: dict[tuple[int, str, str], Path] = {}
         for index, row in enumerate(self.rows):
@@ -63,8 +115,12 @@ class EvidenceSnapshot:
                             index,
                             "workspace",
                             name,
-                            _relative_file(root, value),
+                            source.workspace_file(row, name)
+                            if row["artifact_manifest"].get("local_artifact_root")
+                            else _relative_file(root, value),
                         )
+                    continue
+                if key in ARTIFACT_LOCATION_METADATA:
                     continue
                 path = source.file(row, key)
                 if path is not None:
@@ -100,20 +156,44 @@ class EvidenceSnapshot:
             shutil.copyfile(source, target)
             copied[source] = relative
             originals[target] = source_names[source]
+        external_files = {}
         rows = copy.deepcopy(self.rows)
         for index, row in enumerate(rows):
+            scoped_copies = {}
+
+            def scoped_copy(retained):
+                if retained not in scoped_copies:
+                    relative = Path("frozen-workspaces") / str(index) / str(len(scoped_copies)) / retained.name
+                    target = root / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(retained, target)
+                    originals[target] = source_names[retained]
+                    scoped_copies[retained] = relative
+                return scoped_copies[retained]
+
             row["artifact_origin"] = str(root)
             for key in (row.get("artifact_manifest") or {}).get("files", {}):
                 if key == "workspace_files":
                     workspace = row["artifact_manifest"]["files"][key]
+                    local = Path("frozen-workspaces") / str(index)
+                    if row["artifact_manifest"].get("local_artifact_root"):
+                        row["artifact_manifest"]["local_artifact_root"] = local.as_posix()
                     for name in workspace:
-                        workspace[name] = copied[
-                            self.references[index, "workspace", name]
-                        ].as_posix()
+                        retained = self.references[index, "workspace", name]
+                        relative = scoped_copy(retained)
+                        workspace[name] = relative.as_posix()
                     continue
                 source = self.references.get((index, "files", key))
                 if source is not None:
                     relative = copied[source]
+                    reference = row["artifact_manifest"]["files"][key]
+                    if isinstance(reference, dict):
+                        external_files[reference["path"], reference["sha256"]] = root / relative
+                        continue
+                    if row["artifact_manifest"].get("local_artifact_root"):
+                        local = Path("frozen-workspaces") / str(index)
+                        row["artifact_manifest"]["local_artifact_root"] = local.as_posix()
+                        relative = scoped_copy(source)
                     if key in {"logprobs_float", "logprobs_int16"}:
                         relative = Path("artifacts") / relative
                     row["artifact_manifest"]["files"][key] = relative.as_posix()
@@ -128,4 +208,17 @@ class EvidenceSnapshot:
             )
         )
         store.save_manifest(copy.deepcopy(self.manifest))
-        return _ProjectedArtifacts(path, originals)
+        sidecars = {}
+        for suffix, retained in self.sidecars.items():
+            target = path.with_suffix(suffix)
+            shutil.copyfile(retained, target)
+            sidecars[suffix] = target
+            originals[target] = self.source_path.with_suffix(suffix)
+        parent = (
+            self.execution_source.project(directory / "execution-source")
+            if self.execution_source is not None else None
+        )
+        return _ProjectedArtifacts(
+            path, originals, sidecars, self.digest, parent,
+            external_files, self.campaign_binding,
+        )

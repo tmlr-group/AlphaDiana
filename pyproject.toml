@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana"
-version = "0.2.0"
+version = "0.2.3"
 description = "Evaluation system for foundation models on frontier reasoning benchmarks"
 requires-python = ">=3.10"
 dependencies = [
-    "alphacore>=0.1.1,<0.2",
+    "alphacore>=0.1.4,<0.2",
     "pyyaml>=6.0",
     "datasets>=2.0",
     "openai>=1.0",
@@ -18,11 +18,12 @@ dependencies = [
 
 [project.optional-dependencies]
 flashinfer-bench = ["flashinfer-bench @ git+https://github.com/flashinfer-ai/flashinfer-bench.git@15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee", "pydantic>=2,<3"]
+workspace = ["alphacore-gui[evaluation]>=0.2.4,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<3", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
 cli = ["alphacore-cli[evaluation]>=0.2.0,<0.3"]
 apollo = ["alphaapollo>=4.0.0.dev0,<5"]
 data = ["pydantic>=2,<3"]
 robotics = ["alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]
-bio = ["pydantic>=2,<3", "numpy>=1.26,<3", "anndata>=0.10", "scikit-learn>=1.1"]
+bio = ["pydantic>=2,<3", "numpy>=1.26,<3", "anndata>=0.10", "scikit-learn>=1.1", "scipy>=1.11,<2"]
 perturbhd-conformance = ["numpy==2.5.1", "pandas==3.0.5", "pyarrow==25.0.1"]
 math = ["sympy>=1.12,<2"]
 math-optimization = ["numpy==2.2.6", "scipy==1.14.1"]
@@ -31,6 +32,7 @@ judges = ["openai>=1.0", "requests>=2.28"]
 benchmarks = ["datasets>=2.0", "tomli>=2.0; python_version<'3.11'"]
 native-program = ["psutil>=7,<8"]
 native-process = ["psutil>=7,<8"]
+mcp-tools = ["mcp>=1.27,<2", "jsonschema>=4,<5"]
 evox-native = ["psutil>=7,<8", "packaging>=24,<27", "numpy>=2,<3", "scipy>=1.14,<2"]
 ale-bench = ["ale_bench @ git+https://github.com/SakanaAI/ALE-Bench.git@f7d927906dc1dcd860ee086e4560d576438b1354"]
 evox-problems = ["skydiscover @ git+https://github.com/skydiscover-ai/skydiscover.git@700711ec4c37d0be677456f66d38461310c0bcf8"]
@@ -68,10 +70,12 @@ where = ["."]
 include = ["alphadiana*"]
 
 [tool.setuptools.package-data]
+"alphadiana.research" = ["skills/*/SKILL.md"]
+"alphadiana.bio" = ["json/*.json"]
 "alphadiana.data_preprocess" = ["README.md"]
 "alphadiana.data_preprocess.robotics" = ["UPSTREAM.md", "snapshots/*.json", "snapshots/*.jsonl", "snapshots/README.md"]
 "alphadiana.scorer.bio" = ["*.yaml"]
-"alphadiana.data_preprocess.bio" = ["public_mappings/*.json", "state_models/*.yaml"]
+"alphadiana.data_preprocess.bio" = ["public_mappings/*.json", "state_models/*.yaml", "json/*.json"]
 "alphadiana.data_preprocess.bio.perturbhd" = ["json/*.json", "*.json", "*.yaml"]
 "alphadiana.data_preprocess.math.horizon_math" = ["qualification.json"]
 "alphadiana.measurement" = ["pi_extension.ts", "README.md"]
@@ -80,6 +84,7 @@ include = ["alphadiana*"]
 "alphadiana.harness" = ["skills/**/*", "skills/**/.claude-plugin/*.json"]
 "alphadiana.harness.native_program" = ["_linux_restrict.c", "README.md"]
 "alphadiana.benchmarks.evox" = ["README.md", "NOTICE.md"]
+"alphadiana.benchmarks.ale_native" = ["README.md"]
 "alphadiana.analysis.actions" = ["action_prompt.md"]
 "alphadiana.harness.pi" = ["assets/*.ts", "deploy/*.yaml"]
 "alphadiana.harness._native" = ["deploy/*"]

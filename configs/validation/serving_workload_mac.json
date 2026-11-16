@@ -1,0 +1,64 @@
+{
+  "schema": "diana.serving-workload.v1",
+  "purpose": "Mac CPU infrastructure qualification; no pretrained-model quality or production scaling claim",
+  "fixed_phases": [
+    1,
+    2,
+    2,
+    1
+  ],
+  "requests_per_phase": 24,
+  "tenants": [
+    "tenant-a",
+    "tenant-b"
+  ],
+  "output_tokens": [
+    16,
+    64
+  ],
+  "prompts": [
+    "one two",
+    "one two three four five six seven eight"
+  ],
+  "temperature": 0,
+  "seed": 23,
+  "tenant_active_limit": 2,
+  "tenant_queue_limit": 16,
+  "global_queue_limit": 32,
+  "replica_capacity": 1,
+  "request_seconds": 15,
+  "connect_retries": 0,
+  "client_retries": 0,
+  "slo": {
+    "ttft_seconds": 2,
+    "tpot_seconds": 0.1,
+    "end_to_end_seconds": 8
+  },
+  "autoscaling": {
+    "minimum": 1,
+    "maximum": 2,
+    "queued_threshold": 2,
+    "sustained_seconds": 0.05,
+    "idle_seconds": 0.1
+  },
+  "probes": {
+    "saturation_requests": 12,
+    "saturation_queue_limit": 2,
+    "deadline_requests": 4,
+    "deadline_seconds": 0.01,
+    "cancellation_tokens": 64,
+    "drain_tokens": 96
+  },
+  "limits": {
+    "model_requests": 160,
+    "requested_output_tokens": 7000,
+    "wall_seconds": 240,
+    "startup_seconds": 30,
+    "drain_seconds": 10
+  },
+  "resource_sample_seconds": 0.02,
+  "telemetry": {
+    "kv_occupancy": "not exposed by this CPU non-continuous-batching runtime",
+    "preemption": "not used or exposed by this runtime; no zero-valued observation claimed"
+  }
+}

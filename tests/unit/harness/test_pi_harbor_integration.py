@@ -133,6 +133,7 @@ def _write_harbor_trial(
 
 
 def test_pi_trace_extracts_final_visible_answer(tmp_path: Path) -> None:
+    answer = "final\u0085answer\u2028with\u2029separators"
     trace = _write(
         tmp_path / "pi.jsonl",
         "\n".join(
@@ -163,20 +164,52 @@ def test_pi_trace_extracts_final_visible_answer(tmp_path: Path) -> None:
                         "type": "message_end",
                         "message": {
                             "role": "assistant",
-                            "content": [{"type": "text", "text": "final answer"}],
+                            "content": [{"type": "text", "text": answer}],
                         },
-                    }
+                    },
+                    ensure_ascii=False,
                 ),
             ]
         )
         + "\n",
     )
     trajectory, reasoning, final_answer = _read_pi_trace(trace)
-    assert final_answer == "final answer"
-    assert trajectory[-1]["content"] == "final answer"
+    assert final_answer == answer
+    assert trajectory[-1]["content"] == answer
     assert reasoning == [
         {"role": "assistant", "content": "secret", "type": "reasoning"}
     ]
+
+
+@pytest.mark.parametrize("vanishes_at", ["term", "kill"])
+def test_harbor_timeout_keeps_diagnostics_if_process_group_has_exited(
+    tmp_path: Path, monkeypatch, vanishes_at
+) -> None:
+    import signal
+
+    from alphadiana.harness.pi import harbor
+
+    agent, _ = _configured_agent(tmp_path)
+    signalled = []
+
+    class ExitingProcess:
+        pid = 123
+
+        def communicate(self, timeout=None):
+            if not signalled or (vanishes_at == "kill" and len(signalled) == 1):
+                raise subprocess.TimeoutExpired(["harbor"], timeout)
+            return "", "final diagnostic"
+
+    def killpg(pid, sig):
+        assert pid == 123
+        signalled.append(sig)
+        if (sig == signal.SIGTERM and vanishes_at == "term") or sig == signal.SIGKILL:
+            raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(harbor.subprocess, "Popen", lambda *_args, **_kwargs: ExitingProcess())
+    monkeypatch.setattr(harbor.os, "killpg", killpg)
+    with pytest.raises(RuntimeError, match="exceeded.*final diagnostic"):
+        agent._run_harbor(["harbor"])
 
 
 def test_harbor_bridge_imports_frozen_trial_and_metric(

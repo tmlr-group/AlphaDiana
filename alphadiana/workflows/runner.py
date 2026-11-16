@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import logging
@@ -40,6 +41,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
     AttemptAuthority,
@@ -55,6 +57,8 @@ if TYPE_CHECKING:
     from alphadiana.harness.base import Agent
     from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
+
+from alphadiana.workflows.workflow_observation import AttemptObservation, window_id
 
 logger = logging.getLogger(__name__)
 _VALID_MEMORY_SCOPES = frozenset({"intra_task", "cross_sample", "cross_task"})
@@ -372,9 +376,11 @@ class Runner:
     """Top-level orchestrator that loads config, initializes components,
     runs the evaluation loop, and writes results."""
 
-    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None) -> None:
+    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None, *, attempt_limiter: "threading.BoundedSemaphore | None" = None, attempt_capacity: int | None = None) -> None:
         self.config = config
         self.cancel_event = cancel_event
+        self._attempt_limiter = attempt_limiter
+        self._attempt_capacity = attempt_capacity
         self.benchmark: Benchmark | None = None
         self.agent: Agent | None = None
         self.sandbox: Sandbox | None = None
@@ -401,8 +407,12 @@ class Runner:
         """
         from alphacore.storage import FileLease
 
+        from alphadiana.results.paths import require_active_run
+
         self._require_open()
+        relative_result_path(self.config.run_id, label="Run ID")
         output_dir = Path(self.config.output_dir).expanduser().resolve()
+        require_active_run(output_dir, self.config.run_id)
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
             if self._run_lease.closed or identity != self._run_identity:
@@ -415,6 +425,7 @@ class Runner:
         # the same inode, just as the corresponding result filename does.
         self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
         try:
+            require_active_run(output_dir, self.config.run_id)
             self._attempt_authority = AttemptAuthority(output_dir, self.config.run_id)
             self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         except BaseException:
@@ -435,6 +446,12 @@ class Runner:
         new_session = None
         try:
             new_agent.setup(self.config.agent_config)
+            previous_identity = getattr(old_agent, "execution_identity", None)
+            current_identity = getattr(new_agent, "execution_identity", None)
+            previous = previous_identity() if callable(previous_identity) else None
+            current = current_identity() if callable(current_identity) else None
+            if previous is not None and previous != current:
+                raise ValueError("Agent runtime identity changed during state reset")
             if shared_session is not None and self.sandbox is not None:
                 # Create the replacement before closing the current session so a
                 # transient startup failure leaves the committed state usable.
@@ -475,6 +492,17 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+            if self.config.benchmark_name == "perturbhd":
+                from alphadiana.workflows.config.validator import validate_perturbhd_resume
+
+                errors = validate_perturbhd_resume(self.config)
+                if errors:
+                    raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+
+            if "campaign_plan" in self.config.metadata:
+                from alphadiana.workflows.campaign_assets import materialize_agent_assets
+
+                materialize_agent_assets(self.config)
 
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
@@ -492,6 +520,8 @@ class Runner:
             scorer_cls = ScorerRegistry.get(self.config.scorer_name)
             self.scorer = scorer_cls()
             self.scorer.setup(self.config.scorer_config)
+            contract_method = getattr(self.scorer, "score_contract", None)
+            score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
 
             from alphadiana.measurement.registry import MetricRegistry
 
@@ -506,7 +536,9 @@ class Runner:
                 output_dir=self.config.output_dir,
                 run_id=self.config.run_id,
                 run_metadata={
+                    **({"score_contract":score_contract} if score_contract.get("kind")=="continuous" else {}),
                     "run_id": self.config.run_id,
+                    "observe_workflow": self.config.metadata.get("observe_workflow", True),
                     "agent_name": self.config.agent_name,
                     "agent_version": self.config.agent_version,
                     "benchmark_name": self.config.benchmark_name,
@@ -527,6 +559,33 @@ class Runner:
         )
         logger.info("Setup complete for run %s", self.config.run_id)
 
+    def _task_contract(self):
+        from alphadiana.results.store import _redact_for_persistence
+
+        def retained(name, config):
+            projected = _redact_for_persistence(config)
+            try:
+                encoded = json.dumps(projected, allow_nan=False, sort_keys=True)
+                if json.loads(encoded) != projected:
+                    raise ValueError("configuration does not round-trip as JSON")
+            except (TypeError, ValueError):
+                return {"name": name, "config": {}, "configuration_state": "unavailable"}
+            return {
+                "name": name,
+                "config": projected,
+                "configuration_state": "complete" if projected == config else "redacted",
+            }
+
+        return {
+            "schema": "diana.task-contract.v1",
+            "benchmark": retained(self.config.benchmark_name, self.config.benchmark_config),
+            "scorer": retained(self.config.scorer_name, self.config.scorer_config),
+            "environment": {
+                **retained(self.config.sandbox_name, self.config.sandbox_config),
+                "restart_mode": "fresh_task_only",
+            },
+        }
+
     def run(self) -> RunSummary:
         """Execute the full evaluation loop and return a summary report."""
         self._require_open()
@@ -540,6 +599,12 @@ class Runner:
         # Load tasks from benchmark.
         self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
+        seen_task_ids: set[str] = set()
+        for task in tasks:
+            relative_result_path(task.task_id, label="Benchmark task ID")
+            if task.task_id in seen_task_ids:
+                raise ValueError(f"Duplicate benchmark task ID: {task.task_id!r}")
+            seen_task_ids.add(task.task_id)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
         if callable(validate_task):
@@ -549,8 +614,43 @@ class Runner:
         num_samples = getattr(self.config, "num_samples", 1)
         memory_scope = _configured_memory_scope(self.config)
         effective_max_concurrent = _effective_dispatch_concurrency(self.config)
+        if self._attempt_capacity is not None:
+            effective_max_concurrent = min(effective_max_concurrent, self._attempt_capacity)
+        if self._attempt_limiter is not None and self.cancel_event is not None and self.cancel_event.is_set():
+            raise RuntimeError("Campaign cancelled before attempt admission")
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
+        observation_enabled = self.config.metadata.get("observe_workflow", True)
+        observation_window = window_id()
+        previous_windows = self.result_store.load_manifest().get("workflow_windows", [])
+        contract_method = getattr(self.scorer, "score_contract", None)
+        score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
+        manifest = self.result_store.load_manifest()
+        result_path = Path(self.result_store.path)
+        has_results = result_path.exists() and result_path.stat().st_size > 0
+        identity_method = (
+            getattr(self.agent, "campaign_execution_identity", None)
+            if "campaign_plan" in self.config.metadata
+            else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(self.agent, "execution_identity", None)
+        agent_identity = identity_method() if callable(identity_method) else None
+        previous_identity = manifest.get("agent_identity")
+        if has_results and previous_identity is not None and previous_identity != agent_identity:
+            raise ValueError("Agent runtime identity changed; use a new run_id")
+        validate_resume = getattr(self.agent, "validate_resume", None)
+        if callable(validate_resume):
+            validate_resume(manifest, has_results=has_results)
+        if "campaign_plan" in self.config.metadata:
+            from alphadiana.workflows.campaign import bind_campaign_run
+
+            bind_campaign_run(
+                self.config, tasks, agent_identity,
+                task_inputs=self.benchmark.campaign_task_identity(tasks),
+            )
         self.result_store.save_manifest({
+            **({"agent_identity": agent_identity} if callable(identity_method) else {}),
+            **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
             "agent_name": self.config.agent_name,
@@ -559,6 +659,7 @@ class Runner:
             "num_samples": num_samples,
             "memory_scope": memory_scope,
             "samples_independent": memory_scope not in {"cross_sample", "cross_task"},
+            "workflow_windows": previous_windows,
             "expected_task_count": len(tasks),
             "expected_sample_count": len(tasks) * num_samples,
             "expected_task_ids": [task.task_id for task in tasks],
@@ -572,6 +673,7 @@ class Runner:
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
             },
+            "task_contract": self._task_contract(),
         })
 
         # Expand tasks into (task, sample_index) work items.
@@ -636,7 +738,9 @@ class Runner:
 
         def _lifecycle_path_for(task_id: str, sample_index: int) -> Path:
             suffix = f"{task_id}.jsonl" if sample_index <= 0 else f"{task_id}.sample_{sample_index}.jsonl"
-            return self.result_store.output_dir / self.config.run_id / "lifecycle" / suffix
+            return checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "lifecycle" / suffix
+            )
 
         def _record_lifecycle(
             task: BenchmarkTask,
@@ -670,10 +774,12 @@ class Runner:
         dashboard = None
         try:
             from alphadiana.results.progress import PlainTextDashboard
-            status_dir = self.result_store.output_dir / self.config.run_id / "status"
-            status_dir.mkdir(parents=True, exist_ok=True)
+            status = checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "status" / "dashboard.txt"
+            )
+            status.parent.mkdir(parents=True, exist_ok=True)
             dashboard = PlainTextDashboard(
-                status_dir / "dashboard.txt", [t for t, _ in work_items],
+                status, [t for t, _ in work_items],
             )
         except Exception:
             logger.debug("Dashboard initialization skipped", exc_info=True)
@@ -684,8 +790,11 @@ class Runner:
         # This is the CLI equivalent of the dashboard deploy-and-run flow:
         # create N sandboxes up front, start one gateway/bridge per sandbox, and let
         # the agent round-robin across the resulting gateway_pool.
+        gateway_options = {}
+        if self._attempt_capacity is not None:
+            gateway_options["allocation_capacity"] = self._attempt_capacity
         gateway_pool = OpenClawGatewayPool(
-            self.config, self.agent, self.cancel_event, len(work_items),
+            self.config, self.agent, self.cancel_event, len(work_items), **gateway_options,
         )
         effective_max_concurrent = gateway_pool.prepare(
             sandbox_configured=self.sandbox is not None,
@@ -862,6 +971,7 @@ class Runner:
                 shared_session = self._reset_cross_sample_state(shared_session)
             memory_lifecycle.commit(task.task_id)
             runtime_task = _bind_runtime_task(task, sample_index)
+            observation = AttemptObservation(observation_window, runtime_task.metadata["execution_id"], enabled=observation_enabled)
             if memory_scope:
                 runtime_task.metadata["memory_scope"] = memory_scope
             runtime_task.metadata["_lifecycle_path"] = str(
@@ -933,6 +1043,7 @@ class Runner:
                     error_response,
                     _agent_error_provenance_metadata(self.agent),
                 )
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -982,6 +1093,7 @@ class Runner:
                 if not isinstance(agent_task, BenchmarkTask) or agent_task.task_id != task.task_id:
                     raise ValueError("Benchmark public task must preserve the canonical task ID")
                 response = self.agent.solve(agent_task, sandbox_session)
+                observation.finish(response)
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -1081,7 +1193,7 @@ class Runner:
                     score.correct,
                 )
                 # Update dashboard.
-                if dashboard is not None:
+                if dashboard is not None and score.correct is not None:
                     try:
                         dashboard.update(task.task_id, score.correct)
                     except Exception:
@@ -1195,6 +1307,7 @@ class Runner:
                         setattr(exc, "task_retry_reason", task_retry_reason)
                 except Exception:
                     pass
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -1297,10 +1410,31 @@ class Runner:
             task_retries=getattr(self.config, "task_retries", 0),
             retry_if=retry_task,
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
+            attempt_limiter=self._attempt_limiter,
         )
+        dispatch_started_at = time.time()
+        dispatch_started = time.monotonic()
+        dispatch_complete = False
         try:
             outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
+            dispatch_complete = len(outcomes) == len(work_items) and not (self.cancel_event and self.cancel_event.is_set())
         finally:
+            if observation_enabled:
+                try:
+                    manifest = self.result_store.load_manifest()
+                    manifest["workflow_windows"] = [*previous_windows, {
+                        "window_id": observation_window,
+                        "started_at": dispatch_started_at,
+                        "ended_at": time.time(),
+                        "duration_sec": time.monotonic() - dispatch_started,
+                        "complete": dispatch_complete,
+                        "cohort": [[task.task_id, sample] for task, sample in work_items],
+                        "max_concurrent": effective_max_concurrent,
+                        "boundary": "dispatch_including_retry_backoff_scoring_and_task_cleanup",
+                    }]
+                    self.result_store.save_manifest(manifest)
+                except Exception:
+                    logger.exception("Could not persist workflow window")
             # Teardown pool / shared session even if dispatch raises.
             if pool is not None:
                 try:
@@ -1334,18 +1468,16 @@ class Runner:
         summary = self.report_generator.generate(self.result_store, self.config)
         pass_label = "pass" if summary.samples_independent else "sequential-any"
         avg_label = "avg" if summary.samples_independent else "sequential-mean"
-        logger.info(
-            "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
-            self.config.run_id,
-            summary.accuracy,
-            summary.mean_score,
-            pass_label,
-            summary.num_samples,
-            summary.pass_at_k,
-            avg_label,
-            summary.num_samples,
-            summary.avg_at_k,
-        )
+        if summary.score_contract.get("kind") == "continuous":
+            logger.info("Run %s complete: %s=%s", self.config.run_id,
+                        summary.score_contract["primary_metric"], summary.mean_score)
+        else:
+            logger.info(
+                "Run %s complete: accuracy=%.4f, mean_score=%.4f, %s@%d=%.4f, %s@%d=%.4f",
+                self.config.run_id, summary.accuracy, summary.mean_score,
+                pass_label, summary.num_samples, summary.pass_at_k,
+                avg_label, summary.num_samples, summary.avg_at_k,
+            )
         return summary
 
     def teardown(self) -> None:
@@ -1354,10 +1486,16 @@ class Runner:
         try:
             self._teardown_components()
         finally:
-            if self._run_lease is not None:
-                self._run_lease.close()
-                self._run_lease = None
-                self._run_identity = None
+            try:
+                if "campaign_plan" in self.config.metadata:
+                    from alphadiana.workflows.campaign_assets import cleanup_agent_assets
+
+                    cleanup_agent_assets(self.config)
+            finally:
+                if self._run_lease is not None:
+                    self._run_lease.close()
+                    self._run_lease = None
+                    self._run_identity = None
 
     def _teardown_components(self) -> None:
         if self._components_torn_down:

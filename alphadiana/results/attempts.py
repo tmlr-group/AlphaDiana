@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.reader import load_jsonl_records
 
 ATTEMPT_SCHEMA = "alphadiana.attempt-admission.v1"
@@ -55,10 +56,15 @@ class TrackedRedoError(AttemptAdmissionError):
 class AttemptAuthority:
     def __init__(self, output_dir: Path, run_id: str):
         self.run_id = run_id
-        self.directory = output_dir / run_id / "attempt_admissions"
-        self.results = output_dir / f"{run_id}.jsonl"
+        self._output_dir = output_dir.resolve()
+        relative = relative_result_path(run_id, label="Run ID")
+        self.directory = self._output_dir / relative / "attempt_admissions"
+        self.results = self._output_dir / f"{run_id}.jsonl"
         self._pending: dict[tuple[str, int], AttemptIdentity] = {}
         self._lock = threading.Lock()
+
+    def _checked_path(self, path: Path) -> Path:
+        return checked_result_path(self._output_dir, path.relative_to(self._output_dir))
 
     def check_recovery(self, *, redo_all=False) -> None:
         """Refuse unresolved tracked history before setup or destructive writes.
@@ -66,11 +72,13 @@ class AttemptAuthority:
         No ledger means historical admission coverage is unknown. Legacy result
         reading/completion rules remain usable; no prior non-start is inferred.
         """
-        if not self.directory.exists():
-            return
         attempts = []
         try:
-            for path in sorted(self.directory.iterdir()):
+            directory = self._checked_path(self.directory)
+            if not directory.exists():
+                return
+            for path in sorted(directory.iterdir()):
+                path = checked_result_path(directory, Path(path.name))
                 record = json.loads(path.read_text(encoding="utf-8"))
                 valid = (
                     isinstance(record, dict)
@@ -102,7 +110,8 @@ class AttemptAuthority:
                         record["attempt_id"], record["task_id"], record["sample_index"]
                     )
                 )
-            rows = load_jsonl_records(self.results)
+            results = self._checked_path(self.results)
+            rows = load_jsonl_records(results)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             affected = tuple(attempts) or (AttemptIdentity("unknown", "unknown", 0),)
             raise UncertainAttemptError(
@@ -151,12 +160,11 @@ class AttemptAuthority:
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
             try:
-                self.directory.mkdir(parents=True, exist_ok=True)
+                destination = self._checked_path(self.directory / (attempt.attempt_id + ".json"))
+                destination.parent.mkdir(parents=True, exist_ok=True)
                 # A partial record after interruption is retained and refuses
                 # recovery. Never rename over or silently remove an admission.
-                with (self.directory / (attempt.attempt_id + ".json")).open(
-                    "x", encoding="utf-8"
-                ) as handle:
+                with destination.open("x", encoding="utf-8") as handle:
                     handle.write(json.dumps(record, sort_keys=True) + "\n")
                     handle.flush()
                     os.fsync(handle.fileno())

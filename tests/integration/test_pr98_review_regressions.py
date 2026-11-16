@@ -127,7 +127,7 @@ def test_explicit_opencode_model_wins_over_environment(monkeypatch):
         scorer=ad.scorer.create("numeric"),
     )
     native = OpenCodeAgent()
-    native.setup({**config.agent_config, "execution_mode": "local"})
+    native.setup({**config.agent_config, "controller_mode": "host"})
     assert native._api_model == "explicit-model"
 
 

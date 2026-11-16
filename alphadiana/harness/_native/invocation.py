@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -40,6 +41,7 @@ from alphadiana.harness._native.configuration import (
 from alphadiana.harness._native.configuration import (
     validate_config as validate_config,
 )
+from alphadiana.harness._native.delivery import decode_native_response
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
@@ -131,16 +133,23 @@ class NativePodmanAgent(Agent):
             raise
 
     def solve(self, task, sandbox=None) -> AgentResponse:
+        return self._solve(task, sandbox)
+
+    def _solve(self, task, sandbox=None, *, tool_session=None, started=None) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
                 "This agent owns Podman isolation; an additional sandbox is unsupported"
             )
         validate_config(self.config, harness=self.name, check_candidate=False)
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
-        started = time.monotonic()
+        launched = time.monotonic()
+        started = launched if started is None else started
         configured_timeout = self.config.get("timeout", 120)
         timeout = None if configured_timeout is None else float(configured_timeout)
-        deadline_unix_ms = None if timeout is None else (time.time() + timeout) * 1000
+        deadline_unix_ms = (
+            None if timeout is None
+            else (time.time() + timeout - (launched - started)) * 1000
+        )
         capture = None
         capture_endpoint = None
         local = self.config.get("runtime") == "process"
@@ -155,9 +164,29 @@ class NativePodmanAgent(Agent):
             if local
             else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
+        if local and sys.platform == "darwin":
+            runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
+        if self.name == "deepseek_harness":
+            runtime_metadata["enable_thinking"] = self.config.get("enable_thinking", "endpoint-default")
+            if "enable_thinking" in self.config:
+                runtime_metadata["thinking_extension"] = "chat-template-kwargs-v1"
+                runtime_metadata["sdk_reasoning_effort"] = self.config.get(
+                    "reasoning", "off" if self.config["enable_thinking"] is False else "sdk-default"
+                )
+            for field in ("request_retries", "stream_idle_timeout"):
+                runtime_metadata[field] = self.config.get(field, "sdk-default")
+            runtime_metadata["shell_mode"] = self.config.get("shell_mode", "persistent")
+            runtime_metadata["shell_profile"] = (
+                "sdk-minimal/subprocess-v1"
+                if runtime_metadata["shell_mode"] == "subprocess"
+                else "sdk-minimal/persistent"
+            )
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )
+        if local and "macos_sandbox" in self.config:
+            isolation = "macos_seatbelt_allowlist_v1"
+            runtime_metadata["macos_sandbox"] = self.config["macos_sandbox"]
         if not local:
             try:
                 remaining = (
@@ -193,6 +222,7 @@ class NativePodmanAgent(Agent):
                 target = public / "attachments" / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+            tool_client = tool_session.stage(public) if tool_session is not None else None
             # Set public input permissions explicitly, independently of host umask.
             # Only this disposable task projection is made readable, never source
             # workspaces or evaluator evidence. The container mount remains read-only.
@@ -202,7 +232,7 @@ class NativePodmanAgent(Agent):
             request_config = {
                 k: v
                 for k, v in self.config.items()
-                if k not in {"candidate_root", "_execution_id"}
+                if k not in {"candidate_root", "_execution_id", "tool_session"}
             }
             if self.config.get("training") is not None:
                 from alphadiana.harness.capture.endpoint import (
@@ -276,6 +306,8 @@ class NativePodmanAgent(Agent):
                 "config": request_config,
                 "deadline_unix_ms": deadline_unix_ms,
             }
+            if tool_client is not None:
+                request["tool_session"] = tool_client
             if capture is not None:
                 request.update(
                     task_id=task.task_id,
@@ -283,6 +315,7 @@ class NativePodmanAgent(Agent):
                     execution_id=task.metadata.get("execution_id", self.execution_id),
                 )
             response = None
+            log_path = None
             try:
                 if local:
                     remaining = (
@@ -308,6 +341,11 @@ class NativePodmanAgent(Agent):
                             raise _TaskBudgetExpired() from None
                         raise
                 else:
+                    # Host-only conmon output: never mounted into the agent container.
+                    log_root = root / "runtime-logs"
+                    log_root.mkdir(mode=0o700)
+                    log_path = log_root / "native.log"
+                    log_path.touch(mode=0o600, exist_ok=False)
                     volumes = [f"{public}:/input:ro"]
                     if "candidate_root" in self.config:
                         volumes.append(
@@ -328,6 +366,9 @@ class NativePodmanAgent(Agent):
                             "--pull=never",
                             "--http-proxy=false",
                             "--interactive",
+                            "--log-driver=k8s-file",
+                            "--log-opt",
+                            f"path={log_path}",
                             "--read-only",
                             "--stop-timeout=0",
                             "--cap-drop=ALL",
@@ -358,7 +399,13 @@ class NativePodmanAgent(Agent):
                         if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
-                response = json.loads(result.stdout)
+                response = decode_native_response(
+                    result,
+                    None if local else self.runtime,
+                    name,
+                    self.execution_id,
+                    log_path,
+                )
                 if (
                     not isinstance(response, dict)
                     or not isinstance(response.get("answer"), str)
@@ -427,6 +474,7 @@ class NativePodmanAgent(Agent):
                 # Runner treats answer=None as a scored zero. Raise a sanitized
                 # error so failed solvers never contribute valid evidence.
                 stage = "protocol"
+                budget_error = None
                 if isinstance(exc, (PodmanError, subprocess.CalledProcessError)):
                     failure = exc.result if isinstance(exc, PodmanError) else exc
                     stage = "timeout" if failure.returncode == 124 else "container"
@@ -439,11 +487,39 @@ class NativePodmanAgent(Agent):
                             "protocol",
                         }:
                             stage = diagnostic["stage"]
+                        if (
+                            stage == "initialization"
+                            and diagnostic.get("error") == "PiThinkingBudgetRuntimeError"
+                        ):
+                            version = diagnostic.get("pi_version")
+                            valid_version = isinstance(version, str) and re.fullmatch(
+                                r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", version
+                            )
+                            detected = f"Pi {version}" if valid_version else "Unverified Pi version"
+                            # Render only a validated version and fixed guidance;
+                            # arbitrary native diagnostics may contain credentials.
+                            budget_error = (
+                                f"{detected}: thinking_budget requires Pi >= 0.85.1 "
+                                "with thinkingTokenBudgetField support; install a "
+                                "compatible Pi or omit thinking_budget"
+                            )
                     except (ValueError, IndexError, AttributeError):
                         pass
                 elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
                     stage = "timeout"
-                error = NativeHarnessError(f"Native harness failed during {stage}")
+                cause = type(exc).__name__
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", cause):
+                    cause = "Exception"
+                error = NativeHarnessError(
+                    f"Native harness failed during {stage}"
+                    + (f": {budget_error}" if budget_error is not None else "")
+                    + f" [{cause}]"
+                )
+                # Public diagnostics contain types/positions, never native content
+                # or raw exception messages (which may contain credentials).
+                error.cause_type = cause
+                if isinstance(exc, json.JSONDecodeError):
+                    error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
                 if response is not None:
                     error.partial_response = _partial_response(
