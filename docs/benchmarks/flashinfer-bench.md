@@ -131,6 +131,9 @@ gate still applies, including unresolved dataset gaps.
 The source JSONL and artifact tree remain unchanged and must remain available:
 imported records carry their original artifact root and source JSONL SHA256.
 Offline full reporting verifies these references and reports `reused_definitions`.
+The import also rebuilds the standard per-task JSON views from the canonical
+JSONL. If writing a derived view fails, repeat the same command to restore the
+views without appending attempts or calling the model again.
 Python callers can use `alphadiana.workflows.flashinfer.prepare_full_run` with the
 resolved configuration from `execution.configuration(**components)` before compute.
 

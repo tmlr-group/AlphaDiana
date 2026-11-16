@@ -102,6 +102,9 @@ def prepare_full_run(config, source_path: Path) -> Path:
                 for r in imported
             ).encode("utf-8")
             atomic_bytes(target, content)
+        # JSONL is authoritative; rebuilding also recovers an interrupted import
+        # without appending attempts or regenerating any candidate.
+        store.rebuild_task_views()
     finally:
         owner.teardown()
     return target

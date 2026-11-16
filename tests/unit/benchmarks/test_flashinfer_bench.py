@@ -854,9 +854,19 @@ def test_full_reuses_smoke_zeros_and_resumes_without_regeneration(
     assert original.path.read_bytes() == original_bytes
     assert result.records()[0]["score"] == 0
     assert len(result.records()) == 12
+    task_views = list((result.path.parent / "full" / "tasks").glob("*.json"))
+    assert len(task_views) == 12
+    imported_view = (
+        result.path.parent
+        / "full"
+        / "tasks"
+        / (result.records()[0]["task_id"] + ".json")
+    )
+    assert json.loads(imported_view.read_text())[0]["score"] == 0
     output = report(result.path.parent, "full", dataset[1], "full")
     assert output["expected_definitions"] == output["recorded_definitions"] == 12
     assert output["all_workloads_passed_definitions"] == 11
+    assert output["reused_definitions"] == 10
     assert output["workload_categories"]["candidate_format_error"] == 2
     prepare_full_run(frozen, original.path)
     execution.compute(**components)
@@ -929,3 +939,56 @@ def test_full_reuse_rejects_incomplete_or_inconsistent_smoke(
         prepare_full_run(execution.configuration(**components), original.path)
     assert len(requests) == 10
     assert not (original.path.parent / "full.jsonl").exists()
+
+
+def test_full_import_recovers_interrupted_task_views(reusable_smoke, monkeypatch):
+    from examples.flashinfer_direct import recipe
+    from alphadiana.results.store import ResultViewWriteError
+    from alphadiana.workflows.flashinfer import prepare_full_run
+
+    config, original, requests = reusable_smoke
+    execution, components = recipe(config, "weights-sha")
+    frozen = execution.configuration(**components)
+    save_view = ResultStore._save_per_task_json
+
+    def interrupted(self, task_id, record):
+        raise OSError("fixture disk-write interruption")
+
+    monkeypatch.setattr(ResultStore, "_save_per_task_json", interrupted)
+    with pytest.raises(ResultViewWriteError):
+        prepare_full_run(frozen, original.path)
+    target = original.path.parent / "full.jsonl"
+    committed = target.read_bytes()
+    assert len(committed.splitlines()) == 10
+    assert len(requests) == 10
+    monkeypatch.setattr(ResultStore, "_save_per_task_json", save_view)
+    prepare_full_run(frozen, original.path)
+    assert target.read_bytes() == committed
+    views = list((target.parent / "full" / "tasks").glob("*.json"))
+    assert len(views) == 10
+    execution.compute(**components)
+    assert len(requests) == 12
+
+
+def test_rebuild_task_views_keeps_latest_failure_and_rejects_corrupt_rows(
+    dataset, scorer, tmp_path
+):
+    store = ResultStore(
+        str(tmp_path), "views", run_metadata={"benchmark_name": "flashinfer_bench"}
+    )
+    task = tasks_for(dataset)[0]
+    good = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    store.append(task, good, scorer.score(task, good))
+    bad = AgentResponse(answer="no source", raw_output="no source")
+    store.append(task, bad, scorer.score(task, bad))
+    path = tmp_path / "views" / "tasks" / f"{task.task_id}.json"
+    path.unlink()
+    original = (tmp_path / "views.jsonl").read_bytes()
+    store.rebuild_task_views()
+    assert json.loads(path.read_text())[0]["score"] == 0
+    assert (tmp_path / "views.jsonl").read_bytes() == original
+    path.unlink()
+    (tmp_path / "views.jsonl").write_bytes(original + b"{broken\n")
+    with pytest.raises(ValueError, match="Invalid artifact record"):
+        store.rebuild_task_views()
+    assert not path.exists()

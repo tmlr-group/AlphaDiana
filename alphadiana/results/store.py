@@ -462,6 +462,19 @@ class ResultStore:
                 self.path, task_id, record.get("sample_index", 0)
             ) from exc
 
+    def rebuild_task_views(self) -> None:
+        """Restore derived task JSONs from canonical rows under the caller's run lease.
+
+        Replaying rows in order retains the latest sample view without adding
+        attempts or modifying canonical results. Validate all rows first so a
+        malformed JSONL cannot silently produce a partial repaired view.
+        """
+        from alphadiana.results.artifacts import Artifacts
+
+        records = Artifacts(Path(self.path)).records(latest=False)
+        for record in records:
+            self._save_committed_task_view(record["task_id"], record)
+
     def _archive_attempt(
         self, manifest: dict, logprob_sidecars: dict
     ) -> tuple[dict, dict]:
