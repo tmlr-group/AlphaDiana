@@ -45,8 +45,12 @@ class GearsPerturbScorer(Scorer):
         if not isinstance(private, dict) or private.get("schema") != "gears-perturb-private-v1":
             raise ValueError("Invalid GEARS private manifest schema")
 
+        priv_cid = private.get("semantic_contract_id")
+        if not isinstance(priv_cid, str) or not priv_cid.strip():
+            raise ValueError("Private manifest missing required 'semantic_contract_id'")
+
         gt_raw = private.get("ground_truth_path")
-        if not gt_raw:
+        if not isinstance(gt_raw, str) or not gt_raw.strip():
             raise ValueError("Private manifest missing ground_truth_path")
 
         gt_path = Path(gt_raw).expanduser()
@@ -58,11 +62,12 @@ class GearsPerturbScorer(Scorer):
         if not gt_path.is_file():
             raise FileNotFoundError(f"Private ground truth NPZ not found: {gt_path}")
 
+        expected_gt_fp = private.get("ground_truth_fingerprint")
+        if not isinstance(expected_gt_fp, str) or not expected_gt_fp.strip():
+            raise ValueError("Private manifest missing required 'ground_truth_fingerprint'")
+
         gt_fingerprint = fast_artifact_fingerprint(gt_path)
-        if (
-            "ground_truth_fingerprint" in private
-            and private["ground_truth_fingerprint"] != gt_fingerprint
-        ):
+        if expected_gt_fp != gt_fingerprint:
             raise ValueError("Private ground truth NPZ fast fingerprint mismatch")
 
         registry_path = Path(config["registry_path"]).expanduser().resolve()
@@ -99,10 +104,7 @@ class GearsPerturbScorer(Scorer):
                     f"Private/public manifest {split_key} mismatch in semantic contract"
                 )
 
-        if (
-            "semantic_contract_id" in self.private
-            and self.private["semantic_contract_id"] != task.metadata.get("semantic_contract_id")
-        ):
+        if self.private.get("semantic_contract_id") != task.metadata.get("semantic_contract_id"):
             raise ValueError("Private/public manifest semantic_contract_id mismatch")
 
         if fast_artifact_fingerprint(self.gt_path) != self.gt_fingerprint:
@@ -115,11 +117,15 @@ class GearsPerturbScorer(Scorer):
         ):
             raise ValueError("Invalid GEARS registry schema")
 
-        if (
-            "semantic_contract_id" in registry
-            and registry["semantic_contract_id"] != task.metadata.get("semantic_contract_id")
-        ):
+        reg_cid = registry.get("semantic_contract_id")
+        if not isinstance(reg_cid, str) or not reg_cid.strip():
+            raise ValueError("Registry missing required 'semantic_contract_id'")
+        if reg_cid != task.metadata.get("semantic_contract_id"):
             raise ValueError("Registry semantic_contract_id mismatch")
+
+        reg_pred_fp = registry.get("predictions_fingerprint")
+        if not isinstance(reg_pred_fp, str) or not reg_pred_fp.strip():
+            raise ValueError("Registry missing required 'predictions_fingerprint'")
 
         answer = response.answer
         if not isinstance(answer, dict):
@@ -153,10 +159,7 @@ class GearsPerturbScorer(Scorer):
             raise ValueError(
                 "Predictions NPZ fast fingerprint mismatch against Agent response"
             )
-        if (
-            "predictions_fingerprint" in registry
-            and actual_pred_fp != registry["predictions_fingerprint"]
-        ):
+        if actual_pred_fp != reg_pred_fp:
             raise ValueError("Predictions NPZ fast fingerprint mismatch against registry")
 
         expected_genes = list(task.metadata["gene_names"])
@@ -207,13 +210,24 @@ class GearsPerturbScorer(Scorer):
             raise ValueError("Invalid top20_de_idx shape or out-of-range gene indices")
 
         with np.load(pred_path, allow_pickle=False) as pred_npz:
-            if "predictor_mode" in pred_npz.files:
-                embedded_mode = _scalar_str(pred_npz["predictor_mode"])
-                if embedded_mode != answer["predictor_mode"]:
-                    raise ValueError(
-                        f"Stale or mismatched predictions NPZ: embedded predictor_mode "
-                        f"'{embedded_mode}' != '{answer['predictor_mode']}'"
-                    )
+            if "predictor_mode" not in pred_npz.files:
+                raise ValueError(
+                    "Predictions NPZ missing required embedded 'predictor_mode' token"
+                )
+            embedded_mode = _scalar_str(pred_npz["predictor_mode"])
+            if embedded_mode != answer["predictor_mode"]:
+                raise ValueError(
+                    f"Stale or mismatched predictions NPZ: embedded predictor_mode "
+                    f"'{embedded_mode}' != '{answer['predictor_mode']}'"
+                )
+
+            if "semantic_contract_id" not in pred_npz.files:
+                raise ValueError(
+                    "Predictions NPZ missing required embedded 'semantic_contract_id'"
+                )
+            embedded_cid = _scalar_str(pred_npz["semantic_contract_id"])
+            if embedded_cid != answer["semantic_contract_id"]:
+                raise ValueError("Predictions NPZ embedded semantic_contract_id mismatch")
 
             pred_genes = [str(x) for x in pred_npz["gene_names"].tolist()]
             if "pert_names" in pred_npz.files and "pred_matrix" in pred_npz.files:

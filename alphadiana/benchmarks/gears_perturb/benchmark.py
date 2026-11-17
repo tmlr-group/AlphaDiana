@@ -81,10 +81,25 @@ class GearsPerturbBenchmark(Benchmark):
                     f"Public manifest must not contain private ground-truth field '{forbidden_key}'"
                 )
 
+        dataset_raw = manifest.get("dataset_name", "norman")
+        if not isinstance(dataset_raw, str) or not dataset_raw.strip():
+            raise ValueError("dataset_name must be a non-empty string")
+        dataset_name = dataset_raw.strip()
+
+        split_raw = manifest.get("split", "simulation")
+        if not isinstance(split_raw, str) or not split_raw.strip():
+            raise ValueError("split must be a non-empty string")
+        split = split_raw.strip()
+
+        seed_raw = manifest.get("seed", 42)
+        if isinstance(seed_raw, bool) or not isinstance(seed_raw, int):
+            raise ValueError("seed must be an integer")
+        seed = int(seed_raw)
+
         gene_names = manifest.get("gene_names")
         n_genes = manifest.get("n_genes")
         candidates = manifest.get("candidate_perts")
-        pert_subtypes = manifest.get("pert_subtypes", {})
+        pert_subtypes = manifest.get("pert_subtypes")
 
         if (
             not isinstance(gene_names, list)
@@ -93,7 +108,7 @@ class GearsPerturbBenchmark(Benchmark):
         ):
             raise ValueError("gene_names must be a non-empty list of strings")
 
-        if not isinstance(n_genes, int) or n_genes != len(gene_names):
+        if isinstance(n_genes, bool) or not isinstance(n_genes, int) or n_genes != len(gene_names):
             raise ValueError("n_genes does not match gene_names length")
 
         if (
@@ -106,6 +121,12 @@ class GearsPerturbBenchmark(Benchmark):
 
         if not isinstance(pert_subtypes, dict):
             raise ValueError("pert_subtypes must be a mapping")
+        for pert in candidates:
+            subtype_val = pert_subtypes.get(pert)
+            if not isinstance(subtype_val, str) or not subtype_val.strip():
+                raise ValueError(
+                    f"pert_subtypes missing non-empty subtype entry for candidate perturbation '{pert}'"
+                )
 
         ctrl_mean_raw = manifest.get("ctrl_mean")
         if not isinstance(ctrl_mean_raw, list) or len(ctrl_mean_raw) != n_genes:
@@ -118,10 +139,6 @@ class GearsPerturbBenchmark(Benchmark):
                 raise ValueError("public_manifest 'ctrl_mean' contains non-finite values")
             ctrl_mean.append(float(val))
 
-        dataset_name = str(manifest.get("dataset_name", "norman"))
-        split = str(manifest.get("split", "simulation"))
-        seed = int(manifest.get("seed", 42))
-
         semantic_contract_id = compute_semantic_contract_id(
             dataset_name=dataset_name,
             split=split,
@@ -129,6 +146,11 @@ class GearsPerturbBenchmark(Benchmark):
             gene_names=gene_names,
             candidate_perts=candidates,
         )
+        if (
+            "semantic_contract_id" in manifest
+            and manifest["semantic_contract_id"] != semantic_contract_id
+        ):
+            raise ValueError("public_manifest semantic_contract_id does not match coordinate axes")
 
         task = BenchmarkTask(
             task_id=str(

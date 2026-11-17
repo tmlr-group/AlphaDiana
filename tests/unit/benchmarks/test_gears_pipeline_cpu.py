@@ -287,6 +287,29 @@ def test_enhanced_semantic_contract_guards(tmp_path: Path):
     finally:
         pred_file.write_bytes(original_bytes)
 
+    # 5. Missing required semantic_contract_id in registry or missing subtype in manifest must fail fast
+    incomplete_reg_path = tmp_path / "registry_incomplete.json"
+    incomplete_reg = json.loads(Path(reg_info["registry_path"]).read_text(encoding="utf-8"))
+    incomplete_reg.pop("semantic_contract_id", None)
+    incomplete_reg_path.write_text(json.dumps(incomplete_reg, indent=2), encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required 'semantic_contract_id'"):
+        inc_agent = GearsAgent()
+        inc_agent.setup(
+            {
+                "public_manifest": fx["public_manifest"],
+                "registry_path": str(incomplete_reg_path),
+                "predictor_mode": "gears",
+            }
+        )
+        inc_agent.solve(task)
+
+    bad_manifest_path = tmp_path / "bad_public_manifest.json"
+    bad_manifest = json.loads(Path(fx["public_manifest"]).read_text(encoding="utf-8"))
+    bad_manifest["pert_subtypes"].pop("FEV", None)
+    bad_manifest_path.write_text(json.dumps(bad_manifest, indent=2), encoding="utf-8")
+    with pytest.raises(ValueError, match="pert_subtypes missing non-empty subtype"):
+        benchmark.load_tasks({"public_manifest": str(bad_manifest_path)})
+
 
 def test_result_store_and_artifacts_gears_cpu(tmp_path: Path):
     fx = _build_synthetic_fixture(tmp_path)

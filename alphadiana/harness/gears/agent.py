@@ -168,43 +168,53 @@ class GearsAgent(Agent):
                 f"does not match configured predictor_mode '{self.predictor_mode}'"
             )
 
-        if (
-            "semantic_contract_id" in registry
-            and registry["semantic_contract_id"] != actual_contract_id
-        ):
+        reg_contract_id = registry.get("semantic_contract_id")
+        if not isinstance(reg_contract_id, str) or not reg_contract_id.strip():
+            raise ValueError("Registry missing required 'semantic_contract_id'")
+        if reg_contract_id != actual_contract_id:
             raise ValueError("Registry semantic_contract_id mismatch")
 
         for split_key in ("dataset_name", "split", "seed"):
             if split_key in registry and str(registry[split_key]) != str(task.metadata[split_key]):
                 raise ValueError(f"Registry {split_key} mismatch with task semantic contract")
 
-        pred_path = Path(registry["predictions_path"]).expanduser().resolve()
+        pred_raw = registry.get("predictions_path")
+        if not isinstance(pred_raw, str) or not pred_raw.strip():
+            raise ValueError("Registry missing required 'predictions_path'")
+        pred_path = Path(pred_raw).expanduser().resolve()
         if not pred_path.is_file():
             raise FileNotFoundError(f"Predictions file not found: {pred_path}")
 
+        reg_pred_fp = registry.get("predictions_fingerprint")
+        if not isinstance(reg_pred_fp, str) or not reg_pred_fp.strip():
+            raise ValueError("Registry missing required 'predictions_fingerprint'")
+
         pred_fingerprint = fast_artifact_fingerprint(pred_path)
-        if (
-            "predictions_fingerprint" in registry
-            and registry["predictions_fingerprint"] != pred_fingerprint
-        ):
+        if reg_pred_fp != pred_fingerprint:
             raise ValueError("Predictions fast fingerprint mismatch against registry")
 
         expected_genes = list(task.metadata["gene_names"])
         expected_perts = list(task.metadata["candidate_perts"])
 
         with np.load(pred_path, allow_pickle=False) as pred_npz:
-            if "predictor_mode" in pred_npz.files:
-                embedded_mode = _scalar_str(pred_npz["predictor_mode"])
-                if embedded_mode != self.predictor_mode:
-                    raise ValueError(
-                        f"Stale or mismatched predictions NPZ: embedded predictor_mode "
-                        f"'{embedded_mode}' != '{self.predictor_mode}'"
-                    )
+            if "predictor_mode" not in pred_npz.files:
+                raise ValueError(
+                    "Predictions NPZ missing required embedded 'predictor_mode' token"
+                )
+            embedded_mode = _scalar_str(pred_npz["predictor_mode"])
+            if embedded_mode != self.predictor_mode:
+                raise ValueError(
+                    f"Stale or mismatched predictions NPZ: embedded predictor_mode "
+                    f"'{embedded_mode}' != '{self.predictor_mode}'"
+                )
 
-            if "semantic_contract_id" in pred_npz.files:
-                embedded_cid = _scalar_str(pred_npz["semantic_contract_id"])
-                if embedded_cid != actual_contract_id:
-                    raise ValueError("Predictions NPZ embedded semantic_contract_id mismatch")
+            if "semantic_contract_id" not in pred_npz.files:
+                raise ValueError(
+                    "Predictions NPZ missing required embedded 'semantic_contract_id'"
+                )
+            embedded_cid = _scalar_str(pred_npz["semantic_contract_id"])
+            if embedded_cid != actual_contract_id:
+                raise ValueError("Predictions NPZ embedded semantic_contract_id mismatch")
 
             pred_genes = [str(x) for x in pred_npz["gene_names"].tolist()]
             if "pert_names" in pred_npz.files and "pred_matrix" in pred_npz.files:
