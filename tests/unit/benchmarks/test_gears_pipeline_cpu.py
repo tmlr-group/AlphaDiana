@@ -421,3 +421,95 @@ def test_config_validator_gears(tmp_path: Path):
     exp_bad = ExperimentConfig.from_yaml(str(invalid_yaml))
     errors = GearsAgent.validate_experiment_config(exp_bad)
     assert any("predictor_mode" in err for err in errors)
+
+
+def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: Path):
+    from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
+    from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
+    from alphadiana.bio.example import create_fixture, write_json
+    from alphadiana.bio.score_artifact import CandidateScores
+    from alphadiana.harness.direct_bio.agent import DirectBioAgent
+
+    fixture = create_fixture(tmp_path / "perturbhd_fx")
+    phd_bm = PerturbHDBenchmark()
+    priv_task = phd_bm.load_tasks({"manifest": fixture["manifest"]})[0]
+    pub_task = phd_bm.public_task(priv_task)
+
+    phd_scorer = PerturbHDScorer()
+    phd_scorer.setup({"allow_constructed_fixtures": True})
+
+    # 1. Compare direct_bio train_mean vs direct_bio gears (saved CandidateScores)
+    tm_agent = DirectBioAgent()
+    tm_agent.setup({"mode": "train_mean"})
+    tm_resp = tm_agent.solve(pub_task)
+    tm_score = phd_scorer.score(priv_task, tm_resp)
+
+    gears_agent = DirectBioAgent()
+    gears_agent.setup(
+        {
+            "mode": "gears",
+            "artifacts": {fixture["public"].unit_id: fixture["captured_gears"]},
+        }
+    )
+    gears_resp = gears_agent.solve(pub_task)
+    gears_score = phd_scorer.score(priv_task, gears_resp)
+
+    gears_artifact = CandidateScores.model_validate_json(gears_resp.answer)
+    assert gears_artifact.method.kind == "gears"
+    assert gears_resp.metadata["execution_mode"] == "offline_gears"
+    assert gears_score.score > tm_score.score
+    assert gears_score.score == 0.5
+    assert gears_score.metadata["metrics"]["recall_at_fdr"] == 1.0
+
+    # 2. Project a raw GEARS predictions.npz bundle through direct_bio mode='gears'
+    candidates = list(fixture["public"].candidate_ids)
+    targets = list(fixture["public"].target_ids)
+    ctrl_mean = np.zeros(len(targets), dtype=np.float64)
+    pred_matrix = np.full((len(candidates), len(targets)), -1.0, dtype=np.float64)
+    # Mark true positives (GENE00, GENE01 for TARGET_A; GENE02, GENE03 for TARGET_B)
+    pred_matrix[0, 0] = 2.0
+    pred_matrix[1, 0] = 1.8
+    pred_matrix[2, 1] = 2.1
+    pred_matrix[3, 1] = 1.9
+
+    npz_path = fixture["root"] / "gears_predictions.npz"
+    np.savez(
+        npz_path,
+        predictor_mode=np.array("gears"),
+        gene_names=np.array(targets),
+        pert_names=np.array(candidates),
+        ctrl_mean=ctrl_mean,
+        pred_matrix=pred_matrix,
+    )
+    bundle_ref = write_json(
+        fixture["root"] / "gears_bundle.json",
+        {
+            "schema": "gears-bio-lock-v1",
+            "method_name": "gears_norman_projected",
+            "predictions_path": "gears_predictions.npz",
+            "score_mode": "signed_delta",
+            "control_label": "ctrl",
+        },
+    )
+    proj_agent = DirectBioAgent()
+    proj_agent.setup(
+        {
+            "mode": "gears",
+            "artifacts": {fixture["public"].unit_id: bundle_ref},
+        }
+    )
+    proj_resp = proj_agent.solve(pub_task)
+    proj_score = phd_scorer.score(priv_task, proj_resp)
+    assert proj_score.score == 0.5
+    assert proj_score.metadata["metrics"]["recall_at_fdr"] == 1.0
+
+    # 3. Reject non-gears artifact when mode='gears'
+    bad_agent = DirectBioAgent()
+    bad_agent.setup(
+        {
+            "mode": "gears",
+            "artifacts": {fixture["public"].unit_id: fixture["captured"]},
+        }
+    )
+    with pytest.raises(ValueError, match="requires method.kind 'gears'"):
+        bad_agent.solve(pub_task)
