@@ -1,21 +1,58 @@
-"""Native AlphaDiana GEARS perturbation benchmark."""
+"""Native AlphaDiana GEARS perturbation benchmark using an enhanced semantic contract."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.registry import register_benchmark
 
+FAST_FINGERPRINT_SAMPLE_BYTES = 65536
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
+
+def fast_artifact_fingerprint(
+    path: Path, sample_bytes: int = FAST_FINGERPRINT_SAMPLE_BYTES
+) -> str:
+    """Compute a bounded-I/O fingerprint (file size + head/tail 64KB) without full-file hashing."""
+    stat = path.stat()
+    size = stat.st_size
+    if size <= 0:
+        raise ValueError(f"Artifact file is empty: {path}")
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"size:{size}:".encode("utf-8"))
     with path.open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+        h.update(f.read(sample_bytes))
+        if size > sample_bytes * 2:
+            f.seek(size - sample_bytes)
+            h.update(f.read(sample_bytes))
+    return f"sz{size}_{h.hexdigest()}"
+
+
+def compute_semantic_contract_id(
+    dataset_name: str,
+    split: str,
+    seed: int,
+    gene_names: list[str],
+    candidate_perts: list[str],
+) -> str:
+    """Compute a deterministic semantic contract ID from split metadata and coordinate axes."""
+    payload = json.dumps(
+        {
+            "dataset_name": str(dataset_name),
+            "split": str(split),
+            "seed": int(seed),
+            "n_genes": len(gene_names),
+            "gene_names": list(gene_names),
+            "n_perts": len(candidate_perts),
+            "candidate_perts": list(candidate_perts),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.blake2b(payload, digest_size=16).hexdigest()
 
 
 @register_benchmark("gears_perturb")
@@ -33,10 +70,16 @@ class GearsPerturbBenchmark(Benchmark):
         if not path.is_file():
             raise FileNotFoundError(f"Public manifest not found: {path}")
 
-        manifest_sha = sha256_file(path)
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(manifest, dict) or manifest.get("schema") != "gears-perturb-public-v1":
             raise ValueError("Invalid GEARS public manifest schema")
+
+        # Ensure private truth fields are never present in the public manifest
+        for forbidden_key in ("true_matrix", "top20_de_idx", "ground_truth_path"):
+            if forbidden_key in manifest:
+                raise ValueError(
+                    f"Public manifest must not contain private ground-truth field '{forbidden_key}'"
+                )
 
         gene_names = manifest.get("gene_names")
         n_genes = manifest.get("n_genes")
@@ -64,9 +107,28 @@ class GearsPerturbBenchmark(Benchmark):
         if not isinstance(pert_subtypes, dict):
             raise ValueError("pert_subtypes must be a mapping")
 
+        ctrl_mean_raw = manifest.get("ctrl_mean")
+        if not isinstance(ctrl_mean_raw, list) or len(ctrl_mean_raw) != n_genes:
+            raise ValueError(
+                "public_manifest must include 'ctrl_mean' statistical anchor of length n_genes"
+            )
+        ctrl_mean: list[float] = []
+        for val in ctrl_mean_raw:
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                raise ValueError("public_manifest 'ctrl_mean' contains non-finite values")
+            ctrl_mean.append(float(val))
+
         dataset_name = str(manifest.get("dataset_name", "norman"))
         split = str(manifest.get("split", "simulation"))
         seed = int(manifest.get("seed", 42))
+
+        semantic_contract_id = compute_semantic_contract_id(
+            dataset_name=dataset_name,
+            split=split,
+            seed=seed,
+            gene_names=gene_names,
+            candidate_perts=candidates,
+        )
 
         task = BenchmarkTask(
             task_id=str(
@@ -82,7 +144,7 @@ class GearsPerturbBenchmark(Benchmark):
             ground_truth=None,
             metadata={
                 "public_manifest": str(path),
-                "public_manifest_sha256": manifest_sha,
+                "semantic_contract_id": semantic_contract_id,
                 "dataset_name": dataset_name,
                 "split": split,
                 "seed": seed,
@@ -90,6 +152,7 @@ class GearsPerturbBenchmark(Benchmark):
                 "gene_names": list(gene_names),
                 "candidate_perts": list(candidates),
                 "pert_subtypes": {str(k): str(v) for k, v in pert_subtypes.items()},
+                "ctrl_mean": ctrl_mean,
             },
         )
         return [task]

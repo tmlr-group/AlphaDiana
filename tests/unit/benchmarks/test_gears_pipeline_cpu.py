@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -11,7 +10,11 @@ import pytest
 import yaml
 
 from alphadiana.analysis.export import ReportGenerator
-from alphadiana.benchmarks.gears_perturb.benchmark import GearsPerturbBenchmark
+from alphadiana.benchmarks.gears_perturb.benchmark import (
+    GearsPerturbBenchmark,
+    compute_semantic_contract_id,
+    fast_artifact_fingerprint,
+)
 from alphadiana.benchmarks.gears_perturb.scorer import GearsPerturbScorer
 from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.gears.agent import GearsAgent
@@ -19,14 +22,6 @@ from alphadiana.harness.registry import AgentRegistry
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
-
-
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _build_synthetic_fixture(tmp_path: Path) -> dict:
@@ -55,19 +50,28 @@ def _build_synthetic_fixture(tmp_path: Path) -> dict:
     # Top DE indices (all 10 genes sorted by |delta| descending)
     top_de_idx = np.argsort(-np.abs(true_deltas), axis=1).astype(np.int64)
 
+    semantic_contract_id = compute_semantic_contract_id(
+        dataset_name="norman",
+        split="simulation",
+        seed=42,
+        gene_names=gene_names,
+        candidate_perts=perts,
+    )
+
     public_manifest_path = tmp_path / "public_manifest.json"
     public_manifest = {
         "schema": "gears-perturb-public-v1",
         "dataset_name": "norman",
         "split": "simulation",
         "seed": 42,
+        "semantic_contract_id": semantic_contract_id,
         "gene_names": gene_names,
         "n_genes": len(gene_names),
         "candidate_perts": perts,
         "pert_subtypes": subtypes,
+        "ctrl_mean": ctrl_mean.tolist(),
     }
     public_manifest_path.write_text(json.dumps(public_manifest, indent=2), encoding="utf-8")
-    pub_sha = _sha256(public_manifest_path)
 
     gt_npz_path = tmp_path / "private_ground_truth.npz"
     np.savez(
@@ -78,7 +82,7 @@ def _build_synthetic_fixture(tmp_path: Path) -> dict:
         true_matrix=true_matrix,
         top20_de_idx=top_de_idx,
     )
-    gt_sha = _sha256(gt_npz_path)
+    gt_fp = fast_artifact_fingerprint(gt_npz_path)
 
     private_manifest_path = tmp_path / "private_manifest.json"
     private_manifest = {
@@ -86,19 +90,20 @@ def _build_synthetic_fixture(tmp_path: Path) -> dict:
         "dataset_name": "norman",
         "split": "simulation",
         "seed": 42,
-        "public_manifest_sha256": pub_sha,
+        "semantic_contract_id": semantic_contract_id,
         "ground_truth_path": str(gt_npz_path),
-        "ground_truth_sha256": gt_sha,
+        "ground_truth_fingerprint": gt_fp,
     }
     private_manifest_path.write_text(json.dumps(private_manifest, indent=2), encoding="utf-8")
-    priv_sha = _sha256(private_manifest_path)
 
     # 1. GEARS predictions (close to true_matrix)
     gears_pred = true_matrix + rng.normal(0.0, 0.03, size=true_matrix.shape)
     # 2. cell_mean predictions (exact control mean for every pert)
     cell_mean_pred = np.tile(ctrl_mean, (len(perts), 1))
     # 3. train_mean predictions (mean of training perturbations)
-    train_mean_vec = ctrl_mean + np.array([0.1, -0.05, 0.08, -0.02, 0.04, -0.03, 0.01, -0.01, 0.0, 0.0])
+    train_mean_vec = ctrl_mean + np.array(
+        [0.1, -0.05, 0.08, -0.02, 0.04, -0.03, 0.01, -0.01, 0.0, 0.0]
+    )
     train_mean_pred = np.tile(train_mean_vec, (len(perts), 1))
 
     modes = {
@@ -112,37 +117,39 @@ def _build_synthetic_fixture(tmp_path: Path) -> dict:
         pred_path = tmp_path / f"predictions_{mode}.npz"
         np.savez(
             pred_path,
+            predictor_mode=np.array(mode),
+            semantic_contract_id=np.array(semantic_contract_id),
             gene_names=np.array(gene_names),
             pert_names=np.array(perts),
             pred_matrix=matrix,
             **{p: matrix[idx] for idx, p in enumerate(perts)},
         )
-        pred_sha = _sha256(pred_path)
+        pred_fp = fast_artifact_fingerprint(pred_path)
         reg_path = tmp_path / f"registry_{mode}.json"
         reg_data = {
             "schema": "gears-perturb-registry-v1",
             "run_id": f"gears_norman_seed42_{mode}",
+            "dataset_name": "norman",
+            "split": "simulation",
+            "seed": 42,
             "predictor_mode": mode,
-            "public_manifest_sha256": pub_sha,
-            "checkpoint_sha256": "a" * 64 if mode == "gears" else f"baseline:{mode}",
+            "semantic_contract_id": semantic_contract_id,
             "predictions_path": str(pred_path),
-            "predictions_sha256": pred_sha,
+            "predictions_fingerprint": pred_fp,
             "slurm_job_id": "300001",
         }
         reg_path.write_text(json.dumps(reg_data, indent=2), encoding="utf-8")
         registries[mode] = {
             "registry_path": str(reg_path),
-            "registry_sha256": _sha256(reg_path),
             "predictions_path": str(pred_path),
-            "predictions_sha256": pred_sha,
+            "predictions_fingerprint": pred_fp,
         }
 
     return {
         "public_manifest": str(public_manifest_path),
-        "public_sha256": pub_sha,
         "private_manifest": str(private_manifest_path),
-        "private_sha256": priv_sha,
         "gt_npz": str(gt_npz_path),
+        "semantic_contract_id": semantic_contract_id,
         "registries": registries,
     }
 
@@ -152,7 +159,9 @@ def test_component_registration():
     assert AgentRegistry.get("gears") is GearsAgent
     assert ScorerRegistry.get("gears_perturb") is GearsPerturbScorer
     root = Path(__file__).resolve().parents[3]
-    components_src = (root / "alphadiana/workflows/setup/components.py").read_text(encoding="utf-8")
+    components_src = (root / "alphadiana/workflows/setup/components.py").read_text(
+        encoding="utf-8"
+    )
     scorer_reg_src = (root / "alphadiana/scorer/registry.py").read_text(encoding="utf-8")
     assert "import alphadiana.benchmarks.gears_perturb.benchmark" in components_src
     assert "import alphadiana.harness.gears.agent" in components_src
@@ -169,6 +178,7 @@ def test_gears_end_to_end_and_cell_mean_zero_delta(tmp_path: Path):
     assert task.ground_truth is None
     assert task.metadata["n_genes"] == 10
     assert len(task.metadata["candidate_perts"]) == 3
+    assert task.metadata["semantic_contract_id"] == fx["semantic_contract_id"]
 
     results = {}
     for mode in ("gears", "cell_mean", "train_mean"):
@@ -178,21 +188,19 @@ def test_gears_end_to_end_and_cell_mean_zero_delta(tmp_path: Path):
             {
                 "public_manifest": fx["public_manifest"],
                 "registry_path": reg_info["registry_path"],
-                "registry_sha256": reg_info["registry_sha256"],
                 "predictor_mode": mode,
             }
         )
         response = agent.solve(task)
         assert response.answer["predictor_mode"] == mode
+        assert response.answer["semantic_contract_id"] == fx["semantic_contract_id"]
         assert response.metadata["artifact_count"] == 3
 
         scorer = GearsPerturbScorer()
         scorer.setup(
             {
                 "private_manifest": fx["private_manifest"],
-                "private_sha256": fx["private_sha256"],
                 "registry_path": reg_info["registry_path"],
-                "registry_sha256": reg_info["registry_sha256"],
                 "pass_threshold": 0.0,
             }
         )
@@ -212,7 +220,7 @@ def test_gears_end_to_end_and_cell_mean_zero_delta(tmp_path: Path):
     assert "combo_seen1" in results["gears"].metadata["subtype_metrics"]
 
 
-def test_private_truth_leak_and_sha256_tamper_rejected(tmp_path: Path):
+def test_enhanced_semantic_contract_guards(tmp_path: Path):
     fx = _build_synthetic_fixture(tmp_path)
     reg_info = fx["registries"]["gears"]
 
@@ -224,7 +232,6 @@ def test_private_truth_leak_and_sha256_tamper_rejected(tmp_path: Path):
         {
             "public_manifest": fx["public_manifest"],
             "registry_path": reg_info["registry_path"],
-            "registry_sha256": reg_info["registry_sha256"],
             "predictor_mode": "gears",
         }
     )
@@ -237,34 +244,45 @@ def test_private_truth_leak_and_sha256_tamper_rejected(tmp_path: Path):
 
     response = agent.solve(task)
 
-    # 2. Registry SHA-256 tamper must be blocked
-    with pytest.raises(ValueError, match="Registry SHA-256 mismatch"):
-        bad_agent = GearsAgent()
-        bad_agent.setup(
+    # 2. Stale / cross-mode artifact mix-up (e.g. cell_mean NPZ pointed to by gears registry)
+    stale_reg_path = tmp_path / "registry_stale.json"
+    stale_reg_data = json.loads(Path(reg_info["registry_path"]).read_text(encoding="utf-8"))
+    stale_reg_data["predictions_path"] = fx["registries"]["cell_mean"]["predictions_path"]
+    stale_reg_data["predictions_fingerprint"] = fx["registries"]["cell_mean"][
+        "predictions_fingerprint"
+    ]
+    stale_reg_path.write_text(json.dumps(stale_reg_data, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="embedded predictor_mode"):
+        stale_agent = GearsAgent()
+        stale_agent.setup(
             {
                 "public_manifest": fx["public_manifest"],
-                "registry_path": reg_info["registry_path"],
-                "registry_sha256": "0" * 64,
+                "registry_path": str(stale_reg_path),
                 "predictor_mode": "gears",
             }
         )
-        bad_agent.solve(task)
+        stale_agent.solve(task)
 
-    # 3. Predictions file tamper after Agent solve must be blocked by Scorer
+    # 3. Statistical anchor (ctrl_mean) drift between public manifest and private truth
     scorer = GearsPerturbScorer()
     scorer.setup(
         {
             "private_manifest": fx["private_manifest"],
-            "private_sha256": fx["private_sha256"],
             "registry_path": reg_info["registry_path"],
-            "registry_sha256": reg_info["registry_sha256"],
         }
     )
+    drifted_task = benchmark.load_tasks({"public_manifest": fx["public_manifest"]})[0]
+    drifted_task.metadata["ctrl_mean"] = [x + 0.5 for x in drifted_task.metadata["ctrl_mean"]]
+    with pytest.raises(ValueError, match="statistical anchor mismatch"):
+        scorer.score(drifted_task, response)
+
+    # 4. Predictions file corruption after Agent solve is caught by fast bounded-I/O fingerprint
     pred_file = Path(reg_info["predictions_path"])
     original_bytes = pred_file.read_bytes()
     try:
         pred_file.write_bytes(original_bytes + b"corrupt")
-        with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        with pytest.raises(ValueError, match="fast fingerprint mismatch"):
             scorer.score(task, response)
     finally:
         pred_file.write_bytes(original_bytes)
@@ -287,7 +305,6 @@ def test_result_store_and_artifacts_gears_cpu(tmp_path: Path):
         {
             "public_manifest": fx["public_manifest"],
             "registry_path": reg_info["registry_path"],
-            "registry_sha256": reg_info["registry_sha256"],
             "predictor_mode": "gears",
         }
     )
@@ -297,9 +314,7 @@ def test_result_store_and_artifacts_gears_cpu(tmp_path: Path):
     scorer.setup(
         {
             "private_manifest": fx["private_manifest"],
-            "private_sha256": fx["private_sha256"],
             "registry_path": reg_info["registry_path"],
-            "registry_sha256": reg_info["registry_sha256"],
             "pass_threshold": 0.5,
         }
     )
@@ -346,7 +361,6 @@ def test_config_validator_gears(tmp_path: Path):
             "config": {
                 "public_manifest": fx["public_manifest"],
                 "registry_path": reg_info["registry_path"],
-                "registry_sha256": reg_info["registry_sha256"],
                 "predictor_mode": "gears",
             },
         },
@@ -360,9 +374,7 @@ def test_config_validator_gears(tmp_path: Path):
             "name": "gears_perturb",
             "config": {
                 "private_manifest": fx["private_manifest"],
-                "private_sha256": fx["private_sha256"],
                 "registry_path": reg_info["registry_path"],
-                "registry_sha256": reg_info["registry_sha256"],
             },
         },
     }
@@ -378,7 +390,6 @@ def test_config_validator_gears(tmp_path: Path):
         "config": {
             "public_manifest": fx["public_manifest"],
             "registry_path": reg_info["registry_path"],
-            "registry_sha256": reg_info["registry_sha256"],
             "predictor_mode": "invalid_mode",
         },
     }

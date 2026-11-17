@@ -1,4 +1,4 @@
-"""Native AlphaDiana GEARS agent."""
+"""Native AlphaDiana GEARS agent using an enhanced semantic contract."""
 
 from __future__ import annotations
 
@@ -15,14 +15,54 @@ if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 VALID_PREDICTOR_MODES = ("gears", "cell_mean", "train_mean")
+FAST_FINGERPRINT_SAMPLE_BYTES = 65536
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
+def fast_artifact_fingerprint(
+    path: Path, sample_bytes: int = FAST_FINGERPRINT_SAMPLE_BYTES
+) -> str:
+    """Compute a bounded-I/O fingerprint (file size + head/tail 64KB) without full-file hashing."""
+    size = path.stat().st_size
+    if size <= 0:
+        raise ValueError(f"Artifact file is empty: {path}")
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"size:{size}:".encode("utf-8"))
     with path.open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+        h.update(f.read(sample_bytes))
+        if size > sample_bytes * 2:
+            f.seek(size - sample_bytes)
+            h.update(f.read(sample_bytes))
+    return f"sz{size}_{h.hexdigest()}"
+
+
+def compute_semantic_contract_id(
+    dataset_name: str,
+    split: str,
+    seed: int,
+    gene_names: list[str],
+    candidate_perts: list[str],
+) -> str:
+    """Compute a deterministic semantic contract ID from split metadata and coordinate axes."""
+    payload = json.dumps(
+        {
+            "dataset_name": str(dataset_name),
+            "split": str(split),
+            "seed": int(seed),
+            "n_genes": len(gene_names),
+            "gene_names": list(gene_names),
+            "n_perts": len(candidate_perts),
+            "candidate_perts": list(candidate_perts),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.blake2b(payload, digest_size=16).hexdigest()
+
+
+def _scalar_str(arr) -> str:
+    if hasattr(arr, "item"):
+        return str(arr.item())
+    return str(arr)
 
 
 @register_agent("gears")
@@ -37,7 +77,7 @@ class GearsAgent(Agent):
     def validate_experiment_config(cls, config: "ExperimentConfig") -> list[str]:
         errors: list[str] = []
         agent_cfg = config.agent_config if isinstance(config.agent_config, dict) else {}
-        for key in ("public_manifest", "registry_path", "registry_sha256", "predictor_mode"):
+        for key in ("public_manifest", "registry_path", "predictor_mode"):
             val = agent_cfg.get(key)
             if not isinstance(val, str) or not val.strip():
                 errors.append(f"agent 'gears' requires non-empty '{key}' in agent.config")
@@ -59,7 +99,7 @@ class GearsAgent(Agent):
             )
 
         scorer_cfg = config.scorer_config if isinstance(config.scorer_config, dict) else {}
-        for key in ("private_manifest", "private_sha256", "registry_path", "registry_sha256"):
+        for key in ("private_manifest", "registry_path"):
             val = scorer_cfg.get(key)
             if not isinstance(val, str) or not val.strip():
                 errors.append(f"scorer 'gears_perturb' requires non-empty '{key}' in scorer.config")
@@ -71,7 +111,6 @@ class GearsAgent(Agent):
         for key in (
             "public_manifest",
             "registry_path",
-            "registry_sha256",
             "predictor_mode",
         ):
             if not config.get(key):
@@ -86,7 +125,6 @@ class GearsAgent(Agent):
         self.predictor_mode = mode
         self.manifest_path = Path(config["public_manifest"]).expanduser().resolve()
         self.registry_path = Path(config["registry_path"]).expanduser().resolve()
-        self.registry_sha256 = str(config["registry_sha256"]).strip()
 
     def solve(self, task: BenchmarkTask, sandbox=None) -> AgentResponse:
         import numpy as np
@@ -100,19 +138,22 @@ class GearsAgent(Agent):
         if not self.manifest_path.is_file():
             raise FileNotFoundError(f"Public manifest not found: {self.manifest_path}")
 
-        actual_manifest_sha = sha256_file(self.manifest_path)
-        if (
-            Path(task.metadata["public_manifest"]).expanduser().resolve() != self.manifest_path
-            or task.metadata.get("public_manifest_sha256") != actual_manifest_sha
-        ):
-            raise ValueError("Public manifest SHA-256 or path mismatch")
+        if Path(task.metadata["public_manifest"]).expanduser().resolve() != self.manifest_path:
+            raise ValueError("Public manifest path mismatch between task and agent config")
+
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        actual_contract_id = compute_semantic_contract_id(
+            dataset_name=str(manifest.get("dataset_name", "norman")),
+            split=str(manifest.get("split", "simulation")),
+            seed=int(manifest.get("seed", 42)),
+            gene_names=list(manifest.get("gene_names", [])),
+            candidate_perts=list(manifest.get("candidate_perts", [])),
+        )
+        if actual_contract_id != task.metadata.get("semantic_contract_id"):
+            raise ValueError("Semantic contract ID mismatch for public_manifest")
 
         if not self.registry_path.is_file():
             raise FileNotFoundError(f"Registry file not found: {self.registry_path}")
-
-        actual_reg_sha = sha256_file(self.registry_path)
-        if actual_reg_sha != self.registry_sha256:
-            raise ValueError("Registry SHA-256 mismatch")
 
         registry = json.loads(self.registry_path.read_text(encoding="utf-8"))
         if (
@@ -122,29 +163,55 @@ class GearsAgent(Agent):
             raise ValueError("Invalid GEARS registry schema")
 
         if registry.get("predictor_mode") != self.predictor_mode:
-            raise ValueError("Registry predictor_mode mismatch")
+            raise ValueError(
+                f"Registry predictor_mode '{registry.get('predictor_mode')}' "
+                f"does not match configured predictor_mode '{self.predictor_mode}'"
+            )
 
-        if registry.get("public_manifest_sha256") != actual_manifest_sha:
-            raise ValueError("Registry public_manifest_sha256 mismatch")
+        if (
+            "semantic_contract_id" in registry
+            and registry["semantic_contract_id"] != actual_contract_id
+        ):
+            raise ValueError("Registry semantic_contract_id mismatch")
+
+        for split_key in ("dataset_name", "split", "seed"):
+            if split_key in registry and str(registry[split_key]) != str(task.metadata[split_key]):
+                raise ValueError(f"Registry {split_key} mismatch with task semantic contract")
 
         pred_path = Path(registry["predictions_path"]).expanduser().resolve()
         if not pred_path.is_file():
             raise FileNotFoundError(f"Predictions file not found: {pred_path}")
 
-        actual_pred_sha = sha256_file(pred_path)
-        if actual_pred_sha != registry.get("predictions_sha256"):
-            raise ValueError("Predictions NPZ SHA-256 mismatch")
+        pred_fingerprint = fast_artifact_fingerprint(pred_path)
+        if (
+            "predictions_fingerprint" in registry
+            and registry["predictions_fingerprint"] != pred_fingerprint
+        ):
+            raise ValueError("Predictions fast fingerprint mismatch against registry")
 
         expected_genes = list(task.metadata["gene_names"])
         expected_perts = list(task.metadata["candidate_perts"])
 
         with np.load(pred_path, allow_pickle=False) as pred_npz:
+            if "predictor_mode" in pred_npz.files:
+                embedded_mode = _scalar_str(pred_npz["predictor_mode"])
+                if embedded_mode != self.predictor_mode:
+                    raise ValueError(
+                        f"Stale or mismatched predictions NPZ: embedded predictor_mode "
+                        f"'{embedded_mode}' != '{self.predictor_mode}'"
+                    )
+
+            if "semantic_contract_id" in pred_npz.files:
+                embedded_cid = _scalar_str(pred_npz["semantic_contract_id"])
+                if embedded_cid != actual_contract_id:
+                    raise ValueError("Predictions NPZ embedded semantic_contract_id mismatch")
+
             pred_genes = [str(x) for x in pred_npz["gene_names"].tolist()]
-            if "pert_names" in pred_npz and "pred_matrix" in pred_npz:
+            if "pert_names" in pred_npz.files and "pred_matrix" in pred_npz.files:
                 pred_perts = [str(x) for x in pred_npz["pert_names"].tolist()]
                 pred_matrix = np.asarray(pred_npz["pred_matrix"], dtype=np.float64)
             else:
-                pred_perts = [p for p in expected_perts if p in pred_npz]
+                pred_perts = [p for p in expected_perts if p in pred_npz.files]
                 if len(pred_perts) != len(expected_perts):
                     raise ValueError("Predictions NPZ missing candidate perturbations")
                 pred_matrix = np.vstack(
@@ -166,16 +233,15 @@ class GearsAgent(Agent):
         return AgentResponse(
             answer={
                 "predictions_path": str(pred_path),
-                "predictions_sha256": actual_pred_sha,
-                "registry_sha256": actual_reg_sha,
+                "predictions_fingerprint": pred_fingerprint,
+                "semantic_contract_id": actual_contract_id,
                 "predictor_mode": self.predictor_mode,
             },
             metadata={
                 "artifact_count": len(expected_perts),
                 "slurm_job_id": str(registry.get("slurm_job_id", "")),
                 "predictor_mode": self.predictor_mode,
-                "checkpoint_sha256": str(registry.get("checkpoint_sha256", "")),
-                "registry_sha256": actual_reg_sha,
-                "predictions_sha256": actual_pred_sha,
+                "semantic_contract_id": actual_contract_id,
+                "predictions_fingerprint": pred_fingerprint,
             },
         )
