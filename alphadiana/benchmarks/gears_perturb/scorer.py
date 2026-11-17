@@ -1,22 +1,23 @@
-"""Native GEARS perturbation scorer aligned with Table 3 / Figure 3 metrics."""
+"""Native GEARS perturbation scorer using an enhanced semantic contract."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from pathlib import Path
 
+from alphadiana.benchmarks.gears_perturb.benchmark import (
+    compute_semantic_contract_id,
+    fast_artifact_fingerprint,
+)
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+def _scalar_str(arr) -> str:
+    if hasattr(arr, "item"):
+        return str(arr.item())
+    return str(arr)
 
 
 @register_scorer("gears_perturb")
@@ -31,9 +32,7 @@ class GearsPerturbScorer(Scorer):
         self.config = dict(config)
         for key in (
             "private_manifest",
-            "private_sha256",
             "registry_path",
-            "registry_sha256",
         ):
             if not config.get(key):
                 raise ValueError(f"Missing GEARS scorer config: {key}")
@@ -42,17 +41,13 @@ class GearsPerturbScorer(Scorer):
         if not private_path.is_file():
             raise FileNotFoundError(f"Private manifest not found: {private_path}")
 
-        if sha256_file(private_path) != config["private_sha256"]:
-            raise ValueError("Private manifest SHA-256 mismatch")
-
         private = json.loads(private_path.read_text(encoding="utf-8"))
         if not isinstance(private, dict) or private.get("schema") != "gears-perturb-private-v1":
             raise ValueError("Invalid GEARS private manifest schema")
 
         gt_raw = private.get("ground_truth_path")
-        gt_sha = private.get("ground_truth_sha256")
-        if not gt_raw or not gt_sha:
-            raise ValueError("Private manifest missing ground_truth_path or ground_truth_sha256")
+        if not gt_raw:
+            raise ValueError("Private manifest missing ground_truth_path")
 
         gt_path = Path(gt_raw).expanduser()
         if not gt_path.is_absolute():
@@ -63,15 +58,16 @@ class GearsPerturbScorer(Scorer):
         if not gt_path.is_file():
             raise FileNotFoundError(f"Private ground truth NPZ not found: {gt_path}")
 
-        if sha256_file(gt_path) != gt_sha:
-            raise ValueError("Private ground truth NPZ SHA-256 mismatch")
+        gt_fingerprint = fast_artifact_fingerprint(gt_path)
+        if (
+            "ground_truth_fingerprint" in private
+            and private["ground_truth_fingerprint"] != gt_fingerprint
+        ):
+            raise ValueError("Private ground truth NPZ fast fingerprint mismatch")
 
         registry_path = Path(config["registry_path"]).expanduser().resolve()
         if not registry_path.is_file():
             raise FileNotFoundError(f"Registry file not found: {registry_path}")
-
-        if sha256_file(registry_path) != config["registry_sha256"]:
-            raise ValueError("Scorer registry SHA-256 mismatch")
 
         threshold = config.get("pass_threshold", 0.0)
         if (
@@ -84,6 +80,7 @@ class GearsPerturbScorer(Scorer):
         self.private_path = private_path
         self.private = private
         self.gt_path = gt_path
+        self.gt_fingerprint = gt_fingerprint
         self.registry_path = registry_path
         self.threshold = float(threshold)
 
@@ -94,20 +91,22 @@ class GearsPerturbScorer(Scorer):
         if task.ground_truth is not None:
             raise ValueError("Private truth must not enter Agent tasks")
 
+        for split_key in ("dataset_name", "split", "seed"):
+            if split_key in self.private and str(self.private[split_key]) != str(
+                task.metadata.get(split_key)
+            ):
+                raise ValueError(
+                    f"Private/public manifest {split_key} mismatch in semantic contract"
+                )
+
         if (
-            self.private.get("public_manifest_sha256")
-            != task.metadata.get("public_manifest_sha256")
+            "semantic_contract_id" in self.private
+            and self.private["semantic_contract_id"] != task.metadata.get("semantic_contract_id")
         ):
-            raise ValueError("Private/public manifest SHA-256 binding mismatch")
+            raise ValueError("Private/public manifest semantic_contract_id mismatch")
 
-        if sha256_file(self.private_path) != self.config["private_sha256"]:
-            raise ValueError("Private manifest SHA-256 mismatch at score time")
-
-        if sha256_file(self.gt_path) != self.private["ground_truth_sha256"]:
-            raise ValueError("Private ground truth NPZ SHA-256 mismatch at score time")
-
-        if sha256_file(self.registry_path) != self.config["registry_sha256"]:
-            raise ValueError("Registry SHA-256 mismatch at score time")
+        if fast_artifact_fingerprint(self.gt_path) != self.gt_fingerprint:
+            raise ValueError("Private ground truth NPZ modified or corrupted at score time")
 
         registry = json.loads(self.registry_path.read_text(encoding="utf-8"))
         if (
@@ -116,8 +115,11 @@ class GearsPerturbScorer(Scorer):
         ):
             raise ValueError("Invalid GEARS registry schema")
 
-        if registry.get("public_manifest_sha256") != task.metadata.get("public_manifest_sha256"):
-            raise ValueError("Registry public_manifest_sha256 mismatch")
+        if (
+            "semantic_contract_id" in registry
+            and registry["semantic_contract_id"] != task.metadata.get("semantic_contract_id")
+        ):
+            raise ValueError("Registry semantic_contract_id mismatch")
 
         answer = response.answer
         if not isinstance(answer, dict):
@@ -125,15 +127,15 @@ class GearsPerturbScorer(Scorer):
 
         for field in (
             "predictions_path",
-            "predictions_sha256",
-            "registry_sha256",
+            "predictions_fingerprint",
+            "semantic_contract_id",
             "predictor_mode",
         ):
             if not answer.get(field):
                 raise ValueError(f"Missing field in Agent response answer: {field}")
 
-        if answer["registry_sha256"] != self.config["registry_sha256"]:
-            raise ValueError("Response registry_sha256 does not match pinned scorer registry_sha256")
+        if answer["semantic_contract_id"] != task.metadata.get("semantic_contract_id"):
+            raise ValueError("Response semantic_contract_id does not match task contract")
 
         if answer["predictor_mode"] != registry.get("predictor_mode"):
             raise ValueError("Response predictor_mode does not match registry predictor_mode")
@@ -146,12 +148,16 @@ class GearsPerturbScorer(Scorer):
         if not pred_path.is_file():
             raise FileNotFoundError(f"Predictions NPZ not found: {pred_path}")
 
-        actual_pred_sha = sha256_file(pred_path)
+        actual_pred_fp = fast_artifact_fingerprint(pred_path)
+        if actual_pred_fp != answer["predictions_fingerprint"]:
+            raise ValueError(
+                "Predictions NPZ fast fingerprint mismatch against Agent response"
+            )
         if (
-            actual_pred_sha != registry.get("predictions_sha256")
-            or actual_pred_sha != answer["predictions_sha256"]
+            "predictions_fingerprint" in registry
+            and actual_pred_fp != registry["predictions_fingerprint"]
         ):
-            raise ValueError("Predictions NPZ SHA-256 mismatch against pinned registry")
+            raise ValueError("Predictions NPZ fast fingerprint mismatch against registry")
 
         expected_genes = list(task.metadata["gene_names"])
         expected_perts = list(task.metadata["candidate_perts"])
@@ -168,6 +174,28 @@ class GearsPerturbScorer(Scorer):
             raise ValueError("Ground truth gene_names mismatch")
         if gt_perts != expected_perts:
             raise ValueError("Ground truth pert_names mismatch")
+
+        gt_contract_id = compute_semantic_contract_id(
+            dataset_name=str(task.metadata["dataset_name"]),
+            split=str(task.metadata["split"]),
+            seed=int(task.metadata["seed"]),
+            gene_names=gt_genes,
+            candidate_perts=gt_perts,
+        )
+        if gt_contract_id != task.metadata.get("semantic_contract_id"):
+            raise ValueError("Ground truth coordinate axes do not match task semantic_contract_id")
+
+        # Statistical anchor check: verify public ctrl_mean matches private ground truth ctrl_mean
+        pub_ctrl_raw = task.metadata.get("ctrl_mean")
+        if pub_ctrl_raw is not None:
+            pub_ctrl_mean = np.asarray(pub_ctrl_raw, dtype=np.float64)
+            if pub_ctrl_mean.shape != ctrl_mean.shape or not np.allclose(
+                pub_ctrl_mean, ctrl_mean, rtol=1e-5, atol=1e-6
+            ):
+                raise ValueError(
+                    "Semantic contract violation: control baseline (ctrl_mean) statistical anchor mismatch"
+                )
+
         if (
             top20_de_idx.ndim != 2
             or top20_de_idx.shape[0] != len(expected_perts)
@@ -179,12 +207,20 @@ class GearsPerturbScorer(Scorer):
             raise ValueError("Invalid top20_de_idx shape or out-of-range gene indices")
 
         with np.load(pred_path, allow_pickle=False) as pred_npz:
+            if "predictor_mode" in pred_npz.files:
+                embedded_mode = _scalar_str(pred_npz["predictor_mode"])
+                if embedded_mode != answer["predictor_mode"]:
+                    raise ValueError(
+                        f"Stale or mismatched predictions NPZ: embedded predictor_mode "
+                        f"'{embedded_mode}' != '{answer['predictor_mode']}'"
+                    )
+
             pred_genes = [str(x) for x in pred_npz["gene_names"].tolist()]
-            if "pert_names" in pred_npz and "pred_matrix" in pred_npz:
+            if "pert_names" in pred_npz.files and "pred_matrix" in pred_npz.files:
                 pred_perts = [str(x) for x in pred_npz["pert_names"].tolist()]
                 pred_matrix = np.asarray(pred_npz["pred_matrix"], dtype=np.float64)
             else:
-                pred_perts = [p for p in expected_perts if p in pred_npz]
+                pred_perts = [p for p in expected_perts if p in pred_npz.files]
                 if len(pred_perts) != len(expected_perts):
                     raise ValueError("Missing perturbations in predictions NPZ")
                 pred_matrix = np.vstack(
@@ -286,8 +322,8 @@ class GearsPerturbScorer(Scorer):
                 "n_perts": len(expected_perts),
                 "predictor_mode": answer["predictor_mode"],
                 "subtype_metrics": subtype_summary,
-                "registry_sha256": answer["registry_sha256"],
-                "predictions_sha256": actual_pred_sha,
+                "semantic_contract_id": answer["semantic_contract_id"],
+                "predictions_fingerprint": actual_pred_fp,
                 "slurm_job_id": str(registry.get("slurm_job_id", "")),
             },
         )

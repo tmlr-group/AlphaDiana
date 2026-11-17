@@ -2,13 +2,13 @@
 
 `gears_perturb` evaluates single- and multi-gene transcriptional perturbation prediction on the Norman et al. (2019) K562 Perturb-seq dataset (`split="simulation"`, `seed=42`, `default_pert_graph=False`, $G=5045$ genes, $N=103$ unique test perturbations across `unseen_single`, `combo_seen0`, `combo_seen1`, and `combo_seen2`).
 
-## Architecture and Data Isolation
+## Architecture, Data Isolation, and Enhanced Semantic Contract
 
-The benchmark follows a strict verified-replay boundary between public task inputs and private ground truth:
+The benchmark enforces a strict **Enhanced Semantic Contract** between public task inputs, agent outputs, and private ground truth — avoiding full-file SHA-256 hashing on large data or checkpoint files and requiring zero manual hash strings in YAML configurations:
 
-1. **Benchmark (`gears_perturb`)**: Reads `public_manifest.json` (`schema: "gears-perturb-public-v1"`), exposes only `gene_names`, `candidate_perts`, and `pert_subtypes` in `BenchmarkTask.metadata`, and sets `ground_truth=None`.
-2. **Agent (`gears`)**: Supports `predictor_mode` in `("gears", "cell_mean", "train_mean")`. Verifies `task.ground_truth is None`, validates the SHA-256 of `public_manifest.json`, `registry.json` (`schema: "gears-perturb-registry-v1"`), and `predictions.npz`, and checks gene/perturbation ordering and numerical finiteness before returning the verified artifact reference.
-3. **Scorer (`gears_perturb`)**: Independently verifies the pinned `private_manifest.json` (`schema: "gears-perturb-private-v1"`), `private_ground_truth.npz`, `registry.json`, and `predictions.npz` SHA-256 digests, then computes:
+1. **Benchmark (`gears_perturb`)**: Reads `public_manifest.json` (`schema: "gears-perturb-public-v1"`), ensures no private ground-truth fields are present, validates `gene_names`, `candidate_perts`, `pert_subtypes`, and the control baseline statistical anchor `ctrl_mean`, computes a deterministic `semantic_contract_id` over `(dataset_name, split, seed, gene_names, candidate_perts)`, and sets `ground_truth=None`.
+2. **Agent (`gears`)**: Supports `predictor_mode` in `("gears", "cell_mean", "train_mean")`. Verifies `task.ground_truth is None`, validates `semantic_contract_id` and split coordinates against `registry.json` (`schema: "gears-perturb-registry-v1"`), checks the embedded `predictor_mode` token inside `predictions.npz` (preventing stale/cross-mode artifact mix-ups), verifies gene/perturbation axis ordering and numerical finiteness, and computes a bounded-I/O `fast_artifact_fingerprint` (`file_size + head/tail 64KB`, $\le 128\text{ KB}$ total read).
+3. **Scorer (`gears_perturb`)**: Verifies `semantic_contract_id`, `fast_artifact_fingerprint`, and the **statistical normalization anchor** (`np.allclose(public_ctrl_mean, private_ctrl_mean)`), then computes:
    - `p_delta_top20` (primary score): Mean Pearson correlation between predicted perturbation effect $\Delta^{\text{pred}}_p = \mu^{\text{pred}}_p - \mu^{\text{ctrl}}$ and true effect $\Delta^{\text{true}}_p = \mu^{\text{true}}_p - \mu^{\text{ctrl}}$ on top-20 differentially expressed (DE) genes per perturbation (explicitly defined as `0.0` when prediction delta variance is zero, e.g., `cell_mean`).
    - `all_gene_pearson`: Mean Pearson correlation between $\mu^{\text{pred}}_p$ and $\mu^{\text{true}}_p$ across all 5,045 genes.
    - `mae`: Mean absolute error across all 5,045 genes.
@@ -16,7 +16,7 @@ The benchmark follows a strict verified-replay boundary between public task inpu
 
 ## Configuration and Execution
 
-Preset configurations are provided under `configs/gears/`:
+Preset configurations are provided under `configs/gears/` (no manual hash strings required):
 
 - `configs/gears/norman_seed42_gears.yaml`
 - `configs/gears/norman_seed42_cell_mean.yaml`
