@@ -9,6 +9,7 @@ from pathlib import Path
 
 import yaml
 
+from alphadiana.bio.celloracle_artifact import fit_celloracle_readout
 from alphadiana.bio.score_artifact import (
     BioMethod,
     BioPublicTask,
@@ -130,13 +131,67 @@ def create_fixture(root: Path) -> dict:
     captured_gears_ref = write_json(
         root / "captured-gears.json", captured_gears.model_dump(mode="json")
     )
+    co_root = root / "celloracle"
+    co_features = [*candidates[:-1], "TRAIN_A", "TRAIN_B", "READOUT_A", "READOUT_B"]
+    regulators = [*candidates[:-1], "TRAIN_A", "TRAIN_B"]
+    regulators_by_target = {"READOUT_A": regulators, "READOUT_B": regulators}
+    cells = [
+        [1.0 + 0.1 * ((i + row) % 5) for i in range(len(co_features))]
+        for row in range(6)
+    ]
+    base_grn_ref = write_json(
+        co_root / "base_grn.json",
+        {
+            "schema_version": 1,
+            "source_revision": "constructed-celloracle-grn-v1",
+            "regulators_by_target": regulators_by_target,
+        },
+    )
+    control_ref = write_json(
+        co_root / "control.json",
+        {
+            "schema_version": 1,
+            "cell_context": "k562",
+            "control_label": "non-targeting",
+            "feature_ids": co_features,
+            "cells": cells,
+        },
+    )
+    readout = fit_celloracle_readout(
+        public,
+        feature_ids=co_features,
+        control_cells=cells,
+        regulators_by_target=regulators_by_target,
+    )
+    readout_ref = write_json(co_root / "readout.json", readout.model_dump(mode="json"))
+    celloracle_ref = write_json(
+        co_root / "spec.json",
+        {
+            "schema_version": 1,
+            "unit_id": public.unit_id,
+            "task_package_digest": public.task_package_digest,
+            "split_digest": public.split_digest,
+            "cell_context": "k562",
+            "source_revision": "constructed-celloracle-v1",
+            "feature_ids": co_features,
+            "control_label": "non-targeting",
+            "base_grn": {"path": "base_grn.json", "sha256": base_grn_ref["sha256"]},
+            "control": {"path": "control.json", "sha256": control_ref["sha256"]},
+            "readout": {"path": "readout.json", "sha256": readout_ref["sha256"]},
+        },
+    )
+    artifact_by_mode = {
+        "artifact": captured_ref,
+        "gears": captured_gears_ref,
+        "celloracle": celloracle_ref,
+    }
     recipes = {}
-    for mode in ("train_mean", "gears", "artifact"):
-        artifact_map = {}
-        if mode == "artifact":
-            artifact_map = {"artifacts": {public.unit_id: captured_ref}}
-        elif mode == "gears":
-            artifact_map = {"artifacts": {public.unit_id: captured_gears_ref}}
+    for mode in ("train_mean", "gears", "artifact", "celloracle"):
+        artifact_map = (
+            {"artifacts": {public.unit_id: artifact_by_mode[mode]}}
+            if mode in artifact_by_mode
+            else {}
+        )
         config = {
             "run_id": "bio-" + mode,
             "output_dir": str(root / "results"),
@@ -167,6 +222,7 @@ def create_fixture(root: Path) -> dict:
         "manifest": manifest_ref,
         "captured": captured_ref,
         "captured_gears": captured_gears_ref,
+        "celloracle": celloracle_ref,
         "recipes": recipes,
     }
 
@@ -175,15 +231,16 @@ def run_fixture(root: Path):
     import alphadiana as ad
 
     fixture = create_fixture(root)
+    artifact_by_mode = {
+        "artifact": fixture["captured"],
+        "gears": fixture["captured_gears"],
+        "celloracle": fixture["celloracle"],
+    }
     results = {}
-    for mode in ("train_mean", "gears", "artifact"):
+    for mode in ("train_mean", "gears", "artifact", "celloracle"):
         options = {"mode": mode}
-        if mode == "artifact":
-            options["artifacts"] = {fixture["public"].unit_id: fixture["captured"]}
-        elif mode == "gears":
-            options["artifacts"] = {
-                fixture["public"].unit_id: fixture["captured_gears"]
-            }
+        if mode in artifact_by_mode:
+            options["artifacts"] = {fixture["public"].unit_id: artifact_by_mode[mode]}
         artifacts = ad.runner(
             output_dir=str(fixture["root"] / "results"),
             run_id="bio-" + mode,

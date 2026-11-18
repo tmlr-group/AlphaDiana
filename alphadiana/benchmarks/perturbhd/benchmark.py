@@ -85,7 +85,16 @@ class PerturbHDBenchmark(Benchmark):
                         errors.append(
                             "Pi Bio tasks must explicitly grant a nonempty subset of the operator's MCP tools"
                         )
-            if any(c.entry.evaluator.kind == "protected" for c in contexts) and (
+            protected = any(c.entry.evaluator.kind == "protected" for c in contexts)
+            if (
+                protected
+                and config.agent_name == "direct_bio"
+                and config.agent_config.get("mode") == "celloracle"
+            ):
+                errors.append(
+                    "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
+                )
+            if protected and (
                 config.num_samples != 1 or config.task_retries != 0 or config.redo_all
             ):
                 errors.append(
@@ -96,8 +105,8 @@ class PerturbHDBenchmark(Benchmark):
         return errors
 
     def load_tasks(self, config):
-        from alphadiana.bio.score_artifact import BoundFile
         from alphadiana.bio.manifest import load_contexts
+        from alphadiana.bio.score_artifact import BoundFile
 
         if set(config) != {"manifest"}:
             raise ValueError("PerturbHD benchmark requires one hash-bound manifest")
