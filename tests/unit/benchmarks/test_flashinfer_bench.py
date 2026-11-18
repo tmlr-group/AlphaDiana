@@ -396,6 +396,30 @@ def test_source_preserved_instead_of_direct_scalar_normalization():
     assert solution["spec"]["destination_passing_style"] is False
 
 
+@pytest.mark.parametrize("fenced", [False, True], ids=["raw", "fenced"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "# Example marker: ```python\n" + SOURCE,
+        '"""Example:\n```python\nrun(x)\n```\n"""\n' + SOURCE,
+        'def run(x):\n    marker = "```"\n    return x + 42\n',
+    ],
+    ids=["comment", "docstring", "string"],
+)
+def test_backticks_inside_python_are_not_markdown_fences(
+    dataset, scorer, source, fenced
+):
+    raw = f"```python\n{source}```" if fenced else source
+    response = AgentResponse(answer=raw, raw_output=raw)
+    score = scorer.score(tasks_for(dataset)[0], response)
+    assert score.correct is True and FakeRuntime.calls == 1
+    assert score.metadata["flashinfer"]["category"] == "scored"
+    solution = json.loads(response.workspace_file_contents["flashinfer/solution.json"])
+    assert solution["sources"][0]["content"] == source.rstrip()
+    assert response.workspace_file_contents["flashinfer/main.py"] == source.rstrip()
+    assert response.raw_output == raw
+
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -403,6 +427,9 @@ def test_source_preserved_instead_of_direct_scalar_normalization():
         "def bad(",
         "Here is the answer:\n```python\ndef run(x): return x\n```",
         "```python\ndef run(x): return x\n```\n```python\nx=2\n```",
+        "```python\ndef run(x): return x",
+        "```python\ndef run(x): return x\n```\nExplanation follows.",
+        'def run(:\n    marker = "```"\n',
     ],
 )
 def test_invalid_candidate_is_not_repaired(source):
