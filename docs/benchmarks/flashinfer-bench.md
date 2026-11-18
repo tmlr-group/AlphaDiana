@@ -21,6 +21,22 @@ Bundled `BenchmarkConfig.default(use_isolated_runner=True)` supplies official
 tolerances, op-specific rules, warmups and timings without local overrides.
 The input dataset is not modified. The benchmark is closed in `finally`.
 
+Diana scopes an allocator-lifecycle adapter to its isolated benchmark instance.
+After reference profiling and before the candidate subprocess starts, it returns
+unused CUDA allocator cache to the device; live inputs and reference outputs
+remain available for IPC. It also releases unused cache when a workload is
+released, when a reference fails, and when the worker closes. Cleanup is outside
+kernel timing and does not change official workloads, trials, tolerances,
+evaluation statuses, or scoring. Runtime evidence records the `allocator_policy`.
+
+This addresses a reproduced issue in the pinned upstream runner: sequential
+DSA workloads with different shapes retained about 38 GiB in the reference
+parent's allocator while only about 1.5 GiB of tensors remained live. An isolated
+candidate process cannot reclaim that parent cache. The same sequence reproduces
+without Apollo/Pi; the adapter therefore applies to Direct and agent-driven
+evaluations alike. It does not resolve a candidate's own compile errors or memory
+requirements, or unrelated model-serving latency.
+
 ## Preparation (CPU, no model calls)
 
 Use an approved Diana/Core environment as described in the repository installation
