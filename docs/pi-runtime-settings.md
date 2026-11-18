@@ -21,17 +21,18 @@ matching source: an old image cannot implement the new host configuration.
 ```
 
 This fragment supplements the usual model, endpoint, runtime, image and task
-configuration; it is not a complete benchmark recipe. It requires Pi 0.85.1 and
+configuration; it is not a complete benchmark recipe. It requires Pi 1.5.0 and
 an OpenAI chat endpoint exposing vLLM-compatible `/tokenize` with `count` and
 `max_model_len`. Provider model and server context must match the declared model.
 
 Before each generation the pinned chat renderer counts the complete messages and
 tools, then sets output capacity to `context_window - count`. Inputs are never
 silently truncated. Both generation and native compaction send temperature,
-top-p, request seed and chat-template thinking effort. Compaction keeps Pi's own
-smaller summary cap when it fits; reserving 32,144 tokens is **not** a numeric
-thinking-token budget. The runtime records effective request budgets in
-`response_json.runtime_budgets`.
+top-p, request seed and chat-template thinking effort. Pi sizes summaries from
+the model's output limit, and compaction output is likewise capped at the
+remaining context. Reserving 32,144 tokens only sets when compaction starts; it
+is **not** a numeric thinking-token budget. The runtime records effective
+request budgets in `response_json.runtime_budgets`.
 
 Pi's native compactor owns context summaries. Its model calls use the same policy
 and provider retries are disabled; agent-level transient retries are bounded by
