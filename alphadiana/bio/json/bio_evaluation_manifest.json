@@ -146,6 +146,7 @@
           "enum": [
             "baseline",
             "state",
+            "gears",
             "agent"
           ],
           "title": "Kind",

@@ -106,8 +106,37 @@ def create_fixture(root: Path) -> dict:
     captured_ref = write_json(
         root / "captured-state.json", captured.model_dump(mode="json")
     )
+    gears_method = BioMethod(
+        kind="gears",
+        name="constructed_saved_GEARS",
+        source_revision="constructed-gears-v1",
+        checkpoint_sha256=sha,
+        feature_axis_digest=sha,
+        control_digest=sha,
+        control_label="non-targeting",
+    )
+    captured_gears = CandidateScores(
+        task_digest=public.digest,
+        candidate_ids=candidates,
+        target_ids=targets,
+        method=gears_method,
+        scores=tuple(
+            CandidateScore(
+                pert=c, pheno=t, hit_score=0.9 if c in positives[t] else -0.9
+            )
+            for c, t in public.evaluation_index
+        ),
+    )
+    captured_gears_ref = write_json(
+        root / "captured-gears.json", captured_gears.model_dump(mode="json")
+    )
     recipes = {}
-    for mode in ("train_mean", "artifact"):
+    for mode in ("train_mean", "gears", "artifact"):
+        artifact_map = {}
+        if mode == "artifact":
+            artifact_map = {"artifacts": {public.unit_id: captured_ref}}
+        elif mode == "gears":
+            artifact_map = {"artifacts": {public.unit_id: captured_gears_ref}}
         config = {
             "run_id": "bio-" + mode,
             "output_dir": str(root / "results"),
@@ -120,11 +149,7 @@ def create_fixture(root: Path) -> dict:
                 "version": "v1",
                 "config": {
                     "mode": mode,
-                    **(
-                        {"artifacts": {public.unit_id: captured_ref}}
-                        if mode == "artifact"
-                        else {}
-                    ),
+                    **artifact_map,
                 },
             },
             "benchmark": {"name": "perturbhd", "config": {"manifest": manifest_ref}},
@@ -141,6 +166,7 @@ def create_fixture(root: Path) -> dict:
         "public": public,
         "manifest": manifest_ref,
         "captured": captured_ref,
+        "captured_gears": captured_gears_ref,
         "recipes": recipes,
     }
 
@@ -150,10 +176,14 @@ def run_fixture(root: Path):
 
     fixture = create_fixture(root)
     results = {}
-    for mode in ("train_mean", "artifact"):
+    for mode in ("train_mean", "gears", "artifact"):
         options = {"mode": mode}
         if mode == "artifact":
             options["artifacts"] = {fixture["public"].unit_id: fixture["captured"]}
+        elif mode == "gears":
+            options["artifacts"] = {
+                fixture["public"].unit_id: fixture["captured_gears"]
+            }
         artifacts = ad.runner(
             output_dir=str(fixture["root"] / "results"),
             run_id="bio-" + mode,

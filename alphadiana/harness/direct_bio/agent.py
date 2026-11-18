@@ -49,17 +49,22 @@ class DirectBioAgent(Agent):
         from alphadiana.bio.score_artifact import BoundFile
 
         self.mode = config.get("mode", "train_mean")
-        if self.mode not in {"train_mean", "artifact", "apollo_run"} or set(config) - {
+        if self.mode not in {
+            "train_mean",
+            "gears",
+            "artifact",
+            "apollo_run",
+        } or set(config) - {
             "mode",
             "artifacts",
         }:
             raise ValueError(
-                "direct_bio requires mode train_mean, artifact or apollo_run"
+                "direct_bio requires mode train_mean, gears, artifact or apollo_run"
             )
         raw = config.get("artifacts", {})
         if (
             not isinstance(raw, dict)
-            or (self.mode in {"artifact", "apollo_run"} and not raw)
+            or (self.mode in {"gears", "artifact", "apollo_run"} and not raw)
             or (self.mode == "train_mean" and raw)
         ):
             raise ValueError(
@@ -86,6 +91,13 @@ class DirectBioAgent(Agent):
         )
         if self.mode == "train_mean":
             scores = train_mean_scores(public)
+        elif self.mode == "gears":
+            from alphadiana.bio.gears_artifact import load_gears_candidate_scores
+
+            ref = self.artifacts.get(task.task_id)
+            if ref is None:
+                raise ValueError("no saved GEARS artifact for this Bio task")
+            scores = load_gears_candidate_scores(public, ref, Path.cwd())
         elif self.mode == "apollo_run":
             from alphadiana.bio.apollo_artifact import import_apollo_run
 
@@ -109,8 +121,12 @@ class DirectBioAgent(Agent):
             metadata={
                 "method": scores.method.model_dump(mode="json"),
                 "task_digest": public.digest,
-                "execution_mode": "offline_saved_artifact"
-                if self.mode != "train_mean"
-                else "offline_train_mean",
+                "execution_mode": "offline_gears"
+                if self.mode == "gears"
+                else (
+                    "offline_saved_artifact"
+                    if self.mode != "train_mean"
+                    else "offline_train_mean"
+                ),
             },
         )

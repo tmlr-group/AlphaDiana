@@ -48,6 +48,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
 | `liberopro` | `native_episode` | Published 16-cell catalog; Direct VLA task streams. |
 | `robocasa` | `native_episode` | RoboCasa365 target50 catalog; Direct VLA task streams. |
+| `gears_perturb` | `gears_perturb` | Norman (2019) K562 Perturb-seq verified replay (`gears`, `cell_mean`, `train_mean`). |
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
 
@@ -150,6 +151,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
 - [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
+- [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
 
 ## Where results land
 
