@@ -842,7 +842,7 @@ def test_pi_identity_ignores_credentials_but_binds_model_and_tool_budget(
     )
 
 
-def test_pi_legacy_identity_matches_the_published_fixture():
+def test_pi_identity_retains_actual_redacted_settings_instead_of_a_fingerprint():
     config = {
         "model": "model-a",
         "api_key": "credential-before-rotation",
@@ -854,8 +854,53 @@ def test_pi_legacy_identity_matches_the_published_fixture():
     }
     agent = PiAgent()
     agent.config = config
-    # Captured from the unchanged, published Pi identity implementation.
-    assert agent.execution_identity() == (
-        "sha256:254cce9868ecd33e7c8c071e9d4c203b87e749b91fc39151874e4a500893614d"
-    )
-    assert agent.campaign_execution_identity() != agent.execution_identity()
+    identity = agent.execution_identity()
+    assert identity["schema"] == "alphadiana.pi-settings.v2"
+    assert identity["settings"]["model"] == "model-a"
+    assert identity["settings"]["tool_session"]["max_calls"] == 1
+    assert "credential-before-rotation" not in json.dumps(identity)
+    assert "provider-before-rotation" not in json.dumps(identity)
+    assert agent.campaign_execution_identity() == agent.execution_identity()
+
+
+def test_structured_pi_identity_does_not_persist_credential_arguments_or_urls():
+    config = {
+        "model": "model-a",
+        "api_base": "https://user:private-password@host/v1?api_key=private-query&route=public",
+        "tool_session": {
+            "server": {
+                "env": {
+                    "GITHUB_TOKEN": "private-token",
+                    "DATABASE_URL": "postgresql://user:private-db@db/name",
+                },
+                "args": [
+                    "--api-key",
+                    "private-argument",
+                    "--model",
+                    "model-a",
+                    "--endpoint=https://user:private-endpoint@host/v1",
+                    "endpoint https://user:private-spaced@host/v1 and https://user:private-second@host/v1",
+                    "-password",
+                    "private-single-dash",
+                ],
+            }
+        },
+    }
+    identity = PiAgent.configuration_identity(config)
+    assert "model-a" in json.dumps(identity) and "route=public" in json.dumps(identity)
+    for secret in [
+        "private-endpoint",
+        "private-spaced",
+        "private-second",
+        "private-single-dash",
+        "private-password",
+        "private-query",
+        "private-token",
+        "private-db",
+        "private-argument",
+    ]:
+        assert secret not in json.dumps(identity)
+        assert secret not in json.dumps(
+            PiAgent.configuration_identity(config, environment_credentials=True)
+        )
+    assert config["tool_session"]["server"]["env"]["GITHUB_TOKEN"] == "private-token"
