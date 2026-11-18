@@ -92,7 +92,9 @@ if (process.env.ALPHAHEBE_TEST_PI_SDK) {
     assert.equal(requests[0].top_p, 1);
     assert.equal(requests[0].chat_template_kwargs.reasoning_effort, "xhigh");
     const cap = requests[0].max_tokens ?? requests[0].max_completion_tokens;
-    assert.ok(cap > 0 && cap <= Math.floor(0.8 * 32144));
+    // Pi sizes the summary from the model's output limit; the policy caps it at
+    // the remaining context, as for generation.
+    assert.ok(cap > 0 && cap <= 262144 - 123);
     console.log("native compaction assertions passed");
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 }

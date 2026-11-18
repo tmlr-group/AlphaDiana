@@ -219,7 +219,7 @@ def test_installed_pi_compacts_with_native_summary_budget(tmp_path, monkeypatch)
         )
     summaries = [r for r in requests if not r.get("tools")]
     assert summaries, "Pi did not compact above the configured threshold"
-    # Pi budgets 80% for the summary and 50% for a split-turn prefix.
+    # Pi sizes summaries from the model's output limit, not from reserveTokens.
     budgets = {r.get("max_tokens", r.get("max_completion_tokens")) for r in summaries}
-    assert budgets <= {int(16384 * 0.8), int(16384 * 0.5)}, budgets
+    assert budgets and all(0 < budget <= 32000 for budget in budgets), budgets
     assert result["answer"] == "0" and result["finish_reason"] == "stop"
