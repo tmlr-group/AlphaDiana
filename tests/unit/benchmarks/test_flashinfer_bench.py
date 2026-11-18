@@ -796,6 +796,29 @@ def test_example_recipe_freezes_resolved_settings_without_credentials(monkeypatc
     assert FlashInferBenchmark.validate_experiment_config(frozen) == []
 
 
+def test_example_recipe_preserves_explicit_runner_settings():
+    from examples.flashinfer_direct import recipe
+
+    options = {
+        "redo_all": True,
+        "sandbox_retries": 4,
+        "task_retry_on_recoverable_only": True,
+        "strict_isolation": True,
+        "metrics": [{"name": "latency", "config": {"unit": "seconds"}}],
+    }
+    config = ExperimentConfig(
+        agent_name="direct_llm",
+        agent_version="1.0",
+        benchmark_name="flashinfer_bench",
+        scorer_name="flashinfer_bench",
+        task_retries=0,
+        **options,
+    )
+    execution, components = recipe(config, "weights-sha")
+    frozen = execution.configuration(**components)
+    assert {name: getattr(frozen, name) for name in options} == options
+
+
 @pytest.mark.parametrize(
     "fault", ["status", "solution", "workload", "speedup", "score"]
 )
@@ -940,6 +963,21 @@ def test_full_reuse_rejects_changed_protocol(dataset, reusable_smoke, change):
     with pytest.raises(ValueError):
         prepare_full_run(execution.configuration(**components), original.path)
     assert len(requests) == 10
+    assert not (original.path.parent / "full.jsonl").exists()
+
+
+def test_example_redo_all_cannot_silently_reuse_smoke(reusable_smoke):
+    from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
+
+    config, original, requests = reusable_smoke
+    before = original.path.read_bytes()
+    config.redo_all = True
+    execution, components = recipe(config, "weights-sha")
+    with pytest.raises(ValueError, match="without redo_all"):
+        prepare_full_run(execution.configuration(**components), original.path)
+    assert len(requests) == 10
+    assert original.path.read_bytes() == before
     assert not (original.path.parent / "full.jsonl").exists()
 
 
