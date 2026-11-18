@@ -174,6 +174,57 @@
       ],
       "title": "CandidateScore",
       "type": "object"
+    },
+    "GwasPriorMethod": {
+      "additionalProperties": false,
+      "properties": {
+        "covered_candidates_by_target": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Covered Candidates By Target",
+          "type": "object"
+        },
+        "evidence_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Evidence Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "const": "gwas_prior",
+          "default": "gwas_prior",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "const": "gwas_prior",
+          "default": "gwas_prior",
+          "title": "Name",
+          "type": "string"
+        },
+        "source_revision": {
+          "minLength": 1,
+          "title": "Source Revision",
+          "type": "string"
+        },
+        "synthetic": {
+          "const": true,
+          "default": true,
+          "title": "Synthetic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_revision",
+        "evidence_sha256",
+        "covered_candidates_by_target"
+      ],
+      "title": "GwasPriorMethod",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -187,7 +238,25 @@
       "type": "array"
     },
     "method": {
-      "$ref": "#/$defs/BioMethod"
+      "discriminator": {
+        "mapping": {
+          "agent": "#/$defs/BioMethod",
+          "baseline": "#/$defs/BioMethod",
+          "gears": "#/$defs/BioMethod",
+          "gwas_prior": "#/$defs/GwasPriorMethod",
+          "state": "#/$defs/BioMethod"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BioMethod"
+        },
+        {
+          "$ref": "#/$defs/GwasPriorMethod"
+        }
+      ],
+      "title": "Method"
     },
     "protocol": {
       "const": "bio.candidate_scores.v1",

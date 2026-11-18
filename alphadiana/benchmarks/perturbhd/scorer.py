@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 
-
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
@@ -146,13 +145,20 @@ class PerturbHDScorer(Scorer):
         from alphadiana.bio.manifest import task_context
         from alphadiana.bio.score_artifact import CandidateScores, train_mean_scores
 
-        self.validate_task(task)
         context = task_context(task)
         public = context.entry.public
         try:
             artifact = CandidateScores.model_validate_json(response.answer)
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
+        if (
+            artifact.method.kind == "gwas_prior"
+            and context.entry.evaluator.kind != "constructed_fixture"
+        ):
+            raise ValueError(
+                "synthetic GWAS prior requires a constructed PerturbHD fixture"
+            )
+        self.validate_task(task)
         submission = artifact.submission(public)
         if artifact.method.kind == "agent" or "mcp_tool_session" in response.metadata:
             if artifact.method != context.entry.agent_method:

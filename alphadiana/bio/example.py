@@ -130,13 +130,38 @@ def create_fixture(root: Path) -> dict:
     captured_gears_ref = write_json(
         root / "captured-gears.json", captured_gears.model_dump(mode="json")
     )
+    # This prior is invented independently of the evaluator's hit labels.
+    gwas_prior_ref = write_json(
+        root / "gwas-prior.json",
+        {
+            "synthetic": True,
+            "task_digest": public.digest,
+            "source_revision": "constructed-gwas-l2g-v1",
+            "trait_by_target": {targets[0]: "SYNTHETIC_TRAIT_A"},
+            "evidence": [
+                {
+                    "locus_id": locus,
+                    "trait_id": "SYNTHETIC_TRAIT_A",
+                    "candidate_id": candidate,
+                    "score": score,
+                }
+                for locus, candidate, score in (
+                    ("SYNTHETIC_LOCUS_1", "GENE04", 0.8),
+                    ("SYNTHETIC_LOCUS_2", "GENE04", 0.3),
+                    ("SYNTHETIC_LOCUS_2", "GENE00", 0.0),
+                )
+            ],
+        },
+    )
     recipes = {}
-    for mode in ("train_mean", "gears", "artifact"):
+    for mode in ("train_mean", "gears", "artifact", "gwas_prior"):
         artifact_map = {}
         if mode == "artifact":
             artifact_map = {"artifacts": {public.unit_id: captured_ref}}
         elif mode == "gears":
             artifact_map = {"artifacts": {public.unit_id: captured_gears_ref}}
+        elif mode == "gwas_prior":
+            artifact_map = {"artifacts": {public.unit_id: gwas_prior_ref}}
         config = {
             "run_id": "bio-" + mode,
             "output_dir": str(root / "results"),
@@ -167,6 +192,7 @@ def create_fixture(root: Path) -> dict:
         "manifest": manifest_ref,
         "captured": captured_ref,
         "captured_gears": captured_gears_ref,
+        "gwas_prior": gwas_prior_ref,
         "recipes": recipes,
     }
 
@@ -176,7 +202,7 @@ def run_fixture(root: Path):
 
     fixture = create_fixture(root)
     results = {}
-    for mode in ("train_mean", "gears", "artifact"):
+    for mode in ("train_mean", "gears", "artifact", "gwas_prior"):
         options = {"mode": mode}
         if mode == "artifact":
             options["artifacts"] = {fixture["public"].unit_id: fixture["captured"]}
@@ -184,6 +210,8 @@ def run_fixture(root: Path):
             options["artifacts"] = {
                 fixture["public"].unit_id: fixture["captured_gears"]
             }
+        elif mode == "gwas_prior":
+            options["artifacts"] = {fixture["public"].unit_id: fixture["gwas_prior"]}
         artifacts = ad.runner(
             output_dir=str(fixture["root"] / "results"),
             run_id="bio-" + mode,

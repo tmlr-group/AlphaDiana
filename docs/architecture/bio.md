@@ -20,9 +20,9 @@ without a model, GPU, network request or real protected TEST labels:
 python -m alphadiana.bio.example --output /new/constructed-bio-run
 ```
 
-It runs public TRAIN-mean and constructed saved-STATE methods through the same
-Python API and scorer. The output contains two existing Diana JSONL run stores,
-their run manifests, and the inputs needed to reopen the comparison. Successful
+It runs TRAIN mean, saved STATE, GEARS and a synthetic GWAS prior on the same
+constructed PerturbHD task. The output contains their JSONL run stores, run
+manifests and inputs. Successful
 records retain `correct: null`, `score_status: valid_scored`, Recall@Budget at
 5% as `score`, and Recall@FDR at 20% in benchmark metrics. These are development
 fixtures, not K562 performance measurements or a scientific Ready decision.
@@ -33,6 +33,7 @@ For the real CLI path, prepare a new directory and run one generated recipe:
 python -m alphadiana.bio.example --prepare-only --output /new/bio-cli-inputs
 alpha-eval run /new/bio-cli-inputs/train_mean.yaml
 alpha-eval run /new/bio-cli-inputs/artifact.yaml
+alpha-eval run /new/bio-cli-inputs/gwas_prior.yaml
 alpha-eval report /new/bio-cli-inputs/results
 ```
 
@@ -101,7 +102,7 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has four explicit modes; these are concrete methods, not a new
+`direct_bio` has five explicit modes; these are concrete methods, not a new
 algorithm registry:
 
 - `train_mean`: the deterministic public TRAIN baseline.
@@ -109,7 +110,9 @@ algorithm registry:
 - `artifact`: consume a hash-bound `bio.candidate_scores.v1` JSON artifact.
 - `apollo_run`: import a hash-bound Apollo `predictions.lock.json` v2 unit.
 
-For either saved mode, `agent.config.artifacts` maps task/unit IDs to file
+- `gwas_prior`: rank candidates from a task-bound synthetic L2G evidence file.
+
+For modes that consume files, `agent.config.artifacts` maps task/unit IDs to file
 bindings (`path`, `sha256`). Paths are operator-owned; the model cannot choose
 which file to load. Relative paths resolve from the working directory.
 
@@ -119,6 +122,23 @@ episodes and projects every candidate/target score. It imports no Apollo runtime
 and invokes no mapper, model or scientific precheck. It consumes the lock format
 from Apollo PR #667; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
+
+## Run a synthetic GWAS prior on PerturbHD
+
+Use `direct_bio` with `mode: gwas_prior` and bind the generated
+`gwas-prior.json` under the task ID in `agent.config.artifacts`. The file
+declares `synthetic: true`, the public task digest, an explicit target-to-trait
+map, and L2G-style locus rows already expressed on the task's candidate axis.
+The example invents its evidence independently of the scorer's fixture labels.
+
+For each mapped target and candidate, the prior takes the highest score across
+supplied loci. Candidates with no evidence tie below every supplied score,
+including zero. An unmapped target has no GWAS ranking and all its candidates
+tie. The method records the evidence hash and number of covered candidates per
+target. The scorer rejects coverage that disagrees with the submitted scores.
+PerturbHD still evaluates the full frozen task. Only explicitly admitted
+constructed fixtures can be scored. This validates the integration, not a
+biological trait mapping or predictive performance.
 
 ## Use Pi with Apollo tools
 
