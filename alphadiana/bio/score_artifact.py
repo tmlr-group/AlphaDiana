@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
+GWAS_PRIOR_MISSING_SCORE = -1.0
 
 
 class Strict(BaseModel):
@@ -148,6 +149,15 @@ class BioMethod(Strict):
         return self
 
 
+class GwasPriorMethod(Strict):
+    kind: Literal["gwas_prior"] = "gwas_prior"
+    name: Literal["gwas_prior"] = "gwas_prior"
+    source_revision: Name
+    evidence_sha256: Digest
+    synthetic: Literal[True] = True
+    covered_candidates_by_target: dict[Name, Annotated[int, Field(ge=0)]]
+
+
 class CandidateScore(Strict):
     pert: Name
     pheno: Name
@@ -160,7 +170,7 @@ class CandidateScores(Strict):
     task_digest: Digest
     candidate_ids: tuple[Name, ...]
     target_ids: tuple[Name, ...]
-    method: BioMethod
+    method: BioMethod | GwasPriorMethod = Field(discriminator="kind")
     scores: tuple[CandidateScore, ...]
 
     def submission(self, task: BioPublicTask):
@@ -178,6 +188,18 @@ class CandidateScores(Strict):
             raise ValueError(
                 "score artifact must exactly cover the ordered frozen index"
             )
+        if self.method.kind == "gwas_prior":
+            coverage = dict.fromkeys(task.target_ids, 0)
+            for row in self.scores:
+                if row.hit_score == GWAS_PRIOR_MISSING_SCORE:
+                    continue
+                if not 0.0 <= row.hit_score <= 1.0:
+                    raise ValueError(
+                        "GWAS prior scores require missing or [0,1] evidence"
+                    )
+                coverage[row.pheno] += 1
+            if coverage != self.method.covered_candidates_by_target:
+                raise ValueError("GWAS prior coverage does not match candidate scores")
         return RankingSubmission.validate(
             [r.model_dump() for r in self.scores], task.evaluation_index
         )

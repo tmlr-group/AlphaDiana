@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import register_agent
 
@@ -52,6 +51,7 @@ class DirectBioAgent(Agent):
         if self.mode not in {
             "train_mean",
             "gears",
+            "gwas_prior",
             "artifact",
             "apollo_run",
         } or set(config) - {
@@ -59,12 +59,12 @@ class DirectBioAgent(Agent):
             "artifacts",
         }:
             raise ValueError(
-                "direct_bio requires mode train_mean, gears, artifact or apollo_run"
+                "direct_bio requires mode train_mean, gears, gwas_prior, artifact or apollo_run"
             )
         raw = config.get("artifacts", {})
         if (
             not isinstance(raw, dict)
-            or (self.mode in {"gears", "artifact", "apollo_run"} and not raw)
+            or (self.mode != "train_mean" and not raw)
             or (self.mode == "train_mean" and raw)
         ):
             raise ValueError(
@@ -105,6 +105,13 @@ class DirectBioAgent(Agent):
             if ref is None:
                 raise ValueError("no locked Apollo run for this Bio task")
             scores = import_apollo_run(public, ref, Path.cwd())
+        elif self.mode == "gwas_prior":
+            from alphadiana.bio.gwas_prior import gwas_prior_scores
+
+            ref = self.artifacts.get(task.task_id)
+            if ref is None:
+                raise ValueError("no bound synthetic GWAS prior for this Bio task")
+            scores = gwas_prior_scores(public, ref, Path.cwd())
         else:
             ref = self.artifacts.get(task.task_id)
             if ref is None:
@@ -113,6 +120,8 @@ class DirectBioAgent(Agent):
                 scores = CandidateScores.model_validate_json(ref.read(Path.cwd()))
             except ValueError:
                 raise ValueError("invalid saved candidate-score artifact") from None
+            if scores.method.kind == "gwas_prior":
+                raise ValueError("saved GWAS prior evidence requires mode gwas_prior")
         scores.submission(public)
         text = scores.model_dump_json()
         return AgentResponse(
@@ -121,12 +130,10 @@ class DirectBioAgent(Agent):
             metadata={
                 "method": scores.method.model_dump(mode="json"),
                 "task_digest": public.digest,
-                "execution_mode": "offline_gears"
-                if self.mode == "gears"
-                else (
-                    "offline_saved_artifact"
-                    if self.mode != "train_mean"
-                    else "offline_train_mean"
-                ),
+                "execution_mode": {
+                    "train_mean": "offline_train_mean",
+                    "gears": "offline_gears",
+                    "gwas_prior": "offline_gwas_prior",
+                }.get(self.mode, "offline_saved_artifact"),
             },
         )
