@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -14,6 +16,58 @@ from .score_artifact import (
     CandidateScores,
     canonical_digest,
 )
+
+FAST_FINGERPRINT_SAMPLE_BYTES = 65536
+
+
+def _fast_fingerprint_bytes(
+    payload: bytes, sample_bytes: int = FAST_FINGERPRINT_SAMPLE_BYTES
+) -> str:
+    size = len(payload)
+    if size <= 0:
+        raise ValueError("GEARS predictions NPZ is empty")
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"size:{size}:".encode("utf-8"))
+    h.update(payload[:sample_bytes])
+    if size > sample_bytes * 2:
+        h.update(payload[size - sample_bytes :])
+    return f"sz{size}_{h.hexdigest()}"
+
+
+def _locked_npz_bytes(root: Path, relative: str, payload: dict) -> bytes:
+    raw_rel = Path(relative)
+    if raw_rel.is_absolute():
+        raise ValueError("GEARS predictions_path escapes its bundle directory")
+    resolved_root = root.resolve()
+    pred_path = (resolved_root / raw_rel).resolve()
+    if not pred_path.is_relative_to(resolved_root):
+        raise ValueError("GEARS predictions_path escapes its bundle directory")
+
+    sha256_pin = payload.get("predictions_sha256")
+    fp_pin = payload.get("predictions_fingerprint")
+    if isinstance(sha256_pin, str) and sha256_pin.strip():
+        digest = (
+            sha256_pin
+            if sha256_pin.startswith("sha256:")
+            else "sha256:" + sha256_pin.strip()
+        )
+        raw_bytes = BoundFile(path=str(pred_path), sha256=digest).read(Path("/"))
+        if isinstance(fp_pin, str) and fp_pin.strip():
+            if _fast_fingerprint_bytes(raw_bytes) != fp_pin.strip():
+                raise ValueError("GEARS predictions_fingerprint mismatch")
+        return raw_bytes
+
+    if isinstance(fp_pin, str) and fp_pin.strip():
+        if not pred_path.is_file() or pred_path.is_symlink():
+            raise ValueError("bound input must be a regular file")
+        raw_bytes = pred_path.read_bytes()
+        if _fast_fingerprint_bytes(raw_bytes) != fp_pin.strip():
+            raise ValueError("GEARS predictions_fingerprint mismatch")
+        return raw_bytes
+
+    raise ValueError(
+        "GEARS bundle requires predictions_sha256 or predictions_fingerprint"
+    )
 
 
 def load_gears_candidate_scores(
@@ -35,9 +89,7 @@ def load_gears_candidate_scores(
         except ValueError:
             raise ValueError("invalid saved GEARS candidate-score artifact") from None
         if scores.method.kind != "gears":
-            raise ValueError(
-                f"direct_bio mode 'gears' requires method.kind 'gears'; got {scores.method.kind!r}"
-            )
+            raise ValueError("direct_bio mode 'gears' requires method.kind 'gears'")
         return scores
 
     if payload.get("schema") not in {"gears-bio-lock-v1", "gears-perturb-registry-v1"}:
@@ -49,7 +101,7 @@ def load_gears_candidate_scores(
 def _project_gears_prediction_bundle(
     public: BioPublicTask, payload: dict, binding: BoundFile, base: Path
 ) -> CandidateScores:
-    """Project a GEARS expression prediction NPZ onto (candidate_ids x target_ids)."""
+    """Project a locked GEARS expression prediction NPZ onto (candidate_ids x target_ids)."""
     import numpy as np
 
     root = (base / binding.path).resolve().parent
@@ -57,24 +109,13 @@ def _project_gears_prediction_bundle(
     if not isinstance(pred_rel, str) or not pred_rel.strip():
         raise ValueError("GEARS bundle missing predictions_path")
 
-    pred_path = Path(pred_rel)
-    if not pred_path.is_absolute():
-        pred_path = (root / pred_path).resolve()
-        if not pred_path.is_relative_to(root):
-            raise ValueError("GEARS predictions_path escapes its bundle directory")
-    else:
-        pred_path = pred_path.resolve()
+    npz_bytes = _locked_npz_bytes(root, pred_rel, payload)
 
-    if not pred_path.is_file() or pred_path.is_symlink():
-        raise ValueError("GEARS predictions NPZ must be a regular file")
-
-    with np.load(pred_path, allow_pickle=False) as pred_npz:
+    with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as pred_npz:
         if "predictor_mode" in pred_npz.files:
             mode_val = str(pred_npz["predictor_mode"].item())
             if mode_val != "gears":
-                raise ValueError(
-                    f"GEARS bundle requires predictor_mode 'gears'; got {mode_val!r}"
-                )
+                raise ValueError("GEARS bundle requires predictor_mode 'gears'")
         gene_names = [str(g) for g in pred_npz["gene_names"].tolist()]
         pert_names = [str(p) for p in pred_npz["pert_names"].tolist()]
         pred_matrix = np.asarray(pred_npz["pred_matrix"], dtype=np.float64)
@@ -108,7 +149,7 @@ def _project_gears_prediction_bundle(
     rows: list[CandidateScore] = []
     for cand, target in public.evaluation_index:
         if target not in gene_to_idx:
-            raise ValueError(f"target {target!r} is absent from GEARS gene axis")
+            raise ValueError("task target is absent from GEARS gene axis")
         t_idx = gene_to_idx[target]
         if cand in pert_to_idx:
             val = float(delta_matrix[pert_to_idx[cand], t_idx])
@@ -118,7 +159,7 @@ def _project_gears_prediction_bundle(
             val = unsupported_fallback
         else:
             raise ValueError(
-                f"supported candidate {cand!r} is absent from GEARS perturbation axis"
+                "supported candidate is absent from GEARS perturbation axis"
             )
         rows.append(CandidateScore(pert=cand, pheno=target, hit_score=val))
 

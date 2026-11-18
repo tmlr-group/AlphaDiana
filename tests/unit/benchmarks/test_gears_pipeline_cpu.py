@@ -481,12 +481,14 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
         ctrl_mean=ctrl_mean,
         pred_matrix=pred_matrix,
     )
+    npz_fp = fast_artifact_fingerprint(npz_path)
     bundle_ref = write_json(
         fixture["root"] / "gears_bundle.json",
         {
             "schema": "gears-bio-lock-v1",
             "method_name": "gears_norman_projected",
             "predictions_path": "gears_predictions.npz",
+            "predictions_fingerprint": npz_fp,
             "score_mode": "signed_delta",
             "control_label": "ctrl",
         },
@@ -513,3 +515,30 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
     )
     with pytest.raises(ValueError, match="requires method.kind 'gears'"):
         bad_agent.solve(pub_task)
+
+    # 4. Reject escaping predictions_path and tampered predictions.npz ([P1])
+    escape_ref = write_json(
+        fixture["root"] / "gears_escape.json",
+        {
+            "schema": "gears-bio-lock-v1",
+            "predictions_path": "../outside.npz",
+            "predictions_fingerprint": npz_fp,
+        },
+    )
+    esc_agent = DirectBioAgent()
+    esc_agent.setup(
+        {
+            "mode": "gears",
+            "artifacts": {fixture["public"].unit_id: escape_ref},
+        }
+    )
+    with pytest.raises(ValueError, match="escapes its bundle directory"):
+        esc_agent.solve(pub_task)
+
+    orig_npz = npz_path.read_bytes()
+    try:
+        npz_path.write_bytes(orig_npz + b"tamper")
+        with pytest.raises(ValueError, match="predictions_fingerprint mismatch"):
+            proj_agent.solve(pub_task)
+    finally:
+        npz_path.write_bytes(orig_npz)
