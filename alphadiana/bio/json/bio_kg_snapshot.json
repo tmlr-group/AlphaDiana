@@ -8,6 +8,19 @@
           "title": "Path",
           "type": "string"
         },
+        "reference_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Path"
+        },
         "sha256": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Sha256",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import uuid
 from pathlib import Path
 
 import yaml
@@ -20,10 +21,15 @@ from alphadiana.bio.score_artifact import (
 
 def write_json(path: Path, value: object) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+    payload = (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+    reference = path.with_name(path.stem + ".approved-" + uuid.uuid4().hex + ".json")
+    reference.write_bytes(payload)
+    reference.chmod(0o400)
+    path.write_bytes(payload)
     return {
         "path": str(path.resolve()),
         "sha256": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        "reference_path": str(reference.resolve()),
     }
 
 
