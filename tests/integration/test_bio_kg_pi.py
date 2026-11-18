@@ -18,6 +18,47 @@ from pathlib import Path
 import pytest
 
 
+def tool_session_config(bridge, path, config, startup_timeout):
+    expected_path = path.with_suffix(".expected.json")
+    expected_path.write_text(json.dumps(config, allow_nan=False))
+    return {
+        "server": bridge,
+        "tool_ids": ["bio_kg_query"],
+        "max_calls": 1,
+        "startup_timeout_s": startup_timeout,
+        "files": [{"path": str(path), "expected_path": str(expected_path)}],
+    }
+
+
+def test_kg_generated_configuration_binds_candidate_values(tmp_path):
+    pytest.importorskip("alphaapollo.domains.bio.tools.knowledge_graph")
+    from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
+
+    from alphadiana.harness.pi.tool_session import (
+        TaskToolSession,
+        validate_tool_session,
+    )
+
+    config = provider_config(tmp_path)
+    path = tmp_path / "provider.json"
+    path.write_text(json.dumps(config))
+    bridge = bio_external_bridge(
+        factory="alphaapollo.domains.bio.tools.knowledge_graph:make_kg_executor",
+        config=path,
+        tool_ids=["bio_kg_query"],
+        max_tool_calls=1,
+    )
+    settings = tool_session_config(bridge, path, config, 15)
+    validate_tool_session(settings)
+    owner = TaskToolSession(settings, task_id="kg", tool_ids=["bio_kg_query"])
+    owner._check_files()
+    changed = json.loads(path.read_text())
+    changed["candidate_nodes"] = {}
+    path.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="configuration changed"):
+        owner._check_files()
+
+
 def provider_config(tmp_path):
     if os.environ.get("ALPHADIANA_KG_PROVIDER"):
         config = json.loads(Path(os.environ["ALPHADIANA_KG_PROVIDER"]).read_text())
@@ -68,6 +109,7 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
     pytest.importorskip("mcp")
     from alphaapollo.domains.bio.tools.knowledge_graph import make_kg_executor
     from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
+
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.pi.agent import PiAgent
 
@@ -200,18 +242,9 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
                 "timeout": max(60, startup_timeout + 45),
                 "max_tokens": 1024,
                 "max_turns": 2,
-                "tool_session": {
-                    "server": bridge,
-                    "tool_ids": ["bio_kg_query"],
-                    "max_calls": 1,
-                    "startup_timeout_s": startup_timeout,
-                    "files": [
-                        {
-                            "path": str(path),
-                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                        }
-                    ],
-                },
+                "tool_session": tool_session_config(
+                    bridge, path, config, startup_timeout
+                ),
             }
         )
         response = agent.solve(
