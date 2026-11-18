@@ -10,8 +10,8 @@ Use the library-only wheelhouse installation described in
 [Installation](installation.md); this Python API does not require the `cli` or
 `dashboard` extras. Set `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`, and `OPENAI_MODEL_NAME` for your existing model service.
-This is the same example as the repository README. It uses one sample per task,
-the default `results/` directory, and OpenCode's default execution settings.
+The example uses one sample per task, the default `results/` directory,
+and OpenCode's default execution settings.
 
 ### Build the OpenCode controller image
 
@@ -91,9 +91,11 @@ real model, the seven-benchmark matrix, native containers or semantic annotation
 
 ## CLI equivalents
 
-The CLI uses the same `compute` and `analyzer` names:
+Install the CLI profile from [Installation](installation.md) and use the
+same endpoint and controller image as above. From the repository root:
 
 ```bash
+alphadiana validate configs/examples/aime2026_opencode.yaml
 alphadiana compute configs/examples/aime2026_opencode.yaml
 alphadiana analyzer results/aime_opencode_cli.jsonl --output-dir figures/aime_opencode_cli
 ```

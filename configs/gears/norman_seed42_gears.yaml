@@ -1,0 +1,23 @@
+run_id: gears_norman_seed42_gears
+output_dir: ${VC_REPO}/results/gears/gears_norman_seed42_gears
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+agent:
+  name: gears
+  version: 0.1.0
+  config:
+    public_manifest: ${VC_WORKSPACE}/live_gears/prepared/norman_seed42/public_manifest.json
+    registry_path: ${VC_WORKSPACE}/live_gears/outputs/norman_seed42/gears/registry.json
+    predictor_mode: gears
+benchmark:
+  name: gears_perturb
+  config:
+    public_manifest: ${VC_WORKSPACE}/live_gears/prepared/norman_seed42/public_manifest.json
+    task_id: gears_perturb:norman_simulation_seed42
+scorer:
+  name: gears_perturb
+  config:
+    private_manifest: ${VC_WORKSPACE}/live_gears/prepared/norman_seed42/private_manifest.json
+    registry_path: ${VC_WORKSPACE}/live_gears/outputs/norman_seed42/gears/registry.json
+    pass_threshold: 0.0

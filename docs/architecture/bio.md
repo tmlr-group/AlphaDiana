@@ -101,10 +101,11 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has three explicit modes; these are concrete methods, not a new
+`direct_bio` has four explicit modes; these are concrete methods, not a new
 algorithm registry:
 
 - `train_mean`: the deterministic public TRAIN baseline.
+- `gears`: consume a hash-bound GEARS `bio.candidate_scores.v1` JSON artifact or project a locked GEARS prediction bundle (`gears-bio-lock-v1` / `gears-perturb-registry-v1`) onto the task's ordered candidate/target index.
 - `artifact`: consume a hash-bound `bio.candidate_scores.v1` JSON artifact.
 - `apollo_run`: import a hash-bound Apollo `predictions.lock.json` v2 unit.
 

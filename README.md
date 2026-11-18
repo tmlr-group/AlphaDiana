@@ -1,370 +1,253 @@
 <h1 align="center">
-  <img src="docs/assets/alphadiana-logo.png" alt="AlphaDiana" width="128"><br>
-  <b>AlphaDiana: A Measurement System for Agents <br> in Verifiable Reasoning Tasks</b>
+  <img src="docs/assets/alphadiana-logo.png" alt="AlphaDiana logo" width="128"><br>
+  AlphaDiana
 </h1>
 
-<p align="center">
-  <a href="https://alphadiana.org/"><img src="https://img.shields.io/badge/Project%20Website-AlphaDiana"></a>
-  <a href="https://arxiv.org/pdf/2610.20675"><img src="https://img.shields.io/badge/arXiv-2610.20675-b31b1b"></a>
-</p>
+**A measurement system for agents on verifiable reasoning tasks.**
 
-Compare scores and traces on verifiable reasoning tasks. Test tools, skills and memory. More experiments and analysis of agent behavior, components and resource use can be found in [**Paper**](https://arxiv.org/abs/2610.20675).
+AlphaDiana runs a model and its harness against specified tasks, scores each
+response, and keeps the evidence needed to explain the result. Use it to compare
+model–harness pairs, evaluate changes to tools, skills or memory, or analyze
+recorded trajectories and resource use. A harness controls the model's
+instructions, tool loop and state over the course of a task.
 
-AlphaDiana runs agents on benchmarks, scores their answers and saves execution evidence for later analysis.
+[Workflows](#how-it-fits-together) · [Quick start](#quick-start) · [Installation](#install) · [Documentation](docs/README.md) · [Repository layout](#repository-layout) · [Website](https://alphadiana.org/) · [Paper](https://arxiv.org/abs/2610.20675)
 
-[**Positioning**](#positioning) | [**Motivation**](#why-alphadiana) | [**Scope**](#scope-at-a-glance) | [**Quick Start**](#quick-start) | [**Docs**](#documentation) | [**Citation and acknowledgement**](#citation-and-acknowledgement) | [**Related Project**](#related-project)
+## How it fits together
 
-## Positioning
-
-A **harness** controls how a model uses prompts, tools and persistent state.
-
-Changing the harness can change model behavior. AlphaDiana links scores to execution evidence.
-
-![Position of AlphaDiana](docs/assets/alphadiana-motivation.png)
-
-*A model, its harness and its execution settings jointly shape agent behavior.*
-
-## Why AlphaDiana?
-
-- **Compare agents:** compare scores and resource use across model–harness combinations on the same tasks.
-- **Inspect failures:** trace wrong answers through execution status, tool interactions and saved action patterns.
-- **Test components:** change tools, skills or memory and compare outcomes under recorded tasks and budgets.
-
-![AlphaDiana measurement examples: benchmark scores, failure modes, output-token usage, and component ablations.](docs/assets/alphadiana-overview.png)
-
-*Execution produces traces and artifacts. The paper examples show benchmark scores, failure-label incidence, output-token use and tool-removal effects. Each plot identifies the model, benchmark and metric.*
-
-## Scope at a glance
-
-Follow setup, execution, measurement and extension in the table; links lead to configuration and runtime guides.
-
-| Layer | Dimension | Options |
-|---|---|---|
-| **CONFIGURE** | Models | Qwen3.5-27B, Gemma-4-31B-IT, Kimi-K2.6<br>Configurable OpenAI-compatible endpoints |
-| | [Harnesses](docs/harnesses/README.md) | OpenClaw, OpenCode, ZeroClaw, Pi, DeepSeek Harness<br>SWE-Agent (SWE-bench), Terminus2 (Harbor/TB2), DirectLLM baseline |
-| | [Components](configs/experiments/micro_runs/README.md) | **Tools**: sets, filters, removal<br>**Skills**: math/general libraries<br>**Memory**: within-task, cross-sample, cross-task<br>**Prompts/context**: instructions, native compaction |
-| | [Containers](docs/architecture/sandboxes.md) | **None, Docker, Podman**<br>Host/process, ROCK-managed or benchmark-specific environments |
-| **RUN** | [Benchmarks](docs/benchmarks/README.md) | AIME 2026, GPQA-Diamond, HLE, IMO-AnswerBench<br>MMMU-Pro, SWE-bench Verified, Terminal-Bench 2, Custom |
-| | [Controls](docs/configuration/README.md) | Task selection, Repeats, Sampling, Token/time/tool budgets<br>Concurrency, Retries, Resume, State isolation |
-| | [Interfaces](docs/getting-started/python-api.md) | **CLI/YAML and Python API**: compute, analyze and export |
-| **MEASURE** | [Measurements](docs/getting-started/python-api.md#built-in-measurements) | **Outcomes**: accuracy, Pass@k, Avg@k, status, failure labels |
-| | | **Resources**: output tokens, wall time, cost per correct answer |
-| | | **Process**: action composition/transitions, token/post-tool entropy |
-| | | **Components**: score and behavior comparisons |
-| | [Scoring](docs/architecture/registries.md#scorers) | Exact/numeric match, Math equivalence, Model judge<br>IMO, SWE-bench and Terminal-Bench verifiers |
-| | [Evidence & exports](docs/getting-started/python-api.md) | JSONL, Traces, Tool calls, Usage, Available logprobs/artifacts<br>Markdown, Tables, PDF/SVG/PNG, Source hashes & coverage |
-| **EXTEND** | [Plugins](docs/architecture/registries.md) | Harnesses, Benchmarks, Environments, Scorers, Metrics<br>[Saved-run analysis plugins](docs/getting-started/python-api.md#optional-model-judgments) |
-
-<details>
-<summary>Runtime combinations & measurement requirements</summary>
-
-- Select supported combinations in the [API acceptance matrix](configs/acceptance/api/README.md) and harness guides.
-- **None** means a direct API call or a supported host/process runtime.
-- **Entropy** uses captured probabilities; post-tool curves require tool-feedback attribution.
-- **Action/failure labels** use an explicitly enabled analysis model, which can differ from the execution model.
-- Read **Pass@k / Avg@k** with the repeat count; match scorers, isolation and budgets when comparing runs.
-
-</details>
-
-## Quick Start
-
-The examples use **Qwen3.5-27B** as the model and **OpenCode 1.3.2** as the harness. Both the [**CLI**](#cli) and [**Python API**](#python-api) run **3 AIME 2026 tasks**, with one sample per task, then analyze the saved results.
-
-You need uv, Python ≥ 3.10, Podman, and an OpenAI-compatible model endpoint.
-
-### 1. Install
-
-Diana is an independent Python distribution. Its base API depends on Core's
-shared mechanisms and ordinary Python libraries; it does not require Apollo,
-Hebe, the CLI or the dashboard. Select these optional first-party integrations
-only when needed:
-
-| Installation profile | Additional first-party distribution | Purpose |
+| Goal | Systems | What you get |
 | --- | --- | --- |
-| `alphadiana` | `alphacore` | Evaluation, dataset/scorer providers and Python APIs |
-| `alphadiana[cli]` | `alphacore-cli` | Command-line presentation over Diana's public operations |
-| `alphadiana[dashboard]` | `alphacore-gui` | Evaluation dashboard presentation |
-| `alphadiana[apollo]` | `alphaapollo` | Optional Apollo agent adapter through its public execution API |
+| [Run a benchmark](#run-a-benchmark) | AlphaDiana + AlphaCore | Scored task and sample records, run evidence, and analysis. |
+| [Evaluate an AlphaApollo workflow](#evaluate-an-alphaapollo-workflow) | AlphaDiana + AlphaCore + AlphaApollo | AlphaDiana scores linked to the subject's answers and trajectories. |
+| [Supply evidence to AlphaHebe](#supply-evidence-to-alphahebe) | AlphaDiana + AlphaCore + AlphaHebe | Evaluator verdicts or native captures under a verified provider profile. |
 
-Other harnesses remain available without Apollo. Diana does not include an
-Apollo or Hebe submodule. Consumers such as Hebe use the installed Diana package,
-the [versioned native harness API](docs/architecture/native-harness-api.md) and
-their own evaluator provenance policy.
+Solid arrows show requests or data handoffs. The dashed arrow points to
+AlphaCore, the shared runtime foundation.
 
-Use an approved immutable manifest and matching local wheels following the
-[shared package-combination procedure](https://github.com/tmlr-group/AlphaCore/blob/62fb0892531f0380717c5b8d1e62a04908c9b6d8/docs/package-combinations.md).
-The manifest binds all six first-party distribution names to exact artifacts;
-selecting a subset installs only the requested dependency closure. Do not treat
-the historical `626-v5` manifest as the current release or resolve private Alpha
-packages from an ordinary package index.
+### Run a benchmark
 
-Create an isolated environment for the CLI example. Keep the Diana checkout at
-the source revision recorded for its wheel when using the example configuration
-and container build files below; the Python package itself is installed from the
-approved wheel:
+Define the tasks, budget, model and harness, then choose a scorer compatible
+with the benchmark. DirectLLM is a one-turn baseline. Tool-using harnesses
+such as OpenCode have their own environment and tool setup. AlphaDiana
+schedules the task/sample pairs, invokes the harness and scorer, and owns
+the result store. [Benchmark catalog](docs/benchmarks/README.md#registered-benchmarks-and-default-scorers) ·
+[Harness selection](docs/harnesses/README.md) · [DirectLLM quick start](docs/getting-started/quick-start.md)
 
-```bash
-git clone https://github.com/tmlr-group/AlphaDiana.git
-cd AlphaDiana
-# Set APPROVED_DIANA_REVISION to its full commit from the approved manifest.
-git checkout "$APPROVED_DIANA_REVISION"
-uv venv --python 3.10 .venv
-source .venv/bin/activate
-export CORE_CHECKOUT=/path/to/approved-immutable-AlphaCore-checkout
-export COMBINATION_MANIFEST=/path/to/approved-combination.json
-export ALPHADIANA_WHEELHOUSE=/path/to/approved-system-wheelhouse
-python "$CORE_CHECKOUT/scripts/package_combination.py" export "$COMBINATION_MANIFEST" \
-  --wheelhouse "$ALPHADIANA_WHEELHOUSE" \
-  --packages alphacore,alphacore-cli,alphadiana \
-  --output first-party-constraints.txt
-uv pip install -c first-party-constraints.txt 'alphadiana[cli,analysis,benchmarks,agents]'
-uv pip check
-alphadiana --help
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 32
+    nodeSpacing: 28
+    padding: 12
+    wrappingWidth: 210
+---
+flowchart TB
+    accTitle: Run a benchmark with AlphaDiana
+    accDescr: A benchmark, harness, and scorer define the evaluation. AlphaDiana dispatches task samples, scores responses, and records evidence. AlphaCore supplies shared execution and process mechanisms.
+
+    RECIPE["Benchmark · harness · scorer"]
+    DIANA["<b>AlphaDiana</b><br/>Dispatch and score trials<br/>Write results and evidence"]
+    CORE["<b>AlphaCore</b><br/>Shared execution and process mechanisms"]
+
+    RECIPE --> DIANA
+    DIANA -.-> CORE
+
+    classDef evaluation fill:#edf5ef,stroke:#658770,color:#1a3524
+    classDef foundation fill:#efeef2,stroke:#766e81,color:#292332,stroke-width:2px
+    class DIANA evaluation
+    class CORE foundation
 ```
 
-The export verifies selected wheel hashes, metadata and RECORD entries before
-installation. Ordinary dependencies may resolve from their normal index; use
-the accepted platform-specific dependency lock when reproducing an environment.
-Add `alphaapollo` or `alphacore-gui` to the selected packages before requesting
-the corresponding optional extra. Exported constraints contain local paths and
-must be regenerated if the wheelhouse moves. An editable development checkout
-is a separate source installation and does not inherit Hebe's trusted wheel
-identity.
+### Evaluate an AlphaApollo workflow
 
-### 2. Set up the model endpoint
+Select the `apollo` adapter with a solver recipe and an evidence directory.
+AlphaDiana sends a task ID and public problem text through AlphaApollo's
+versioned single-task API. AlphaApollo runs the solver and returns the answer
+and trajectory. AlphaDiana keeps the scorer, result record, and evaluation
+resume policy. The in-process adapter shares the caller's host boundary. Use
+the separately validated isolation profile required by the benchmark for
+protected work. [AlphaApollo subject adapter](docs/harnesses/apollo.md)
 
-Replace the URL and key with your provider's values. The model name must match an ID served by that endpoint.
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 32
+    nodeSpacing: 28
+    padding: 12
+    wrappingWidth: 210
+---
+flowchart TB
+    accTitle: Evaluate AlphaApollo as a subject
+    accDescr: AlphaDiana sends a public task ID and problem to AlphaApollo. AlphaApollo returns an answer and trajectory. AlphaDiana scores the answer and records the run. AlphaCore is the shared runtime foundation.
 
-```bash
-export OPENAI_BASE_URL="https://your-provider.example/v1"
-export OPENAI_API_KEY="your-api-key"
-export OPENAI_MODEL_NAME="Qwen/Qwen3.5-27B"
+    subgraph WORKLOAD["Evaluation"]
+        direction LR
+        DIANA["<b>AlphaDiana</b><br/>Schedule tasks<br/>Score and record outcomes"]
+        APOLLO["<b>AlphaApollo</b><br/>Run the solver workflow"]
+        DIANA -->|Public task| APOLLO
+        APOLLO -->|Answer and trace| DIANA
+    end
+    CORE["<b>AlphaCore</b><br/>Shared runtime foundation"]
+
+    WORKLOAD -.-> CORE
+
+    classDef application fill:#edf3fb,stroke:#6882a5,color:#192d49
+    classDef evaluation fill:#edf5ef,stroke:#658770,color:#1a3524
+    classDef foundation fill:#efeef2,stroke:#766e81,color:#292332,stroke-width:2px
+    class DIANA evaluation
+    class APOLLO application
+    class CORE foundation
+    style WORKLOAD fill:transparent,stroke:#8893a1,stroke-width:1px
 ```
 
-### 3. Build the OpenCode controller image
+### Supply evidence to AlphaHebe
 
-Run from the repository root with Podman installed:
+AlphaHebe can bind an approved AlphaDiana provider and request candidate
+evaluation or native sampling. A scoring call returns a measured verdict.
+A capture call can return native token evidence from a compatible harness.
+AlphaHebe controls which evidence its optimization or training route may
+consume. [Native capture API](docs/harnesses/native-capture-api.md) ·
+[AlphaHebe evaluator integration](https://github.com/tmlr-group/AlphaHebe/blob/main/docs/architecture/diana-integration-contract.md)
 
-```bash
-podman build \
-  -f alphadiana/harness/opencode/deploy/Containerfile.podman-controller \
-  -t localhost/alphadiana-opencode-podman:latest \
-  alphadiana/harness/opencode/deploy
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 32
+    nodeSpacing: 28
+    padding: 12
+    wrappingWidth: 210
+---
+flowchart TB
+    accTitle: Provide evaluation and native capture to AlphaHebe
+    accDescr: AlphaHebe sends an evaluation or sampling request to a verified AlphaDiana provider. AlphaDiana runs the configured evaluator or capture harness and returns scores or native capture evidence. AlphaCore supplies shared process and runtime mechanisms.
+
+    subgraph WORKLOAD["Evaluator integration"]
+        direction LR
+        HEBE["<b>AlphaHebe</b><br/>Request evaluation or sampling"]
+        DIANA["<b>AlphaDiana</b><br/>Run the evaluator<br/>or capture harness"]
+        HEBE -->|Bound request| DIANA
+        DIANA -->|Score or capture| HEBE
+    end
+    CORE["<b>AlphaCore</b><br/>Shared runtime foundation"]
+
+    WORKLOAD -.-> CORE
+
+    classDef evaluation fill:#edf5ef,stroke:#658770,color:#1a3524
+    classDef improvement fill:#f1ebf8,stroke:#856a9b,color:#362344
+    classDef foundation fill:#efeef2,stroke:#766e81,color:#292332,stroke-width:2px
+    class DIANA evaluation
+    class HEBE improvement
+    class CORE foundation
+    style WORKLOAD fill:transparent,stroke:#8893a1,stroke-width:1px
 ```
 
-Both workflows use this image, which includes OpenCode **1.3.2** and task tools. [Podman&nbsp;setup&nbsp;guide](docs/benchmarks/podman.md)
+## Inside an evaluation
 
-### 4. Run and analyze with the CLI or Python API
+1. **Bind the workload.** YAML and CLI overrides or the Python factories bind
+   the benchmark, harness, scorer, and optional environment. Comparing two
+   configurations starts with matching task IDs, sampling settings, and
+   budgets, then recording the intended difference.
+   [Configuration](docs/configuration/README.md) ·
+   [Isolation and fairness](docs/concepts/isolation-and-fairness.md)
+2. **Score and commit each outcome.** The harness returns an `AgentResponse`.
+   The scorer produces a `ScoreResult`, and `ResultStore` appends the canonical
+   outcome for that task and sample. The run manifest, per-task views, lifecycle
+   events, and available artifacts sit beside the JSONL. Resume uses committed
+   outcomes that match the scorer and refuses uncertain attempts.
+   [Engine and runner](docs/architecture/engine-and-runner.md) ·
+   [Scoring and results](docs/architecture/scoring-and-results.md)
+3. **Read the measurements.** Check `score_status` and planned versus valid
+   sample counts before using an aggregate. Token, tool, and probability
+   measurements depend on the harness evidence. Reopen saved runs to analyze,
+   compare, or export them through the Python API, CLI, or dashboard.
+   [Python API and analysis](docs/getting-started/python-api.md) ·
+   [Dashboard](docs/dashboard.md)
 
-Use `agent`, `data`, `scorer` and optional `env` with either interface. `compute` runs tasks; `analyzer` reads saved artifacts. Exports include tables, PDF/SVG/PNG figures, plotted data, source hashes and evidence coverage.
+## Install
 
-#### CLI
+Select the profile for Python, CLI, plotting, the dashboard, an AlphaApollo
+subject, or an OpenCode workload. The installation guide lists the first-party
+wheels, extras, and runtime inputs, and shows how to create a clean environment
+and verify the wheel selection. [Installation profiles](docs/getting-started/installation.md#install-the-package)
 
-The CLI uses [`configs/examples/aime2026_opencode.yaml`](configs/examples/aime2026_opencode.yaml). It matches the Python example's `agent`, `data` and `scorer`, with the endpoint from step 2 and image from step 3.
+## Quick start
 
-Validate the config, compute the scored artifacts, then analyze and export them:
+From the checkout, activate the [Python or CLI profile](docs/getting-started/installation.md#install-the-package).
+Run a scripted arithmetic subject through the real runner, numeric scorer,
+and result store. The fixture needs neither model credentials nor benchmark
+downloads.
 
-```bash
-alphadiana validate configs/examples/aime2026_opencode.yaml
-alphadiana compute configs/examples/aime2026_opencode.yaml
-alphadiana analyzer results/aime_opencode_cli.jsonl --output-dir figures/aime_opencode_cli
+```sh
+run_dir="$(mktemp -d)/evaluation"
+python -I examples/evaluate_local.py --output "$run_dir" &&
+python -m json.tool "$run_dir/example-summary.json"
 ```
 
-The run saves scored attempts to `results/aime_opencode_cli.jsonl`.
-The analyzer reads those artifacts and exports measurements to `figures/aime_opencode_cli/`.
-Check the score, `score_status` and evidence coverage when reading the results.
-[Troubleshooting →](docs/getting-started/troubleshooting.md)
+The summary should show one record, one correct answer, one subject call, and
+`resume_unchanged: true`. Inspect `local-example.jsonl` for `valid_scored` and
+`local-example/run_manifest.json` for run identity. The full guide adds CLI
+readback, figure export, and troubleshooting. The live walkthrough adds a
+model endpoint, AIME data, and the OpenCode Podman controller.
+[Offline Quickstart](docs/getting-started/offline-quick-start.md) ·
+[OpenCode walkthrough](docs/getting-started/python-api.md#run-opencode-on-three-aime-tasks)
 
-#### Python API
-
-Compose an agent, dataset and scorer, run the experiment, then analyze the saved results.
-
-![AlphaDiana functional interface: agent, dataset, environment, scorer, runner, and analysis composition.](docs/assets/alphadiana-interface.png)
-
-*Component composition and analysis workflow. Use the example below.*
-
-Run `python` from the repository root in the same terminal, then execute:
-
-```python
-import alphadiana as ad
-
-agent = ad.agent(
-    "opencode",
-    version="1.3.2",
-    controller_mode="podman",
-    controller_image="localhost/alphadiana-opencode-podman:latest",
-)
-data = ad.dataset("MathArena/aime_2026", benchmark="aime", max_tasks=3)
-scorer = ad.scorer.create("numeric")
-runner = ad.runner(
-    run_id="aime_opencode_api",
-    num_samples=1,
-    task_retries=0,
-    strict_report=True,
-)
-
-artifacts = runner.compute(agent=agent, data=data, scorer=scorer)
-
-ad.analyzer(artifacts).export("figures/aime_opencode_api")
-```
-
-OpenCode manages its own Podman controller, configured through `ad.agent(...)`.
-
-`compute()` saves scored attempts in `results/aime_opencode_api.jsonl` and returns artifact references. The export in `figures/aime_opencode_api/` contains the matching tables&nbsp;and&nbsp;figures.
-
-<details>
-<summary>Configuration and API details</summary>
-
-Set run controls such as `run_id`, `num_samples` and `task_retries` at the YAML top level or on `ad.runner(...)`. Use `agent`, `data`, `scorer` and optional `env` for components. Legacy `run`, `benchmark` and `sandbox` remain supported. Give each section one name: `data` or `benchmark`; `env`&nbsp;or&nbsp;`sandbox`.
-
-- Use `ad.scorer.create(...)`, an explicit harness `version=`, and `benchmark=` for hub datasets.
-- For supported harnesses, pass a separate `ad.environment(...)` to `ad.runner(env=...)`.
-
-[Full API guide: compose, reopen, rescore and extend →](docs/getting-started/python-api.md)
-
-</details>
-
-### More analysis options
-
-Reopen either workflow's JSONL artifacts without rerunning the agent. Default analysis reads scores, usage counters and native traces. Entropy uses available probability evidence; coverage&nbsp;identifies&nbsp;missing&nbsp;measurements.
-
-<details>
-<summary>Reopen, compare and select export formats</summary>
-
-Reopen either run and export SVG figures through the CLI or Python API:
-
-```bash
-alphadiana analyzer results/aime_opencode_cli.jsonl \
-  --output-dir figures/aime_opencode_cli_reopened --formats svg
-```
-
-```python
-import alphadiana as ad
-
-ad.analyzer("results/aime_opencode_cli.jsonl").export(
-    "figures/aime_opencode_cli_reopened", formats=("svg",),
-)
-```
-
-Use a new export directory. Omit `--output-dir` to print JSON measurements, matching `ad.analyzer(...).compute()`. Compare runs using multiple CLI paths or a Python list.
-
-</details>
-
-<details>
-<summary>Add action and failure labels with an analysis model</summary>
-
-Configure an analysis model that can return structured JSON annotations:
-
-```bash
-export ANALYSIS_BASE_URL="https://your-provider.example/v1"
-export ANALYSIS_API_KEY="your-api-key"
-export ANALYSIS_MODEL="your-analysis-model-id"
-```
-
-Annotate either saved run with `--judge` in CLI or `judge=True` in Python:
-
-```bash
-alphadiana analyzer results/aime_opencode_cli.jsonl \
-  --judge --output-dir figures/aime_opencode_cli_annotated
-```
-
-```python
-import alphadiana as ad
-
-ad.analyzer(
-    "results/aime_opencode_cli.jsonl", judge=True,
-).export("figures/aime_opencode_cli_annotated")
-```
-
-Use a new export directory. See [annotation requirements and caching](docs/getting-started/python-api.md#built-in-measurements).
-
-</details>
-
-## Documentation
-
-AlphaDiana connects experiment setup, execution and analysis through four stages:
-
-1. **Configure:** select tasks, a model and harness, execution environments, a scorer and budgets.
-2. **Execute & score:** the runner manages sessions; the harness runs the agent; the scorer evaluates answers.
-3. **Save evidence:** retain scores, execution status, outputs, traces and resource measurements in result records.
-4. **Analyze & export:** reopen those records to compare runs, inspect behavior and produce tables and figures.
-
-**AlphaDiana system architecture**
-
-![AlphaDiana system design: configuration, runner, session management, native agent runtimes, inference endpoints, and artifact analysis.](docs/assets/alphadiana-system.png)
-
-*The runner manages sessions and harnesses; saved evidence connects execution, scoring and analysis.*
-
-[Architecture →](docs/architecture/README.md)
-
-## Dashboard
-
-The dashboard lets you launch evaluations, monitor job logs, inspect trajectories, and analyze saved runs. Select runs in **Results**, then choose **Analyze** to inspect performance, resource use, entropy evidence, and downloadable tables and figures. Model-based annotations are an explicit opt-in. First follow the [verified artifact installation](docs/getting-started/installation.md#install-the-package) with `cli,dashboard` in a fresh environment. That procedure uses `ALPHADIANA_ARTIFACT_BUNDLE` for offline delivery or authenticated GHCR retrieval and retains exact provider constraints. From the repository root, with that environment active:
-
-```bash
-alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
-```
-
-Open `http://127.0.0.1:8000`. Core owns the UI; Diana owns evaluations and saved evidence. See [Dashboard](docs/dashboard.md) for production mode, data directories, and supported ROCK sandbox controls.
-
-<p align="center">
-  <img src="./docs/assets/dashboard-create.png" width="50%" alt="Dashboard: New Evaluation">
-  <img src="./docs/assets/dashboard-results.png" width="47%" alt="Dashboard: Results view">
-</p>
-
-*Configure a run in New Evaluation (left) and inspect saved runs in the Results view (right). The dashboard connects run setup, monitoring, and result inspection.*
-
-| I want to… | Start here |
-|---|---|
-| **Run** an experiment | [Getting Started](docs/getting-started/README.md), [Configuration](docs/configuration/README.md), [Presets](configs/README.md) |
-| **Choose** a harness or benchmark | [Harnesses](docs/harnesses/README.md), [Benchmarks](docs/benchmarks/README.md) |
-| **Analyze** saved runs | [Python API](docs/getting-started/python-api.md), [Analysis modules](alphadiana/analysis/README.md) |
-| **Extend** the system | [Architecture](docs/architecture/README.md), [Analysis modules](alphadiana/analysis/README.md), [Scripts](scripts/README.md) |
-
-<details>
-<summary>CLI reference</summary>
-
-| Command | Description |
-|---|---|
-| `alphadiana env` | Check configured service health |
-| `alphadiana compute <config.yaml>` | Compute scored artifacts (`run` remains an alias) |
-| `alphadiana analyzer <results.jsonl>...` | Compute measurements as JSON; add `--output-dir` to export figures |
-| `alphadiana validate <config.yaml>` | Validate a config locally |
-| `alphadiana report <results_dir>` | Print Markdown reports from saved result JSONL files |
-| `alphadiana batch <config1> <config2> ...` | Run multiple experiments |
-| `alphadiana list-benchmarks` | List the benchmark registry used by the Runner |
-
-Use `-o key=value` to override configuration values, for example `-o max_concurrent=4`.
-
-</details>
-
-<details>
-<summary>Repository map</summary>
+## Repository layout
 
 ```text
-alphadiana/
-  workflows/     # execution, configuration, and rollout campaigns
-  evaluation_service/ # job lifecycle and application operations
-  harness/       # agent implementations and runtime skills
-  benchmarks/    # task loaders and official verifier integrations
-  scorer/        # answer evaluation and scorer interfaces
-  results/       # persistence, traces, score status, and sample statistics
-  analysis/      # measurement plugins, Analyzer composition, and exports
-  integrations/apollo/ # optional subject adapter
-install/         # environment and dependency setup
-scripts/
-  validation/    # preflight, smoke tests, and evaluator audits
-tests/           # unit, contract, and integration suites
-configs/         # experiment configurations
-docs/            # guides, contracts, and documentation assets
+.
+├── alphadiana/           Evaluation library and packaged runtime resources
+├── configs/
+│   ├── experiments/      Published macro runs, component ablations and campaigns
+│   ├── examples/         API, single-rollout and native-harness examples
+│   ├── acceptance/       Explicit profiles used in acceptance checks
+│   ├── macro_runs/       Compatibility snapshots of published macro presets
+│   ├── micro_runs/       Compatibility snapshots of component presets
+│   ├── robotics/        Compatibility snapshots of robotics presets
+│   └── validation/      Recorded configuration validation inputs
+├── examples/             Executable Python examples and CI sample inputs
+├── install/              Environment, verified wheel and optional ROCK setup
+├── scripts/              Operator commands, preflight and validation tools
+├── tests/                Unit, contract and integration tests plus fixtures
+├── artifacts/            First-party wheel manifest and registry settings
+├── docs/                 Guides, contracts, migration history and run evidence
+├── .agents/              Shared development skill bindings
+├── .github/              CI, artifact workflows and contribution templates
+└── pyproject.toml        Package metadata, extras and command entry points
 ```
 
-</details>
+### Inside `alphadiana/`
 
-The 0.2 release removes legacy Python forwarding paths. CLI and GUI are separate Core applications. See [the breaking migration](docs/migrations/0.2-canonical-layout.md).
+| Component | What belongs there |
+| --- | --- |
+| [`api.py`](alphadiana/api.py), [`command_api.py`](alphadiana/command_api.py) | Python factories and the provider operations used by the CLI. |
+| [`workflows/`](alphadiana/workflows/), [`evaluation_service/`](alphadiana/evaluation_service/) | Configuration, dispatch, single rollouts and campaigns. The service owns application jobs, lifecycle and recovery. |
+| [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Agent contract, native runtime bridges, session policy, agent skills, capture evidence and the optional AlphaApollo adapter. |
+| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Benchmark task contracts and verifier adapters. Preprocessing builds prepared datasets and records their sources. |
+| [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility and run statistics. |
+| [`measurement/`](alphadiana/measurement/), [`analysis/`](alphadiana/analysis/README.md) | Evidence and measurement contracts, analysis of saved runs and exports. |
+| [`research/`](alphadiana/research/), [`review/`](alphadiana/review/) | Local research workspace and source-linked review, including immutable review and case revisions. |
+| [`bio/`](alphadiana/bio/), [`testing/`](alphadiana/testing/) | Bio score artifacts, reference manifests and AlphaApollo result import. Reusable fixtures and helpers live in `testing/`. |
+
+## Develop and extend
+
+Use the [contribution guide](docs/contribution/README.md) to add a harness or
+benchmark and the [test map](tests/README.md) to choose tests. Built-ins are
+composed explicitly in
+[`workflows/setup/components.py`](alphadiana/workflows/setup/components.py).
+The [validation guide](docs/development/validation.md) explains source checks,
+independent wheel validation and how to record workload-specific prerequisites.
+
+When updating old imports or launch commands, use the
+[0.2 migration](docs/migrations/0.2-canonical-layout.md). The
+[documentation index](docs/README.md) lists current setup guides and the
+historical configuration and acceptance records.
 
 ## Citation and acknowledgement
-If you find the project helpful, please cite:
+
+Cite the AlphaDiana paper when using the framework in research.
 
 ```bibtex
 @article{zhou2026alphadiana,
@@ -375,16 +258,8 @@ If you find the project helpful, please cite:
 }
 ```
 
-We thank contributors, collaborators and open-source communities behind [OpenClaw](https://github.com/openclaw/openclaw), [ROCK](https://github.com/alibaba/ROCK) and other tools.
+We thank contributors, collaborators and open-source communities behind
+[OpenClaw](https://github.com/openclaw/openclaw), [ROCK](https://github.com/alibaba/ROCK)
+and other tools.
 
-## Related Project
-
-Please also check out [AlphaApollo](https://alphaapollo.org/), our system for deep agentic reasoning ([arXiv](https://arxiv.org/abs/2510.06261), [GitHub](https://github.com/tmlr-group/AlphaApollo)).
-
-## Developer navigation
-
-- [Package ownership](alphadiana/README.md)
-- [Executable examples](examples/README.md)
-- [Installation workflows](install/README.md)
-- [Test taxonomy](tests/README.md)
-- [Final layout migration](docs/migrations/issue-139-final-layout.md)
+[Related research on AlphaApollo](https://alphaapollo.org/) · [License](LICENSE)

@@ -3,6 +3,7 @@
 This section gets you from a fresh checkout to a scored evaluation run: how to install AlphaDiana, run your first experiment, and recover when something goes wrong.
 
 - [Installation](./installation.md) — set up the environment, install the package, and bring up the optional ROCK sandbox.
+- [Offline Quickstart](offline-quick-start.md) — run a fixture, inspect its files and verify resume.
 - [Quick Start](./quick-start.md) — validate a config and run your first Direct-LLM baseline end to end.
 - [Python API and analysis](./python-api.md) — build the OpenCode image, compose a run, reopen evidence, and export analysis.
 - [Single rollout](./single-rollout.md) — run controller-facing task executions.

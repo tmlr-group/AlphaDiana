@@ -67,6 +67,9 @@ dump.rdb
 !/configs/robotics/**
 !/configs/flashinfer_bench/
 !/configs/flashinfer_bench/**
+!/configs/gears
+!/configs/gears/
+!/configs/gears/**
 # Keep launcher documentation while ignoring generated example configs.
 !/configs/examples/
 /configs/examples/*
