@@ -1,5 +1,10 @@
 # Quick Start
 
+Use the [CLI installation profile](installation.md#create-a-clean-environment)
+with an existing model endpoint and access to the selected AIME dataset.
+For a first run without an endpoint or dataset download, use the
+[offline Quickstart](offline-quick-start.md).
+
 This page runs your first benchmark end to end with the `direct_llm` baseline:
 write (or point to) a config, validate it, run it, and read the report. The
 `direct_llm` agent is the simplest path because it needs no sandbox, no gateway,
@@ -168,20 +173,10 @@ alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
 
 The runner loads the tasks, expands them into `(task, sample_index)` work items,
 and for each one calls `agent.solve` then `scorer.score` then appends a record.
-Runs are checkpoint-resumable: rerunning this command with the same explicit
-`run_id` skips any task that already has a scorer-matching `valid_scored`
-record. Provider/runtime errors
-and no-answer records remain retryable. Timeout-classified outcomes from the
-current harnesses are scored zero with `finish_reason: timeout`, so they are
-checkpoint-complete rather than retried. To ignore the checkpoint and
-recompute everything:
-
-```bash
-alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
-  -o run_id=quickstart_aime_directllm_t1_k1 \
-  -o benchmark.config.max_tasks=1 \
-  -o num_samples=1
-```
+Resume can reuse scorer-matching completed records under the same run ID.
+Check the recorded terminal state before resuming. An uncertain admitted
+attempt can require recovery before the runner accepts a resume. Use a fresh
+run ID or output directory for an independent attempt.
 
 When the run finishes, the CLI prints the headline metrics:
 
@@ -193,6 +188,14 @@ Run completed: quickstart_aime_directllm_t1_k1
   Avg@1:      <model-dependent value>
   Tasks:      1/1 completed
 ```
+
+A successful live execution produces one eligible scored record with a
+model answer. Check `score_status`, `predicted` and `finish_reason` in
+`results/quickstart_aime_directllm_t1_k1.jsonl`. A wrong answer can be a valid
+score. A timeout can also be stored as scored zero, so check that it actually
+returned an answer before claiming a working inference smoke. If validation
+passes but no answer arrives, inspect endpoint reachability, the served model
+ID and the provider's streaming/logprob support. See [Troubleshooting](troubleshooting.md).
 
 ## 5. Read the report
 

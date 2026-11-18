@@ -104,7 +104,7 @@ class BioPublicTask(Strict):
 
 
 class BioMethod(Strict):
-    kind: Literal["baseline", "state", "agent"]
+    kind: Literal["baseline", "state", "gears", "agent"]
     name: Name
     source_revision: Name
     checkpoint_sha256: Digest | None = None
@@ -133,6 +133,18 @@ class BioMethod(Strict):
             )
         ):
             raise ValueError("STATE scores require complete frozen method identities")
+        if self.kind == "gears" and any(
+            getattr(self, name) is None
+            for name in (
+                "checkpoint_sha256",
+                "feature_axis_digest",
+                "control_digest",
+                "control_label",
+            )
+        ):
+            raise ValueError(
+                "GEARS scores require checkpoint_sha256, feature_axis_digest, control_digest, and control_label"
+            )
         return self
 
 

@@ -18,7 +18,7 @@ podman image inspect localhost/diana-native:1 --format '{{.Id}}'
 
 Set `HARNESS_IMAGE` to that image's full `sha256:<64 hex>` identity, not its tag.
 Alternatively supply a locally installed `repository@sha256:<digest>`. Execution
-never pulls an image. The image locks Pi 0.85.1, DeepSeek SDK/runtime 0.1.2rc1,
+never pulls an image. The image locks Pi 1.5.0, DeepSeek SDK/runtime 0.1.2rc1,
 Node base digest, npm dependencies and Python wheels/hashes. Debian system
 packages are resolved at build time; this is not a bit-identical rebuild promise.
 Archive the built image for replay; its content identity covers those packages.
@@ -105,7 +105,7 @@ with candidate extensions or enabled native training capture.
 
 ### Pi thinking controls
 
-Pi 0.85.1 reads provider compatibility and effort mappings from `models.json`,
+Pi 1.5.0 reads provider compatibility and effort mappings from `models.json`,
 and numeric reasoning budgets from `settings.json`. The bridge forwards
 `model_compat` as the model's `compat`, `thinking_level_map` as
 `thinkingLevelMap`, and `thinking_budget` into the requested level's
@@ -175,7 +175,7 @@ grants no extra turns or tokens.
 For an explicitly unbounded Pi evaluation diagnostic, set `timeout: null`.
 This removes the harness subprocess deadline and defaults Pi's HTTP idle setting
 to its supported disabled value, `0`; explicit existing Pi settings still win.
-Pi 0.85.1 implements this convention with its own transport ceiling of about
+Pi 1.5.0 implements this convention with its own transport ceiling of about
 24.9 days; Diana does not substitute a large numeric task timeout.
 The runtime reminder reports `Remaining task time: unlimited (no task-time limit)`
 unless an enclosing owner supplies a finite deadline. That finite deadline remains
@@ -251,8 +251,8 @@ isolation when required. Model settings and native token capture use the same
 contracts in both modes.
 
 Controllers that terminate an evaluator abruptly can reclaim its recorded process
-groups with `native_process.cleanup_execution(execution_id, process_root)` from
-`alphadiana.harness._internal`. Pass the evaluator's `_execution_id` and configured
+groups with `cleanup_process_execution(execution_id, process_root)` from
+`alphadiana.harness.native`. Pass the evaluator's `_execution_id` and configured
 root. Cleanup checks recorded leader identities and uses the inherited execution
 marker to reclaim detached tools, including Pi shells. Portable leases include
 the process creation time to reject reused PIDs; older Linux start-tick leases

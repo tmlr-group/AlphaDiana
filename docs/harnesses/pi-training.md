@@ -215,11 +215,11 @@ controller, and the Pi container never receives ground truth through its input.
 
 ## Shared native capture and DeepSeek
 
-Native capture now lives in `alphadiana.harness._internal.training` and the
-collector is `NativeTrainingCollector`. The unreleased Pi-specific module and
-package re-exports were removed; callers must update their imports. Request,
-capture and reference schemas use `alphadiana.native-training*.v1`; old Pi
-request/capture records are not silently reused for new executions.
+Read captures through the [versioned API](native-capture-api.md) in
+`alphadiana.harness.capture`. The internal `NativeTrainingCollector` lives
+under `alphadiana.harness.capture.legacy_batches`. Request, capture and
+reference schemas use `alphadiana.native-training*.v1`. Reproduce old Pi
+request/capture records with their original provider combination.
 
 Both Pi and DeepSeek run their real pinned Podman runtimes. DeepSeek training
 explicitly selects reasoning effort `off`, matching the frozen non-thinking

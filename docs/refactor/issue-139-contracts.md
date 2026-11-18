@@ -1,5 +1,9 @@
 # Issue 139: baseline and affected contracts
 
+> **Historical issue 139 baseline.** This page records decisions before the ownership moves. See the
+> [final migration](../migrations/issue-139-final-layout.md) and
+> [current validation instructions](../development/validation.md).
+
 This is the S1/S2 working contract for [Diana #139](https://github.com/tmlr-group/AlphaDiana/issues/139). It records decisions before changing owners; it is not a second release register. The [shared coordination register](https://github.com/tmlr-group/AlphaApollo/issues/652#shared-coordination-register) owns cross-repository sequencing. See [the baseline receipt](issue-139-baseline.json) for exact source and check identities.
 
 The starting Diana main is `5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b`. The isolated branch starts there, with no runtime changes in this documentation slice. Diana declares Python >=3.10; the measured Mac profiles are 3.10.22 and 3.13.18. There is no adopted Diana `DEVELOPMENT.md` or `docs/development/validation.md`; the pinned Core skill is guidance, not adoption of Apollo's repository policy. This work follows Diana's AGENTS/contribution instructions and actual retained commands. The authorized endpoint for the agent is local commits, with coordinated review and delivery by the parent task.

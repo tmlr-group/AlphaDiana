@@ -30,20 +30,23 @@ def task(fixture):
 
 def agent_answer(fixture, mode="artifact"):
     agent = DirectBioAgent()
+    artifacts_cfg = {}
+    if mode == "artifact":
+        artifacts_cfg = {"artifacts": {fixture["public"].unit_id: fixture["captured"]}}
+    elif mode == "gears":
+        artifacts_cfg = {
+            "artifacts": {fixture["public"].unit_id: fixture["captured_gears"]}
+        }
     agent.setup(
         {
             "mode": mode,
-            **(
-                {"artifacts": {fixture["public"].unit_id: fixture["captured"]}}
-                if mode == "artifact"
-                else {}
-            ),
+            **artifacts_cfg,
         }
     )
     return agent.solve(PerturbHDBenchmark().public_task(task(fixture)))
 
 
-@pytest.mark.parametrize("mode", ["train_mean", "artifact"])
+@pytest.mark.parametrize("mode", ["train_mean", "gears", "artifact"])
 def test_same_task_and_native_metric_for_both_methods(fixture, mode):
     scorer = PerturbHDScorer()
     scorer.setup({"allow_constructed_fixtures": True})

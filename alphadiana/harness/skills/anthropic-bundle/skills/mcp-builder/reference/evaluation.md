@@ -417,7 +417,8 @@ Evaluation files use XML format with `<qa_pair>` elements:
 
 ## Running Evaluations
 
-The evaluation script (`scripts/evaluation.py`) supports three transport types:
+Run these commands from the `mcp-builder` skill directory. Its
+evaluation script (`scripts/evaluation.py`) supports three transport types:
 
 **Important:**
 - **stdio transport**: The evaluation script automatically launches and manages the MCP server process for you. Do not run the server manually.
