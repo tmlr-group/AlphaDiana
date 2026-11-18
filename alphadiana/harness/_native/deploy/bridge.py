@@ -103,15 +103,15 @@ def _pi_sdk_root(executable):
         if manifest.is_file():
             info = json.loads(manifest.read_text())
             if info.get("name") == "@earendil-works/pi-coding-agent":
-                if info.get("version") != "0.85.1":
-                    raise ValueError("runtime_settings requires pinned Pi0.85.1")
+                if info.get("version") != "1.5.0":
+                    raise ValueError("runtime_settings requires pinned Pi1.5.0")
                 return parent
     raise ValueError("Cannot locate pinned Pi SDK from pi_bin")
 
 
 def pi_compaction_settings(context_window):
-    # Pi also uses 80% of this reserve as the summary output budget. Scaling it
-    # with the solver's max_tokens produces oversized summaries; keep its default.
+    # The reserve only sets when compaction starts; Pi sizes the summary request
+    # from the model's output limit. Keep Pi's default rather than scaling it.
     reserve = 16384
     if type(context_window) is not int or context_window <= 0:
         raise ValueError("context_window must be a positive integer")
