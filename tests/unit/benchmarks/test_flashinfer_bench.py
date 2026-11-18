@@ -167,7 +167,10 @@ def test_interface_order_is_part_of_digest():
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_official_bridge_uses_pinned_api_and_closes_on_error(dataset, fails):
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_official_bridge_uses_pinned_api_and_closes_on_error(
+    dataset, fails, close_fails, caplog
+):
     from unittest.mock import Mock
 
     from alphadiana.benchmarks.flashinfer_bench.runtime import OfficialRuntime
@@ -195,15 +198,20 @@ def test_official_bridge_uses_pinned_api_and_closes_on_error(dataset, fails):
         benchmark.run_all.side_effect = RuntimeError("fixture failure")
     else:
         benchmark.run_all.return_value = SimpleNamespace(traces={"kernel_00": []})
+    if close_fails:
+        benchmark.close.side_effect = RuntimeError("fixture cleanup failure")
     runtime.Benchmark = Mock(return_value=benchmark)
-    if fails:
-        with pytest.raises(RuntimeError, match="fixture failure"):
+    if fails or close_fails:
+        expected = "fixture failure" if fails else "fixture cleanup failure"
+        with pytest.raises(RuntimeError, match=expected):
             runtime.evaluate(definition, workloads, solution, str(dataset[0]))
     else:
         result = runtime.evaluate(definition, workloads, solution, str(dataset[0]))
         assert result["traces"] == [] and result["compilation_time_sec"] is None
     benchmark.run_all.assert_called_once_with(dump_traces=False, resume=False)
     benchmark.close.assert_called_once()
+    if fails and close_fails:
+        assert "fixture cleanup failure" in caplog.text
     trace_set = runtime.Benchmark.call_args.args[0]
     assert trace_set.root == dataset[0]
     assert list(trace_set.definitions) == ["kernel_00"]

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from importlib.metadata import distribution
 from pathlib import Path
 
 from alphadiana.data_preprocess.flashinfer import FLASHINFER_REVISION
+
+logger = logging.getLogger(__name__)
 
 
 class OfficialRuntime:
@@ -74,7 +77,14 @@ class OfficialRuntime:
             evidence["traces"] = [
                 t.model_dump(mode="json") for t in result.traces.get(name, [])
             ]
-        finally:
+        except BaseException:
+            try:
+                benchmark.close()
+            except BaseException:
+                logger.exception("FlashInfer cleanup failed after evaluation failure")
+            raise
+        else:
             benchmark.close()
+        finally:
             evidence["evaluation_wall_time_sec"] = time.monotonic() - started
         return evidence
