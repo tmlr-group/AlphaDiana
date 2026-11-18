@@ -57,6 +57,14 @@ class PiAgent(NativePodmanAgent):
         """Exclude credential bindings for the new frozen-campaign contract."""
         return self.configuration_identity(self.config, environment_credentials=True)
 
+    def validate_resume(self, manifest, *, has_results):
+        if has_results and self.config.get("tool_session", {}).get("files"):
+            raise ValueError(
+                "Pi JSON file bindings use mutable references; saved results cannot "
+                "be reused safely. Use a new run_id, or create a new campaign plan "
+                "with a new campaign_id."
+            )
+
     def solve(self, task, sandbox=None):
         if "tool_session" not in self.config:
             return super().solve(task, sandbox)
@@ -64,11 +72,12 @@ class PiAgent(NativePodmanAgent):
             raise ValueError(
                 "Pi owns its task runtime; an additional sandbox is unsupported"
             )
-        from dataclasses import asdict
         import time
+        from dataclasses import asdict
 
         from alphadiana.harness._native.evidence import redact_payload
         from alphadiana.harness.base import AgentResponse
+
         from alphadiana.harness.pi.tool_session import TaskToolSession
 
         started = time.monotonic()
