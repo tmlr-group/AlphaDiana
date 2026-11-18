@@ -80,7 +80,7 @@ class MeasurementConfig:
     image: str
     reasoning: str = "high"
     instructions: str = DEFAULT_INSTRUCTIONS
-    pi_version: str = "0.85.1"
+    pi_version: str = "1.5.0"
     timeout_seconds: float = 180.0
     max_tokens: int = 4096
     transport_network: str = "slirp4netns:allow_host_loopback=true"
