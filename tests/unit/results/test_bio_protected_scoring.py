@@ -1,19 +1,20 @@
 """Canonical test-once transport with a synthetic evaluator stand-in."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
-from alphadiana.bio.manifest import BioContext, BioManifestTask, ProtectedEvaluator
 import alphadiana.bio.manifest as manifests
+from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
 from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
 from alphadiana.bio.example import create_fixture
+from alphadiana.bio.manifest import BioContext, BioManifestTask, ProtectedEvaluator
 from alphadiana.harness.direct_bio.agent import DirectBioAgent
 from alphadiana.scorer.bio import (
     FinalEvaluationBundle,
-    TestOnceLedger,
     RankingSubmission,
+    TestOnceLedger,
     evaluate_perturb_hd,
 )
 
@@ -53,7 +54,7 @@ def response(fixture, task, mode):
 def test_formal_comparison_uses_one_existing_claim_and_never_reopens_test(
     context, monkeypatch
 ):
-    fixture, task, ctx = context
+    fixture, task, _ = context
     calls = []
     label_bundle = json.loads((fixture["root"] / "private/labels.json").read_text())
     labels = {(r["pert"], r["pheno"]): r["hit"] for r in label_bundle["rows"]}
@@ -97,7 +98,7 @@ def test_formal_comparison_uses_one_existing_claim_and_never_reopens_test(
 
 
 def test_saved_state_cannot_bypass_the_upstream_decision_contract(context, monkeypatch):
-    fixture, task, ctx = context
+    fixture, task, _ = context
     calls = []
     evaluator = FinalEvaluationBundle(
         lambda r: calls.append(r),
@@ -118,7 +119,7 @@ def test_saved_state_cannot_bypass_the_upstream_decision_contract(context, monke
 def test_protected_backend_failure_still_consumes_claim_and_hides_diagnostics(
     context, monkeypatch
 ):
-    fixture, task, ctx = context
+    fixture, task, _ = context
 
     def failure(request):
         raise RuntimeError("CONSTRUCTED_LABELS_MUST_STAY_PRIVATE")
@@ -138,3 +139,43 @@ def test_protected_backend_failure_still_consumes_claim_and_hides_diagnostics(
         scorer.score(task, response(fixture, task, "train_mean"))
     assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in str(error.value)
     assert evaluator.ledger.consumed(evaluator.scope)
+
+
+def test_celloracle_never_calls_protected_evaluator_and_fails_config(
+    context, monkeypatch
+):
+    fixture, task, _ = context
+    agent = DirectBioAgent()
+    agent.setup(
+        {
+            "mode": "celloracle",
+            "artifacts": {task.task_id: fixture["celloracle"]},
+        }
+    )
+    result = agent.solve(PerturbHDBenchmark().public_task(task))
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+
+    def unexpected_evaluator(*args):
+        pytest.fail("CellOracle without precheck must not open the protected evaluator")
+
+    monkeypatch.setattr(scorer, "_protected_evaluator", unexpected_evaluator)
+    with pytest.raises(ValueError, match="CellOracle requires a constructed"):
+        scorer.score(task, result)
+
+    monkeypatch.setattr(PerturbHDBenchmark, "load_tasks", lambda *args: [task])
+    config = SimpleNamespace(
+        scorer_name="perturbhd",
+        benchmark_config={"manifest": fixture["manifest"]},
+        agent_name="direct_bio",
+        agent_config={"mode": "celloracle"},
+        output_dir=fixture["root"],
+        run_id="protected",
+        num_samples=1,
+        task_retries=0,
+        redo_all=False,
+    )
+    assert any(
+        "CellOracle requires a constructed" in error
+        for error in PerturbHDBenchmark.validate_experiment_config(config)
+    )

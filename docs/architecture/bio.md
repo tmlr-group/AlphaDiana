@@ -101,15 +101,16 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has four explicit modes; these are concrete methods, not a new
+`direct_bio` has five explicit modes; these are concrete methods, not a new
 algorithm registry:
 
 - `train_mean`: the deterministic public TRAIN baseline.
 - `gears`: consume a hash-bound GEARS `bio.candidate_scores.v1` JSON artifact or project a locked GEARS prediction bundle (`gears-bio-lock-v1` / `gears-perturb-registry-v1`) onto the task's ordered candidate/target index.
 - `artifact`: consume a hash-bound `bio.candidate_scores.v1` JSON artifact.
 - `apollo_run`: import a hash-bound Apollo `predictions.lock.json` v2 unit.
+- `celloracle`: score with a hash-bound CellOracle specification and readout.
 
-For either saved mode, `agent.config.artifacts` maps task/unit IDs to file
+For each mode that consumes a saved artifact, `agent.config.artifacts` maps task/unit IDs to file
 bindings (`path`, `sha256`). Paths are operator-owned; the model cannot choose
 which file to load. Relative paths resolve from the working directory.
 
@@ -119,6 +120,13 @@ episodes and projects every candidate/target score. It imports no Apollo runtime
 and invokes no mapper, model or scientific precheck. It consumes the lock format
 from Apollo PR #667; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
+
+The CellOracle readout records a digest of the decoded control matrix, GRN
+edges, public training examples and simulation parameters used to fit it. Replay
+rejects mismatches even if each file passes its own hash check. Regenerate
+readouts produced before the fit digest was required. The CellOracle method in
+the candidate-score schema has its own fields; existing baseline, STATE, GEARS
+and agent payloads retain their v1 field sets.
 
 ## Use Pi with Apollo tools
 
