@@ -201,6 +201,10 @@ class PerturbHDScorer(Scorer):
             final = evaluate_perturb_hd(submission, values)
             receipt = "constructed-fixture-not-protected-TEST"
         else:
+            if artifact.method.kind == "gears":
+                raise ValueError(
+                    "protected GEARS scores require a qualified readout precheck contract"
+                )
             if artifact.method.kind == "state" or (
                 artifact.method.kind == "agent"
                 and "state_predict" in context.entry.mcp_tool_grants
