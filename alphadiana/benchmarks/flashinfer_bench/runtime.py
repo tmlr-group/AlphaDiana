@@ -19,8 +19,10 @@ class OfficialRuntime:
                 "Install the flashinfer-bench extra at Diana's pinned VCS revision"
             )
         import torch
-        from flashinfer_bench.bench import Benchmark, BenchmarkConfig
+        from flashinfer_bench.bench import BenchmarkConfig
         from flashinfer_bench.data import Definition, Solution, Trace, TraceSet
+
+        from .isolated_runner import MemoryManagedBenchmark
 
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError(
@@ -30,7 +32,8 @@ class OfficialRuntime:
             raise RuntimeError(
                 "Visible GPU differs from the pre-generation eligibility target"
             )
-        self.Benchmark, self.Definition, self.Solution = Benchmark, Definition, Solution
+        self.Benchmark = MemoryManagedBenchmark
+        self.Definition, self.Solution = Definition, Solution
         self.Trace, self.TraceSet = Trace, TraceSet
         # Preserve bundled tolerances, op-specific policy, trials and timing.
         self.config = BenchmarkConfig.default(use_isolated_runner=True)
@@ -40,6 +43,7 @@ class OfficialRuntime:
             "cuda": torch.version.cuda,
             "gpu": torch.cuda.get_device_name(0),
             "capability": list(torch.cuda.get_device_capability(0)),
+            "allocator_policy": "release_unused_at_isolated_worker_boundaries_v1",
         }
 
     def validate(self, definition: dict, workloads: list[dict]) -> None:
