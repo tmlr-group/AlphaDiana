@@ -199,12 +199,14 @@ def select_definitions(manifest: dict, stage: str) -> list[str]:
         name
         for name, r in reviews.items()
         if r["status"] in {"unreviewed", "integration_gap"}
-        or (stage == "full" and r["status"] == "dataset_gap")
     ]
     if unresolved:
         raise ValueError(
             f"Eligibility/integration review incomplete: {', '.join(sorted(unresolved))}"
         )
+    # Full means every supported definition. Verified upstream data gaps remain
+    # in the frozen inventory/report, but cannot acquire workloads by waiting.
+    # Unreviewed hardware and missing adapter support still block selection.
     eligible = sorted(name for name, r in reviews.items() if r["status"] == "eligible")
     if stage == "full":
         if not eligible:
