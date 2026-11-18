@@ -74,17 +74,22 @@ def create_fixture(root, *, grants=("state_predict",), fail_prediction=False):
             ],
         },
     )
-    provider = _write(
+    provider_config = {
+        "artifact_root": str(root / "provider-artifacts"),
+        "call_log": str(root / "predictor-calls.jsonl"),
+        "candidate_ids": list(candidates),
+        "target_id": public.target_ids[0],
+        "effects": effects,
+        "fail_prediction": fail_prediction,
+    }
+    provider_path, expected_path = (
         root / "provider.json",
-        {
-            "artifact_root": str(root / "provider-artifacts"),
-            "call_log": str(root / "predictor-calls.jsonl"),
-            "candidate_ids": list(candidates),
-            "target_id": public.target_ids[0],
-            "effects": effects,
-            "fail_prediction": fail_prediction,
-        },
+        root / "provider.expected.json",
     )
+    payload = json.dumps(provider_config, indent=2, allow_nan=False) + "\n"
+    for path in (provider_path, expected_path):
+        path.write_text(payload)
+    provider = {"path": str(provider_path), "expected_path": str(expected_path)}
     return {
         "root": root,
         "public": public,
@@ -196,7 +201,7 @@ def agent_config(fixture, *, pi_bin, process_root, api_base, model, api_key="key
             "files": [
                 {
                     "path": fixture["provider"]["path"],
-                    "sha256": fixture["provider"]["sha256"].removeprefix("sha256:"),
+                    "expected_path": fixture["provider"]["expected_path"],
                 }
             ],
         },

@@ -12,6 +12,7 @@ from mcp.server.stdio import stdio_server
 server = Server("diana-task-fixture", version="1.0")
 schema = {
     "type": "object",
+    "minProperties": 1.0,
     "properties": {"text": {"type": "string"}},
     "required": ["text"],
     "additionalProperties": False,
@@ -20,10 +21,24 @@ schema = {
 
 @server.list_tools()
 async def tools():
+    if "FIXTURE_SCHEMA_NUMBER" in os.environ:
+        schema["properties"]["bound"] = {
+            "const": int(os.environ["FIXTURE_SCHEMA_NUMBER"])
+        }
     return [
         types.Tool(name=name, description=name, inputSchema=schema)
         for name in ("echo", "fail", "slow", "crash", "large")
     ] + [
+        types.Tool(
+            name="json_echo",
+            description="JSON value fidelity",
+            inputSchema={
+                "type": "object",
+                "properties": {"payload": {}},
+                "required": ["payload"],
+                "additionalProperties": False,
+            },
+        ),
         types.Tool(
             name="schema_echo",
             description="schema fidelity",
@@ -33,7 +48,7 @@ async def tools():
                 "required": ["api_key"],
                 "additionalProperties": False,
             },
-        )
+        ),
     ]
 
 
@@ -47,6 +62,13 @@ async def call(name, arguments):
         await asyncio.sleep(60)
     if name == "crash":
         os._exit(17)
+    if name == "json_echo":
+        return types.CallToolResult(
+            content=[
+                types.TextContent(type="text", text=json.dumps(arguments["payload"]))
+            ],
+            structuredContent={"received": arguments["payload"]},
+        )
     text = arguments["api_key"] if name == "schema_echo" else arguments["text"]
     if name == "large":
         text *= 10000
