@@ -81,8 +81,11 @@ Statuses are `eligible`, `excluded` (hardware incompatibility with a concrete
 reason), `dataset_gap` (published workloads or reference absent), `integration_gap`
 (adapter cannot handle it), and `unreviewed`. Every decision needs a reason.
 Unreviewed or integration-gap entries block launch; they cannot silently become
-hardware exclusions. Dataset gaps remain in the denominator and block full-set
-acceptance, while allowing a smoke test of available eligible definitions. A
+hardware exclusions. Verified dataset gaps remain in the complete inventory and
+report, separately from the supported-set denominator. They do not prevent
+evaluating every available supported definition; completing that run does not
+claim that missing upstream data was evaluated. Reports include
+`inventory_status_counts` as well as each eligibility reason. A
 dataset-gap declaration is rejected if neither absence is observed. An eligible
 definition needs workloads and reference source.
 
@@ -142,7 +145,7 @@ The ordinary Runner checkpoint generates only the remaining definitions. Repeati
 the same command validates the import and resumes; it does not resample the ten.
 Duplicate attempts, unscored infrastructure failures, changed evidence or an
 unrelated existing destination are rejected before generation. The full inventory
-gate still applies, including unresolved dataset gaps.
+gate still applies to unreviewed eligibility and unresolved adapter support.
 
 The source JSONL and artifact tree remain unchanged and must remain available:
 imported records carry their original artifact root and source JSONL SHA256.

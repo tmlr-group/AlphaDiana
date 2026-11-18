@@ -191,6 +191,9 @@ def report(results_dir: Path, run_id: str, manifest_path: Path, stage: str) -> d
         "target_gpu": manifest["target_gpu"],
         "eligibility": manifest["eligibility"],
         "total_inventory_definitions": len(manifest["definitions"]),
+        "inventory_status_counts": dict(
+            Counter(r["status"] for r in manifest["eligibility"].values())
+        ),
         "expected_definitions": len(names),
         "recorded_definitions": len(by_name),
         "reused_definitions": sum("flashinfer_reuse" in r for r in by_name.values()),
