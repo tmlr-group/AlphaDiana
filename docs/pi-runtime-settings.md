@@ -28,8 +28,8 @@ an OpenAI chat endpoint exposing vLLM-compatible `/tokenize` with `count` and
 Before each generation the pinned chat renderer counts the complete messages and
 tools, then sets output capacity to `context_window - count`. Inputs are never
 silently truncated. Both generation and native compaction send temperature,
-top-p, request seed, optional top-k and chat-template thinking effort. Pi sizes summaries from
-the model's output limit, and compaction output is likewise capped at the
+top-p, request seed, optional top-k and chat-template thinking effort. Pi sizes
+summaries from the model's output limit, and compaction output is likewise capped at the
 remaining context. Reserving 32,144 tokens only sets when compaction starts; it
 is **not** a numeric thinking-token budget. The runtime records effective
 request budgets in `response_json.runtime_budgets`.
@@ -80,3 +80,20 @@ see [native response delivery](native-response-delivery.md). It does not resampl
 or weaken final-answer, container-state or protected-evaluation checks. This
 runtime policy requires matching bridge and `pi_runtime.mjs` image resources;
 changing the Python provider pin alone does not update an existing container.
+
+
+## Top-k compatibility verification
+
+The optional top-k change in `e64940f6` was checked on Python 3.13.5, Node
+22.22.0 and Pi 1.5.0 with constructed local provider responses. Local regression
+cases covered the public host validator and container bridge, omitted top-k,
+integer boundaries, invalid types and values, unknown fields and conflicting
+sampling authorities. Actual SDK generation and native compaction requests both
+carried `top_k: 20`; dynamic output budgets remained unchanged.
+
+The focused regression run passed 121 cases; 10 Linux/GNU-timeout-dependent
+cases were skipped on macOS. After publication, the unchanged runtime-settings,
+context-window and packaged-resource suites passed 62 cases. These checks do
+not claim a rebuilt Podman image or live-model evaluation. Deploy a matching
+host package and rebuilt native image before using top-k in dynamic settings;
+updating a consumer dependency pin alone does not replace the image's bridge.
