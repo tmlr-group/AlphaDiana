@@ -294,6 +294,54 @@ score is distance to the observed perturbation divided by distance to
 control. In `mode="scaled"`, fit the scaler to control or the combined
 observed groups and transform the observed perturbation and prediction.
 
+## Evaluate saved expression predictions
+
+Install `alphadiana[bio-expression-predictions]` with Python 3.12 or later.
+Place saved predictions,
+observed perturbations, and controls in one AnnData on the same expression
+scale and ordered genes. Record the cell type and condition for every row.
+
+```python
+from alphadiana.analysis.expression_predictions import (
+    evaluate_expression_predictions,
+    expression_regression,
+    plot_expression_prediction_scores,
+    plot_expression_regression,
+)
+
+scores = evaluate_expression_predictions(
+    cells, cell_type_key="cell_type", condition_key="condition",
+    control="control", perturbed="perturbed", predictions=["predicted"],
+)
+swarm = plot_expression_prediction_scores(scores, metric="scaled_energy_distance")
+
+cd4 = cells[cells.obs["cell_type"] == "CD4 T cells"]
+profiles, r_squared = expression_regression(
+    cd4, condition_key="condition", predicted="predicted", observed="perturbed",
+    selected_genes=differential_genes[:100],
+)
+regression = plot_expression_regression(
+    profiles, r_squared, highlighted_genes=differential_genes[:10],
+)
+```
+
+The score table includes scaled energy distance and the mean–variance
+distribution distance for each cell type and prediction condition. The
+regression uses per-gene means by default. Choose `statistic="variance"`
+to compare per-gene variances. Pass a third condition as `comparison` to
+overlay its variance on the same plot. The regression returns squared correlations
+for all genes and, if supplied, the selected feature list. For the scGen
+tutorial, use the original held-out CD4 prediction matrix with the observed
+Kang conditions. The original notebook passes its full differential ranking
+for the second score and highlights only the first ten genes. The tutorial
+commit does not include the saved CD4 prediction matrix or checkpoint.
+
+The archived expression-evaluation notebook names `compare_dist` and
+`mean_var_distn`. In pertpy 1.5.1 these are
+`Distance("edistance").compare_distance(..., mode="scaled")` and
+`Distance("mean_var_distribution")`. The score comparison uses those 1.5.1
+methods with the notebook's original seeded input.
+
 ## Fixed-effect differential expression
 
 Use an AnnData object with one observation per sample. Choose the expression
