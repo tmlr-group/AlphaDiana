@@ -75,6 +75,7 @@ and request or token evidence, see [observability](architecture/observability.md
 | Inspect native observations, tool calls, and execution timing | [Workflow observability](workflow-observability.md), [observation lifecycle](native-observation-lifecycle.md) |
 | Set up optional storage or inspect its validation scope | [Optional engine](native-optional-engine.md), [beta acceptance](validation/native-beta-acceptance.md) |
 | Test energy distance or compare sample-level expression | [Pertpy statistical tests](pertpy-statistics.md) |
+| Cluster a saved BioLLM embedding and reopen its UMAP | [BioLLM clustering report](biollm-clustering.md) |
 
 When comparing runs, check the number of planned and valid scored samples,
 recorded isolation and evidence coverage. Token, tool and probability
