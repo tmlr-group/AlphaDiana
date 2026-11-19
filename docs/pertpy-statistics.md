@@ -332,6 +332,15 @@ to retain more than one analysis. The plotting function returns Matplotlib
 figures keyed by cluster and draws up to the available number of results.
 Pass `show=True` to display them.
 
+### Default ChEMBL gene sets
+
+Both functions use the scverse ChEMBL catalog when `gene_sets` is omitted.
+Install `alphadiana[bio-enrichment-data]` for the automatic catalog download.
+The `bio-gsea` extra includes it. Use `categories` to select one or more
+ChEMBL catalog groups. The cache verifies the pinned SHA-256 before
+reading the catalog. For an offline run, load a copy of the catalog with
+`load_chembl_gene_sets(path)` and pass it as `gene_sets` with `nested=True`.
+
 ## Milo neighborhood abundance
 
 Compute a Scanpy neighbor graph on the cells with `scanpy.pp.neighbors`.
