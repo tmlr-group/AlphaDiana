@@ -91,14 +91,16 @@ def test_fit_roundtrip_and_summary_preserve_effect_axes(tmp_path):
             },
             index=["a", "b", "c", "d"],
         ),
-        var=pd.DataFrame(index=["B", "T", "myeloid"]),
+        var=pd.DataFrame(index=pd.Index(["B", "T", "myeloid"], name="original_axis")),
     )
     prepared = prepare_sccoda(counts, formula="condition", reference_cell_type="B")
     with pytest.raises(ValueError, match="retain their prepared order"):
         fit_sccoda(prepared[:, ::-1])
     fitted = fit_sccoda(prepared, num_warmup=30, num_samples=35)
-    _, effects = update_sccoda_effects(fitted, est_fdr=0.2, ci_prob=0.8, ci_kind="eti")
+    intercepts, effects = update_sccoda_effects(fitted, est_fdr=0.2, ci_prob=0.8, ci_kind="eti")
     assert "ETI 80% lower" in effects
+    assert intercepts.index.name == "Cell Type"
+    assert fitted.var_names.name == "original_axis"
     with pytest.raises(ValueError, match="retain their prepared order"):
         sccoda_arviz(fitted[::-1])
     with pytest.raises(ValueError, match="retain their prepared order"):
