@@ -428,3 +428,40 @@ diagnostics in `uns["scCODA_params"]` and cell-type tables in `varm`.
 `update_sccoda_effects` changes the saved expected FDR and effect tables
 using the existing draws. `sccoda_arviz` reconstructs labeled posterior
 draws and can compute prior and posterior predictive groups.
+
+## tascCODA lineage-aware composition
+
+Install `alphadiana[bio-tasccoda]` to use the NumPyro composition sampler
+with an ETE tree. Supply a sample-by-cell-type AnnData and a lineage whose
+leaves cover all cell-type names.
+
+```python
+from alphadiana.analysis.tasccoda import (
+    credible_tasccoda_effects,
+    fit_tasccoda,
+    prepare_tasccoda,
+    summarize_tasccoda,
+)
+
+prepared = prepare_tasccoda(
+    counts, formula="Health",
+    lineage_levels=["Major_l1", "Major_l2", "Major_l3", "Major_l4", "Cluster"],
+    phi=0, theta=0.3,
+)
+fitted = fit_tasccoda(prepared, num_warmup=100, num_samples=1000, seed=42)
+intercepts, cell_effects, node_effects = summarize_tasccoda(fitted)
+credible = credible_tasccoda_effects(fitted)
+```
+
+The model keeps the count matrix's cell-type order. The ancestor matrix
+excludes the root and collapses nodes with one child. The reference leaf
+and its ancestors have zero effect. Each node's spike-and-slab threshold
+determines credibility. Use `update_tasccoda_effects` to change the saved
+credible intervals without resampling.
+
+Pass `tree` for named Newick or an ETE tree. Use
+`tasccoda_tree_from_lineage` with cell observations or
+`tasccoda_tree_from_dendrogram` with a saved Scanpy dendrogram.
+`tasccoda_arviz` reconstructs the labeled posterior and diagnostics.
+The fitted AnnData stores the collapsed tree as Newick and can be
+saved to H5AD.

@@ -179,3 +179,35 @@ def prepare_sccoda(
         }
     )
     return prepared
+
+
+def _check_composition_axes(data: AnnData) -> None:
+    params = data.uns["scCODA_params"]
+    if not (
+        data.obs_names.equals(pd.Index(params["sample_names"]))
+        and data.var_names.equals(pd.Index(params["cell_type_names"]))
+    ):
+        raise ValueError("Sample and cell-type axes must retain their prepared order")
+
+
+def _expected_samples(
+    fitted: AnnData, baseline: np.ndarray, effects: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    mean_total = np.mean(np.sum(fitted.X, axis=1))
+    alpha = np.exp(baseline)
+    alpha_sample = alpha / np.sum(alpha) * mean_total
+    beta_sample = []
+    for row in effects.reshape(-1, fitted.n_vars):
+        expected = np.exp(baseline + row)
+        beta_sample.append(expected / np.sum(expected) * mean_total)
+    beta_sample = np.asarray(beta_sample)
+    return (
+        alpha_sample,
+        beta_sample.ravel(),
+        np.log2(beta_sample / alpha_sample).ravel(),
+    )
+
+
+def _effect_key(covariate: str) -> str:
+    # AnnData reserves slashes in H5AD group keys.
+    return "effect_df_" + covariate.replace("%", "%25").replace("/", "%2F")
