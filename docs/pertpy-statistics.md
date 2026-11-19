@@ -62,6 +62,61 @@ on the same ordered features. It returns separate Pearson coefficients
 and p-values for observations with and without reference rows.
 `plot_cell_line_correlation` shows paired values for selected matches.
 
+## McFarland observed drug-response study
+
+Install `alphadiana[bio-mcfarland-study]` on Python 3.13 or later with R and
+Bioconductor edgeR. Use the published McFarland H5AD and the public DepMap,
+CLUE, GDSC and Broad RNA tables. The following stages load the default verified
+sources. Pass the corresponding `*_path` argument when using local copies.
+
+```python
+import scanpy as sc
+
+from alphadiana.analysis.cell_line_annotations import plot_cell_line_correlation
+from alphadiana.analysis.mcfarland_study import (
+    annotate_mcfarland_cells,
+    correlate_mcfarland_baselines,
+    mcfarland_baseline_profiles,
+    mcfarland_log_fold_changes,
+    mcfarland_sensitivity_input,
+    plot_mcfarland_baseline_regression,
+    plot_mcfarland_sensitivity,
+    plot_mcfarland_volcano,
+    prepare_mcfarland_cells,
+    regress_mcfarland_sensitivity,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+
+cells = prepare_mcfarland_cells(load_pertpy_dataset("mcfarland_2020"))
+annotate_mcfarland_cells(cells)
+umaps = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("perturbation", "OncotreeLineage", "moa", "ln_ic50_GDSC2")
+}
+gdsc_overlap = cells.obs[["ln_ic50_GDSC1", "ln_ic50_GDSC2"]].corr()
+gdsc_coverage = cells.obs[["perturbation", "ln_ic50_GDSC2"]].drop_duplicates()["perturbation"].value_counts()
+baseline = mcfarland_baseline_profiles(cells)
+corr, pvalues, unmatched_corr, unmatched_pvalues = correlate_mcfarland_baselines(baseline)
+matched_plot = plot_cell_line_correlation(baseline, corr, pvalues, include_unmatched=True)
+pooled_plot = plot_mcfarland_baseline_regression(baseline)
+
+log_fc = mcfarland_log_fold_changes(cells)
+log_ic50, aligned = mcfarland_sensitivity_input(cells, log_fc, gdsc_dataset=2)
+estimates = regress_mcfarland_sensitivity(log_ic50, aligned)
+intercept_plot = plot_mcfarland_volcano(estimates, term="intercept")
+slope_plot = plot_mcfarland_volcano(estimates, term="slope")
+gene_plot = plot_mcfarland_sensitivity(log_ic50, aligned, gene="UBE2V2")
+```
+
+Preprocessing preserves `layers["raw_counts"]` for edgeR and calculates
+the UMAP on normalized expression. The baseline stage aggregates observed
+controls by cell line and aligns ENSEMBL features with the Broad table.
+The edgeR step fits each cell line with at least 20 measured cells across
+control and Dabrafenib. OLS uses the intersecting GDSC cell lines in the
+edgeR table's order. Slope and intercept p-values receive separate
+Benjamini–Hochberg adjustments. The single-gene plot uses the `UBE2V2`
+label for the `UBE2V2` values analyzed in the original tutorial.
+
 ## Compound annotations
 
 Install `alphadiana[bio-compound-annotations]` for live PubChem lookups.
