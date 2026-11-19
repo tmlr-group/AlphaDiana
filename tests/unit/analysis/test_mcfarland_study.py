@@ -123,3 +123,17 @@ def test_baseline_scatter_can_retain_masked_unmatched_rows(monkeypatch):
     assert offsets.shape == (4, 2)
     np.testing.assert_array_equal(offsets.mask[:, 0], [False, False, True, True])
     plt.close(figure)
+
+
+def test_undefined_intercept_probability_does_not_pollute_bh():
+    sensitivity = pd.Series(["-1.0", "1.0", "0.0"], index=list("abc"))
+    effects = pd.DataFrame(
+        {"perfect": [-1.0, 1.0, 0.0], "clean": [0.0, 1.0, 4.0]},
+        index=sensitivity.index,
+    )
+    found = regress_mcfarland_sensitivity(sensitivity, effects)
+    assert np.isnan(found.loc["perfect", "intercept_pval_corrected"])
+    assert (
+        found.loc["clean", "intercept_pval_corrected"]
+        == found.loc["clean", "intercept_pval"]
+    )
