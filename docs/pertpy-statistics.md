@@ -143,8 +143,11 @@ Bionty objects to inspect and search these public reference releases.
 from alphadiana.analysis.reference_ontologies import load_reference_ontology
 
 cell_lines = load_reference_ontology("cell_line")
-report = cell_lines.inspect(cells.obs["cell lines"], field=cell_lines.name, return_df=True)
+labels = cells.obs["cell lines"]
+report = cell_lines.inspect(labels, field=cell_lines.name, return_df=True)
 jurkat = cell_lines.lookup().jurkat_cell
+corrected_labels = labels.replace({"JURKAT": jurkat.name})
+corrected_report = cell_lines.inspect(corrected_labels, field=cell_lines.name, return_df=True)
 matches = cell_lines.search("JURKAT")
 
 genes = load_reference_ontology("human_gene")
@@ -153,9 +156,10 @@ gene_report = genes.inspect(cells.var_names, genes.ensembl_gene_id, return_df=Tr
 
 These calls select CLO 2022-03-21 and human Ensembl release-110. Bionty
 connects to the public `bionty-assets` S3 bucket when opening either release,
-including when a local table already exists. Fuzzy search uses the installed
-provider. Equal-score hits and intermediate columns in saved search tables
-can differ from the historical notebook output.
+including when a local table already exists. The Python 3.12 extra pins the
+search dependencies that reproduce the saved `__agg__`, `__ratio__` and first
+five JURKAT matches. Search results on other Python versions follow the
+installed provider.
 
 ## Perturbation spaces
 
