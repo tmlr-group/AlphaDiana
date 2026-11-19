@@ -1,15 +1,16 @@
-"""Compare aggregate profiles of observed cell groups."""
+"""Compare profiles and cell distances between observed groups."""
 
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
 from scipy.sparse import issparse
 from scipy.spatial.distance import cosine, mahalanobis
 from scipy.stats import kendalltau, pearsonr, spearmanr
-from sklearn.metrics import r2_score
+from sklearn.metrics import pairwise_distances, r2_score
 
 from alphadiana.analysis._cell_grouping import cell_matrix, group_axis
 
@@ -28,6 +29,7 @@ def _euclidean_distance(left: np.ndarray, right: np.ndarray) -> float:
 
 
 _NORMALIZED_NORMS = {"mse": 2, "mean_absolute_error": 1}
+_CELL_PAIR_METRICS = {"edistance", "mean_pairwise"}
 _PROFILE_DISTANCES = {
     "euclidean": _euclidean_distance,
     "root_mean_squared_error": _euclidean_distance,
@@ -64,7 +66,7 @@ def _paired_cells(left, right) -> tuple[np.ndarray, np.ndarray]:
 
 @dataclass(frozen=True)
 class GroupDistance:
-    """A pertpy profile metric with scalar, pairwise and one-sided entry points.
+    """A pertpy distance with scalar, pairwise and one-sided entry points.
 
     Select `obsm_key` or `layer_key` for AnnData inputs. The default uses
     `obsm["X_pca"]`. Scalar methods take two cells-by-features matrices.
@@ -74,14 +76,32 @@ class GroupDistance:
     agg_fct: Callable = np.mean
     obsm_key: str | None = None
     layer_key: str | None = None
+    cell_wise_metric: str = "euclidean"
 
     def __post_init__(self) -> None:
-        if self.metric not in _PROFILE_DISTANCES and self.metric not in _NORMALIZED_NORMS and self.metric != "mahalanobis":
-            raise ValueError(f"Unknown group profile distance {self.metric!r}")
+        if (
+            self.metric not in _PROFILE_DISTANCES
+            and self.metric not in _NORMALIZED_NORMS
+            and self.metric not in _CELL_PAIR_METRICS
+            and self.metric != "mahalanobis"
+        ):
+            raise ValueError(f"Unknown group distance {self.metric!r}")
         if self.obsm_key is not None and self.layer_key is not None:
             raise ValueError("Select either an obsm_key or a layer_key")
 
-    def _distance(self, left: np.ndarray, right: np.ndarray) -> float:
+    def _distance(self, left: np.ndarray, right: np.ndarray, **metric_options) -> float:
+        if self.metric in _CELL_PAIR_METRICS:
+            from alphadiana.analysis._cell_pair_metric import mean_cell_distance
+
+            if self.metric == "mean_pairwise":
+                return mean_cell_distance(left, right, **metric_options)
+            return (
+                2 * mean_cell_distance(left, right, metric="euclidean", **metric_options)
+                - mean_cell_distance(left, metric="euclidean", **metric_options)
+                - mean_cell_distance(right, metric="euclidean", **metric_options)
+            )
+        if metric_options:
+            raise TypeError(f"{self.metric!r} does not accept metric options")
         left_profile = self.agg_fct(left, axis=0)
         right_profile = self.agg_fct(right, axis=0)
         if self.metric == "mahalanobis":
@@ -92,25 +112,67 @@ class GroupDistance:
             return np.linalg.norm(left_profile - right_profile, ord=order) ** order / left.shape[1]
         return _PROFILE_DISTANCES[self.metric](left_profile, right_profile)
 
-    def _bootstrap(self, left, right, n_bootstrap, random_state) -> BootstrapDistance:
-        if n_bootstrap < 1:
-            raise ValueError("n_bootstrap must be positive")
+    @property
+    def precomputed_key(self) -> str:
+        """Return the cache key for this matrix location and distance metric."""
+        if self.layer_key is not None:
+            location, source = "layer", self.layer_key
+        else:
+            location, source = "obsm", self.obsm_key if self.obsm_key is not None else "X_pca"
+        return f"diana_predistances|{location}|{quote(source, safe='')}|{quote(self.cell_wise_metric, safe='')}"
+
+    def precompute_distances(self, adata: "AnnData", *, n_jobs: int = -1) -> None:
+        """Store cell-to-cell distances for subsequent pairwise or one-sided calls."""
+        if self.metric not in _CELL_PAIR_METRICS:
+            raise ValueError(f"{self.metric!r} does not use precomputed cell distances")
+        matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key)
+        adata.obsp[self.precomputed_key] = pairwise_distances(
+            matrix, matrix, metric=self.cell_wise_metric, n_jobs=n_jobs,
+        )
+
+    def _cell_distances(self, adata, *, bootstrap, n_jobs):
+        if self.metric != "mean_pairwise" and not (self.metric == "edistance" and bootstrap):
+            return None
+        if self.precomputed_key not in adata.obsp:
+            self.precompute_distances(adata, n_jobs=n_jobs)
+        return adata.obsp[self.precomputed_key]
+
+    def _precomputed_distance(self, distances, left, right) -> float:
+        between = distances[np.ix_(left, right)]
+        if self.metric == "mean_pairwise":
+            # Two-step indexing in pertpy leaves the cross-group block in
+            # column-major order, which determines float32 reduction order.
+            return np.asfortranarray(between).mean()
+        # The original energy kernel accumulates rows in float64 even when
+        # scikit-learn returns a float32 distance matrix.
+        within_left = distances[np.ix_(left, left)].mean(dtype=np.float64)
+        within_right = distances[np.ix_(right, right)].mean(dtype=np.float64)
+        return 2 * between.mean(dtype=np.float64) - within_left - within_right
+
+    def _bootstrap(self, left, right, n_bootstrap, random_state, *, distances=None, **metric_options) -> BootstrapDistance:
         rng = np.random.default_rng(random_state)
         draws = []
         for _ in range(n_bootstrap):
             x = left[rng.choice(len(left), size=len(left), replace=True)]
             y = right[rng.choice(len(right), size=len(right), replace=True)]
-            draws.append(self._distance(x, y))
+            if distances is None:
+                draws.append(self._distance(x, y, **metric_options))
+            else:
+                draws.append(self._precomputed_distance(distances, x, y))
         return BootstrapDistance(float(np.mean(draws)), float(np.var(draws)))
 
-    def __call__(self, left, right) -> float:
-        """Measure the distance with the left profile as the reference."""
-        return float(self._distance(*_paired_cells(left, right)))
+    def __call__(self, left, right, **metric_options) -> float:
+        """Measure the distance between cells, with the left group as reference."""
+        return float(self._distance(*_paired_cells(left, right), **metric_options))
 
-    def bootstrap(self, left, right, *, n_bootstrap: int = 100, random_state: int = 0) -> BootstrapDistance:
+    def bootstrap(
+        self, left, right, *, n_bootstrap: int = 100, random_state: int = 0, **metric_options,
+    ) -> BootstrapDistance:
         """Resample both groups independently at their original sizes."""
+        if n_bootstrap < 1:
+            raise ValueError("n_bootstrap must be positive")
         left, right = _paired_cells(left, right)
-        return self._bootstrap(left, right, n_bootstrap, random_state)
+        return self._bootstrap(left, right, n_bootstrap, random_state, **metric_options)
 
     def pairwise(
         self,
@@ -121,21 +183,45 @@ class GroupDistance:
         bootstrap: bool = False,
         n_bootstrap: int = 100,
         random_state: int = 0,
+        n_jobs: int = -1,
     ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
         """Return a pairwise matrix, plus a variance matrix when resampling."""
         axis, indices = group_axis(adata.obs[groupby], groups, index_name=groupby)
-        matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key)
-        cells = [matrix[indices[label]] for label in axis]
+        if bootstrap and n_bootstrap < 1:
+            raise ValueError("n_bootstrap must be positive")
+        distances = self._cell_distances(adata, bootstrap=bootstrap, n_jobs=n_jobs)
+        if distances is None:
+            matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key)
+            cells = [matrix[indices[label]] for label in axis]
+        else:
+            cells = [indices[label] for label in axis]
+        # Energy distance can reuse the mean within each condition.
+        within = None
+        if self.metric == "edistance" and not bootstrap:
+            from alphadiana.analysis._cell_pair_metric import mean_cell_distance
+
+            within = [mean_cell_distance(_dense_cells(group)) for group in cells]
         means = np.zeros((len(axis), len(axis)))
         variances = np.zeros_like(means)
         for i, group in enumerate(cells):
-            left = _dense_cells(group)
-            for j in range(i if bootstrap else i + 1, len(axis)):
-                right = left if j == i else _dense_cells(cells[j])
+            left = _dense_cells(group) if distances is None else group
+            # The precomputed partition of a group against itself has an empty
+            # complement. pertpy fills the resulting undefined values with zero.
+            first = i if bootstrap and distances is None else i + 1
+            for j in range(first, len(cells)):
+                right = cells[j]
+                if distances is None:
+                    right = left if j == i else _dense_cells(right)
                 if bootstrap:
-                    estimate = self._bootstrap(left, right, n_bootstrap, random_state)
+                    estimate = self._bootstrap(left, right, n_bootstrap, random_state, distances=distances)
                     means[i, j] = means[j, i] = estimate.mean
                     variances[i, j] = variances[j, i] = estimate.variance
+                elif within is not None:
+                    twice_between = 2 * mean_cell_distance(left, right)
+                    means[i, j] = twice_between - within[i] - within[j]
+                    means[j, i] = twice_between - within[j] - within[i]
+                elif distances is not None:
+                    means[i, j] = means[j, i] = self._precomputed_distance(distances, left, right)
                 else:
                     means[i, j] = means[j, i] = self._distance(left, right)
         result = pd.DataFrame(means, index=axis, columns=axis)
@@ -156,23 +242,36 @@ class GroupDistance:
         bootstrap: bool = False,
         n_bootstrap: int = 100,
         random_state: int = 0,
+        n_jobs: int = -1,
     ) -> pd.Series | tuple[pd.Series, pd.Series]:
         """Compare each requested group with one selected group in label order."""
         axis, indices = group_axis(adata.obs[groupby], groups, index_name=groupby)
         if selected_group not in indices:
             raise ValueError(f"Group {selected_group!r} is absent from obs[{groupby!r}]")
-        matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key)
-        selected = _dense_cells(matrix[indices[selected_group]])
+        if bootstrap and n_bootstrap < 1:
+            raise ValueError("n_bootstrap must be positive")
+        distances = self._cell_distances(adata, bootstrap=bootstrap, n_jobs=n_jobs)
+        matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key) if distances is None else None
+        selected = indices[selected_group] if matrix is None else _dense_cells(matrix[indices[selected_group]])
+        energy = self.metric == "edistance" and not bootstrap
+        if energy:
+            from alphadiana.analysis._cell_pair_metric import mean_cell_distance
+
+            within_selected = mean_cell_distance(selected)
         means = pd.Series(index=axis, dtype=float, name=f"{self.metric} to {selected_group}")
         variances = pd.Series(index=axis, dtype=float, name=f"pairwise {self.metric} variance to {selected_group}")
         for label in axis:
-            if not bootstrap and label == selected_group:
+            if label == selected_group and (not bootstrap or distances is not None):
                 means.loc[label] = 0.0
                 continue
-            cells = _dense_cells(matrix[indices[label]])
+            cells = indices[label] if matrix is None else _dense_cells(matrix[indices[label]])
             if bootstrap:
-                estimate = self._bootstrap(cells, selected, n_bootstrap, random_state)
+                estimate = self._bootstrap(cells, selected, n_bootstrap, random_state, distances=distances)
                 means.loc[label], variances.loc[label] = estimate
+            elif energy:
+                means.loc[label] = 2 * mean_cell_distance(cells, selected) - mean_cell_distance(cells) - within_selected
+            elif distances is not None:
+                means.loc[label] = self._precomputed_distance(distances, cells, selected)
             else:
                 means.loc[label] = self._distance(cells, selected)
         return (means, variances.fillna(0)) if bootstrap else means

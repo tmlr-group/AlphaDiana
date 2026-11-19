@@ -28,6 +28,29 @@ argument and the selected group is the second. The direction matters for
 R² and Mahalanobis. Bootstrap independently resamples each group with
 replacement at its original size and returns a population variance.
 
+### Cell-pair metrics
+
+`GroupDistance("edistance")` and `GroupDistance("mean_pairwise")` also accept
+two cell matrices or an AnnData object with group labels. Energy distance
+reuses within-group Euclidean means for ordinary pairwise and one-sided
+calls. `mean_pairwise` uses the mean of all cross-group cell distances.
+
+Group bootstrap for either metric uses the cached cell-to-cell matrix.
+`mean_pairwise` also uses the cache without bootstrap. These paths create
+the matrix in `adata.obsp` when absent. You can call
+`precompute_distances(adata, n_jobs=1)` to create it explicitly.
+The cache requires memory proportional to the square of the cell count.
+Use `distance.precomputed_key` to locate the cache. Diana includes the
+matrix namespace, name, and metric in its key so they cannot share a cache
+entry. Recompute the cache if you replace the input matrix. Set
+`cell_wise_metric` for the cached cell-to-cell metric. Direct
+matrix calls default to Euclidean distance. For a direct `mean_pairwise`
+call or bootstrap, pass `metric` and any options for that metric.
+
+The group bootstrap returns zero on the pairwise diagonal and for the
+selected group in one-sided comparisons. Direct `bootstrap(left, right)`
+resamples both matrices, including when they refer to the same group.
+
 ## Energy-distance permutation test
 
 Use an AnnData object with cell coordinates in `obsm["X_pca"]` and labels in
