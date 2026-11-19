@@ -203,6 +203,29 @@ for building arbitrary condition vectors. Use a separate environment
 from `bio-clustering` because PyDESeq2 0.6 requires pandas 2.3 or later
 and that extra pins pandas 2.2.3.
 
+## EdgeR differential expression
+
+Install `alphadiana[bio-edger]` with a working R installation and add
+`edgeR` through Bioconductor. Call `fit_edger_expression` on sample
+count data with a formula or sample-aligned matrix. The engine runs
+`DGEList`, `calcNormFactors`, `estimateDisp`, and `glmQLFit`.
+Pass additional `glmQLFit` arguments to the fitting function.
+
+```python
+from alphadiana.analysis.expression_edger import fit_edger_expression
+
+fit = fit_edger_expression(counts, design="~ batch + condition", layer="counts")
+treated = fit.contrast(column="condition", baseline="control", group_to_compare="treated")
+table = fit.test_contrasts({"treated": treated})
+```
+
+Each contrast uses `glmQLFTest` and returns the complete `topTags`
+table ordered by p-value with Benjamini–Hochberg correction. Floats within
+`1e-6` of an integer retain their original values, as in pertpy. The result
+contains `variable`, `log_fc`, `logCPM`, `F`, `p_value`,
+`adj_p_value`, and `contrast`. Pass a Boolean `mask` column in
+`adata.var` to select features before fitting.
+
 ## Paired and unpaired differential expression
 
 Install the `bio-expression-tests` extra and call `compare_expression_groups`
