@@ -73,3 +73,29 @@ def test_dotplot_preserves_saved_target_identity_and_can_save(tmp_path):
     )
     assert result.is_file()
     assert plot.dot_color_df.loc["a", "target"] == 2
+
+
+def test_interaction_dotplot_groups_saved_labels_across_categories(monkeypatch):
+    pytest.importorskip("scanpy")
+    from alphadiana.analysis import gene_set_scores
+
+    def load(source, *, category_name):
+        assert (source, category_name) == ("dgidb", "interaction_type")
+        return {"inhibitor": {"target": ["1"]}, "Unknown/Other": {"target": ["0"]}}
+
+    monkeypatch.setattr(gene_set_scores, "load_interaction_gene_sets", load)
+    data = ad.AnnData(np.array([[1.0, 2.0], [3.0, 7.0], [3.0, 8.0]]))
+    data.obs["group"] = pd.Categorical(["a", "a", "b"])
+    score_gene_sets(data, gene_sets={"target": ["0"]})
+    plot = plot_gene_set_scores(
+        data,
+        groupby="group",
+        source="dgidb",
+        category_name="interaction_type",
+        categories=["inhibitor", "Unknown/Other"],
+    )
+    assert plot.dot_color_df.columns.tolist() == ["target", "target"]
+    np.testing.assert_array_equal(plot.dot_color_df.loc["a"], [2, 2])
+    assert list(plot.var_groups.labels) == ["inhibitor", "Unknown/Other"]
+    with pytest.raises(ValueError, match="explicit gene_sets"):
+        plot_gene_set_scores(data, groupby="group", gene_sets={}, source="dgidb")
