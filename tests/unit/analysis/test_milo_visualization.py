@@ -109,3 +109,30 @@ def test_graph_plot_uses_supplied_axes(neighborhood_data):
         assert right.get_title() == "nhood_annotation"
     finally:
         plt.close(figure)
+
+
+def test_cell_membership_plot_keeps_original_labels(neighborhood_data, tmp_path):
+    sc = pytest.importorskip("scanpy")
+    if not hasattr(sc.pl, "legacy"):
+        pytest.skip("Milo plotting requires Scanpy's legacy embedding entry point")
+    plt = pytest.importorskip("matplotlib.pyplot")
+    cells, _ = neighborhood_data
+    cells.obs["Nhood"] = "existing"
+    cells.raw = cells.copy()
+    figure, ax = plt.subplots()
+    try:
+        assert milo.plot_milo_neighborhood(cells, 1, ax=ax, sort_order=False) is figure
+        assert ax.get_title() == "Nhood1"
+        np.testing.assert_array_equal(ax.collections[0].get_array(), [0, 1, 1, 0])
+        np.testing.assert_array_equal(
+            ax.collections[0].get_offsets(), cells.obsm["X_umap"]
+        )
+        assert cells.obs["Nhood"].tolist() == ["existing"] * 4
+        output = tmp_path / "membership.png"
+        standalone = milo.plot_milo_neighborhood(cells, 0, use_raw=True, save=output)
+        assert output.is_file()
+        plt.close(standalone)
+        with pytest.raises(IndexError):
+            milo.plot_milo_neighborhood(cells, 3)
+    finally:
+        plt.close(figure)
