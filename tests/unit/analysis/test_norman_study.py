@@ -105,3 +105,17 @@ def test_label_transfer_retains_literal_labels_and_abstains_without_evidence():
     transfer_observed_labels(adata, target_column="programme", target_val="Unknown")
     assert adata.obs["programme"].tolist() == ["A|B", "Other", "A|B", "Unknown"]
     assert np.isnan(adata.obs.loc["isolated", "perturbation_transfer_uncertainty"])
+
+
+def test_label_transfer_updates_rows_even_with_duplicate_observation_names():
+    with pytest.warns(UserWarning, match="Observation names are not unique"):
+        adata = ad.AnnData(
+            obs=pd.DataFrame(
+                {"programme": ["Keep this", "Unknown", "Chosen"]},
+                index=["same", "same", "reference"],
+            ),
+            obsp={"conn": sparse.csr_matrix([[0, 0, 0], [0, 0, 0], [0, 2, 0]])},
+            uns={"neighbors": {"connectivities_key": "conn"}},
+        )
+    transfer_observed_labels(adata, target_column="programme", target_val="Unknown")
+    assert adata.obs["programme"].tolist() == ["Keep this", "Chosen", "Chosen"]

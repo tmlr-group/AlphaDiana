@@ -291,9 +291,9 @@ def transfer_observed_labels(
     if target_column == uncertainty_key:
         raise ValueError("Use a separate observation column for transfer uncertainty")
     labels = _with_string_labels(adata.obs, target_column)[target_column]
-    targets = labels.eq(target_val).to_numpy(dtype=bool, na_value=False)
+    targets = np.flatnonzero(labels.eq(target_val).to_numpy(dtype=bool, na_value=False))
     uncertainty = np.zeros(adata.n_obs)
-    if targets.any():
+    if targets.size:
         unique = labels.drop_duplicates()
         encoding = pd.get_dummies(unique, dtype=int)
         known = encoding.drop(columns=target_val)
@@ -303,12 +303,13 @@ def transfer_observed_labels(
         graph_key = adata.uns[neighbors_key]["connectivities_key"]
         graph = csc_matrix(adata.obsp[graph_key]).T
         weights = pd.DataFrame(
-            (graph[np.flatnonzero(targets)] @ incidence).toarray(),
-            index=adata.obs_names[targets],
+            (graph[targets] @ incidence).toarray(),
             columns=known.columns,
         )
-        supported = weights.sum(axis=1).gt(0)
-        labels.loc[weights.index[supported]] = weights.loc[supported].idxmax(axis=1)
+        supported = weights.sum(axis=1).gt(0).to_numpy()
+        labels.iloc[targets[supported]] = (
+            weights.loc[supported].idxmax(axis=1).to_numpy()
+        )
         uncertainty[targets] = entropy(weights, axis=1)
 
     adata.obs[target_column] = labels
