@@ -65,9 +65,18 @@ within-group kernel means for ordinary pairwise and one-sided calls.
 group. `classifier_cp` only supports one-sided comparisons without
 bootstrap. It trains on `adata.X` from all groups except the reference,
 even when the requested result includes only a subset of those groups.
-Diana validates finite input before comparison, including for `ks_test`.
-The pinned KS implementation can treat infinities as CDF endpoints or
-propagate NaN.
+The KS statistic treats infinities as CDF endpoints and propagates NaN
+in scalar comparisons, following the pinned implementation.
+
+### Wasserstein distance
+
+Install `alphadiana[bio-optimal-transport]` and select
+`GroupDistance("wasserstein")` for scalar, pairwise, one-sided, and
+bootstrap calculations. This uses the regularized OTT-JAX Sinkhorn cost.
+The epsilon scale comes from the population standard deviation of the
+unpadded squared Euclidean cost, and padded observations have zero mass.
+When the solver produces a non-finite transport cost, the result is
+`1.0`, following the pinned reference.
 
 ## Energy-distance permutation test
 
@@ -96,6 +105,32 @@ in different orders and can produce different draws with the same seed.
 Keep the Numba version and thread count fixed when repeating a run that
 includes tied distances. Both paths follow the
 [pinned pertpy implementation](https://github.com/scverse/pertpy/blob/9829c1a284c7bd2e9e5706fd4a743f46f45fb875/src/pertpy/tools/_distances/_distance_tests.py).
+
+### Permutation tests for other distance metrics
+
+```python
+from alphadiana.analysis.group_distance_permutation import permutation_test_group_distance
+from alphadiana.analysis.group_distances import GroupDistance
+
+result = permutation_test_group_distance(
+    adata, distance=GroupDistance("ks_test"), groupby="perturbation",
+    contrast="control", n_perms=1000, random_state=42,
+)
+```
+
+The default uses precomputed cell distances for `edistance` and
+`mean_pairwise` and direct cell comparisons for the other scalar metrics.
+For cached tests, set `cell_wise_metric` on the distance object. Tests
+retain first-observed group order and include the reference row's
+floor p-value in the correction family. The reference row is then reported
+as distance 0 and p-values 1. A seed controls the label permutations.
+The classifier holdout has its own unseeded draws.
+
+To score observed and predicted matrices, call
+`GroupDistance.compare_distance(perturbed, predicted, control)`. The
+score is distance to the observed perturbation divided by distance to
+control. In `mode="scaled"`, fit the scaler to control or the combined
+observed groups and transform the observed perturbation and prediction.
 
 ## Fixed-effect differential expression
 

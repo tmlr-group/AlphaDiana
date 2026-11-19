@@ -102,6 +102,7 @@ def permutation_test_energy_distance(
     padj_threshold: float = 0.05,
     correction: str = "holm-sidak",
     method: Literal["precomputed", "direct"] = "precomputed",
+    cell_wise_metric: str = "euclidean",
     random_state: int | np.random.Generator | None = None,
 ) -> pd.DataFrame:
     """Test each observed group against one contrast using shuffled labels.
@@ -137,7 +138,7 @@ def permutation_test_energy_distance(
         in_group = (grouping[subset] == group).to_numpy()
         cells = embedding[subset]
         if method == "precomputed":
-            distances = pairwise_distances(cells, cells, metric="euclidean")
+            distances = pairwise_distances(cells, cells, metric=cell_wise_metric)
             total = distances.sum(dtype=np.float64)
             observed[index] = _energy_from_distances(distances, in_group, total)
             cached.append((index, in_group, distances, total))
@@ -157,6 +158,10 @@ def permutation_test_energy_distance(
                 candidate = _energy_from_distances(distances, rng.permutation(in_group), total)
                 exceedances[index] += candidate > observed[index]
 
+    return _permutation_result(axis, contrast, observed, exceedances, n_perms, padj_threshold, correction)
+
+
+def _permutation_result(axis, contrast, observed, exceedances, n_perms, padj_threshold, correction):
     # Upstream includes the contrast's floor p-value in the correction family.
     pvalues = np.maximum(exceedances, 1) / n_perms
     adjusted_significant, adjusted, _, _ = multipletests(

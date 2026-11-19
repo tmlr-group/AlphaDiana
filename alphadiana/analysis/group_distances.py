@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 from urllib.parse import quote
 
 import numpy as np
@@ -12,6 +12,7 @@ from scipy.spatial.distance import cosine, mahalanobis
 from scipy.stats import kendalltau, pearsonr, spearmanr
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import pairwise_distances, r2_score
+from sklearn.preprocessing import MinMaxScaler
 
 from alphadiana.analysis._cell_grouping import cell_matrix, group_axis
 
@@ -25,8 +26,8 @@ def _kendall_distance(left: np.ndarray, right: np.ndarray) -> float:
     return (1 - tau) * size * (size - 1) / 4
 
 
-def _euclidean_distance(left: np.ndarray, right: np.ndarray) -> float:
-    return np.linalg.norm(left - right, ord=2)
+def _euclidean_distance(left: np.ndarray, right: np.ndarray, **options) -> float:
+    return np.linalg.norm(left - right, ord=2, **options)
 
 
 _NORMALIZED_NORMS = {"mse": 2, "mean_absolute_error": 1}
@@ -34,6 +35,7 @@ _CELL_PAIR_METRICS = {"edistance", "mean_pairwise"}
 _VALUE_CACHE_METRICS = {"edistance", "mmd"}
 _DISTRIBUTION_METRICS = {"sym_kldiv", "t_test", "ks_test", "nb_ll", "mean_var_distribution"}
 _CLASSIFIER_METRICS = {"classifier_proba", "classifier_cp"}
+_STANDALONE_METRICS = {"mahalanobis", "wasserstein"}
 _PROFILE_DISTANCES = {
     "euclidean": _euclidean_distance,
     "root_mean_squared_error": _euclidean_distance,
@@ -52,7 +54,7 @@ class BootstrapDistance(NamedTuple):
     variance: float
 
 
-def _checked_cells(values):
+def _checked_cells(values, *, require_finite=True):
     if issparse(values):
         cells = values if values.format in ("csr", "csc") else values.tocsr()
     else:
@@ -60,21 +62,18 @@ def _checked_cells(values):
     if cells.ndim != 2 or 0 in cells.shape or cells.dtype.kind not in "fiub":
         raise ValueError("Cell groups must be nonempty real numeric matrices")
     stored = cells.data if issparse(cells) else cells
-    if not np.isfinite(stored).all():
+    if require_finite and not np.isfinite(stored).all():
         raise ValueError("Cell group contains non-finite values")
     return cells
-
-
-def _dense_cells(values) -> np.ndarray:
-    return _as_dense(_checked_cells(values))
 
 
 def _as_dense(values) -> np.ndarray:
     return values.toarray() if issparse(values) else values
 
 
-def _paired_cells(left, right):
-    left, right = _checked_cells(left), _checked_cells(right)
+def _paired_cells(left, right, *, require_finite=True):
+    left = _checked_cells(left, require_finite=require_finite)
+    right = _checked_cells(right, require_finite=require_finite)
     if left.shape[1] != right.shape[1]:
         raise ValueError("The two cell groups must have the same feature count")
     return left, right
@@ -99,7 +98,7 @@ class GroupDistance:
             self.metric not in _PROFILE_DISTANCES
             and self.metric not in _NORMALIZED_NORMS
             and self.metric not in _CELL_PAIR_METRICS | _VALUE_CACHE_METRICS | _DISTRIBUTION_METRICS | _CLASSIFIER_METRICS
-            and self.metric != "mahalanobis"
+            and self.metric not in _STANDALONE_METRICS
         ):
             raise ValueError(f"Unknown group distance {self.metric!r}")
         if self.obsm_key is not None and self.layer_key is not None:
@@ -116,6 +115,10 @@ class GroupDistance:
             from alphadiana.analysis._cell_pair_metric import mean_cell_distance
 
             return mean_cell_distance(left, right, **metric_options)
+        if self.metric == "wasserstein":
+            from alphadiana.analysis._wasserstein_distance import wasserstein_distance
+
+            return wasserstein_distance(left, right, **metric_options)
         if self.metric in _DISTRIBUTION_METRICS:
             from alphadiana.analysis._distribution_distances import DISTANCES
 
@@ -129,16 +132,18 @@ class GroupDistance:
                 np.concatenate([left, right[rest]]), ["c"] * len(left) + ["p"] * len(rest),
             )
             return model.predict_proba(right[held_out])[:, 1].mean()
-        if metric_options:
-            raise TypeError(f"{self.metric!r} does not accept metric options")
         left_profile = self.agg_fct(left, axis=0)
         right_profile = self.agg_fct(right, axis=0)
+        if self.metric in _NORMALIZED_NORMS:
+            order = _NORMALIZED_NORMS[self.metric]
+            return np.linalg.norm(left_profile - right_profile, ord=order, **metric_options) ** order / left.shape[1]
+        if self.metric in {"euclidean", "root_mean_squared_error"}:
+            return _euclidean_distance(left_profile, right_profile, **metric_options)
+        if metric_options:
+            raise TypeError(f"{self.metric!r} does not accept metric options")
         if self.metric == "mahalanobis":
             inverse_covariance = np.linalg.inv(np.cov(left.T))
             return mahalanobis(left_profile, right_profile, inverse_covariance)
-        if self.metric in _NORMALIZED_NORMS:
-            order = _NORMALIZED_NORMS[self.metric]
-            return np.linalg.norm(left_profile - right_profile, ord=order) ** order / left.shape[1]
         return _PROFILE_DISTANCES[self.metric](left_profile, right_profile)
 
     def _cell_mean(self, left, right=None, **options) -> float:
@@ -211,8 +216,36 @@ class GroupDistance:
 
     def __call__(self, left, right, **metric_options) -> float:
         """Measure the distance between cells, with the left group as reference."""
-        left, right = _paired_cells(left, right)
+        left, right = _paired_cells(left, right, require_finite=self.metric != "ks_test")
         return float(self._distance(_as_dense(left), _as_dense(right), **metric_options))
+
+    def compare_distance(
+        self,
+        perturbed: np.ndarray,
+        predicted: np.ndarray,
+        control: np.ndarray,
+        *,
+        mode: Literal["simple", "scaled"] = "simple",
+        fit_to_pert_and_ctrl: bool = False,
+        **metric_options,
+    ) -> float:
+        """Divide distance to observed perturbation by distance to observed control."""
+        require_finite = self.metric != "ks_test"
+        perturbed, predicted = _paired_cells(perturbed, predicted, require_finite=require_finite)
+        control = _checked_cells(control, require_finite=require_finite)
+        if control.shape[1] != predicted.shape[1]:
+            raise ValueError("Control and predicted groups must have the same feature count")
+        perturbed, predicted, control = map(_as_dense, (perturbed, predicted, control))
+        if mode == "scaled":
+            fit_data = np.vstack((perturbed, control)) if fit_to_pert_and_ctrl else control
+            scaler = MinMaxScaler().fit(fit_data)
+            perturbed = scaler.transform(perturbed)
+            predicted = scaler.transform(predicted)
+        elif mode != "simple":
+            raise ValueError(f"Unknown compare_distance mode {mode!r}")
+        numerator = self._distance(perturbed, predicted, **metric_options)
+        denominator = self._distance(control, predicted, **metric_options)
+        return float(np.asarray(numerator / denominator).item())
 
     def bootstrap(
         self, left, right, *, n_bootstrap: int = 100, random_state: int = 0, **metric_options,
@@ -220,7 +253,7 @@ class GroupDistance:
         """Resample both groups independently at their original sizes."""
         if n_bootstrap < 1:
             raise ValueError("n_bootstrap must be positive")
-        left, right = _paired_cells(left, right)
+        left, right = _paired_cells(left, right, require_finite=self.metric != "ks_test")
         return self._bootstrap(left, right, n_bootstrap, random_state, **metric_options)
 
     def pairwise(
@@ -244,7 +277,10 @@ class GroupDistance:
         distances = self._cell_distances(adata, bootstrap=bootstrap, n_jobs=n_jobs, metric_options=metric_options)
         if distances is None:
             matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key)
-            cells = [_checked_cells(matrix[indices[label]]) for label in axis]
+            cells = [
+                _checked_cells(matrix[indices[label]], require_finite=self.metric != "ks_test")
+                for label in axis
+            ]
         else:
             cells = [indices[label] for label in axis]
         within = None
@@ -314,7 +350,10 @@ class GroupDistance:
             )
         distances = self._cell_distances(adata, bootstrap=bootstrap, n_jobs=n_jobs, metric_options=metric_options)
         matrix = cell_matrix(adata, obsm_key=self.obsm_key, layer_key=self.layer_key) if distances is None else None
-        selected = indices[selected_group] if matrix is None else _dense_cells(matrix[indices[selected_group]])
+        selected = indices[selected_group]
+        require_finite = self.metric != "ks_test"
+        if matrix is not None:
+            selected = _as_dense(_checked_cells(matrix[selected], require_finite=require_finite))
         value_cache = self.metric in _VALUE_CACHE_METRICS and not bootstrap
         if value_cache:
             within_selected = self._cell_mean(selected, **metric_options)
@@ -324,7 +363,7 @@ class GroupDistance:
             if label == selected_group and (not bootstrap or distances is not None):
                 means.loc[label] = 0.0
                 continue
-            cells = indices[label] if matrix is None else _checked_cells(matrix[indices[label]])
+            cells = indices[label] if matrix is None else _checked_cells(matrix[indices[label]], require_finite=require_finite)
             if bootstrap:
                 estimate = self._bootstrap(cells, selected, n_bootstrap, random_state, distances=distances, **metric_options)
                 means.loc[label], variances.loc[label] = estimate
