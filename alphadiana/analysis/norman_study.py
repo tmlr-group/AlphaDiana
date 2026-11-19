@@ -317,10 +317,15 @@ def norman_classifier_embedding(data: AnnData) -> AnnData:
     return profiles
 
 
-def transfer_norman_programmes(profiles: AnnData) -> None:
+def transfer_norman_programmes(
+    profiles: AnnData, *, keep_unresolved: bool = True
+) -> None:
     """Fill the Unknown labels from observed neighbors and retain their uncertainty."""
     transfer_observed_labels(
-        profiles, target_column="gene_programme", target_val="Unknown"
+        profiles,
+        target_column="gene_programme",
+        target_val="Unknown",
+        keep_unresolved=keep_unresolved,
     )
 
 

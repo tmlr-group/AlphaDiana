@@ -102,9 +102,21 @@ def test_label_transfer_retains_literal_labels_and_abstains_without_evidence():
         },
         uns={"neighbors": {"connectivities_key": "connectivities"}},
     )
+    reference = adata.copy()
     transfer_observed_labels(adata, target_column="programme", target_val="Unknown")
     assert adata.obs["programme"].tolist() == ["A|B", "Other", "A|B", "Unknown"]
     assert np.isnan(adata.obs.loc["isolated", "perturbation_transfer_uncertainty"])
+    transfer_observed_labels(
+        reference,
+        target_column="programme",
+        target_val="Unknown",
+        keep_unresolved=False,
+    )
+    assert reference.obs["programme"].tolist() == ["A|B", "Other", "A|B", "A|B"]
+    np.testing.assert_array_equal(
+        reference.obs["perturbation_transfer_uncertainty"],
+        adata.obs["perturbation_transfer_uncertainty"],
+    )
 
 
 def test_label_transfer_updates_rows_even_with_duplicate_observation_names():

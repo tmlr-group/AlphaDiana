@@ -184,21 +184,28 @@ def test_marker_tests_reject_methods_without_inference_columns(analyzer):
 
 
 @pytest.mark.parametrize("encoded", [False, True])
-def test_scores_plot_raw_upstream_and_encoded_diana_keys(encoded, monkeypatch):
+@pytest.mark.parametrize("faceted", [False, True])
+def test_scores_plot_only_observed_categories(encoded, faceted, monkeypatch):
     monkeypatch.setenv("MPLBACKEND", "Agg")
     pytest.importorskip("seaborn")
     from matplotlib import pyplot as plt
 
+    classes = pd.Categorical(
+        ["NT"] * 4 + ["sample/A KO"] * 4,
+        categories=["NT", "sample/A KO", "other KO"],
+    )
     data = ad.AnnData(
         np.ones((8, 1)),
         obs=pd.DataFrame(
-            {"mixscape_class": ["NT"] * 4 + ["sample/A KO"] * 4},
+            {"mixscape_class": classes},
             index=[f"cell{i}" for i in range(8)],
         ),
     )
+    targets = pd.Categorical(
+        ["NT"] * 4 + ["sample/A"] * 4, categories=["NT", "sample/A", "other"]
+    )
     frame = pd.DataFrame(
-        {"pvec": np.linspace(0, 1, 8), "target": ["NT"] * 4 + ["sample/A"] * 4},
-        index=data.obs_names,
+        {"pvec": np.linspace(0, 1, 8), "target": targets}, index=data.obs_names
     )
     if encoded:
         data.uns["mixscape_projection_keys_encoded"] = True
@@ -206,7 +213,16 @@ def test_scores_plot_raw_upstream_and_encoded_diana_keys(encoded, monkeypatch):
     else:
         data.uns["mixscape"] = {"sample/A": {"B%2F1": frame}}
     figure = Mixscape().plot_perturbscore(
-        data, "target", "sample/A", split_by="study", return_fig=True
+        data,
+        "target",
+        "sample/A",
+        split_by="study" if faceted else None,
+        return_fig=True,
     )
-    assert figure.axes[0].get_title() == "study = B%2F1"
+    assert figure.axes[0].get_title() == ("study = B%2F1" if faceted else "Density")
+    assert figure.axes[0].collections
+    pd.testing.assert_series_equal(
+        data.obs["mixscape_class"],
+        pd.Series(classes, index=data.obs_names, name="mixscape_class"),
+    )
     plt.close(figure)

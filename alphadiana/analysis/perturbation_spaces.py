@@ -281,8 +281,13 @@ def transfer_observed_labels(
     target_val: str = "unknown",
     neighbors_key: str = "neighbors",
     uncertainty_key: str = "perturbation_transfer_uncertainty",
+    keep_unresolved: bool = True,
 ) -> None:
-    """Impute the target value from weighted graph neighbors and record entropy."""
+    """Impute from graph neighbors and record entropy.
+
+    Set keep_unresolved=False to reproduce pertpy's first-label choice when all
+    known labels have zero weight. Such rows have undefined entropy either way.
+    """
     from scipy.sparse import csc_matrix, csr_matrix
     from scipy.stats import entropy
 
@@ -306,11 +311,10 @@ def transfer_observed_labels(
             (graph[targets] @ incidence).toarray(),
             columns=known.columns,
         )
-        supported = weights.sum(axis=1).gt(0).to_numpy()
-        labels.iloc[targets[supported]] = (
-            weights.loc[supported].idxmax(axis=1).to_numpy()
-        )
         uncertainty[targets] = entropy(weights, axis=1)
+        if keep_unresolved:
+            weights = weights.loc[weights.sum(axis=1).gt(0)]
+        labels.iloc[targets[weights.index]] = weights.idxmax(axis=1).to_numpy()
 
     adata.obs[target_column] = labels
     adata.obs[uncertainty_key] = uncertainty
