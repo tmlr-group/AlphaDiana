@@ -2,6 +2,29 @@
 
 Install AlphaDiana with the `bio-statistics` extra to use these Python APIs.
 
+## Reference datasets
+
+Install `alphadiana[bio-reference-data]` with Python 3.13 to load the
+public tutorial data.
+Use `available_pertpy_datasets()` to discover the supported names. The
+registry records the original filenames and SHA-256 digests from the
+published inputs used with pertpy 1.5.1.
+
+```python
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+
+adata = load_pertpy_dataset("distance_example")
+multimodal = load_pertpy_dataset("papalexi_2021", path="papalexi_2021.h5mu")
+```
+
+The local and automatic paths verify the same digest. AnnData is read
+directly without subsetting or normalization. The Papalexi loader returns
+MuData with the original modality order and pulls the observation and
+variable annotations onto its global axes, as in the pertpy entry point.
+The bulk Burczynski example uses the original GEO SOFT matrix and Scanpy's
+SOFT reader. Keep the `.soft.gz` suffix on local copies. Its feature names
+can repeat.
+
 ## Group profile distances
 
 ```python
