@@ -337,8 +337,9 @@ def plot_cell_line_correlation(
     identifier: str = "DepMap_ID",
     metadata_key: str = "bulk_rna_broad",
     subset_identifier: str | int | Sequence[str] | Sequence[int] | None = None,
+    include_unmatched: bool = False,
 ) -> Figure:
-    """Plot reference and observed profiles for the requested matched cell lines."""
+    """Plot paired expression and optionally retain unmatched rows as masked points."""
     from matplotlib import pyplot as plt
 
     metadata = adata.obsm[metadata_key]
@@ -373,11 +374,14 @@ def plot_cell_line_correlation(
             xlabel, ylabel = f"{xlabel}: {name}", f"{ylabel}: {name}"
 
     paired = np.cumsum(present)[positions] - 1
-    observed = adata.X[positions]
+    plot_rows = (
+        slice(None) if include_unmatched and subset_identifier is None else positions
+    )
+    observed = adata.X[plot_rows]
     if sparse.issparse(observed):
         observed = observed.toarray()
     figure, axes = plt.subplots()
-    axes.scatter(x=metadata.iloc[positions], y=observed)
+    axes.scatter(x=metadata.iloc[plot_rows], y=observed)
     axes.set(xlabel=xlabel, ylabel=ylabel)
     axes.text(
         0.05,
