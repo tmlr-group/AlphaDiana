@@ -154,3 +154,18 @@ def test_fit_and_restore_node_tables_and_posterior(counts, tmp_path):
     )
     with pytest.raises(ValueError, match="retain their prepared order"):
         credible_tasccoda_effects(restored[:, ::-1])
+
+
+def test_legacy_toytree_uses_named_nodes_and_stable_composition_axes(counts):
+    toytree = pytest.importorskip("toytree")
+    pytest.importorskip("patsy")
+    name = "((B:0.25,T:0.5)adaptive:0.75,myeloid:1)root:0;"
+    params = {"formula": "condition", "reference_cell_type": "B"}
+    expected = prepare_tasccoda(counts, tree=name, **params)
+    actual = prepare_tasccoda(counts, tree=toytree.tree(name), **params)
+    assert actual.var_names.equals(expected.var_names)
+    old = expected.uns["scCODA_params"]
+    new = actual.uns["scCODA_params"]
+    assert new["tree_newick"] == old["tree_newick"]
+    np.testing.assert_array_equal(new["ancestor_matrix"], old["ancestor_matrix"])
+    assert new["reference_nodes"] == old["reference_nodes"]

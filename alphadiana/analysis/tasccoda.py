@@ -19,6 +19,7 @@ from alphadiana.analysis.cell_type_composition import (
 if TYPE_CHECKING:
     from anndata import AnnData
     from ete4 import Tree
+    from toytree import ToyTree
     from xarray import DataTree
 
 # Adapted from pertpy 9829c1a2. MIT, see third_party/pertpy-LICENSE.txt.
@@ -91,12 +92,18 @@ def tasccoda_tree_from_dendrogram(dendrogram: Mapping) -> Tree:
     return tree
 
 
+def _collapse_lineage(tree: Tree) -> None:
+    for node in tree.descendants():
+        if len(node.children) == 1:
+            node.delete()
+
+
 def prepare_tasccoda(
     counts: AnnData,
     *,
     formula: str,
     lineage_levels: Sequence[str] | None = None,
-    tree: str | Tree | None = None,
+    tree: str | Tree | ToyTree | None = None,
     add_level_name: bool = True,
     reference_cell_type: str = "automatic",
     automatic_reference_absence_threshold: float = 0.05,
@@ -110,7 +117,7 @@ def prepare_tasccoda(
 
     The lineage must contain a leaf for every cell type in the count matrix.
     An index name may serve as the last lineage column.
-    The tree argument accepts named Newick or an ETE tree. Override the
+    The tree argument accepts named Newick, an ETE tree, or a legacy ToyTree. Override the
     computed leaf counts with node_leaves in non-reference node order.
     """
     from ete4 import Tree
@@ -137,16 +144,30 @@ def prepare_tasccoda(
     elif isinstance(tree, Tree):
         phylogeny = tree.copy()
     else:
-        raise TypeError("tree must be named Newick or an ETE tree")
+        try:
+            from toytree import ToyTree
+        except ImportError:
+            ToyTree = None
+        if ToyTree is None or not isinstance(tree, ToyTree):
+            raise TypeError("tree must be named Newick, an ETE tree, or a ToyTree")
+        phylogeny = Tree()
+        nodes_by_source = {}
+        for source in tree.treenode.traverse("preorder"):
+            target = (
+                phylogeny
+                if source.up is None
+                else nodes_by_source[source.up].add_child()
+            )
+            target.name = source.name
+            target.dist = source.dist
+            nodes_by_source[source] = target
 
     node_names = [node.name for node in phylogeny.descendants()]
     if any(not name for name in node_names) or len(node_names) != len(set(node_names)):
         raise ValueError("Every non-root tree node must have a unique name")
     if not set(prepared.var_names).issubset(phylogeny.leaf_names()):
         raise ValueError("Tree leaves must include every cell type in the count matrix")
-    for node in phylogeny.descendants():
-        if len(node.children) == 1:
-            node.delete()
+    _collapse_lineage(phylogeny)
 
     nodes = list(phylogeny.descendants())
     node_names = [node.name for node in nodes]
