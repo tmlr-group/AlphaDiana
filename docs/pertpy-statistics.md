@@ -303,3 +303,31 @@ each cluster. Compute marker ranks on the same feature universe as
 `adata.var_names`. If `adata.raw` contains additional genes, set
 `use_raw=False` when computing ranks. Diana rejects ranks known to use a different raw
 universe or with significant markers outside the measured universe.
+
+## Ranked gene-set enrichment
+
+Install `alphadiana[bio-gsea]` and supply a named gene-set collection. Compute
+marker scores with Scanpy's `rank_genes_groups` before running enrichment.
+
+```python
+from alphadiana.analysis.gene_set_enrichment import (
+    gene_set_enrichment,
+    plot_gene_set_enrichment,
+)
+
+tables = gene_set_enrichment(cells, gene_sets=gene_sets)
+figures = plot_gene_set_enrichment(cells, tables, n=5)
+```
+
+Each table contains the enrichment score, normalized score, p-value, Sidak
+and BH adjustments, matched set size, and leading-edge genes reported by
+blitzGSEA. The engine uses the saved marker scores in each cluster.
+Pass `absolute=True` to rank their magnitudes. Use `nested=True` and
+`categories` to select sets from categories. If a set appears in more than
+one selected category, the first category supplies its gene list.
+
+The function saves the selected sets and plotting signatures in
+`cells.uns["pertpy_enrichment_gsea"]`. Use `key_added` and the matching `key`
+to retain more than one analysis. The plotting function returns Matplotlib
+figures keyed by cluster and draws up to the available number of results.
+Pass `show=True` to display them.
