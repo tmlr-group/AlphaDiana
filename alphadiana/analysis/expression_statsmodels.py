@@ -3,7 +3,6 @@
 import math
 import warnings
 from collections.abc import Mapping, Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -11,7 +10,6 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from joblib import Parallel, delayed, effective_n_jobs
-from numba import get_num_threads, set_num_threads
 from scipy import stats
 from scipy.sparse import issparse
 from statsmodels.stats.multitest import fdrcorrection
@@ -20,6 +18,7 @@ from statsmodels.tools.tools import recipr
 
 from alphadiana.analysis._expression_design import ExpressionDesign, selected_expression
 from alphadiana.analysis._random_intercept import (
+    _limit_threads,
     _random_intercept_contrast,
     _random_intercept_response_fits,
     parse_random_effects,
@@ -40,16 +39,6 @@ def _dense_block(data, start: int, stop: int, *, copy: bool = False) -> np.ndarr
 
 def _fit_regressions(model, values, design, options):
     return [model(column, design, **options).fit() for column in values.T]
-
-
-@contextmanager
-def _limit_threads(n_features: int):
-    previous = get_num_threads()
-    set_num_threads(min(previous, n_features))
-    try:
-        yield
-    finally:
-        set_num_threads(previous)
 
 
 class _MixedModelDiagnostics(Sequence):

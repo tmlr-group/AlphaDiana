@@ -1,14 +1,25 @@
 """REML and Satterthwaite kernels for one random intercept."""
 
 import re
+from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
-from numba import njit, prange
+from numba import get_num_threads, njit, prange, set_num_threads
 
 # Numerical kernels adapted from pertpy 9829c1a2. MIT, see third_party/pertpy-LICENSE.txt.
 
 _RANDOM_EFFECT = re.compile(r"\(\s*1\s*\|\s*([^)]+?)\s*\)")
+
+
+@contextmanager
+def _limit_threads(n_tasks: int):
+    previous = get_num_threads()
+    set_num_threads(min(previous, n_tasks))
+    try:
+        yield
+    finally:
+        set_num_threads(previous)
 
 
 def parse_random_effects(design: str) -> tuple[str, list[str]]:
@@ -291,6 +302,91 @@ def _satterthwaite_df(
         grad_g**2 * info_ss - 2.0 * grad_g * grad_s * info_gs + grad_s**2 * info_gg
     ) / det
     return 2.0 * (sigma2 * grad_s) ** 2 / denominator
+
+
+@njit(cache=True, error_model="numpy")
+def _predictor_fit(
+    x: np.ndarray,
+    centered: np.ndarray,
+    within: np.ndarray,
+    sums: np.ndarray,
+    sizes: np.ndarray,
+    groups: np.ndarray,
+    cols: np.ndarray,
+    unit: np.ndarray,
+) -> tuple[float, float, float]:
+    """Fit the model of :func:`_random_intercept_predictor_fits` for one predictor ``x`` and return its coefficient, standard error and Satterthwaite degrees of freedom."""
+    n = x.shape[0]
+    p = within.shape[0] - 1
+    row_within = within.copy()
+    row_sums = sums.copy()
+    for i in range(n):
+        row_sums[groups[i], 1] += x[i]
+    for i in range(n):
+        row_within[1, 1] += (x[i] - row_sums[groups[i], 1] / sizes[groups[i]]) ** 2
+    for a in range(cols.shape[0]):
+        value = 0.0
+        for i in range(n):
+            value += x[i] * centered[a, i]
+        row_within[1, cols[a]] = row_within[cols[a], 1] = value
+    work = _work_buffers(p, sizes.shape[0])
+    log_gamma = _random_intercept_log_gamma(row_within, row_sums, sizes, work)
+    if np.isnan(log_gamma):
+        return np.nan, np.nan, np.nan
+    gamma = np.exp(log_gamma)
+    rss = _random_intercept_gls(row_within, row_sums, sizes, gamma, work)
+    _, chol, inv, beta, _, _, _, _ = work
+    _cholesky_inverse(chol, p, inv)
+    sigma2 = rss / (n - p)
+    df = (
+        n - p
+        if gamma == 0.0
+        else _satterthwaite_df(row_sums, sizes, gamma, sigma2, unit, work)
+    )
+    return beta[1], np.sqrt(sigma2 * inv[1, 1]), df
+
+
+@njit(parallel=True, cache=True, error_model="numpy")
+def _random_intercept_predictor_fits(
+    x: np.ndarray, fixed: np.ndarray, groups: np.ndarray, n_groups: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """REML fits of ``fixed[:, -1] ~ fixed[:, 0] + x[i] + fixed[:, 1:-1] + (1 | groups)`` for every row ``x[i]``.
+
+    Returns the coefficients of ``x[i]``, their standard errors and their Satterthwaite degrees of freedom, like lmerTest's ``summary``.
+    """
+    n, n_fixed = fixed.shape
+    m = n_fixed + 1
+    sizes = np.zeros(n_groups)
+    fixed_sums = np.zeros((n_groups, n_fixed))
+    for i in range(n):
+        sizes[groups[i]] += 1.0
+        for a in range(n_fixed):
+            fixed_sums[groups[i], a] += fixed[i, a]
+    centered = np.empty((n_fixed, n))
+    for i in range(n):
+        for a in range(n_fixed):
+            centered[a, i] = fixed[i, a] - fixed_sums[groups[i], a] / sizes[groups[i]]
+    cols = np.concatenate((np.zeros(1, dtype=np.int64), np.arange(2, m)))
+    within = np.zeros((m, m))
+    sums = np.zeros((n_groups, m))
+    for a in range(n_fixed):
+        for g in range(n_groups):
+            sums[g, cols[a]] = fixed_sums[g, a]
+        for b in range(n_fixed):
+            value = 0.0
+            for i in range(n):
+                value += centered[a, i] * centered[b, i]
+            within[cols[a], cols[b]] = value
+    unit = np.zeros(m - 1)
+    unit[1] = 1.0
+    estimates = np.full(x.shape[0], np.nan)
+    std_errors = np.full(x.shape[0], np.nan)
+    dfs = np.full(x.shape[0], np.nan)
+    for row in prange(x.shape[0]):
+        estimates[row], std_errors[row], dfs[row] = _predictor_fit(
+            x[row], centered, within, sums, sizes, groups, cols, unit
+        )
+    return estimates, std_errors, dfs
 
 
 @njit(cache=True, error_model="numpy")
