@@ -586,3 +586,38 @@ mapped cell effects without modifying the cell or fitted objects.
 To migrate a legacy ToyTree, install `toytree>=3,<4` and pass it as `tree`
 to `prepare_tasccoda`. The fitter uses the named branches and the same axis
 order as the Newick and ETE inputs.
+
+## DIALOGUE multicellular programs
+
+Install `alphadiana[bio-pseudobulk,bio-statistics]`. Provide processed cell
+expression in `X`, PCA scores in `obsm["X_pca"]`, and observed sample,
+cell-type, and quality columns.
+
+```python
+from alphadiana.analysis.dialogue import Dialogue
+
+dialogue = Dialogue(
+    celltype_key="cell.subtypes",
+    sample_key="sample",
+    cell_quality_key="cellQ",
+    n_components=15,
+)
+dialogue.fit_programs(cells)
+dialogue.test_celltype_pairs(cells)
+dialogue.refine_scores(cells)
+phenotype = dialogue.test_phenotype_association(cells, "pathology")
+```
+
+Use one configuration through all three stages. The first stage stores
+the PCA weights, initial gene signatures, permutation and correlation
+tables, and cell-level CCA scores. The second stores pairwise REML tests.
+Refinement stores per-gene coefficients, refined signatures and
+`obsm["X_dialogue"]`. The stages update the input AnnData and can be
+resumed from an H5AD with the same observations and settings. The constructor
+accepts the saved `uns["dialogue"]["params"]` as keyword arguments. Saved map
+keys use percent encoding for slashes and percent signs. The lookup methods
+accept the original cell-type names.
+Use `get_program_genes` for stored signatures and
+`find_extreme_score_genes` for Scanpy ranks that compare cells with high
+and low program scores. For split violins and sample pair plots,
+install `alphadiana[bio-distance]`.
