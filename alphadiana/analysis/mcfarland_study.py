@@ -56,22 +56,43 @@ def annotate_mcfarland_cells(
     gdsc2_path: str | Path | None = None,
 ) -> None:
     """Add the tutorial's cell-line, mechanism, target and drug-sensitivity fields."""
-    annotate_cell_lines(cells, fetch=_DEPMAP_COLUMNS, path=depmap_path)
-    if "CellLineName" not in cells.obs:
-        cells.obs = cells.obs.rename(columns={"cell_line_name": "CellLineName"})
-    annotate_mechanism_of_action(cells, path=moa_path)
-    control = cells.obs["perturbation"].eq("control")
+    from anndata import AnnData
+
+    fields = {
+        "moa",
+        "target",
+        "ln_ic50_gdsc",
+        "auc_gdsc",
+        "ln_ic50_GDSC1",
+        "ln_ic50_GDSC2",
+    }
+    conflicts = fields.intersection(cells.obs.columns)
+    if conflicts:
+        raise ValueError(
+            f"Annotation output columns already exist: {sorted(conflicts)}"
+        )
+    annotations = AnnData(obs=cells.obs.copy())
+    annotate_cell_lines(annotations, fetch=_DEPMAP_COLUMNS, path=depmap_path)
+    if "CellLineName" not in annotations.obs:
+        annotations.obs = annotations.obs.rename(
+            columns={"cell_line_name": "CellLineName"}
+        )
+    annotate_mechanism_of_action(annotations, path=moa_path)
+    control = annotations.obs["perturbation"].eq("control")
     for name in ("moa", "target"):
-        cells.obs[name] = cells.obs[name].astype(object).mask(control, "Control")
+        annotations.obs[name] = (
+            annotations.obs[name].astype(object).mask(control, "Control")
+        )
     for number, dataset, path in ((1, "gdsc_1", gdsc1_path), (2, "gdsc_2", gdsc2_path)):
         annotate_gdsc_response(
-            cells,
+            annotations,
             dataset=dataset,
             query_id="SangerModelID",
             reference_id="sanger_model_id",
             path=path,
         )
-        cells.obs[f"ln_ic50_GDSC{number}"] = cells.obs.pop("ln_ic50_gdsc")
+        annotations.obs[f"ln_ic50_GDSC{number}"] = annotations.obs.pop("ln_ic50_gdsc")
+    cells.obs = annotations.obs
 
 
 def mcfarland_baseline_profiles(
@@ -168,6 +189,10 @@ def regress_mcfarland_sensitivity(
         raise ValueError(
             "Sensitivity regression requires at least three cell lines and varying IC50"
         )
+    if not np.isfinite(sensitivity.to_numpy(dtype=float, na_value=np.nan)).all():
+        raise ValueError("Measured log IC50 values must be finite")
+    if not np.isfinite(effects.to_numpy(dtype=float, na_value=np.nan)).all():
+        raise ValueError("Aligned log fold changes must be finite")
     design = sm.add_constant(sensitivity.to_numpy())
     effects = effects.loc[:, effects.ne(0).any(axis=0)]
     records = {}

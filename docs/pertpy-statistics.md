@@ -93,9 +93,11 @@ umaps = {
     field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
     for field in ("perturbation", "OncotreeLineage", "moa", "ln_ic50_GDSC2")
 }
+gdsc_overlap = cells.obs[["ln_ic50_GDSC1", "ln_ic50_GDSC2"]].corr()
+gdsc_coverage = cells.obs[["perturbation", "ln_ic50_GDSC2"]].drop_duplicates()["perturbation"].value_counts()
 baseline = mcfarland_baseline_profiles(cells)
 corr, pvalues, unmatched_corr, unmatched_pvalues = correlate_mcfarland_baselines(baseline)
-matched_plot = plot_cell_line_correlation(baseline, corr, pvalues)
+matched_plot = plot_cell_line_correlation(baseline, corr, pvalues, include_unmatched=True)
 pooled_plot = plot_mcfarland_baseline_regression(baseline)
 
 log_fc = mcfarland_log_fold_changes(cells)
@@ -112,7 +114,8 @@ controls by cell line and aligns ENSEMBL features with the Broad table.
 The edgeR step fits each cell line with at least 20 measured cells across
 control and Dabrafenib. OLS uses the intersecting GDSC cell lines in the
 edgeR table's order. Slope and intercept p-values receive separate
-Benjamini–Hochberg adjustments.
+Benjamini–Hochberg adjustments. The single-gene plot uses the `UBE2V2`
+label for the `UBE2V2` values analyzed in the original tutorial.
 
 ## Compound annotations
 
