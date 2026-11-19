@@ -100,3 +100,38 @@ This API implements the fixed-effect OLS path of
 [pertpy Statsmodels](https://github.com/scverse/pertpy/blob/9829c1a284c7bd2e9e5706fd4a743f46f45fb875/src/pertpy/tools/_differential_gene_expression/_statsmodels.py).
 Other distance metrics and additional DE backends
 are tracked in [#262](https://github.com/tmlr-group/AlphaDiana/issues/262).
+
+## Paired and unpaired differential expression
+
+Install the `bio-expression-tests` extra and call `compare_expression_groups`
+on sample-level profiles. For a paired test, provide one observation from
+each condition per sample ID. Diana raises an error if any pair ID is missing.
+The pinned pertpy version can silently omit those observations. Diana also
+raises an error if a requested group has no observations.
+
+```python
+from alphadiana.analysis.expression_tests import compare_expression_groups
+
+results = compare_expression_groups(
+    samples,
+    method="t_test",
+    column="condition",
+    baseline="control",
+    groups_to_compare="treated",
+    paired_by="donor",
+    layer="expression",
+)
+```
+
+Use `method="wilcoxon"` for the signed-rank test (paired) or Mann–Whitney U
+(unpaired), and `method="permutation"` for permutations. With permutations,
+set `n_permutations` and pass `test_kwargs={"rng": 42}` for reproducibility
+across `n_jobs`. Omit `paired_by` for an unpaired test. Set `mask` to a
+Boolean column in `samples.var` to restrict the tested variables.
+
+The statistic receives the baseline first. `log_fc` reports log2 of the
+comparison mean minus log2 of the baseline mean. The permutation statistic
+uses a pseudocount by default. Benjamini–Hochberg correction covers the
+non-NaN p-values across all comparisons in the call. As in the pinned pertpy
+revision, the optimized default unpaired Mann–Whitney test returns NaN for
+all-equal columns when both groups have more than eight observations.
