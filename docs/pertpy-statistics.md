@@ -62,6 +62,24 @@ Use an AnnData object with one observation per sample. Choose the expression
 scale before fitting. Set `layer` to select a dense or sparse expression layer
 and `mask` to select a Boolean column in `var`.
 
+To aggregate cells by sample first, install the `bio-pseudobulk` extra and
+call `aggregate_pseudobulk` from `alphadiana.analysis.pseudobulk`. It uses
+the Scanpy 1.13 aggregation backend from the pinned pertpy release and
+requires Python 3.13 or later.
+
+```python
+from alphadiana.analysis.pseudobulk import aggregate_pseudobulk
+
+by_sample = aggregate_pseudobulk(
+    cells, target_col="sample", groups_col="cell_type", layer_key="counts",
+)
+```
+
+The result has one observation per observed sample and cell-type combination.
+It retains the chosen aggregation in both `.X` and its named layer, and keeps
+metadata that is constant within every group. Use a row subset appropriate
+to your sample-level design before fitting.
+
 ```python
 from alphadiana.analysis.expression_ols import fit_ols_expression
 
@@ -80,5 +98,5 @@ supplied expression scale, `log_fc` is in log units when the input is logged.
 
 This API implements the fixed-effect OLS path of
 [pertpy Statsmodels](https://github.com/scverse/pertpy/blob/9829c1a284c7bd2e9e5706fd4a743f46f45fb875/src/pertpy/tools/_differential_gene_expression/_statsmodels.py).
-Other distance metrics, pseudobulk aggregation, and additional DE backends
+Other distance metrics and additional DE backends
 are tracked in [#262](https://github.com/tmlr-group/AlphaDiana/issues/262).
