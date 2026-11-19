@@ -8,21 +8,13 @@ import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix
 
+from alphadiana.analysis.milo_abundance import _memberships
+
 if TYPE_CHECKING:
     from anndata import AnnData
     from matplotlib.figure import Figure
 
 # Adapted from pertpy 9829c1a2. MIT, see third_party/pertpy-LICENSE.txt.
-
-
-def _memberships(cells, neighborhoods):
-    centers = cells.obs_names[cells.obs["nhood_ixs_refined"] == 1]
-    if list(centers) != neighborhoods.var["index_cell"].tolist():
-        raise ValueError("Neighborhood center cells must match the count matrix order")
-    memberships = csr_matrix(cells.obsm["nhoods"])
-    if memberships.dtype == np.bool_:
-        memberships = memberships.astype(np.int64)
-    return memberships
 
 
 def annotate_milo_neighborhoods(
@@ -74,7 +66,7 @@ def build_milo_neighborhood_graph(
 ) -> None:
     """Store center positions and the sparse shared-cell graph on the neighborhood axis."""
     memberships = _memberships(cells, neighborhoods)
-    centers = cells.obs["nhood_ixs_refined"].to_numpy() == 1
+    centers = neighborhoods.var["index_cell"].tolist()
     positions = cells[centers].obsm[basis]
     if isinstance(positions, pd.DataFrame):
         positions = positions.to_numpy()
