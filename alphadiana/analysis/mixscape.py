@@ -299,6 +299,12 @@ class Mixscape(PerturbationEfficacyAnalyzer):
             np.where(perturbed, perturbation_type, non_perturbed_label),
         )
         adata.uns["mixscape"] = gv_list
+        if any("%" in key for key in gv_list) or any(
+            "%" in split for projections in gv_list.values() for split in projections
+        ):
+            adata.uns["mixscape_projection_keys_encoded"] = True
+        else:
+            adata.uns.pop("mixscape_projection_keys_encoded", None)
 
         if copy:
             return adata
@@ -678,11 +684,14 @@ class Mixscape(PerturbationEfficacyAnalyzer):
         if "mixscape" not in adata.uns:
             raise ValueError("Please run the `mixscape` function first.")
         perturbation_score: pd.DataFrame | None = None
-        projections = adata.uns["mixscape"][_projection_key(target_gene)]
+        encoded = adata.uns.get("mixscape_projection_keys_encoded", False)
+        target_key = _projection_key(target_gene) if encoded else target_gene
+        projections = adata.uns["mixscape"][target_key]
         for key, values in projections.items():
             perturbation_score_temp = values.copy()
             if split_by is not None:
-                perturbation_score_temp[split_by] = "" if key == "%" else unquote(key)
+                split_label = ("" if key == "%" else unquote(key)) if encoded else key
+                perturbation_score_temp[split_by] = split_label
             if perturbation_score is None:
                 perturbation_score = perturbation_score_temp
             else:

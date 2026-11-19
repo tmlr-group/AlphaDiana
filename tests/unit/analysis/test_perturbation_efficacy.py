@@ -181,3 +181,32 @@ def test_marker_tests_reject_methods_without_inference_columns(analyzer):
     method = analyzer.mixscale if isinstance(analyzer, Mixscale) else analyzer.mixscape
     with pytest.raises(ValueError, match="require p-values"):
         method(data, "label", "NT", test_method="logreg")
+
+
+@pytest.mark.parametrize("encoded", [False, True])
+def test_scores_plot_raw_upstream_and_encoded_diana_keys(encoded, monkeypatch):
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    pytest.importorskip("seaborn")
+    from matplotlib import pyplot as plt
+
+    data = ad.AnnData(
+        np.ones((8, 1)),
+        obs=pd.DataFrame(
+            {"mixscape_class": ["NT"] * 4 + ["sample/A KO"] * 4},
+            index=[f"cell{i}" for i in range(8)],
+        ),
+    )
+    frame = pd.DataFrame(
+        {"pvec": np.linspace(0, 1, 8), "target": ["NT"] * 4 + ["sample/A"] * 4},
+        index=data.obs_names,
+    )
+    if encoded:
+        data.uns["mixscape_projection_keys_encoded"] = True
+        data.uns["mixscape"] = {"sample%2FA": {"B%252F1": frame}}
+    else:
+        data.uns["mixscape"] = {"sample/A": {"B%2F1": frame}}
+    figure = Mixscape().plot_perturbscore(
+        data, "target", "sample/A", split_by="study", return_fig=True
+    )
+    assert figure.axes[0].get_title() == "study = B%2F1"
+    plt.close(figure)
