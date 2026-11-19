@@ -341,6 +341,26 @@ ChEMBL catalog groups. The cache verifies the pinned SHA-256 before
 reading the catalog. For an offline run, load a copy of the catalog with
 `load_chembl_gene_sets(path)` and pass it as `gene_sets` with `nested=True`.
 
+### Per-cell gene-set scores
+
+Use `score_gene_sets` with log-normalized expression in `X` or a layer.
+It computes a measured-gene mean or subtracts a seeded background profile
+with `method="seurat"`. Use the default ChEMBL catalog or pass flat or
+nested gene sets. The result is saved on the cell axis in `obsm`, so it
+follows cell selection and H5AD round trips. Matched and full gene lists
+are saved in `uns` under the same key.
+
+```python
+from alphadiana.analysis.gene_set_scores import plot_gene_set_scores, score_gene_sets
+
+scores = score_gene_sets(cells, categories=["B01", "L01"], method="seurat")
+plot = plot_gene_set_scores(cells, groupby="cell_type", categories=["B01", "L01"])
+```
+
+Install `alphadiana[bio-enrichment-data,bio-milo-plots]` for the default
+catalog and Scanpy dotplot. You can also provide a nested mapping of
+categories to gene sets to group the saved score columns for plotting.
+
 ## Milo neighborhood abundance
 
 Compute a Scanpy neighbor graph on the cells with `scanpy.pp.neighbors`.
