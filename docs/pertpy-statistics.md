@@ -28,6 +28,9 @@ For `smillie_2019`, pass the original `smillie_2019.h5ad.zip`. Diana checks
 the archive digest and reads its `smillie_2019.h5ad` member. The pinned
 Tian iPSC download URL returns 404 because it says `iPad`. Diana uses
 the published `tian_2019_iPSC.h5ad`, which matches the upstream cache name.
+The pinned mirror serves byte-identical contents for `dixit_2016_raw`
+and `frangieh_2021_raw`. Both names retain their upstream filenames.
+This match leaves the raw Dixit payload provenance unconfirmed.
 
 ## Cell line reference annotations
 
