@@ -440,6 +440,31 @@ axis. Use `add_milo_neighborhood_expression` to save the neighborhood
 mean of each feature in `varm["expr"]` or `varm["expr_<layer>"]`. Columns
 follow `cells.var_names`.
 
+### Test gene expression within neighborhoods
+
+Install `alphadiana[bio-pseudobulk,bio-statistics]` and add
+`bio-pydeseq2` for the default test. Use the same cell and neighborhood
+AnnData objects as for the abundance test.
+
+```python
+from alphadiana.analysis.milo_expression import fit_milo_neighborhood_expression
+from alphadiana.analysis.milo_visualization import plot_milo_expression_graph
+
+result = fit_milo_neighborhood_expression(
+    cells, neighborhoods, design="~condition",
+    column="condition", baseline="control", group_to_compare="treated",
+    layer="counts", subset_nhoods=[0, 1, 2],
+)
+figure = plot_milo_expression_graph(neighborhoods, result, gene="CD4")
+```
+
+Each tested neighborhood supplies one pseudobulk per retained sample.
+The default solver runs the PyDESeq2 Wald test. `solver="statsmodels"`
+defaults to a negative-binomial GLM with a log-library-size offset.
+Rows include per-neighborhood BH and per-gene spatial FDR.
+Skipped neighborhoods and filtered genes retain rows with missing statistics.
+Build the Milo graph before plotting the results.
+
 ## scCODA cell-type composition
 
 Install `alphadiana[bio-sccoda]` on Python 3.12 or newer. Aggregate observed
