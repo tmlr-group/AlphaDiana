@@ -406,6 +406,25 @@ associations and excludes rows marked `not associated`. The source data
 is attributed to [PharmGKB](https://www.pharmgkb.org/page/citingPharmgkb)
 under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
+#### Annotation and reference signatures
+
+`annotate_drug_genes` adds reported compound labels to `var["compounds"]`
+for ChEMBL, DGIdb, or PharmGKB. PharmGKB also adds `var["diseases"]`.
+Use `lookup_drug_annotations` to check gene or label membership.
+Both preserve the supplied identifier order and accept local sources.
+
+`annotate_mechanism_of_action` matches CLUE perturbagen names without
+case sensitivity. It can check a target column and mask annotations for
+unconfirmed targets. Confirmation follows pertpy's substring comparison
+against the reported target field. Missing targets are unconfirmed.
+Existing observation columns and their order are preserved.
+
+Install `alphadiana[bio-cytokine-annotations]` to read the Human Cytokine
+Dictionary. Pass the table from `load_cytokine_dictionary` to
+`cytokine_gene_sets` to select a cell type, direction, effect size,
+adjusted p-value, and the treatment of well-biased genes. The resulting
+gene sets work with the enrichment and per-cell scoring functions above.
+
 ### Compare saved signed signatures
 
 Use `signature_reversal` with measured effects relative to the matched
