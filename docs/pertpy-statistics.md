@@ -158,3 +158,29 @@ uses a pseudocount by default. Benjamini–Hochberg correction covers the
 non-NaN p-values across all comparisons in the call. As in the pinned pertpy
 revision, the optimized default unpaired Mann–Whitney test returns NaN for
 all-equal columns when both groups have more than eight observations.
+
+## Gene-set overrepresentation
+
+Use `gene_set_overrepresentation` with an AnnData object that already has
+Scanpy's `rank_genes_groups` results and a named collection of gene sets.
+
+```python
+from alphadiana.analysis.gene_set_enrichment import gene_set_overrepresentation
+
+tables = gene_set_overrepresentation(
+    cells,
+    gene_sets={"example_set": ["CD3D", "CD3E"]},
+    direction="up",
+    corr_method="benjamini-hochberg",
+)
+```
+
+The function tests enrichment among significant markers in each cluster.
+It intersects the input gene sets with the measured gene universe and
+returns a separate corrected table for each cluster. To select categories
+from a nested collection, pass `nested=True` and `categories`. If no supplied
+set overlaps the measured genes, the function returns an empty table for
+each cluster. Compute marker ranks on the same feature universe as
+`adata.var_names`. If `adata.raw` contains additional genes, set
+`use_raw=False` when computing ranks. Diana rejects ranks known to use a different raw
+universe or with significant markers outside the measured universe.
