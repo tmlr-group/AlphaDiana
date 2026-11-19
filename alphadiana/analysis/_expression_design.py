@@ -50,6 +50,8 @@ class ExpressionDesign:
     def contrasts(
         self,
         contrasts: np.ndarray | pd.Series | Mapping[str | None, np.ndarray | pd.Series],
+        *,
+        allow_row_vector: bool = False,
     ) -> Iterator[tuple[str | None, np.ndarray]]:
         requested = contrasts if isinstance(contrasts, Mapping) else {None: contrasts}
         if not requested:
@@ -62,6 +64,8 @@ class ExpressionDesign:
                     f"Contrast {name!r} index must match the design columns in order"
                 )
             vector = np.asarray(values, dtype=np.float64)
+            if allow_row_vector and vector.shape == (1, self.frame.shape[1]):
+                vector = vector[0]
             if vector.shape != (self.frame.shape[1],) or not np.isfinite(vector).all():
                 raise ValueError(
                     f"Contrast {name!r} must have one finite weight per design column"

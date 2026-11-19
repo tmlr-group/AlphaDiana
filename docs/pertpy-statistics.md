@@ -177,6 +177,23 @@ This API implements the fixed-effect OLS path of
 Other distance metrics and additional DE backends
 are tracked in [#262](https://github.com/tmlr-group/AlphaDiana/issues/262).
 
+### GLM and random-intercept expression models
+
+Use `fit_statsmodels_expression` with a Statsmodels class and its
+constructor options, such as `regression_model=sm.GLM` with
+`family=sm.families.NegativeBinomial(alpha=1)`. It fits one model
+per selected feature. Set `n_jobs` to parallelize this path.
+
+For a linear mixed model, use a single random intercept in the formula,
+such as `~condition + (1 | donor)`. The fit uses REML and tests the
+fixed-effect contrasts using Satterthwaite degrees of freedom. Contrast
+results use the same schema as OLS, with undefined results retained for
+degenerate feature fits. The GLM and mixed-model fit objects expose per-feature
+`models` for diagnostics. Mixed-model diagnostics fit individual
+Statsmodels MixedLM objects upon access, while the result table uses
+Satterthwaite tests. A fixed-effect design with no additional model
+options reuses Diana's fixed-effect OLS entry point.
+
 ## PyDESeq2 differential expression
 
 Install `alphadiana[bio-pydeseq2]` on Python 3.12 or later and call
