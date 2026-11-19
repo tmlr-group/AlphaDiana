@@ -30,6 +30,17 @@ def test_sensitivity_keeps_log_fold_change_order_and_fits_two_bh_families():
     assert sensitivity.tolist() == [-1.0, 2.0, 1.0]
     results = regress_mcfarland_sensitivity(sensitivity, aligned)
     assert results.index.tolist() == ["g1", "g2"]
+    assert results.columns.tolist() == [
+        "gene",
+        "slope",
+        "intercept",
+        "slope_pval",
+        "intercept_pval",
+        "slope_pval_corrected",
+        "intercept_pval_corrected",
+        "-log10(slope_pval_corrected)",
+        "-log10(intercept_pval_corrected)",
+    ]
     np.testing.assert_allclose(
         results.loc["g1", ["slope", "intercept"]].to_numpy(dtype=float),
         [1.235714285714286, 2.742857142857143],
