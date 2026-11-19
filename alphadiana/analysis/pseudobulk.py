@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
+from alphadiana.analysis._cell_grouping import carry_constant_obs
 
 if TYPE_CHECKING:
     from anndata import AnnData
@@ -40,25 +40,23 @@ def aggregate_pseudobulk(
     obs[target_col] = obs[target_col].astype("category")
     if embedding_key is not None:
         if embedding_key not in adata.obsm:
-            raise ValueError(f"obsm[{embedding_key!r}] is required for pseudobulk aggregation")
+            raise ValueError(
+                f"obsm[{embedding_key!r}] is required for pseudobulk aggregation"
+            )
         data = AnnData(X=adata.obsm[embedding_key], obs=obs)
     elif layer_key is not None:
         if layer_key not in adata.layers:
-            raise ValueError(f"layers[{layer_key!r}] is required for pseudobulk aggregation")
-        data = AnnData(obs=obs, var=adata.var.copy(), layers={layer_key: adata.layers[layer_key]})
+            raise ValueError(
+                f"layers[{layer_key!r}] is required for pseudobulk aggregation"
+            )
+        data = AnnData(
+            obs=obs, var=adata.var.copy(), layers={layer_key: adata.layers[layer_key]}
+        )
     else:
         data = AnnData(X=adata.X, obs=obs, var=adata.var.copy())
     result = aggregate(data, by=columns, func=mode, layer=layer_key)
     result.X = result.layers[mode]
 
-    # Join on the actual group columns so composite observation names are opaque.
-    grouped = obs.groupby(columns, observed=True)
-    constant = grouped.first().loc[:, grouped.nunique(dropna=False).max() == 1]
-    constant = constant.dropna(axis="columns", how="all")
-    keys = pd.Index(result.obs[target_col]) if groups_col is None else pd.MultiIndex.from_frame(result.obs[columns])
-    constant = constant.reindex(keys)
-    constant.index = result.obs_names
-    for column in constant:
-        result.obs[column] = constant[column]
+    carry_constant_obs(result, obs, columns)
     result.obs[target_col] = result.obs[target_col].astype("category")
     return result
