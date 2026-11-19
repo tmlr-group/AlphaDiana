@@ -118,6 +118,29 @@ averages the penultimate hidden activations within that label. Constant
 observation metadata follows its label. Reduce `batch_size` for small studies
 so every training epoch has at least one batch.
 
+## CINEMA-OT treatment effect analysis
+
+Install `alphadiana[bio-cinemaot]` with Python 3.13 or later. Use an
+observed AnnData with a control label and a fitted cell embedding.
+
+```python
+from alphadiana.analysis.cinemaot import Cinemaot
+
+model = Cinemaot()
+effects = model.causaleffect(cells, pert_key="condition", control="control", return_matching=True)
+```
+
+The call writes the confounder representation to `cells.obsm["cf"]`.
+The returned AnnData keeps treated cells in their original order. It
+stores treatment effects in `.X`, their embedding in `obsm["X_embedding"]`,
+and the optional transport matrix in `obsm["ot"]`. Use
+`causaleffect_weighted` to match observed cells after stratified resampling.
+Unpack it as `resampled_cells, effects` and use the resampled cells in later
+aggregation and plots.
+`generate_pseudobulk` summarizes the fitted response and confounder groups.
+Use `plot_vis_matching` to inspect how the control cell groups contribute
+to the response groups.
+
 ## Group profile distances
 
 ```python
