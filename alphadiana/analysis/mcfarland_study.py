@@ -211,7 +211,8 @@ def regress_mcfarland_sensitivity(
     columns = ["gene", "slope", "intercept", "slope_pval", "intercept_pval"]
     results = pd.DataFrame.from_dict(records, orient="index", columns=columns)
     results = results.loc[results["slope"].ne(0) | results["intercept"].ne(0)].copy()
-    for term in ("slope", "intercept"):
+    terms = ("slope", "intercept")
+    for term in terms:
         key = f"{term}_pval_corrected"
         pvalues = results[f"{term}_pval"].to_numpy(dtype=float)
         valid = np.isfinite(pvalues)
@@ -219,6 +220,8 @@ def regress_mcfarland_sensitivity(
         if valid.any():
             adjusted[valid] = sm.stats.multipletests(pvalues[valid], method="fdr_bh")[1]
         results[key] = adjusted
+    for term in terms:
+        key = f"{term}_pval_corrected"
         results[f"-log10({key})"] = -np.log10(results[key])
     return results
 
