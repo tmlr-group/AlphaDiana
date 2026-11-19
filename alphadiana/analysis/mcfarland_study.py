@@ -185,19 +185,22 @@ def regress_mcfarland_sensitivity(
         raise ValueError(
             "Sensitivity and expression effects must use the same cell-line order"
         )
-    if len(sensitivity) < 3 or sensitivity.nunique() < 2:
+    values = sensitivity.to_numpy(dtype=float, na_value=np.nan)
+    matrix = effects.to_numpy(dtype=float, na_value=np.nan)
+    if not np.isfinite(values).all():
+        raise ValueError("Measured log IC50 values must be finite")
+    if not np.isfinite(matrix).all():
+        raise ValueError("Aligned log fold changes must be finite")
+    if len(values) < 3 or np.ptp(values) == 0:
         raise ValueError(
             "Sensitivity regression requires at least three cell lines and varying IC50"
         )
-    if not np.isfinite(sensitivity.to_numpy(dtype=float, na_value=np.nan)).all():
-        raise ValueError("Measured log IC50 values must be finite")
-    if not np.isfinite(effects.to_numpy(dtype=float, na_value=np.nan)).all():
-        raise ValueError("Aligned log fold changes must be finite")
-    design = sm.add_constant(sensitivity.to_numpy())
-    effects = effects.loc[:, effects.ne(0).any(axis=0)]
+    design = sm.add_constant(values)
     records = {}
-    for gene, response in effects.items():
-        fit = sm.OLS(response.to_numpy(), design).fit()
+    for gene, response in zip(effects.columns, matrix.T, strict=True):
+        if not response.any():
+            continue
+        fit = sm.OLS(response, design).fit()
         records[gene] = (
             gene,
             fit.params[1],
@@ -210,12 +213,12 @@ def regress_mcfarland_sensitivity(
     results = results.loc[results["slope"].ne(0) | results["intercept"].ne(0)].copy()
     for term in ("slope", "intercept"):
         key = f"{term}_pval_corrected"
-        pvalues = results[f"{term}_pval"]
-        results[key] = (
-            sm.stats.multipletests(pvalues, method="fdr_bh")[1]
-            if len(pvalues)
-            else np.empty(0)
-        )
+        pvalues = results[f"{term}_pval"].to_numpy(dtype=float)
+        valid = np.isfinite(pvalues)
+        adjusted = np.full(len(pvalues), np.nan)
+        if valid.any():
+            adjusted[valid] = sm.stats.multipletests(pvalues[valid], method="fdr_bh")[1]
+        results[key] = adjusted
         results[f"-log10({key})"] = -np.log10(results[key])
     return results
 
