@@ -142,6 +142,32 @@ This API implements the fixed-effect OLS path of
 Other distance metrics and additional DE backends
 are tracked in [#262](https://github.com/tmlr-group/AlphaDiana/issues/262).
 
+## PyDESeq2 differential expression
+
+Install `alphadiana[bio-pydeseq2]` on Python 3.12 or later and call
+`fit_pydeseq2_expression` on sample-level counts. Use `layer` to select raw counts and `mask` for a
+Boolean column in `adata.var`. Pass a formula or a sample-aligned design
+matrix. The fit retains the PyDESeq2 dataset and reuses it for each Wald
+contrast.
+
+```python
+from alphadiana.analysis.expression_pydeseq2 import fit_pydeseq2_expression
+
+fit = fit_pydeseq2_expression(counts, design="~ batch + condition", n_cpus=1)
+treated = fit.contrast(column="condition", baseline="control", group_to_compare="treated")
+table = fit.test_contrasts({"treated": treated})
+figure = fit.plot_disp_ests(return_fig=True)
+```
+
+Rows are ordered by p-value within each contrast. The table retains
+`baseMean`, `lfcSE`, and `stat` alongside `variable`, `log_fc`,
+`p_value`, `adj_p_value`, and `contrast`. PyDESeq2 controls Cook's
+filtering and independent filtering. Pass `lfc_shrink` with a coefficient
+name to request apeGLM shrinkage. Formula designs also expose `fit.cond`
+for building arbitrary condition vectors. Use a separate environment
+from `bio-clustering` because PyDESeq2 0.6 requires pandas 2.3 or later
+and that extra pins pandas 2.2.3.
+
 ## Paired and unpaired differential expression
 
 Install the `bio-expression-tests` extra and call `compare_expression_groups`
