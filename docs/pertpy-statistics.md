@@ -436,6 +436,10 @@ type for each neighborhood. For numeric annotations, use
 Use `plot_milo_annotation_graph` to color the graph by a category,
 `plot_milo_abundance_by_annotation` to compare fold changes between
 annotations, and `plot_milo_counts` to show counts by sample condition.
+Use `plot_milo_neighborhood(cells, 0)` to view membership in a single
+neighborhood on the cell embedding. The index selects a column of
+`cells.obsm["nhoods"]`. Membership labels are local to the figure. Pass
+`save` a file path to export the figure.
 Pass `cells=cells` to `plot_milo_abundance_by_annotation` to reuse the
 stored Scanpy palette. `milo_count_plot_data` returns `sample_id`,
 `condition`, `n_cells`, and `log_n_cells` for the count plot.
