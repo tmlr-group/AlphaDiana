@@ -870,7 +870,10 @@ The boxplot uses an automatic reference cell type. For each of the two
 treatments, use every observed `Group` value as the reference for a
 separate fit. The treatment contrasts fix `t_mono-FCN1` as the reference
 cell type. Each fit uses 1,000 warmup steps and 10,000 NUTS samples with
-seed 0, then extracts effects at FDR 0.1.
+seed 0, then extracts effects at FDR 0.1. When comparing the effect
+figures in separate processes, set the same `PYTHONHASHSEED` before
+startup. The pinned faceted plot uses set iteration before sorting
+and can change cell-type order when some covariates have no effects.
 
 ## tascCODA lineage-aware composition
 

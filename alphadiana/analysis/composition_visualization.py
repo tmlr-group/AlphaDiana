@@ -344,21 +344,23 @@ def composition_effect_plot_data(
             name for name in effects if effects[name].any()
         }
         if plot_facets and zero_covariates and len(effects) > len(zero_covariates):
-            # The pinned workflow sorts all facets before removing unused cell types.
+            # Preserve the pinned set iteration and sort before removing zero types.
             sentinel = pd.DataFrame(
                 [
                     {"Covariate": name, "Cell Type": "zero", "value": 0}
                     for name in zero_covariates
                 ]
             )
+            real_rows = len(source)
             source = pd.concat([source, sentinel], ignore_index=True)
             order = pd.Categorical(source["Covariate"], list(effects))
             source = (
                 source.assign(_order=order).sort_values("_order").drop(columns="_order")
             )
+            source = source.loc[source.index < real_rows]
         nonzero_types = frame.index[frame.ne(0).any(axis=1)]
         source = source.loc[source["Cell Type"].isin(nonzero_types)]
-    return source
+    return source.reset_index(drop=True)
 
 
 def plot_composition_effects(
