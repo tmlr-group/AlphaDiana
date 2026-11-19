@@ -11,6 +11,8 @@ from scipy.sparse import csr_matrix
 from alphadiana.analysis.milo_abundance import _memberships
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from anndata import AnnData
     from matplotlib.figure import Figure
 
@@ -80,6 +82,56 @@ def build_milo_neighborhood_graph(
         "connectivities_key": "nhood_connectivities",
         "distances_key": "",
     }
+
+
+def plot_milo_neighborhood(
+    cells: AnnData,
+    index: int,
+    *,
+    basis: str = "X_umap",
+    size: float = 30,
+    title: str | None = None,
+    color_map=None,
+    palette=None,
+    ax=None,
+    save: str | Path | None = None,
+    show: bool = False,
+    **kwargs,
+) -> Figure:
+    """Show cell membership for one column of the saved neighborhood matrix."""
+    import scanpy as sc
+    from anndata import AnnData
+
+    memberships = csr_matrix(cells.obsm["nhoods"])
+    labels = memberships[:, index].toarray().ravel()
+    plot_data = AnnData(
+        obs=cells.obs.assign(Nhood=labels),
+        obsm=dict(cells.obsm),
+        obsp=dict(cells.obsp),
+        uns=dict(cells.uns),
+    )
+    if kwargs.get("use_raw") and cells.raw is not None:
+        plot_data.raw = cells.raw.to_adata()
+    figure = sc.pl.legacy.embedding(
+        plot_data,
+        basis,
+        color="Nhood",
+        size=size,
+        title=f"Nhood{index}" if title is None else title,
+        color_map=color_map,
+        palette=palette,
+        ax=ax,
+        return_fig=ax is None,
+        show=False,
+        **kwargs,
+    )
+    if ax is not None:
+        figure = ax.get_figure(root=True)
+    if save is not None:
+        figure.savefig(save)
+    if show:
+        figure.show()
+    return figure
 
 
 def milo_abundance_plot_data(
