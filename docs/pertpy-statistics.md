@@ -505,3 +505,28 @@ Pass `tree` for named Newick or an ETE tree. Use
 `tasccoda_arviz` reconstructs the labeled posterior and diagnostics.
 The fitted AnnData stores the collapsed tree as Newick and can be
 saved to H5AD.
+
+
+## Composition figures
+
+Install `alphadiana[bio-composition-plots]` to render sample proportions,
+cell-type boxplots, prevalence and dispersion, and saved composition effects.
+The count figures take the sample-level AnnData before model preparation.
+Plot effects from the fitted scCODA or tascCODA AnnData.
+
+```python
+from alphadiana.analysis.composition_visualization import (
+    composition_stack_data,
+    plot_composition_boxplots,
+    plot_composition_effects,
+)
+
+proportions = composition_stack_data(counts, feature="condition")
+boxes = plot_composition_boxplots(counts, feature="condition", add_dots=True)
+effects = plot_composition_effects(fitted, plot_facets=True)
+```
+
+Use `composition_boxplot_data`, `composition_dispersion_data`, or
+`composition_effect_plot_data` to obtain the tables used in the figures.
+Count boxplots support proportion, raw counts, natural log, and base-ten
+log. The log scales substitute 0.5 for zero counts before taking the log.
