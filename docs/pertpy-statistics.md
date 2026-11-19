@@ -361,6 +361,17 @@ Install `alphadiana[bio-enrichment-data,bio-milo-plots]` for the default
 catalog and Scanpy dotplot. You can also provide a nested mapping of
 categories to gene sets to group the saved score columns for plotting.
 
+### Compare saved signed signatures
+
+Use `signature_reversal` with measured effects relative to the matched
+controls. Put one observed comparison on each AnnData row and the effect
+for each gene in `X` or a named layer. Supply a signed query or separate
+up and down gene names. The weighted connectivity calculation groups ties
+and uses only the sign of the query effects. It counts hits and misses within
+each rank before summing. The positive excursion wins equal magnitudes so
+reordering tied genes cannot flip the sign. It stores the connectivity,
+its negated score, rank, and matched genes for auditing.
+
 ## Milo neighborhood abundance
 
 Compute a Scanpy neighbor graph on the cells with `scanpy.pp.neighbors`.
