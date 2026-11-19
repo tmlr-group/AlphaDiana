@@ -1,4 +1,5 @@
 import gzip
+from zipfile import ZipFile
 
 import pytest
 
@@ -8,6 +9,24 @@ pd = pytest.importorskip("pandas")
 pooch = pytest.importorskip("pooch")
 
 from alphadiana.analysis import pertpy_datasets
+
+
+def test_zip_loader_reads_the_named_member(tmp_path, monkeypatch):
+    data = ad.AnnData(np.array([[1.0, 2.0]]))
+    source = tmp_path / "reference.h5ad"
+    data.write_h5ad(source)
+    path = tmp_path / "reference.h5ad.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("../unrelated.h5ad", b"unrelated file")
+        archive.write(source, arcname=source.name)
+    monkeypatch.setitem(
+        pertpy_datasets._ASSETS, "zip_test", (path.name, pooch.file_hash(path))
+    )
+
+    actual = pertpy_datasets.load_pertpy_dataset("zip_test", path=path)
+
+    np.testing.assert_array_equal(actual.X, data.X)
+    assert not (tmp_path.parent / "unrelated.h5ad").exists()
 
 
 def test_local_copy_and_verified_cache_read_the_same_anndata(tmp_path, monkeypatch):
