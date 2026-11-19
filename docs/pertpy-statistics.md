@@ -399,3 +399,32 @@ annotations, and `plot_milo_counts` to show counts by sample condition.
 Pass `cells=cells` to `plot_milo_abundance_by_annotation` to reuse the
 stored Scanpy palette. `milo_count_plot_data` returns `sample_id`,
 `condition`, `n_cells`, and `log_n_cells` for the count plot.
+
+## scCODA cell-type composition
+
+Install `alphadiana[bio-sccoda]` on Python 3.12 or newer. Aggregate observed
+cell labels by biological sample or supply an existing sample-by-cell-type
+AnnData with sample covariates in `obs`.
+
+```python
+from alphadiana.analysis.cell_type_composition import count_cell_types, prepare_sccoda
+from alphadiana.analysis.sccoda import credible_sccoda_effects, fit_sccoda, summarize_sccoda
+
+counts = count_cell_types(
+    cells, cell_type="cell_type", sample="sample_id", covariate_obs=["condition"]
+)
+prepared = prepare_sccoda(counts, formula="condition", reference_cell_type="automatic")
+fitted = fit_sccoda(prepared, num_warmup=1000, num_samples=10000, seed=42)
+intercepts, effects = summarize_sccoda(fitted, est_fdr=0.05)
+credible = credible_sccoda_effects(fitted)
+```
+
+Preparation applies the pertpy reference rule, removes the first Patsy
+design column, and replaces zero counts with 0.5. The fitter uses NumPyro
+NUTS by default. Use `algorithm="HMC"` for Hamiltonian Monte Carlo.
+Both functions return a copy. The fitted object stores sampler state and
+diagnostics in `uns["scCODA_params"]` and cell-type tables in `varm`.
+
+`update_sccoda_effects` changes the saved expected FDR and effect tables
+using the existing draws. `sccoda_arviz` reconstructs labeled posterior
+draws and can compute prior and posterior predictive groups.
