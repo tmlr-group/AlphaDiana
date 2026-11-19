@@ -51,6 +51,24 @@ The group bootstrap returns zero on the pairwise diagonal and for the
 selected group in one-sided comparisons. Direct `bootstrap(left, right)`
 resamples both matrices, including when they refer to the same group.
 
+### Distribution and classifier distances
+
+Use `GroupDistance` with `mmd`, `sym_kldiv`, `t_test`, `ks_test`, `nb_ll`,
+`mean_var_distribution`, `classifier_proba`, or `classifier_cp`. The t-test
+distance averages absolute feature-wise Welch statistics. `nb_ll` fits the
+left group and evaluates the right group on raw non-negative integer
+counts. For `mmd`, pass `kernel="linear"`, `"rbf"`, or `"poly"`.
+The optional `gamma` and `degree` control the nonlinear kernels. MMD reuses
+within-group kernel means for ordinary pairwise and one-sided calls.
+
+`classifier_proba` follows pertpy's unseeded 20% holdout from the right
+group. `classifier_cp` only supports one-sided comparisons without
+bootstrap. It trains on `adata.X` from all groups except the reference,
+even when the requested result includes only a subset of those groups.
+Diana validates finite input before comparison, including for `ks_test`.
+The pinned KS implementation can treat infinities as CDF endpoints or
+propagate NaN.
+
 ## Energy-distance permutation test
 
 Use an AnnData object with cell coordinates in `obsm["X_pca"]` and labels in

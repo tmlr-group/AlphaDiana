@@ -25,7 +25,9 @@ def cell_matrix(adata: "AnnData", *, obsm_key: str | None, layer_key: str | None
         matrix = matrix.to_numpy()
     if matrix.ndim != 2 or not matrix.shape[1] or matrix.dtype.kind not in "fiub":
         raise ValueError(f"{location} must be a nonempty real numeric matrix")
-    return matrix.tocsr() if issparse(matrix) else matrix
+    if issparse(matrix) and matrix.format not in ("csr", "csc"):
+        return matrix.tocsr()
+    return matrix
 
 
 def group_axis(labels: pd.Series, groups: Sequence[Hashable] | None, *, index_name: str):
