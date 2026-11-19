@@ -409,6 +409,37 @@ Pass `cells=cells` to `plot_milo_abundance_by_annotation` to reuse the
 stored Scanpy palette. `milo_count_plot_data` returns `sample_id`,
 `condition`, `n_cells`, and `log_n_cells` for the count plot.
 
+### Milo neighborhood groups and markers
+
+Install `alphadiana[bio-milo-groups]` for Louvain clustering and Scanpy
+aggregation. Install `bio-milo-pydeseq2` for the default expression solver
+or `bio-edger` with R and edgeR for the edgeR solver.
+
+```python
+from alphadiana.analysis.milo_groups import (
+    annotate_milo_cells_from_groups,
+    find_milo_group_markers,
+    group_milo_neighborhoods,
+)
+
+groups = group_milo_neighborhoods(neighborhoods, da_fdr=0.1, overlap=3)
+annotate_milo_cells_from_groups(cells, neighborhoods, min_nhoods=1)
+markers = find_milo_group_markers(cells, sample_col="sample_id", layer="counts")
+```
+
+Grouping uses the stored overlap graph. By default, Louvain cannot join a
+pair of significantly enriched neighborhoods with opposite fold-change
+signs through their direct edge. Set `max_lfc_delta` to filter edges by
+fold-change difference and `subset_nhoods` to cluster selected neighborhoods.
+The cell annotation uses the most frequent group among labeled memberships.
+The marker test sums raw counts per sample and group before contrasting each
+group with the rest. Supply `baseline` and `group_to_compare` for one contrast.
+
+Use `add_milo_sample_covariates` to copy constant metadata to the sample
+axis. Use `add_milo_neighborhood_expression` to save the neighborhood
+mean of each feature in `varm["expr"]` or `varm["expr_<layer>"]`. Columns
+follow `cells.var_names`.
+
 ## scCODA cell-type composition
 
 Install `alphadiana[bio-sccoda]` on Python 3.12 or newer. Aggregate observed

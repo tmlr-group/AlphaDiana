@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import re
 import warnings
+from collections.abc import Sequence
 from typing import Literal
 
 import numpy as np
@@ -100,7 +101,14 @@ def make_milo_neighborhoods(
     result.obs["nhood_ixs_refined"] = center_flags
     result.obs["nhood_kth_distance"] = kth_distance
     result.uns["nhood_neighbors_key"] = neighbors_key
+    result.uns["nhood_center_ids"] = cells.obs_names[centers].tolist()
     return result if copy else None
+
+
+def _membership_centers(cells: AnnData) -> pd.Index:
+    if "nhood_center_ids" in cells.uns:
+        return pd.Index(cells.uns["nhood_center_ids"])
+    return cells.obs_names[cells.obs["nhood_ixs_refined"] == 1]
 
 
 def count_milo_neighborhoods(cells: AnnData, *, sample_col: str) -> AnnData:
@@ -117,14 +125,24 @@ def count_milo_neighborhoods(cells: AnnData, *, sample_col: str) -> AnnData:
     if memberships.dtype == np.bool_:
         memberships = memberships.astype(np.int64)
     counts = memberships.T.dot(csr_matrix(dummies.to_numpy())).T
-    centers = cells.obs["nhood_ixs_refined"] == 1
+    centers = _membership_centers(cells)
     samples = AnnData(counts, obs=pd.DataFrame(index=sample_names))
-    samples.var["index_cell"] = cells.obs_names[centers]
+    samples.var["index_cell"] = centers
     samples.var["kth_distance"] = cells.obs.loc[
         centers, "nhood_kth_distance"
     ].to_numpy()
     samples.uns["sample_col"] = sample_col
     return samples
+
+
+def _memberships(cells, neighborhoods):
+    centers = _membership_centers(cells)
+    if list(centers) != neighborhoods.var["index_cell"].tolist():
+        raise ValueError("Neighborhood center cells must match the count matrix order")
+    memberships = csr_matrix(cells.obsm["nhoods"])
+    if memberships.dtype == np.bool_:
+        memberships = memberships.astype(np.int64)
+    return memberships
 
 
 def _contrast_vector(columns, contrast, reference_levels):
@@ -299,6 +317,38 @@ def _mixed_abundance(
     return results
 
 
+def _sample_covariates(cells, neighborhoods, covariates):
+    sample_col = neighborhoods.uns["sample_col"]
+    sample_columns = list(dict.fromkeys([*covariates, sample_col]))
+    samples = cells.obs[sample_columns].dropna(subset=[sample_col]).drop_duplicates()
+    samples.index = samples[sample_col].astype(str).rename(None)
+    names = neighborhoods.obs_names.astype(str)
+    samples = samples.loc[samples.index.isin(names)]
+    if not samples.index.is_unique:
+        raise ValueError(
+            "Each sample must have a single value for every design covariate"
+        )
+    return samples.reindex(names)
+
+
+def add_milo_sample_covariates(
+    cells: AnnData, neighborhoods: AnnData, *, covariates: Sequence[str]
+) -> pd.DataFrame:
+    """Store cell metadata with a unique value per sample in sample order."""
+    sample_col = neighborhoods.uns["sample_col"]
+    columns = list(dict.fromkeys(covariates))
+    samples = _sample_covariates(cells, neighborhoods, columns)
+    if samples[sample_col].isna().any():
+        missing = samples.index[samples[sample_col].isna()].tolist()
+        raise ValueError(f"Samples missing from cell observations: {missing}")
+    for column in columns:
+        if column != sample_col and samples[column].dtype == object:
+            samples[column] = samples[column].astype("category")
+    existing = neighborhoods.obs.drop(columns=samples.columns, errors="ignore")
+    neighborhoods.obs = pd.concat([existing, samples], axis=1)
+    return neighborhoods.obs
+
+
 def fit_milo_abundance(
     cells: AnnData,
     neighborhoods: AnnData,
@@ -329,17 +379,7 @@ def fit_milo_abundance(
             [term for term in terms if term not in {"", "0", "1"}] + random_effects
         )
     )
-    sample_col = neighborhoods.uns["sample_col"]
-    sample_columns = list(dict.fromkeys([*covariates, sample_col]))
-    samples = cells.obs[sample_columns].dropna(subset=[sample_col]).drop_duplicates()
-    samples.index = samples[sample_col].astype(str).rename(None)
-    names = neighborhoods.obs_names.astype(str)
-    samples = samples.loc[samples.index.isin(names)]
-    if not samples.index.is_unique:
-        raise ValueError(
-            "Each sample must have a single value for every design covariate"
-        )
-    samples = samples.reindex(names)
+    samples = _sample_covariates(cells, neighborhoods, covariates)
 
     counts = csr_matrix(neighborhoods.X).T.toarray()
     lib_size = counts.sum(axis=0)
