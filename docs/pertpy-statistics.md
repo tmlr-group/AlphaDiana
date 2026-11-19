@@ -361,6 +361,28 @@ Install `alphadiana[bio-enrichment-data,bio-milo-plots]` for the default
 catalog and Scanpy dotplot. You can also provide a nested mapping of
 categories to gene sets to group the saved score columns for plotting.
 
+#### DGIdb and PharmGKB
+
+`load_drug_interactions` reads the source interaction table.
+`load_interaction_gene_sets` groups the rows into named gene sets for
+`score_gene_sets(..., nested=True)`. Both accept a local source file.
+Their automatic downloads verify the same frozen public assets used to
+check parity with pertpy 1.5.1. Missing gene names remain in the input table
+and are omitted from the derived gene lists.
+
+Pass `source="dgidb"` or `source="pharmgkb"` to `plot_gene_set_scores`
+to group existing score columns by label. DGIdb defaults to
+`interaction_type` and PharmGKB defaults to `Type` (`Chemical` or
+`Disease`). Set `category_name` to select another source column. Category
+labels are text, including numeric categories. Missing category values
+appear under `Unknown/Other`. A label shared by several categories
+displays the same saved score in each one.
+
+The PharmGKB adapter keeps gene-to-chemical and gene-to-disease
+associations and excludes rows marked `not associated`. The source data
+is attributed to [PharmGKB](https://www.pharmgkb.org/page/citingPharmgkb)
+under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
 ### Compare saved signed signatures
 
 Use `signature_reversal` with measured effects relative to the matched
