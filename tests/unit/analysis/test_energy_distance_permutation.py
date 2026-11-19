@@ -47,6 +47,20 @@ def test_permutation_statistics_preserve_order_and_correction(cells, method):
     assert not cells.obsp
 
 
+@pytest.mark.parametrize("method", ["direct", "precomputed"])
+def test_layer_and_embedding_permutation_have_same_results(cells, method):
+    from alphadiana.analysis.energy_distance_permutation import (
+        permutation_test_energy_distance,
+    )
+
+    cells.layers["values"] = cells.obsm["X_pca"]
+    options = {"contrast": "control", "method": method, "n_perms": 8, "random_state": 31}
+    expected = permutation_test_energy_distance(cells, **options)
+    pd.testing.assert_frame_equal(permutation_test_energy_distance(cells, layer_key="values", **options), expected)
+    with pytest.raises(ValueError, match="either an obsm_key or a layer_key"):
+        permutation_test_energy_distance(cells, obsm_key="X_pca", layer_key="values", **options)
+
+
 @pytest.mark.parametrize(("method", "dtype"), [("direct", "float32"), ("precomputed", "float64")])
 def test_equal_size_permutation_matches_reference_ties(method, dtype):
     from alphadiana.analysis.energy_distance_permutation import (

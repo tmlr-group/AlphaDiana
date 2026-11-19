@@ -11,6 +11,8 @@ from scipy.sparse import issparse
 from sklearn.metrics import pairwise_distances
 from statsmodels.stats.multitest import multipletests
 
+from alphadiana.analysis._cell_grouping import cell_matrix
+
 if TYPE_CHECKING:
     from anndata import AnnData
 
@@ -94,7 +96,8 @@ def permutation_test_energy_distance(
     *,
     contrast: str,
     groupby: str = "perturbation",
-    obsm_key: str = "X_pca",
+    obsm_key: str | None = None,
+    layer_key: str | None = None,
     n_perms: int = 1000,
     padj_threshold: float = 0.05,
     correction: str = "holm-sidak",
@@ -121,13 +124,7 @@ def permutation_test_energy_distance(
         raise ValueError(f"Contrast group {contrast!r} is absent from obs[{groupby!r}]")
     if len(axis) < 2:
         raise ValueError("At least one group besides the contrast is required")
-    embedding = adata.obsm[obsm_key]
-    if isinstance(embedding, pd.DataFrame):
-        embedding = embedding.to_numpy()
-    if embedding.ndim != 2 or not embedding.shape[1] or embedding.dtype.kind not in "fiub":
-        raise ValueError(f"obsm[{obsm_key!r}] must be a nonempty real numeric matrix")
-    if issparse(embedding):
-        embedding = embedding.tocsr()
+    embedding = cell_matrix(adata, obsm_key=obsm_key, layer_key=layer_key)
     rng = np.random.default_rng(random_state)
 
     observed = np.zeros(len(axis))
@@ -147,7 +144,7 @@ def permutation_test_energy_distance(
         else:
             cells = cells.toarray() if issparse(cells) else cells
             if not np.isfinite(cells).all():
-                raise ValueError(f"obsm[{obsm_key!r}] contains non-finite values")
+                raise ValueError("Selected cell matrix contains non-finite values")
             if cells.dtype not in (np.float32, np.float64):
                 cells = cells.astype(np.float64)
             observed[index] = _energy_from_cells(cells, in_group)
