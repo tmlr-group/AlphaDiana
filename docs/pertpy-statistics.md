@@ -171,7 +171,10 @@ classes and posteriors in `obs`, and the projection and LDA inputs in
 with per-target projections and marker lists in `uns`. Projection keys use string
 labels so they can be saved in H5AD. The code escapes slashes as `%2F`,
 literal percent signs as `%25`, null characters as `%00`, and an empty key as
-`%`. Dot-only keys `.` and `..` use `%2E` for each dot.
+`%`. Dot-only keys `.` and `..` use `%2E` for each dot. Mixscape records
+whether it escaped keys so the density plot also reads raw keys from pertpy.
+Mixscale preserves original feature names in its projection tables; the AnnData
+writer requires HDF5-compatible names for those table columns.
 Mixscape includes class proportions, score density, heatmap, violin,
 and LDA plots. The numerical methods update the supplied AnnData
 by default. Pass `copy=True` to return a separate object.
