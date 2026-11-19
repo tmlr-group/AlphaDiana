@@ -144,6 +144,41 @@ averages the penultimate hidden activations within that label. Constant
 observation metadata follows its label. Reduce `batch_size` for small studies
 so every training epoch has at least one batch.
 
+## Mixscape and Mixscale on observed screens
+
+Install `alphadiana[bio-perturbation-efficacy]` with Python 3.13 or later.
+Use the recorded labels and replicate IDs from the observed experiment.
+The nearest-control signature expects normalized, log-transformed expression.
+
+```python
+from alphadiana.analysis.mixscape import Mixscape
+from alphadiana.analysis.mixscale import Mixscale
+
+mixscape = Mixscape()
+mixscape.perturbation_signature(
+    cells, pert_key="perturbation", control="NT", split_by="replicate",
+    random_state=42,
+)
+mixscape.mixscape(cells, pert_key="gene_target", control="NT")
+mixscape.lda(cells, pert_key="gene_target", control="NT")
+Mixscale().mixscale(cells, pert_key="gene_target", control="NT")
+figure = mixscape.plot_lda(cells, control="NT", return_fig=True)
+```
+
+The signature is stored in `layers["X_pert"]`. Mixscape stores discrete
+classes and posteriors in `obs`, and the projection and LDA inputs in
+`uns`. Mixscale stores continuous scores in `obs["mixscale_score"]`,
+with per-target projections and marker lists in `uns`. Projection keys use string
+labels so they can be saved in H5AD. The code escapes slashes as `%2F`,
+literal percent signs as `%25`, null characters as `%00`, and an empty key as
+`%`. Dot-only keys `.` and `..` use `%2E` for each dot. Mixscape records
+whether it escaped keys so the density plot also reads raw keys from pertpy.
+Mixscale preserves original feature names in its projection tables; the AnnData
+writer requires HDF5-compatible names for those table columns.
+Mixscape includes class proportions, score density, heatmap, violin,
+and LDA plots. The numerical methods update the supplied AnnData
+by default. Pass `copy=True` to return a separate object.
+
 ## CINEMA-OT treatment effect analysis
 
 Install `alphadiana[bio-cinemaot]` with Python 3.13 or later. Use an
