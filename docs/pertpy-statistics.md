@@ -24,6 +24,10 @@ variable annotations onto its global axes, as in the pertpy entry point.
 The bulk Burczynski example uses the original GEO SOFT matrix and Scanpy's
 SOFT reader. Keep the `.soft.gz` suffix on local copies. Its feature names
 can repeat.
+For `smillie_2019`, pass the original `smillie_2019.h5ad.zip`. Diana checks
+the archive digest and reads its `smillie_2019.h5ad` member. The pinned
+Tian iPSC download URL returns 404 because it says `iPad`. Diana uses
+the published `tian_2019_iPSC.h5ad`, which matches the upstream cache name.
 
 ## Cell line reference annotations
 
