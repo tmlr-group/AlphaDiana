@@ -699,6 +699,11 @@ class Mixscape(PerturbationEfficacyAnalyzer):
                     [perturbation_score, perturbation_score_temp]
                 )
         perturbation_score["mix"] = adata.obs[mixscape_class][perturbation_score.index]
+        for column in (pert_key, "mix"):
+            if isinstance(perturbation_score[column].dtype, pd.CategoricalDtype):
+                perturbation_score[column] = perturbation_score[
+                    column
+                ].cat.remove_unused_categories()
         gd = next(iter(set(perturbation_score[pert_key]).difference({target_gene})))
 
         # If before_mixscape is True, split densities based on original target gene classification

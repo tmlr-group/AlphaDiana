@@ -244,7 +244,7 @@ annotate_norman_programmes(cells)
 
 profiles = norman_classifier_embedding(cells)
 original = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
-transfer_norman_programmes(profiles)
+transfer_norman_programmes(profiles, keep_unresolved=False)
 transferred = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
 ```
 
@@ -252,9 +252,10 @@ The classifier excludes NP observations and retains the notebook's original
 architecture and five-epoch limit. Label transfer uses the fitted
 connectivity graph and stores the entropy in
 `profiles.obs["perturbation_transfer_uncertainty"]`. Transferred classes are
-imputed labels. An observation without any known neighbor retains its original
-label and receives a missing uncertainty value. The measured profile ranking helper `nearest_perturbations` returns distances for the observed
-groups in `profiles`.
+imputed labels. The example reproduces pertpy's first-label choice when all
+known neighbors have zero weight. Uncertainty is missing for those profiles.
+Call `transfer_norman_programmes(profiles)` to keep their `Unknown` labels.
+Use `nearest_perturbations` to rank distances between observed profiles.
 
 ## Mixscape and Mixscale on observed screens
 
