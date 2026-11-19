@@ -87,12 +87,27 @@ def selected_expression(adata: "AnnData", *, layer: str | None, mask: str | None
     return adata, data
 
 
-def selected_counts(adata: "AnnData", *, layer: str | None, mask: str | None):
-    """Select the sample-by-feature non-negative integer count matrix."""
+def selected_counts(
+    adata: "AnnData",
+    *,
+    layer: str | None,
+    mask: str | None,
+    integer_tolerance: float = 0,
+):
+    """Select finite, non-negative sample-by-feature counts."""
     adata, counts = selected_expression(adata, layer=layer, mask=mask)
-    stored = counts.data if issparse(counts) else counts
-    if (stored < 0).any() or (
-        stored.dtype.kind == "f" and (stored != np.floor(stored)).any()
-    ):
+    sparse = issparse(counts)
+    stored = counts.data if sparse else counts
+    has_negative = (counts < 0).nnz > 0 if sparse else (counts < 0).any()
+    if has_negative:
         raise ValueError("This backend requires non-negative integer expression counts")
+    if stored.dtype.kind == "f":
+        deviation = np.abs(stored - np.rint(stored))
+        invalid = (
+            deviation >= integer_tolerance if integer_tolerance else deviation != 0
+        )
+        if invalid.any():
+            raise ValueError(
+                "This backend requires non-negative integer expression counts"
+            )
     return adata, counts
