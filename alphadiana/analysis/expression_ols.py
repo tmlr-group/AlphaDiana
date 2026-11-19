@@ -30,6 +30,12 @@ class OlsExpressionFit:
     _residual_df: int
     _formula: FormulaicContrasts | None = field(repr=False)
 
+    def cond(self, **conditions) -> pd.Series:
+        """Build a design vector for the supplied condition values."""
+        if self._formula is None:
+            raise ValueError("A numeric design requires explicit contrast vectors")
+        return self._formula.cond(**conditions)
+
     def contrast(self, *, column: str, baseline: str, group_to_compare: str) -> pd.Series:
         """Build a comparison using the levels and encoding of the fitted formula."""
         if self._formula is None:
@@ -48,6 +54,8 @@ class OlsExpressionFit:
             if isinstance(values, pd.Series) and not values.index.equals(self.design.columns):
                 raise ValueError(f"Contrast {name!r} index must match the design columns in order")
             vector = np.asarray(values, dtype=np.float64)
+            if vector.shape == (1, self.design.shape[1]):
+                vector = vector[0]
             if vector.shape != (self.design.shape[1],) or not np.isfinite(vector).all():
                 raise ValueError(f"Contrast {name!r} must have one finite weight per design column")
             if np.allclose(vector, 0):
