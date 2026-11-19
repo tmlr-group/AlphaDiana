@@ -239,6 +239,7 @@ class ExperimentConfig:
     strict_isolation: bool = False
     metadata: dict = field(default_factory=dict)
     metrics: list[dict] = field(default_factory=list)
+    ale_feedback: dict | None = None
 
     def __post_init__(self):
         if not self.run_id:
@@ -301,4 +302,5 @@ class ExperimentConfig:
             strict_isolation=data.get("strict_isolation", False),
             metadata=data.get("metadata", {}),
             metrics=data.get("metrics", []),
+            ale_feedback=data.get("ale_feedback"),
         )

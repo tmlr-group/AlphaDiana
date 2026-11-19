@@ -8,7 +8,7 @@ import json
 import math
 import re
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -276,6 +276,7 @@ class ALEBenchScorer(Scorer):
         self._session_duration_seconds: float | None = None
         self._failure_score = -1_000_000_000.0
         self._reuse_containers = False
+        self._record_case_results = False
         self._native = None
 
     @property
@@ -288,6 +289,11 @@ class ALEBenchScorer(Scorer):
         profile = config.get("execution_profile", "docker")
         if profile not in {"docker", PROFILE}:
             raise ValueError("Unsupported ALE execution profile")
+        record_case_results = config.get("record_case_results", False)
+        if type(record_case_results) is not bool:
+            raise ValueError("ALE-Bench record_case_results must be boolean")
+        if record_case_results and profile != "docker":
+            raise ValueError("ALE-Bench case results require the Docker judge profile")
         if profile == "docker" and "native" in config:
             raise ValueError(
                 "Native ALE settings require its explicit execution profile"
@@ -301,6 +307,7 @@ class ALEBenchScorer(Scorer):
                 "session_duration_seconds",
                 "failure_score",
                 "reuse_containers",
+                "record_case_results",
             }
             if set(config) - allowed:
                 raise ValueError("Unsupported native ALE scorer settings")
@@ -338,22 +345,52 @@ class ALEBenchScorer(Scorer):
         if not math.isfinite(self._failure_score) or self._failure_score >= 0:
             raise ValueError("ALE-Bench failure_score must be finite and negative")
         self._reuse_containers = bool(config.get("reuse_containers", False))
+        self._record_case_results = record_case_results
         if self._native is not None and (
             self._num_workers != 1 or self._reuse_containers
         ):
             raise ValueError("Native ALE requires one worker and no container reuse")
 
     def score(self, task: Any, response: Any) -> ScoreResult:
+        if self._record_case_results:
+            files = getattr(response, "workspace_file_contents", None)
+            if not isinstance(files, Mapping):
+                raise TypeError("ALE-Bench response requires workspace_file_contents")
+            source = files.get("solution.cpp", "")
+            if source == "":
+                feedback = getattr(response, "metadata", {}).get("ale_feedback", {})
+                outcome = feedback.get("outcome", "no_submission")
+                return ScoreResult(
+                    False,
+                    None,
+                    str(task.ground_truth),
+                    None,
+                    "No source submitted"
+                    if outcome == "no_submission"
+                    else "No eligible public candidate",
+                    {"evaluation_mode": self._evaluation_mode, "outcome": outcome},
+                )
+            return self.score_source(task, source)
+        return self._score(task, complete_source_output(response), exact_source=False)
+
+    def score_source(self, task: Any, source: str) -> ScoreResult:
+        """Submit the exact UTF-8 source from a retained workspace file."""
+        if not isinstance(source, str):
+            raise TypeError("ALE-Bench source must be a string")
+        return self._score(task, source, exact_source=True)
+
+    def _score(
+        self, task: Any, predicted: str | None, *, exact_source: bool
+    ) -> ScoreResult:
         expected = str(task.ground_truth)
-        predicted = complete_source_output(response)
-        if not predicted or not predicted.strip():
+        if not predicted or predicted.isspace():
             return ScoreResult(
                 False, self._failure_score, expected, predicted, "No code produced"
             )
         session = None
         try:
             if self._native is not None:
-                return self._score_native(task, predicted)
+                return self._score_native(task, predicted, exact_source=exact_source)
             if task.metadata.get("execution_profile", "docker") != "docker":
                 raise ValueError("ALE task and scorer execution profiles differ")
             ale_bench, _data = _require_ale_bench()
@@ -364,9 +401,13 @@ class ALEBenchScorer(Scorer):
                     "ALE-Bench version drift: "
                     f"loaded {installed_version}, expected {recorded_version}"
                 )
-            code, language = _extract_code(
-                predicted, str(task.metadata["code_language"])
-            )
+            language = str(task.metadata["code_language"])
+            if exact_source:
+                code = predicted
+                if language == "any":
+                    language = "cpp20"
+            else:
+                code, language = _extract_code(predicted, language)
             if not code:
                 raise ValueError("ALE-Bench answer contains no source code")
             if len(code.encode()) > 512 * 1024:
@@ -403,23 +444,40 @@ class ALEBenchScorer(Scorer):
                     code_language=language,
                     judge_version=judge_version,
                     reuse_containers=self._reuse_containers,
+                    **(
+                        {"skip_local_visualization": True}
+                        if self._record_case_results
+                        else {}
+                    ),
                 )
+                seed_count = int(task.metadata["public_seed_count"])
+                if self._record_case_results:
+                    self._check_case_results(result, seed_count)
                 score, absolute_score = _public_search_reward(
                     result,
                     score_type=str(task.metadata["score_type"]),
-                    public_seed_count=int(task.metadata["public_seed_count"]),
+                    public_seed_count=seed_count,
                     failure_score=self._failure_score,
                 )
                 metadata = {
                     "evaluation_mode": "public",
                     "absolute_score": absolute_score,
-                    "absolute_score_per_seed": absolute_score
-                    / int(task.metadata["public_seed_count"]),
+                    "absolute_score_per_seed": absolute_score / seed_count,
                     "relative_score": result.overall_relative_score,
                     "judge_result": result.overall_judge_result.value,
                     "allow_score_non_ac": bool(result.allow_score_non_ac),
                     "score_type": task.metadata["score_type"],
                 }
+                if self._record_case_results:
+                    metadata["public_seed_count"] = seed_count
+                    metadata["case_results"] = [
+                        {
+                            "verdict": case.judge_result.value,
+                            "absolute_score": case.absolute_score,
+                            "message": case.message,
+                        }
+                        for case in result.case_results
+                    ]
             else:
                 result, rank, performance = session.private_eval(
                     code,
@@ -427,6 +485,8 @@ class ALEBenchScorer(Scorer):
                     judge_version=judge_version,
                     reuse_containers=self._reuse_containers,
                 )
+                if self._record_case_results:
+                    self._check_case_results(result, len(session._private_seeds))
                 score = float(performance)
                 metadata = {
                     "evaluation_mode": "private",
@@ -436,10 +496,15 @@ class ALEBenchScorer(Scorer):
                     "performance": performance,
                     "judge_result": result.overall_judge_result.value,
                 }
+                if self._record_case_results:
+                    metadata["private_case_count"] = len(session._private_seeds)
+                    metadata["case_results"] = self._case_evidence(result)
             correct = result.overall_judge_result.value == "ACCEPTED"
             return ScoreResult(
                 correct, score, expected, "<submitted code>", "", metadata
             )
+        except ALEBenchEvaluationError:
+            raise
         except Exception as exc:
             raise ALEBenchEvaluationError(
                 f"Official ALE-Bench {self._evaluation_mode} evaluation failed"
@@ -448,7 +513,43 @@ class ALEBenchScorer(Scorer):
             if session is not None:
                 session.close()
 
-    def _score_native(self, task, predicted):
+    @staticmethod
+    def _case_evidence(result: Any) -> list[dict]:
+        return [
+            {
+                "verdict": case.judge_result.value,
+                "absolute_score": case.absolute_score,
+                "execution_time": getattr(case, "execution_time", None),
+            }
+            for case in result.case_results
+        ]
+
+    def _check_case_results(self, result: Any, expected: int) -> None:
+        cases = self._case_evidence(result)
+        overall = result.overall_judge_result.value
+        if (
+            len(cases) == expected
+            and overall != "INTERNAL_ERROR"
+            and all(case["verdict"] != "INTERNAL_ERROR" for case in cases)
+        ):
+            return
+        detail = (
+            f"{len(cases)} of {expected} expected case results"
+            if len(cases) != expected
+            else "INTERNAL_ERROR"
+        )
+        error = ALEBenchEvaluationError(
+            f"Official ALE-Bench {self._evaluation_mode} judge returned {detail}"
+        )
+        error.case_evidence = {
+            "evaluation_mode": self._evaluation_mode,
+            "expected_cases": expected,
+            "cases": cases,
+            "judge_result": overall,
+        }
+        raise error
+
+    def _score_native(self, task, predicted, *, exact_source=False):
         from .ale_native import PROFILE
 
         if (
@@ -462,7 +563,7 @@ class ALEBenchScorer(Scorer):
             or task.metadata["code_language"] != "python"
         ):
             raise ValueError("Native ALE supports only Python ahc027 submissions")
-        code, _ = _extract_code(predicted, "python")
+        code = predicted if exact_source else _extract_code(predicted, "python")[0]
         response = self._native.invoke(
             "score",
             lite_version=task.metadata["lite_version"],

@@ -385,6 +385,7 @@ class Runner:
         self.agent: Agent | None = None
         self.sandbox: Sandbox | None = None
         self.scorer: Scorer | None = None
+        self._ale_feedback = None
         self.metrics: list[EvaluationMetric] = []
         self.result_store: ResultStore | None = None
         self.report_generator: ReportGenerator | None = None
@@ -483,6 +484,10 @@ class Runner:
             from alphadiana.workflows.setup.components import register_builtin_components
 
             register_builtin_components()
+            if self.config.ale_feedback is not None:
+                from alphadiana.workflows.ale_feedback import ALEFeedback
+
+                self._ale_feedback = ALEFeedback(self.config)
 
             # Resolve and instantiate benchmark.
             benchmark_cls = BenchmarkRegistry.get(self.config.benchmark_name)
@@ -580,6 +585,10 @@ class Runner:
             "schema": "diana.task-contract.v1",
             "benchmark": retained(self.config.benchmark_name, self.config.benchmark_config),
             "scorer": retained(self.config.scorer_name, self.config.scorer_config),
+            **(
+                {"ale_feedback": dict(self.config.ale_feedback)}
+                if self.config.ale_feedback is not None else {}
+            ),
             "environment": {
                 **retained(self.config.sandbox_name, self.config.sandbox_config),
                 "restart_mode": "fresh_task_only",
@@ -621,10 +630,11 @@ class Runner:
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
         observation_enabled = self.config.metadata.get("observe_workflow", True)
         observation_window = window_id()
-        previous_windows = self.result_store.load_manifest().get("workflow_windows", [])
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
         manifest = self.result_store.load_manifest()
+        previous_windows = manifest.get("workflow_windows", [])
+        task_contract = self._task_contract()
         result_path = Path(self.result_store.path)
         has_results = result_path.exists() and result_path.stat().st_size > 0
         identity_method = (
@@ -638,6 +648,11 @@ class Runner:
         previous_identity = manifest.get("agent_identity")
         if has_results and previous_identity is not None and previous_identity != agent_identity:
             raise ValueError("Agent runtime identity changed; use a new run_id")
+        previous_contract = manifest.get("task_contract") or {}
+        is_ale_feedback = self._ale_feedback is not None
+        if has_results and (is_ale_feedback or "ale_feedback" in previous_contract):
+            if previous_contract != task_contract or manifest.get("num_samples") != num_samples:
+                raise ValueError("ALE feedback evaluation contract changed; use a new run_id")
         validate_resume = getattr(self.agent, "validate_resume", None)
         if callable(validate_resume):
             validate_resume(manifest, has_results=has_results)
@@ -673,7 +688,7 @@ class Runner:
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
             },
-            "task_contract": self._task_contract(),
+            "task_contract": task_contract,
         })
 
         # Expand tasks into (task, sample_index) work items.
@@ -696,7 +711,10 @@ class Runner:
                         prev_scorers, self.config.scorer_name,
                     )
 
-            if num_samples > 1:
+            if is_ale_feedback:
+                recorded = {(row["task_id"], row.get("sample_index", 0)) for row in existing_records}
+                work_items = [(task, index) for task, index in work_items if (task.task_id, index) not in recorded]
+            elif num_samples > 1:
                 completed_samples = self.result_store.completed_sample_ids(
                     scorer_name=self.config.scorer_name,
                 )
@@ -1092,7 +1110,13 @@ class Runner:
                 agent_task = project(runtime_task) if callable(project) else runtime_task
                 if not isinstance(agent_task, BenchmarkTask) or agent_task.task_id != task.task_id:
                     raise ValueError("Benchmark public task must preserve the canonical task ID")
-                response = self.agent.solve(agent_task, sandbox_session)
+                if self._ale_feedback is None:
+                    response = self.agent.solve(agent_task, sandbox_session)
+                else:
+                    response = self._ale_feedback.solve(
+                        self.agent, _strip_lifecycle_metadata(runtime_task), agent_task,
+                        cancel_event=self.cancel_event,
+                    )
                 observation.finish(response)
                 _record_lifecycle(
                     task,
@@ -1145,7 +1169,12 @@ class Runner:
                     {"scorer": self.config.scorer_name},
                 )
                 persisted_task = _strip_lifecycle_metadata(runtime_task)
-                score = self.scorer.score(persisted_task, response)
+                if self._ale_feedback is None:
+                    score = self.scorer.score(persisted_task, response)
+                else:
+                    score = self._ale_feedback.score_final(
+                        self.scorer, persisted_task, response, cancel_event=self.cancel_event
+                    )
                 # Metrics are read-only observations computed after the primary
                 # scorer. A broken optional metric is recorded but cannot turn
                 # a valid benchmark result into a different score.
