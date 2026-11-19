@@ -100,6 +100,24 @@ nearest-neighbor label proportions. It accepts dense and sparse matrices.
 Choose a neighbor count that fits the indexed profiles. Requests with
 missing neighbors raise an error.
 
+### MLP classifier space
+
+Install `alphadiana[bio-mlp-space]` with Python 3.12 or later to train the
+JAX and Flax classifier.
+Pass observed cells and the observation column containing their class labels.
+
+```python
+from alphadiana.analysis.mlp_classifier_space import mlp_classifier_space
+
+profiles = mlp_classifier_space(cells, target_col="perturbation", seed=42)
+```
+
+Choose `layer_key` or `embedding_key` to fit a stored representation. Diana
+uses `.X` by default. The function returns one row per observed label and
+averages the penultimate hidden activations within that label. Constant
+observation metadata follows its label. Reduce `batch_size` for small studies
+so every training epoch has at least one batch.
+
 ## Group profile distances
 
 ```python
