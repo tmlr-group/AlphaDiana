@@ -55,6 +55,23 @@ on the same ordered features. It returns separate Pearson coefficients
 and p-values for observations with and without reference rows.
 `plot_cell_line_correlation` shows paired values for selected matches.
 
+## Compound annotations
+
+Install `alphadiana[bio-compound-annotations]` for live PubChem lookups.
+
+```python
+from alphadiana.analysis.compound_annotations import annotate_compounds, lookup_compounds
+
+reference = lookup_compounds(["aspirin", "caffeine"])
+annotated = annotate_compounds(cells, query_id="compound_cid", by="cid", copy=True)
+```
+
+The result keeps the request order and duplicates and contains `pubchem_name`,
+`pubchem_ID` and `smiles`. A missing record yields missing values. Annotation
+preserves existing observation columns and raises when no identifier matches.
+Use `verbosity` to control how many unmatched identifiers appear in the log.
+PubChem updates its catalog, so save the lookup table for a reproducible run.
+
 ## Perturbation spaces
 
 Install `alphadiana[bio-perturbation-space]` to use
