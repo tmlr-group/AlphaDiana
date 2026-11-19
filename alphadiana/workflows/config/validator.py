@@ -96,6 +96,13 @@ class ConfigValidator:
 
     def validate(self, config: ExperimentConfig) -> list[str]:
         errors: list[str] = []
+        if config.ale_feedback is not None:
+            from alphadiana.workflows.ale_feedback import validate_ale_feedback
+
+            try:
+                validate_ale_feedback(config)
+            except ValueError as exc:
+                errors.append(str(exc))
 
         if not config.agent_name:
             errors.append("agent_name is required")
