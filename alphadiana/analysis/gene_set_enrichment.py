@@ -1,8 +1,11 @@
 """Gene-set enrichment testing on observed single-cell marker ranks."""
 
+import json
 from collections import ChainMap
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
@@ -18,7 +21,41 @@ MarkerDirection = Literal["up", "down", "both"]
 Correction = Literal["benjamini-hochberg", "bonferroni"]
 
 
+_CHEMBL_URL = "https://exampledata.scverse.org/pertpy/chembl.json"
+_CHEMBL_HASH = "sha256:c3219cc26f12ff20ef979bc9d2381e73859c29d54f079384ca2db5cc02e5bbc8"
+
+
+def load_chembl_gene_sets(
+    path: str | Path | None = None,
+) -> dict[str, dict[str, list[str]]]:
+    """Load the scverse ChEMBL target catalog from a local file or a verified cache."""
+    if path is None:
+        try:
+            import pooch
+        except ImportError as error:
+            raise ImportError(
+                "Default ChEMBL gene sets require alphadiana[bio-enrichment-data]"
+            ) from error
+
+        path = pooch.retrieve(
+            _CHEMBL_URL,
+            known_hash=_CHEMBL_HASH,
+            path=pooch.os_cache("alphadiana") / "gene-sets",
+            fname="chembl.json",
+        )
+    with Path(path).open(encoding="utf-8") as handle:
+        catalog = json.load(handle)
+    if not isinstance(catalog, dict) or any(
+        not isinstance(gene_sets, dict) for gene_sets in catalog.values()
+    ):
+        raise ValueError("ChEMBL catalog must map categories to named gene sets")
+    return catalog
+
+
 def _select_gene_sets(gene_sets, categories, nested):
+    if gene_sets is None:
+        gene_sets = load_chembl_gene_sets()
+        nested = True
     if isinstance(categories, str):
         categories = [categories]
     selected = (
@@ -48,7 +85,7 @@ def _measured_gene_sets(gene_sets, universe, categories, nested):
 def gene_set_overrepresentation(
     adata: "AnnData",
     *,
-    gene_sets: GeneSets | Mapping[str, GeneSets],
+    gene_sets: GeneSets | Mapping[str, GeneSets] | None = None,
     categories: str | Sequence[str] | None = None,
     nested: bool = False,
     padj_threshold: float = 0.05,
@@ -57,6 +94,7 @@ def gene_set_overrepresentation(
 ) -> dict[str, pd.DataFrame]:
     """Test named gene sets against Scanpy's stored marker genes per cluster.
 
+    Omitting gene_sets loads the scverse ChEMBL catalog.
     The measured genes in `adata.var_names` form the universe. Select markers
     with a saved adjusted p-value strictly below the threshold. Filter their
     score sign for `direction="up"` or `direction="down"`. Correct p-values
@@ -130,7 +168,7 @@ def gene_set_overrepresentation(
 def gene_set_enrichment(
     adata: "AnnData",
     *,
-    gene_sets: GeneSets | Mapping[str, GeneSets],
+    gene_sets: GeneSets | Mapping[str, GeneSets] | None = None,
     categories: str | Sequence[str] | None = None,
     nested: bool = False,
     absolute: bool = False,
@@ -138,7 +176,8 @@ def gene_set_enrichment(
 ) -> dict[str, pd.DataFrame]:
     """Run blitzGSEA on each cluster's saved Scanpy marker scores.
 
-    Supply named gene sets or pass `nested=True` for category-to-set mappings.
+    Supply named sets, pass `nested=True` for category-to-set mappings, or omit
+    the sets to use the scverse ChEMBL catalog.
     When categories contain the same set name, the first category wins.
     `absolute=True` ranks by score magnitude. The original signatures used for
     plotting and a snapshot of the selected sets are saved in `adata.uns`.
@@ -165,7 +204,21 @@ def gene_set_enrichment(
         tables[cluster] = blitzgsea.gsea(signature, targets)
         scores[cluster] = signature
 
-    adata.uns[key_added] = {"targets": targets, "scores": scores}
+    # AnnData reserves slashes in H5AD group keys.
+    source = {}
+    for field, records in (("targets", targets), ("scores", scores)):
+        encoded = any("/" in name for name in records)
+        source[field] = (
+            {
+                name.replace("%", "%25").replace("/", "%2F"): value
+                for name, value in records.items()
+            }
+            if encoded
+            else records
+        )
+        if encoded:
+            source[f"{field}_encoded"] = True
+    adata.uns[key_added] = source
     return tables
 
 
@@ -184,13 +237,19 @@ def plot_gene_set_enrichment(
     if n < 1:
         raise ValueError("n must be positive")
     source = adata.uns[key]
+    targets = source["targets"]
+    if source.get("targets_encoded", False):
+        targets = {unquote(name): members for name, members in targets.items()}
+    scores = source["scores"]
+    if source.get("scores_encoded", False):
+        scores = {unquote(name): signature for name, signature in scores.items()}
     figures = {}
     for cluster, table in enrichment.items():
         if table.empty:
             continue
         fig = blitzgsea.plot.top_table(
-            source["scores"][cluster],
-            source["targets"],
+            scores[cluster],
+            targets,
             table,
             n=min(n, len(table)),
             interactive_plot=interactive_plot,
