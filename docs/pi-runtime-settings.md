@@ -13,7 +13,7 @@ matching source: an old image cannot implement the new host configuration.
     "context_window": 262144,
     "output_budget": "remaining_context",
     "reasoning": "xhigh",
-    "sampling": {"temperature": 0, "top_p": 1, "seed": 7},
+    "sampling": {"temperature": 0, "top_p": 1, "seed": 7, "top_k": 20},
     "compaction": {"enabled": true, "reserve_tokens": 32144, "keep_recent_tokens": 20000},
     "transient_retries": 3
   }
@@ -28,11 +28,19 @@ an OpenAI chat endpoint exposing vLLM-compatible `/tokenize` with `count` and
 Before each generation the pinned chat renderer counts the complete messages and
 tools, then sets output capacity to `context_window - count`. Inputs are never
 silently truncated. Both generation and native compaction send temperature,
-top-p, request seed and chat-template thinking effort. Pi sizes summaries from
+top-p, request seed, optional top-k and chat-template thinking effort. Pi sizes summaries from
 the model's output limit, and compaction output is likewise capped at the
 remaining context. Reserving 32,144 tokens only sets when compaction starts; it
 is **not** a numeric thinking-token budget. The runtime records effective
 request budgets in `response_json.runtime_budgets`.
+
+`runtime_settings.sampling.top_k` is optional and must be an integer from 1 to
+1000, matching the existing fixed-output `sampling_params.top_k` range. Omitting
+it preserves the existing payload; no top-k value is inserted. When set, both
+generation and compaction requests carry the value, and the runtime budget
+record includes it. Keep all dynamic sampling fields inside this one `sampling`
+object: `sampling_params` and `runtime_settings` remain mutually exclusive.
+`pi_version` is not a `runtime_settings` field; the native SDK is pinned to 1.5.0.
 
 Pi's native compactor owns context summaries. Its model calls use the same policy
 and provider retries are disabled; agent-level transient retries are bounded by
