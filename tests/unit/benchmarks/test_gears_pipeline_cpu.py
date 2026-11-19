@@ -542,3 +542,24 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
             proj_agent.solve(pub_task)
     finally:
         npz_path.write_bytes(orig_npz)
+
+    # 5. Malformed predictions_fingerprint must return a static error without echoing input
+    canary = "PRIVATE_GEARS_FINGERPRINT_CANARY"
+    bad_fp_ref = write_json(
+        fixture["root"] / "gears_bad_fp.json",
+        {
+            "schema": "gears-bio-lock-v1",
+            "predictions_path": "gears_predictions.npz",
+            "predictions_fingerprint": canary,
+        },
+    )
+    bad_fp_agent = DirectBioAgent()
+    bad_fp_agent.setup(
+        {
+            "mode": "gears",
+            "artifacts": {fixture["public"].unit_id: bad_fp_ref},
+        }
+    )
+    with pytest.raises(ValueError, match="invalid GEARS predictions_fingerprint") as err:
+        bad_fp_agent.solve(pub_task)
+    assert canary not in str(err.value)
