@@ -70,6 +70,14 @@ _ASSETS = {
         "kang_2018.h5ad",
         "e6a5adac64dcdeb36eaba27db49b63e0c64bb0ed4a64c6705971506b41c39830",
     ),
+    "mcfarland_2020": (
+        "mcfarland_2020.h5ad",
+        "94a7240047b9ce6822dc2aa1e7a66c1fd8b00be842e5a95fc72cbeb6f2834d2c",
+    ),
+    "norman_2019": (
+        "norman_2019.h5ad",
+        "b679c157fea550ef5be4dad91da9dff1f5d8287313ad3f3537f6cf14d4bcd434",
+    ),
     "papalexi_2021": (
         "papalexi_2021.h5mu",
         "fc67bd120c20fa8d8c4a5a7ba8a1ae98780e270fdab953d8594676dadb42b97b",
@@ -105,6 +113,10 @@ _ASSETS = {
     "xie_2017": (
         "xie_2017.h5ad",
         "3a9a4532786652613a8dbb5ba864c35f278233be0c26e2b91a2a471082918353",
+    ),
+    "zhang_2021": (
+        "zhang_2021.h5ad",
+        "d7568793f9097826ae113089194b80746981b4172b0ae15960eb524ed97b093e",
     ),
 }
 
