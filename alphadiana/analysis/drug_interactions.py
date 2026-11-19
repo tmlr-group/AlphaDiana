@@ -44,13 +44,16 @@ def load_drug_interactions(
             fname=filename,
         )
     path = Path(path)
-    if source == "pharmgkb" and path.suffix.lower() == ".zip":
-        with ZipFile(path) as archive, archive.open("relationships.tsv") as member:
-            table = pd.read_table(member)
-    else:
-        table = pd.read_table(path)
     if source == "dgidb":
-        return table
+        return pd.read_table(
+            path, dtype={"drug_claim_name": "str", "gene_claim_name": "str"}
+        )
+    identifier_types = {"Entity1_name": "str", "Entity2_name": "str"}
+    if path.suffix.lower() == ".zip":
+        with ZipFile(path) as archive, archive.open("relationships.tsv") as member:
+            table = pd.read_table(member, dtype=identifier_types)
+    else:
+        table = pd.read_table(path, dtype=identifier_types)
 
     keep = (
         table["Association"].ne("not associated")
