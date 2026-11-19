@@ -841,17 +841,29 @@ from alphadiana.analysis.zhang_study import (
     zhang_treatment_cohorts,
 )
 
+import pandas as pd
+
 cells = prepare_zhang_cells(load_pertpy_dataset("zhang_2021"))
 umaps = plot_zhang_umaps(cells)
 heatmaps = plot_zhang_distances(zhang_group_distances(cells))
 baseline = prepare_zhang_composition(cells)
 reference_plot = plot_composition_boxplots(baseline, feature="Group", figsize=(25, 5), dpi=200)
 cohorts = zhang_treatment_cohorts(cells)
-cohort = cohorts["Chemo"]
-fitted, credible = fit_zhang_composition(cohort, reference_group="Pre-treat., Stable disease")
-if not credible.empty:
-    figure = plot_composition_effects(fitted)
-    figure.set_size_inches(12, 4)
+effect_tables = {}
+effect_figures = {}
+for treatment, cohort in cohorts.items():
+    contrasts = []
+    for reference in cohort.obs["Group"].unique():
+        fitted, credible = fit_zhang_composition(cohort, reference_group=reference)
+        contrasts.append(credible)
+        if not credible.empty:
+            figure = plot_composition_effects(fitted)
+            figure.set_size_inches(12, 4)
+            effect_figures[treatment, reference] = figure
+    effect_tables[treatment] = pd.concat(contrasts)
+
+credible_effects_chemo = effect_tables["Chemo"]
+credible_effects_chemo_pdl1 = effect_tables["Anti-PD-L1+Chemo"]
 ```
 
 The boxplot uses an automatic reference cell type. For each of the two
