@@ -2,10 +2,38 @@
 
 Install AlphaDiana with the `bio-statistics` extra to use these Python APIs.
 
+## Group profile distances
+
+```python
+from alphadiana.analysis.group_distances import GroupDistance
+
+distance = GroupDistance("pearson_distance", layer_key="log_expression")
+pairwise = distance.pairwise(cells, groupby="condition")
+means, variances = distance.onesided_distances(
+    cells, groupby="condition", selected_group="control", bootstrap=True, random_state=42,
+)
+```
+
+The supported metrics are `euclidean`, `root_mean_squared_error`, `mse`,
+`mean_absolute_error`, `pearson_distance`, `spearman_distance`,
+`kendalltau_distance`, `cosine_distance`, `r2_distance`, and `mahalanobis`.
+Upstream treats `root_mean_squared_error` as an alias for the Euclidean
+norm. Pass `agg_fct` to replace the default column mean. A distance object
+also accepts two cell matrices directly or through its `bootstrap` method.
+
+By default groups retain first observation order. Supply `groups` to choose
+their order explicitly. In a pairwise table the upper triangle is computed
+and mirrored. In a one-sided result each requested group is the first
+argument and the selected group is the second. The direction matters for
+R² and Mahalanobis. Bootstrap independently resamples each group with
+replacement at its original size and returns a population variance.
+
 ## Energy-distance permutation test
 
 Use an AnnData object with cell coordinates in `obsm["X_pca"]` and labels in
-`obs["perturbation"]`. Pass `obsm_key` and `groupby` to select other keys.
+`obs["perturbation"]`. Pass `obsm_key` or `layer_key` to select another
+matrix. Set `groupby` to use another label column. The non-bootstrap
+`pairwise_energy_distance` API accepts the same matrix selection.
 
 ```python
 from alphadiana.analysis.energy_distance_permutation import permutation_test_energy_distance
