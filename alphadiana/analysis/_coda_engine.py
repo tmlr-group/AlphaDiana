@@ -11,6 +11,8 @@ import numpyro as npy
 import numpyro.distributions as npd
 from numpyro.infer import HMC, MCMC, NUTS, Predictive, initialization
 
+from alphadiana.analysis.cell_type_composition import _check_composition_axes
+
 # Adapted from pertpy 9829c1a2. MIT, see third_party/pertpy-LICENSE.txt.
 
 
@@ -95,6 +97,55 @@ def _model_inputs(data, *, predictive=False):
         "ref_index": jnp.array(data.uns["scCODA_params"]["reference_index"]),
         "sample_adata": data,
     }
+
+
+def fit_composition(
+    prepared,
+    model,
+    initial_values,
+    *,
+    model_type,
+    algorithm,
+    num_samples,
+    num_warmup,
+    seed,
+    progress_bar,
+    kernel_options,
+):
+    """Validate a prepared model and return a copy with the sampler results."""
+    if algorithm not in ("NUTS", "HMC"):
+        raise ValueError(f"Unknown composition sampler: {algorithm!r}")
+    if num_samples is None:
+        num_samples = 10000 if algorithm == "NUTS" else 20000
+    if num_warmup is None:
+        num_warmup = 1000 if algorithm == "NUTS" else 5000
+    if num_samples < 1 or num_warmup < 0:
+        raise ValueError(
+            "num_samples must be positive and num_warmup must be nonnegative"
+        )
+    if seed is None:
+        seed = (
+            0
+            if algorithm == "NUTS"
+            else int(np.random.default_rng().integers(0, 10000))
+        )
+    params = prepared.uns.get("scCODA_params", {})
+    if params.get("model_type") != model_type:
+        raise ValueError(f"Expected composition prepared for the {model_type} model")
+    _check_composition_axes(prepared)
+    data = prepared.copy()
+    sample_composition(
+        data,
+        model,
+        initial_values,
+        algorithm=algorithm,
+        seed=seed,
+        num_samples=num_samples,
+        num_warmup=num_warmup,
+        progress_bar=progress_bar,
+        kernel_options=kernel_options,
+    )
+    return data
 
 
 def sample_composition(
