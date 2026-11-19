@@ -1,3 +1,6 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -6,7 +9,11 @@ ad = pytest.importorskip("anndata")
 stats = pytest.importorskip("scipy.stats")
 multitest = pytest.importorskip("statsmodels.stats.multitest")
 
-from alphadiana.analysis.gene_set_enrichment import gene_set_overrepresentation
+from alphadiana.analysis.gene_set_enrichment import (
+    gene_set_enrichment,
+    gene_set_overrepresentation,
+    plot_gene_set_enrichment,
+)
 
 
 @pytest.fixture
@@ -123,3 +130,69 @@ def test_rejects_saved_raw_ranks_from_mismatched_background(marker_data):
     measured = marker_data[:, ["A", "B", "C", "D", "E"]].copy()
     with pytest.raises(ValueError, match="different gene universe in adata.raw"):
         gene_set_overrepresentation(measured, gene_sets={"measured": ["A"]})
+
+
+@pytest.mark.parametrize("absolute", [False, True])
+def test_ranked_enrichment_preserves_signature_and_selected_sets(
+    marker_data, monkeypatch, absolute
+):
+    sets = {
+        "first": {"shared": ["X", "Y"]},
+        "second": {"shared": ["A", "A", "Z"], "small": ("B",)},
+    }
+    calls = []
+
+    def gsea(signature, targets):
+        calls.append((signature, targets))
+        return pd.DataFrame({"nes": [1.2]}, index=["shared"])
+
+    monkeypatch.setitem(sys.modules, "blitzgsea", SimpleNamespace(gsea=gsea))
+    tables = gene_set_enrichment(
+        marker_data,
+        gene_sets=sets,
+        nested=True,
+        categories=["second", "first"],
+        absolute=absolute,
+        key_added="gsea",
+    )
+    assert list(tables) == ["one", "two"]
+    stored = marker_data.uns["gsea"]
+    sets["second"]["shared"].append("later")
+    assert stored["targets"] == {"shared": ["A", "A", "Z"], "small": ["B"]}
+    signature = pd.DataFrame({"0": list("ABCDE"), "1": [3, -3, 0, 2, -2]})
+    if absolute:
+        signature = signature.assign(**{"1": [3, 3, 0, 2, 2]}).sort_values(
+            "1", ascending=False
+        )
+    pd.testing.assert_frame_equal(calls[0][0], signature)
+    assert stored["scores"]["one"] is calls[0][0]
+
+
+def test_plot_uses_stored_signature_and_available_sets(marker_data, monkeypatch):
+    captions = []
+    figure = SimpleNamespace(suptitle=captions.append)
+    calls = []
+
+    def top_table(signature, targets, result, **options):
+        calls.append((signature, targets, result, options))
+        return figure
+
+    monkeypatch.setitem(
+        sys.modules,
+        "blitzgsea",
+        SimpleNamespace(plot=SimpleNamespace(top_table=top_table)),
+    )
+    signature = pd.DataFrame({"0": list("ABCDE"), "1": [3, -3, 0, 2, -2]})
+    targets = {"shared": ["A"]}
+    marker_data.uns["gsea"] = {"scores": {"one": signature}, "targets": targets}
+    table = pd.DataFrame({"nes": [1.2]}, index=["shared"])
+    figures = plot_gene_set_enrichment(
+        marker_data, {"one": table, "two": table.iloc[:0]}, key="gsea"
+    )
+    assert figures == {"one": figure}
+    assert captions == ["one"]
+    assert len(calls) == 1
+    assert calls[0][0] is signature
+    assert calls[0][1] is targets
+    assert calls[0][2] is table
+    assert calls[0][3] == {"n": 1, "interactive_plot": False}
