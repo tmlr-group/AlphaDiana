@@ -369,3 +369,33 @@ The returned table and `neighborhoods.var` contain results in the original
 neighborhood order. The `SpatialFDR` column uses the inverse center
 distances as weights. A neighborhood with no cells in the fitted samples
 keeps its row with missing test statistics and `SpatialFDR` set to 1.
+
+### Milo figure data
+
+Install `alphadiana[bio-milo-plots]` to render the figures with Scanpy 1.13
+and Python 3.13 or newer. Use a separate environment from `bio-clustering`.
+Compute UMAP on the cell-level graph, then store the neighborhood overlap graph.
+
+```python
+from alphadiana.analysis.milo_visualization import (
+    annotate_milo_neighborhoods,
+    build_milo_neighborhood_graph,
+    milo_abundance_plot_data,
+    plot_milo_abundance_graph,
+)
+
+annotate_milo_neighborhoods(cells, neighborhoods, annotation="cell_type")
+build_milo_neighborhood_graph(cells, neighborhoods, basis="X_umap")
+plot_data = milo_abundance_plot_data(neighborhoods, padj_threshold=0.1)
+figure = plot_milo_abundance_graph(neighborhoods, plot_edges=True)
+```
+
+Categorical annotations store cell-type proportions and the most common
+type for each neighborhood. For numeric annotations, use
+`annotate_milo_neighborhoods_continuous` to store neighborhood means.
+Use `plot_milo_annotation_graph` to color the graph by a category,
+`plot_milo_abundance_by_annotation` to compare fold changes between
+annotations, and `plot_milo_counts` to show counts by sample condition.
+Pass `cells=cells` to `plot_milo_abundance_by_annotation` to reuse the
+stored Scanpy palette. `milo_count_plot_data` returns `sample_id`,
+`condition`, `n_cells`, and `log_n_cells` for the count plot.
