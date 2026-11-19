@@ -937,3 +937,31 @@ Use `get_program_genes` for stored signatures and
 `find_extreme_score_genes` for Scanpy ranks that compare cells with high
 and low program scores. For split violins and sample pair plots,
 install `alphadiana[bio-distance]`.
+
+## Observed dose responses
+
+Install `alphadiana[bio-dose-response]` with Python 3.13 or later. Select an AnnData of observed
+dose groups and label the measured controls before computing distances.
+
+```python
+from alphadiana.analysis.dose_response import (
+    dose_response,
+    fit_dose_response,
+    plot_dose_response,
+)
+
+doses = dose_response(
+    measured_cells,
+    dose_col="dose_value",
+    reference_key="zero_dose",
+    embedding_key="X_pca",
+)
+fit_dose_response(doses, dose_col="dose_value")
+figure = plot_dose_response(doses, dose_col="dose_value")
+```
+
+The returned AnnData retains mean expression in `X` and group distances in
+`obs["distance"]`. Fits accept an observation column or feature name and write
+the fitted response, EC50, standard error, slope, asymptotes, and R² to
+`obs`. The range flag reports whether EC50 falls strictly within the observed
+positive doses. Fits that fail produce NaNs and a warning.
