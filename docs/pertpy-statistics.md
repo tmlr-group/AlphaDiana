@@ -203,6 +203,58 @@ averages the penultimate hidden activations within that label. Constant
 observation metadata follows its label. Reduce `batch_size` for small studies
 so every training epoch has at least one batch.
 
+## Norman observed screen study
+
+Install `alphadiana[bio-norman-study]` with Python 3.13 or later. Load the
+published Norman H5AD and preserve the original observation order through the
+signature and class analysis. The full-data silhouettes may take several minutes.
+
+```python
+import scanpy as sc
+
+from alphadiana.analysis.mixscape import Mixscape
+from alphadiana.analysis.norman_study import (
+    annotate_norman_programmes,
+    norman_classifier_embedding,
+    norman_silhouettes,
+    plot_norman_classes,
+    prepare_norman_cells,
+    score_norman_cells,
+    transfer_norman_programmes,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+
+cells = prepare_norman_cells(load_pertpy_dataset("norman_2019"))
+before = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("perturbation_name", "phase")
+}
+signatures = score_norman_cells(cells, random_state=42)
+phase = sc.pl.umap(signatures, color="phase", show=False, return_fig=True)
+scores = Mixscape().plot_perturbscore(
+    cells, "guide_ids", "IGDCC3,TGFBR2", return_fig=True
+)
+class_counts = plot_norman_classes(cells)
+after = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("mixscape_class_global", "perturbed_cleaned")
+}
+silhouettes = norman_silhouettes(cells, signatures)
+annotate_norman_programmes(cells)
+
+profiles = norman_classifier_embedding(cells)
+original = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
+transfer_norman_programmes(profiles)
+transferred = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
+```
+
+The classifier excludes NP observations and retains the notebook's original
+architecture and five-epoch limit. Label transfer uses the fitted
+connectivity graph and stores the entropy in
+`profiles.obs["perturbation_transfer_uncertainty"]`. The measured profile
+ranking helper `nearest_perturbations` returns distances for the observed
+groups in `profiles`.
+
 ## Mixscape and Mixscale on observed screens
 
 Install `alphadiana[bio-perturbation-efficacy]` with Python 3.13 or later.

@@ -1,0 +1,74 @@
+import pytest
+
+np = pytest.importorskip("numpy")
+pd = pytest.importorskip("pandas")
+ad = pytest.importorskip("anndata")
+sparse = pytest.importorskip("scipy.sparse")
+pytest.importorskip("scanpy")
+pytest.importorskip("fast_array_utils")
+
+from alphadiana.analysis.norman_study import annotate_norman_programmes
+from alphadiana.analysis.perturbation_spaces import (
+    nearest_perturbations,
+    transfer_observed_labels,
+)
+
+
+def test_norman_programmes_preserve_observed_labels():
+    names = ["control", "CDKN1A", "CDKN1B+CDKN1A", "CDKN1A+CDKN1B", "other"]
+    adata = ad.AnnData(
+        obs=pd.DataFrame(
+            {"perturbation_name": pd.Categorical(names)}, index=list("abcde")
+        )
+    )
+    annotate_norman_programmes(adata)
+    assert adata.obs["gene_programme"].tolist() == [
+        "Control",
+        "G1 cell cycle",
+        "G1 cell cycle",
+        "G1 cell cycle",
+        "Unknown",
+    ]
+    assert adata.obs["perturbation_name"].tolist() == names
+
+
+def test_transfer_uses_incoming_graph_weights_and_reports_entropy():
+    adata = ad.AnnData(
+        obs=pd.DataFrame(
+            {"programme": ["Group B", "Unknown", "Group A", "Unknown"]},
+            index=["b", "q", "a", "tied"],
+        ),
+        obsp={
+            "custom": sparse.csr_matrix(
+                [[0, 1, 0, 1], [0, 0, 10, 5], [0, 2, 0, 1], [0, 0, 0, 0]]
+            )
+        },
+        uns={"edges": {"connectivities_key": "custom"}},
+    )
+    transfer_observed_labels(
+        adata, target_column="programme", target_val="Unknown", neighbors_key="edges"
+    )
+    assert adata.obs["programme"].tolist() == [
+        "Group B",
+        "Group A",
+        "Group A",
+        "Group A",
+    ]
+    np.testing.assert_allclose(
+        adata.obs["perturbation_transfer_uncertainty"],
+        [0, -(np.log(1 / 3) / 3 + 2 * np.log(2 / 3) / 3), 0, np.log(2)],
+    )
+
+
+def test_profile_ranking_honors_explicit_representation():
+    pytest.importorskip("sklearn")
+    data = ad.AnnData(
+        np.array([[0.0], [1.0], [3.0]]),
+        obs=pd.DataFrame(index=["left", "mid", "right"]),
+        obsp={"distances": sparse.csr_matrix([[0, 9, 2], [9, 0, 1], [2, 1, 0]])},
+        obsm={"coords": np.array([[0.0], [1.0], [3.0]])},
+    )
+    assert nearest_perturbations(data, "left").index.tolist() == ["right", "mid"]
+    assert nearest_perturbations(data, "left", embedding_key="coords")[
+        "distance"
+    ].tolist() == [1.0, 3.0]
