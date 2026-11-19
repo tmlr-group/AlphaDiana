@@ -251,8 +251,9 @@ transferred = sc.pl.umap(profiles, color="gene_programme", show=False, return_fi
 The classifier excludes NP observations and retains the notebook's original
 architecture and five-epoch limit. Label transfer uses the fitted
 connectivity graph and stores the entropy in
-`profiles.obs["perturbation_transfer_uncertainty"]`. The measured profile
-ranking helper `nearest_perturbations` returns distances for the observed
+`profiles.obs["perturbation_transfer_uncertainty"]`. Transferred classes are
+imputed labels. An observation without any known neighbor retains its original
+label and receives a missing uncertainty value. The measured profile ranking helper `nearest_perturbations` returns distances for the observed
 groups in `profiles`.
 
 ## Mixscape and Mixscale on observed screens

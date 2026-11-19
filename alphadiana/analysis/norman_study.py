@@ -279,18 +279,20 @@ def annotate_norman_programmes(data: AnnData) -> None:
     programmes = {}
     for programme, observed in _PROGRAMMES.items():
         for label in observed:
-            parts = frozenset([label]) if isinstance(label, str) else frozenset(label)
-            programmes.setdefault(parts, []).append(programme)
-    programmes[frozenset(["control"])] = ["Control"]
+            key = label if isinstance(label, str) else frozenset(label)
+            programmes.setdefault(key, set()).add(programme)
+    programmes["control"] = {"Control"}
     labels = data.obs["perturbation_name"]
     annotation = {}
-    for name in labels.unique():
-        matches = programmes.get(frozenset(name.split("+")), ["Unknown"])
+    for name in labels.dropna().unique():
+        matches = programmes.get(name, set()) | programmes.get(
+            frozenset(name.split("+")), set()
+        )
         if len(matches) > 1:
             raise ValueError(
-                f"Observed label {name!r} has multiple programmes: {matches}"
+                f"Observed label {name!r} has multiple programmes: {sorted(matches)}"
             )
-        annotation[name] = matches[0]
+        annotation[name] = next(iter(matches), "Unknown")
     data.obs["gene_programme"] = labels.map(annotation).astype("category")
 
 

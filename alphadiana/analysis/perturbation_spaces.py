@@ -290,12 +290,12 @@ def transfer_observed_labels(
         raise ValueError(f"Run neighbors first to create uns[{neighbors_key!r}]")
     if target_column == uncertainty_key:
         raise ValueError("Use a separate observation column for transfer uncertainty")
-    labels = adata.obs[target_column].astype(str)
-    targets = labels.eq(target_val).to_numpy()
+    labels = _with_string_labels(adata.obs, target_column)[target_column]
+    targets = labels.eq(target_val).to_numpy(dtype=bool, na_value=False)
     uncertainty = np.zeros(adata.n_obs)
     if targets.any():
         unique = labels.drop_duplicates()
-        encoding = unique.str.get_dummies()
+        encoding = pd.get_dummies(unique, dtype=int)
         known = encoding.drop(columns=target_val)
         if not len(known.columns):
             raise ValueError("Label transfer requires observations with known labels")
@@ -307,7 +307,8 @@ def transfer_observed_labels(
             index=adata.obs_names[targets],
             columns=known.columns,
         )
-        labels.loc[targets] = weights.idxmax(axis=1)
+        supported = weights.sum(axis=1).gt(0)
+        labels.loc[weights.index[supported]] = weights.loc[supported].idxmax(axis=1)
         uncertainty[targets] = entropy(weights, axis=1)
 
     adata.obs[target_column] = labels
@@ -336,7 +337,13 @@ def nearest_perturbations(
             f"Expected one measured profile named {query!r}, got {matches.size}"
         )
     row = matches[0]
-    if layer_key is None and embedding_key is None and "distances" in adata.obsp:
+    neighbor_distances = adata.uns.get("neighbors", {}).get("distances_key")
+    if (
+        layer_key is None
+        and embedding_key is None
+        and "distances" in adata.obsp
+        and neighbor_distances != "distances"
+    ):
         distances = adata.obsp["distances"][[row]]
         distances = distances.toarray() if issparse(distances) else distances
         distances = np.asarray(distances).ravel()
