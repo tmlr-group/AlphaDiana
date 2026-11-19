@@ -555,3 +555,34 @@ Use `composition_boxplot_data`, `composition_dispersion_data`, or
 `composition_effect_plot_data` to obtain the tables used in the figures.
 Count boxplots support proportion, raw counts, natural log, and base-ten
 log. The log scales substitute 0.5 for zero counts before taking the log.
+
+
+### Lineage trees and composition UMAPs
+
+Install `alphadiana[bio-tasccoda-tree-plots]` to render fitted trees with ETE
+and Qt. Set `QT_QPA_PLATFORM=offscreen` when rendering on a headless host.
+Call `plot_tasccoda_tree` to draw the saved lineage or supply a separate
+named Newick or ETE tree. Use `tasccoda_tree_effect_data` for the saved
+node and leaf effects in postorder. A tree override can change the plotted
+leaf order and branch distances. An unobserved leaf keeps its position
+and has no fitted cell-type effect.
+
+```python
+from alphadiana.analysis.tasccoda_visualization import (
+    plot_composition_effect_umap,
+    plot_tasccoda_tree_effects,
+)
+
+plot_tasccoda_tree_effects(fitted, covariate="Health[T.Inflamed]", save="effects.png")
+figure = plot_composition_effect_umap(
+    cells, fitted, cluster_key="cell_type", covariates="Health[T.Inflamed]",
+    plot_credible=True,
+)
+```
+
+For the UMAP, install `alphadiana[bio-milo-plots]` and provide the original
+cell AnnData with a stored UMAP. `composition_effect_umap_data` returns the
+mapped cell effects without modifying the cell or fitted objects.
+To migrate a legacy ToyTree, install `toytree>=3,<4` and pass it as `tree`
+to `prepare_tasccoda`. The fitter uses the named branches and the same axis
+order as the Newick and ETE inputs.
