@@ -18,6 +18,10 @@ _ASSETS = {
         "adamson_2016_upr_epistasis.h5ad",
         "6c6eca0f53f8887b86597e2a4ff512ff2b2d3d9c78ee7deec9a6e7d6ae859d01",
     ),
+    "adamson_2016_upr_perturb_seq": (
+        "adamson_2016_upr_perturb_seq.h5ad",
+        "e70fcd49808cab8d724de8d5a332940911206e1c8ef44cc7b568d048ed795c85",
+    ),
     "aissa_2021": (
         "aissa_2021.h5ad",
         "b15a47195aae031dfcba94c6f7f080f1d7e5c69d46b070d49132ee2a1bb8bb99",
@@ -30,9 +34,17 @@ _ASSETS = {
         "burczynski06.soft.gz",
         "86126c1a3c163ea20abb14c1a9711aaff34e6c492ef6dd86298bbaf18cc3f5f3",
     ),
+    "chang_2021": (
+        "chang_2021.h5ad",
+        "79101d91992404772f590439d4ac5bd825c25866682c7ef439189f577613ca04",
+    ),
     "cinemaot_example": (
         "cinemaot_example.h5ad",
         "0141b27c5f84acd7df0616e9cd03e7717a5057f9fb333064330f4a16336d330f",
+    ),
+    "combosciplex": (
+        "combosciplex.h5ad",
+        "56943cf1c66c0e7d6f67dcc2d9d4cb6b6f13ac01417ad8be1e58be2d1215234d",
     ),
     "datlinger_2017": (
         "datlinger_2017.h5ad",
@@ -57,6 +69,14 @@ _ASSETS = {
     "frangieh_2021_protein": (
         "frangieh_2021_protein.h5ad",
         "1f85827b5afad11a30d8ac99399772231110a1c3723bed6ecf7981a12cc3dbcc",
+    ),
+    "gasperini_2019_highmoi": (
+        "gasperini_2019_highmoi.h5ad",
+        "b342ca237496764066a8b96115d551c48411049f52e3a7d9e89d864ece4ab90b",
+    ),
+    "gasperini_2019_lowmoi": (
+        "gasperini_2019_lowmoi.h5ad",
+        "e5d43d9c0ea12299ca2880dece131db07d766a9779ac0f9ba792ed7b7d85a213",
     ),
     "gehring_2019": (
         "gehring_2019.h5ad",
@@ -86,6 +106,10 @@ _ASSETS = {
         "sc_sim_augur.h5ad",
         "f6d7380213bc3cc1a8725be8b766b4eb6222d4ec1ba4f78250eddcac7d1c53af",
     ),
+    "schiebinger_2019_16day": (
+        "schiebinger_2019_16day.h5ad",
+        "fcc4da2d1f24566d926e5c61a7bf1dc8a362b7aa4d07e1061434dab2e2845ff9",
+    ),
     "schraivogel_2020_tap_screen_chr11": (
         "schraivogel_2020_tap_screen_chr11.h5ad",
         "3fa86ab3ff23232da931e8adebb38c985c906982b8a84e83ddba96557c14cd61",
@@ -94,17 +118,45 @@ _ASSETS = {
         "schraivogel_2020_tap_screen_chr8.h5ad",
         "63b02470db1c0adfba35356cf4d788484142324ee5b6a4dff4d4b5dc38330517",
     ),
+    "sciplex_gxe1": (
+        "sciPlexGxE_1_GSM7056148.h5ad",
+        "3c2c0a709699dbf66c2cb707f7bf00151dd40a6819d0760304b7dea0cb7eba1c",
+    ),
+    "smillie_2019": (
+        "smillie_2019.h5ad.zip",
+        "cea3261e9d3f611b120b9f5fcedda6b65a85684102f8265197a170be93440f4a",
+    ),
     "srivatsan_2020_sciplex2": (
         "srivatsan_2020_sciplex2.h5ad",
         "0adabca03632ac9421a769fc9eaa4178447d4d572f4c2c54e4fde93a81acde67",
+    ),
+    "srivatsan_2020_sciplex4": (
+        "srivatsan_2020_sciplex4.h5ad",
+        "29db0c7a1372d96b70200946c11651aa62905b1d3091f89947bc19795d236b9f",
+    ),
+    "stephenson_2021_subsampled": (
+        "stephenson_2021_subsampled.h5ad",
+        "2345f3c512552892bb8327f4779dc69972faccac3b00dcf90c0e9d9ae5ab738e",
     ),
     "tasccoda_example": (
         "tasccoda_smillie.h5ad",
         "e5f8ad156affee21f1cdd9994daa3667df7a5a78c14e1b34786c153effe9a745",
     ),
+    "tian_2019_day7neuron": (
+        "tian_2019_day7neuron.h5ad",
+        "e5883ffef02c0da955b8d6f1dd3c92ee1dc4d73f43d6a1ed9562444097fca5df",
+    ),
+    "tian_2019_ipsc": (
+        "tian_2019_iPSC.h5ad",
+        "9a3157e15abc3c739a545581d4196eed7717217598344192b1a3dafd370dabf9",
+    ),
     "tian_2021_crispra": (
         "tian_2021_crispra.h5ad",
         "0f9f8845a77861025175242a8f4e67ff3c3b40ac997a9955ff5accb309e6760f",
+    ),
+    "tian_2021_crispri": (
+        "tian_2021_crispri.h5ad",
+        "7ea6689359964e23da78f93bb54c4eb08d9cd95c16ee769375fc5ac7edb62fa9",
     ),
     "weinreb_2020": (
         "weinreb_2020.h5ad",
@@ -117,6 +169,10 @@ _ASSETS = {
     "zhang_2021": (
         "zhang_2021.h5ad",
         "d7568793f9097826ae113089194b80746981b4172b0ae15960eb524ed97b093e",
+    ),
+    "zhao_2021": (
+        "zhaoSims2021.h5ad",
+        "5d5d3c403453e9813d0f0babd1504c09e5e3061eba5dd09098917cc8c81f06d1",
     ),
 }
 
@@ -181,5 +237,17 @@ def load_pertpy_dataset(
         return data
 
     from anndata import read_h5ad
+
+    if filename.endswith(".h5ad.zip"):
+        from shutil import copyfileobj
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+
+        member = filename.removesuffix(".zip")
+        with TemporaryDirectory() as directory, ZipFile(path) as archive:
+            extracted = Path(directory) / member
+            with archive.open(member) as source, extracted.open("wb") as target:
+                copyfileobj(source, target)
+            return read_h5ad(extracted)
 
     return read_h5ad(path)
