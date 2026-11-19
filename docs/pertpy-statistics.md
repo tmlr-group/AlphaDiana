@@ -25,6 +25,36 @@ The bulk Burczynski example uses the original GEO SOFT matrix and Scanpy's
 SOFT reader. Keep the `.soft.gz` suffix on local copies. Its feature names
 can repeat.
 
+## Cell line reference annotations
+
+Use `alphadiana.analysis.cell_line_annotations` for published cell line
+measurements. Automatic downloads use the frozen pertpy snapshots.
+Pass `path` to read a local table in the same format. Install
+`alphadiana[bio-cell-line-annotations]` for the loaders and correlation.
+Include the `analysis` extra for plotting.
+
+| Function | Sources and output |
+| --- | --- |
+| `annotate_cell_lines` | DepMap or CancerRxGene columns in `obs` |
+| `annotate_bulk_rna` | Sanger or Broad expression in `obsm` |
+| `annotate_protein_expression` | Sanger intensity or z-score in `obsm` |
+| `annotate_gdsc_response` | GDSC1 or GDSC2 fitted log IC50 and AUC in `obs` |
+| `annotate_prism_response` | PRISM fitted IC50, EC50 and AUC in `obs` |
+
+Inspect available identifiers with `load_cell_line_reference` and
+`lookup_cell_line_reference`. The lookup returns one match flag per
+input ID, preserving order and duplicates. The join retains unmatched
+rows as missing and keeps the observation index. A join with no matching
+cell lines raises an error.
+CancerRxGene has two stripped aliases that identify several lines.
+Use `reference_id="Model ID"` with the matching query column when the
+model IDs are known.
+
+Use `correlate_cell_line_profiles` with observed and reference profiles
+on the same ordered features. It returns separate Pearson coefficients
+and p-values for observations with and without reference rows.
+`plot_cell_line_correlation` shows paired values for selected matches.
+
 ## Group profile distances
 
 ```python
