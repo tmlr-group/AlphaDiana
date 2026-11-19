@@ -273,7 +273,7 @@ def update_sccoda_effects(
         fitted, est_fdr=est_fdr, hdi_prob=hdi_prob, **summary_options
     )
     params = fitted.uns["scCODA_params"]
-    fitted.varm["intercept_df"] = intercepts
+    fitted.varm["intercept_df"] = intercepts.copy()
     for covariate in params["covariate_names"]:
         fitted.varm[_effect_key(covariate)] = effects.loc[covariate]
     params["threshold_prob"] = threshold
