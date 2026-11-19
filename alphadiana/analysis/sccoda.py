@@ -8,20 +8,17 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 import pandas as pd
 
+from alphadiana.analysis.cell_type_composition import (
+    _check_composition_axes,
+    _effect_key,
+    _expected_samples,
+)
+
 if TYPE_CHECKING:
     from anndata import AnnData
     from xarray import DataTree
 
 # Adapted from pertpy 9829c1a2. MIT, see third_party/pertpy-LICENSE.txt.
-
-
-def _check_composition_axes(data: AnnData) -> None:
-    params = data.uns["scCODA_params"]
-    if not (
-        data.obs_names.equals(pd.Index(params["sample_names"]))
-        and data.var_names.equals(pd.Index(params["cell_type_names"]))
-    ):
-        raise ValueError("Sample and cell-type axes must retain their prepared order")
 
 
 def fit_sccoda(
@@ -41,40 +38,20 @@ def fit_sccoda(
     Additional keyword arguments configure the NumPyro kernel.
     """
     from alphadiana.analysis._coda_engine import (
-        sample_composition,
+        fit_composition,
         sccoda_initial_values,
         sccoda_model,
     )
 
-    if algorithm not in ("NUTS", "HMC"):
-        raise ValueError(f"Unknown scCODA algorithm: {algorithm!r}")
-    if num_samples is None:
-        num_samples = 10000 if algorithm == "NUTS" else 20000
-    if num_warmup is None:
-        num_warmup = 1000 if algorithm == "NUTS" else 5000
-    if num_samples < 1 or num_warmup < 0:
-        raise ValueError(
-            "num_samples must be positive and num_warmup must be nonnegative"
-        )
-    if seed is None:
-        seed = (
-            0
-            if algorithm == "NUTS"
-            else int(np.random.default_rng().integers(0, 10000))
-        )
-    params = prepared.uns.get("scCODA_params", {})
-    if params.get("model_type") != "classic":
-        raise ValueError("Call prepare_sccoda before fit_sccoda")
-    _check_composition_axes(prepared)
-    data = prepared.copy()
-    sample_composition(
-        data,
+    data = fit_composition(
+        prepared,
         sccoda_model,
         sccoda_initial_values,
+        model_type="classic",
         algorithm=algorithm,
-        seed=seed,
         num_samples=num_samples,
         num_warmup=num_warmup,
+        seed=seed,
         progress_bar=progress_bar,
         kernel_options=kernel_options,
     )
@@ -192,20 +169,14 @@ def _summarize_sccoda(
     effects["Final Parameter"] = np.where(probability >= threshold, final, 0)
     effects["Inclusion probability"] = probability
     intercepts["Final Parameter"] = intercepts["mean"].astype(float)
-    baseline = intercepts["Final Parameter"].to_numpy()
-    mean_total = np.mean(np.sum(fitted.X, axis=1))
-    alpha = np.exp(baseline)
-    alpha_sample = alpha / np.sum(alpha) * mean_total
-    intercepts["Expected Sample"] = alpha_sample
-    beta_sample = []
-    for row in (
-        effects["Final Parameter"].to_numpy().reshape(len(covariates), len(cell_types))
-    ):
-        expected = np.exp(baseline + row)
-        beta_sample.append(expected / np.sum(expected) * mean_total)
-    beta_sample = np.asarray(beta_sample)
-    effects["Expected Sample"] = beta_sample.ravel()
-    effects["log2-fold change"] = np.log2(beta_sample / alpha_sample).ravel()
+    baseline, by_covariate, log_fold = _expected_samples(
+        fitted,
+        intercepts["Final Parameter"].to_numpy(),
+        effects["Final Parameter"].to_numpy(),
+    )
+    intercepts["Expected Sample"] = baseline
+    effects["Expected Sample"] = by_covariate
+    effects["log2-fold change"] = log_fold
 
     indicator = np.asarray(samples["ind"]).copy()
     indicator[indicator < 1e-3] = np.nan
@@ -254,11 +225,6 @@ def summarize_sccoda(
         fitted, est_fdr=est_fdr, hdi_prob=hdi_prob, **summary_options
     )
     return intercepts, effects
-
-
-def _effect_key(covariate: str) -> str:
-    # AnnData reserves slashes in H5AD group keys.
-    return "effect_df_" + covariate.replace("%", "%25").replace("/", "%2F")
 
 
 def update_sccoda_effects(
