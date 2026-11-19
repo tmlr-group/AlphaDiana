@@ -76,6 +76,29 @@ preserves existing observation columns and raises when no identifier matches.
 Use `verbosity` to control how many unmatched identifiers appear in the log.
 PubChem updates its catalog, so save the lookup table for a reproducible run.
 
+## Cell Line Ontology and human Ensembl lookup
+
+Install `alphadiana[bio-reference-ontologies]` in Python 3.12. Use the returned
+Bionty objects to inspect and search these public reference releases.
+
+```python
+from alphadiana.analysis.reference_ontologies import load_reference_ontology
+
+cell_lines = load_reference_ontology("cell_line")
+report = cell_lines.inspect(cells.obs["cell lines"], field=cell_lines.name, return_df=True)
+jurkat = cell_lines.lookup().jurkat_cell
+matches = cell_lines.search("JURKAT")
+
+genes = load_reference_ontology("human_gene")
+gene_report = genes.inspect(cells.var_names, genes.ensembl_gene_id, return_df=True)
+```
+
+These calls select CLO 2022-03-21 and human Ensembl release-110. Bionty
+connects to the public `bionty-assets` S3 bucket when opening either release,
+including when a local table already exists. Fuzzy search uses the installed
+provider. Equal-score hits and intermediate columns in saved search tables
+can differ from the historical notebook output.
+
 ## Perturbation spaces
 
 Install `alphadiana[bio-perturbation-space]` to use
