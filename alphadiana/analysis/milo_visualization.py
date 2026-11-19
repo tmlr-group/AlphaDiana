@@ -90,8 +90,41 @@ def milo_abundance_plot_data(
     if "Nhood_size" not in data.obs:
         raise KeyError("Run build_milo_neighborhood_graph before preparing the plot")
     logfc = data.obs["logFC"]
+    return _order_milo_graph(
+        data, logfc, data.obs["SpatialFDR"], padj_threshold, min_logfc
+    )
+
+
+def milo_expression_plot_data(
+    neighborhoods: AnnData,
+    results: pd.DataFrame,
+    *,
+    gene: str,
+    padj_threshold: float = 0.1,
+    min_logfc: float = 0,
+) -> AnnData:
+    """Return the neighborhood graph colored by one gene's spatially adjusted test."""
+    data = neighborhoods.T.copy()
+    if "Nhood_size" not in data.obs:
+        raise KeyError("Run build_milo_neighborhood_graph before preparing the plot")
+    selected = results.loc[results["variable"].eq(gene)].set_index("nhood")
+    if selected.empty:
+        raise KeyError(f"Gene {gene!r} was not present in the neighborhood results")
+    if not selected.index.isin(data.obs_names).any():
+        raise ValueError("The expression table has no matching neighborhood names")
+    selected = selected.reindex(data.obs_names)
+    return _order_milo_graph(
+        data,
+        selected["log_fc"].astype(float),
+        selected["pval_corrected_across_nhoods"],
+        padj_threshold,
+        min_logfc,
+    )
+
+
+def _order_milo_graph(data, logfc, spatial_fdr, padj_threshold, min_logfc):
     abs_logfc = logfc.abs()
-    hide = (data.obs["SpatialFDR"] > padj_threshold) | (abs_logfc < min_logfc)
+    hide = (spatial_fdr > padj_threshold) | (abs_logfc < min_logfc)
     masked = logfc.mask(hide.fillna(False))
     data.obs["graph_color"] = masked
     data.obs["abs_logFC"] = abs_logfc.where(masked.notna())
@@ -113,11 +146,61 @@ def plot_milo_abundance_graph(
     **kwargs,
 ) -> Figure:
     """Plot neighborhood size, spatial significance and differential abundance."""
-    import scanpy as sc
-
     data = milo_abundance_plot_data(
         neighborhoods, padj_threshold=padj_threshold, min_logfc=min_logfc
     )
+    return _plot_milo_graph(
+        data,
+        min_size=min_size,
+        plot_edges=plot_edges,
+        title=title,
+        color_map=color_map,
+        ax=ax,
+        show=show,
+        **kwargs,
+    )
+
+
+def plot_milo_expression_graph(
+    neighborhoods: AnnData,
+    results: pd.DataFrame,
+    *,
+    gene: str,
+    padj_threshold: float = 0.1,
+    min_logfc: float = 0,
+    min_size: float = 10,
+    plot_edges: bool = False,
+    title: str | None = None,
+    color_map=None,
+    ax=None,
+    show: bool = False,
+    **kwargs,
+) -> Figure:
+    """Plot one gene's neighborhood log fold changes on the shared graph."""
+    data = milo_expression_plot_data(
+        neighborhoods,
+        results,
+        gene=gene,
+        padj_threshold=padj_threshold,
+        min_logfc=min_logfc,
+    )
+    return _plot_milo_graph(
+        data,
+        min_size=min_size,
+        plot_edges=plot_edges,
+        title=f"miloDE logFC for {gene}" if title is None else title,
+        color_map=color_map,
+        ax=ax,
+        show=show,
+        **kwargs,
+    )
+
+
+def _plot_milo_graph(
+    data, *, min_size, plot_edges, title, color_map, ax, show, **kwargs
+):
+    import scanpy as sc
+
     color_limit = data.obs["graph_color"].abs().max()
     fig = sc.pl.legacy.embedding(
         data,
