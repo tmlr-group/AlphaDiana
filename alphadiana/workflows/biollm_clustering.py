@@ -1,7 +1,6 @@
 """Evaluate a saved BioLLM cell embedding and reopen its clustering report."""
 
 import argparse
-import hashlib
 import json
 from collections.abc import Sequence
 from copy import deepcopy
@@ -9,6 +8,8 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
+
+from alphacore.hashing import file_sha256
 
 if TYPE_CHECKING:
     from anndata import AnnData
@@ -62,14 +63,6 @@ def plot_clustering_umap(adata: "AnnData", *, label_key: str, output_path: Path)
         plt.close(figure)
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def run_clustering_report(input_path: Path, output_dir: Path, *, label_key: str) -> Path:
     """Publish H5AD, metric JSON and UMAP PDF to a new directory."""
     from anndata import read_h5ad
@@ -77,7 +70,7 @@ def run_clustering_report(input_path: Path, output_dir: Path, *, label_key: str)
     if output_dir.exists():
         raise FileExistsError(output_dir)
     source = input_path.resolve()
-    source_hash = _sha256(source)
+    source_hash = file_sha256(source)
     inputs = read_h5ad(source, backed="r")
     try:
         annotated, scores = cluster_embedding(inputs, label_key=label_key)
@@ -106,7 +99,7 @@ def run_clustering_report(input_path: Path, output_dir: Path, *, label_key: str)
         plot_clustering_umap(annotated, label_key=label_key, output_path=pending / "cluster_umap.pdf")
         cell_path = pending / "cells.h5ad"
         annotated.write_h5ad(cell_path)
-        manifest["cell_artifact"] = {"path": cell_path.name, "sha256": _sha256(cell_path)}
+        manifest["cell_artifact"] = {"path": cell_path.name, "sha256": file_sha256(cell_path)}
         (pending / "clustering.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         pending.rename(output_dir)
     return output_dir / "clustering.json"
@@ -120,7 +113,7 @@ def render_clustering_report(report_path: Path, output_path: Path) -> None:
     if report["schema_version"] != 1 or report["cell_artifact"]["path"] != "cells.h5ad":
         raise ValueError("Unsupported clustering report")
     path = report_path.with_name("cells.h5ad")
-    if _sha256(path) != report["cell_artifact"]["sha256"]:
+    if file_sha256(path) != report["cell_artifact"]["sha256"]:
         raise ValueError("The saved H5AD hash does not match the clustering report")
     cells = read_h5ad(path)
     plot_clustering_umap(cells, label_key=report["label_key"], output_path=output_path)
