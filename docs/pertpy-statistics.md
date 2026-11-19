@@ -818,6 +818,63 @@ diagnostics in `uns["scCODA_params"]` and cell-type tables in `varm`.
 using the existing draws. `sccoda_arviz` reconstructs labeled posterior
 draws and can compute prior and posterior predictive groups.
 
+## Zhang treatment and composition study
+
+Install `alphadiana[bio-zhang-study]` with Python 3.13 or later.
+The case study reproduces the tumor response cohorts, log-normalized PCA,
+UMAP, treatment group distances, and scCODA comparisons from the published
+Zhang notebook.
+
+```python
+from alphadiana.analysis.composition_visualization import (
+    plot_composition_boxplots,
+    plot_composition_effects,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+from alphadiana.analysis.zhang_study import (
+    fit_zhang_composition,
+    plot_zhang_distances,
+    plot_zhang_umaps,
+    prepare_zhang_cells,
+    prepare_zhang_composition,
+    zhang_group_distances,
+    zhang_treatment_cohorts,
+)
+
+import pandas as pd
+
+cells = prepare_zhang_cells(load_pertpy_dataset("zhang_2021"))
+umaps = plot_zhang_umaps(cells)
+heatmaps = plot_zhang_distances(zhang_group_distances(cells))
+baseline = prepare_zhang_composition(cells)
+reference_plot = plot_composition_boxplots(baseline, feature="Group", figsize=(25, 5), dpi=200)
+cohorts = zhang_treatment_cohorts(cells)
+effect_tables = {}
+effect_figures = {}
+for treatment, cohort in cohorts.items():
+    contrasts = []
+    for reference in cohort.obs["Group"].unique():
+        fitted, credible = fit_zhang_composition(cohort, reference_group=reference)
+        contrasts.append(credible)
+        if not credible.empty:
+            figure = plot_composition_effects(fitted)
+            figure.set_size_inches(12, 4)
+            effect_figures[treatment, reference] = figure
+    effect_tables[treatment] = pd.concat(contrasts)
+
+credible_effects_chemo = effect_tables["Chemo"]
+credible_effects_chemo_pdl1 = effect_tables["Anti-PD-L1+Chemo"]
+```
+
+The boxplot uses an automatic reference cell type. For each of the two
+treatments, use every observed `Group` value as the reference for a
+separate fit. The treatment contrasts fix `t_mono-FCN1` as the reference
+cell type. Each fit uses 1,000 warmup steps and 10,000 NUTS samples with
+seed 0, then extracts effects at FDR 0.1. When comparing the effect
+figures in separate processes, set the same `PYTHONHASHSEED` before
+startup. The pinned faceted plot uses set iteration before sorting
+and can change cell-type order when some covariates have no effects.
+
 ## tascCODA lineage-aware composition
 
 Install `alphadiana[bio-tasccoda]` to use the NumPyro composition sampler
