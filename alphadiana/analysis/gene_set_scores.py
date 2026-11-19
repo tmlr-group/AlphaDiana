@@ -11,6 +11,7 @@ import pandas as pd
 from scipy import sparse
 
 from alphadiana.analysis._expression_design import selected_expression
+from alphadiana.analysis.drug_interactions import load_interaction_gene_sets
 from alphadiana.analysis.gene_set_enrichment import (
     GeneSets,
     _select_gene_sets,
@@ -130,6 +131,8 @@ def plot_gene_set_scores(
     *,
     groupby: str,
     gene_sets: Mapping[str, GeneSets] | None = None,
+    source: Literal["chembl", "dgidb", "pharmgkb"] | None = None,
+    category_name: str | None = None,
     categories: str | Sequence[str] | None = None,
     key: str = "gene_set_scores",
     ax=None,
@@ -138,14 +141,29 @@ def plot_gene_set_scores(
     show: bool = False,
     **kwargs,
 ) -> DotPlot:
-    """Return a grouped Scanpy dotplot from saved cell-aligned scores."""
+    """Return a grouped Scanpy dotplot from saved cell-aligned scores.
+
+    DGIdb and PharmGKB group the saved score columns by label. The same
+    label can appear in several source categories with different gene lists.
+    """
     import scanpy as sc
     from anndata import AnnData
 
+    if source not in (None, "chembl", "dgidb", "pharmgkb"):
+        raise ValueError(f"Unknown gene-set source: {source!r}")
+    uses_interactions = source in ("dgidb", "pharmgkb")
+    if gene_sets is not None and (source is not None or category_name is not None):
+        raise ValueError("Pass explicit gene_sets or select an automatic source")
+    if category_name is not None and not uses_interactions:
+        raise ValueError("category_name applies to DGIdb and PharmGKB")
     metadata = adata.uns[key]["gene_sets"]
     names = metadata.index
     if gene_sets is None:
-        gene_sets = load_chembl_gene_sets()
+        gene_sets = (
+            load_interaction_gene_sets(source, category_name=category_name)
+            if uses_interactions
+            else load_chembl_gene_sets()
+        )
     selected = [categories] if isinstance(categories, str) else categories
     selected = list(gene_sets) if selected is None else selected
     groups = {
@@ -153,13 +171,14 @@ def plot_gene_set_scores(
         for category in selected
     }
     groups = {category: members for category, members in groups.items() if members}
-    for category, members in groups.items():
-        for member in members:
-            scored_genes = set(metadata.at[member, "all_genes"].split("|"))
-            if scored_genes != set(gene_sets[category][member]):
-                raise ValueError(
-                    f"Gene set {member!r} in {category!r} does not match its saved score"
-                )
+    if not uses_interactions:
+        for category, members in groups.items():
+            for member in members:
+                scored_genes = set(metadata.at[member, "all_genes"].split("|"))
+                if scored_genes != set(gene_sets[category][member]):
+                    raise ValueError(
+                        f"Gene set {member!r} in {category!r} does not match its saved score"
+                    )
     if not groups:
         raise ValueError("None of the requested categories has scored gene sets")
     scores = AnnData(
