@@ -331,3 +331,41 @@ The function saves the selected sets and plotting signatures in
 to retain more than one analysis. The plotting function returns Matplotlib
 figures keyed by cluster and draws up to the available number of results.
 Pass `show=True` to display them.
+
+## Milo neighborhood abundance
+
+Compute a Scanpy neighbor graph on the cells with `scanpy.pp.neighbors`.
+Set `neighbors_key` if you stored the graph under a named key. Milo samples
+and refines neighborhood centers in the stored embedding selected by the graph.
+
+```python
+from alphadiana.analysis.milo_abundance import (
+    count_milo_neighborhoods,
+    fit_milo_abundance,
+    make_milo_neighborhoods,
+)
+
+make_milo_neighborhoods(cells, prop=0.1, seed=0)
+neighborhoods = count_milo_neighborhoods(cells, sample_col="sample_id")
+results = fit_milo_abundance(cells, neighborhoods, design="~condition")
+```
+
+The membership matrix in `cells.obsm["nhoods"]` has cells as rows and
+neighborhoods as columns. `neighborhoods.X` contains sparse counts with
+biological replicates as rows. `neighborhoods.var` identifies each center
+and its distance to the farthest recorded neighbor. Use sample IDs that
+distinguish biological replicates. Each sample must have one value for
+each model covariate.
+
+The default solver uses `alphadiana[bio-milo-pydeseq2]` for dispersion estimation
+and applies Milo's TMM normalization and likelihood ratio test. Select
+`solver="edger"` to use `alphadiana[bio-edger]` with R, edgeR, limma and
+statmod for the robust legacy quasi-likelihood F-test. A design term such
+as `(1 | donor)` fits the negative binomial mixed model using the
+`bio-statistics` extra. Pass `model_contrasts` for an explicit contrast
+such as `conditionTreatment-conditionControl`.
+
+The returned table and `neighborhoods.var` contain results in the original
+neighborhood order. The `SpatialFDR` column uses the inverse center
+distances as weights. A neighborhood with no cells in the fitted samples
+keeps its row with missing test statistics and `SpatialFDR` set to 1.
