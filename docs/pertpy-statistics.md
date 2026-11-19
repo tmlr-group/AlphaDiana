@@ -724,6 +724,33 @@ The fitted AnnData stores the collapsed tree as Newick and can be
 saved to H5AD.
 
 
+## Augur cell-type prioritization
+
+Install `alphadiana[bio-augur]` with Python 3.13 or later. Prepare an observed
+expression matrix with a cell type and condition column.
+
+```python
+from alphadiana.analysis.augur import Augur
+
+augur = Augur("random_forest_classifier")
+loaded = augur.load(cells, cell_type_col="cell_type", label_col="condition")
+adata, results = augur.predict(loaded, random_state=41)
+figure = augur.plot_lollipop(results, return_fig=True)
+```
+
+`predict` writes the per-cell score to `obs["augur_score"]` and returns
+the summary metrics, fold scores and feature importances. Use
+`select_variance_features=False` for the highly variable gene route.
+`load` encodes text labels for classification. Set `layer` to fit the model
+on a named AnnData layer. Both cases extend the pinned pertpy input handling.
+Use a numeric label for regression.
+The returned AnnData contains nested per-resample records. To write H5AD,
+remove `adata.uns["augurpy_results"]` first and save the result tables separately.
+For two condition comparisons, run each contrast and its corresponding
+`augur_mode="permute"` background. Pass the four results to
+`predict_differential_prioritization` for the difference, empirical
+p-value and adjusted p-value by cell type.
+
 ## Composition figures
 
 Install `alphadiana[bio-composition-plots]` to render sample proportions,
