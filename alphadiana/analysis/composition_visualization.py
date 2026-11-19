@@ -319,6 +319,7 @@ def composition_effect_plot_data(
     covariates: str | Sequence[str] | None = None,
     plot_zero_covariate: bool = True,
     plot_zero_cell_type: bool = False,
+    plot_facets: bool = False,
 ) -> pd.DataFrame:
     """Return cell-level effect values from the saved composition summaries."""
     params = fitted.uns["scCODA_params"]
@@ -336,10 +337,28 @@ def composition_effect_plot_data(
     if not effects:
         raise ValueError("No covariate effects match the requested selection")
     frame = pd.DataFrame(effects)
-    if not plot_zero_cell_type:
-        frame = frame.loc[frame.ne(0).any(axis=1)]
     frame.index = frame.index.rename("Cell Type")
-    return frame.reset_index().melt(id_vars="Cell Type", var_name="Covariate")
+    source = frame.reset_index().melt(id_vars="Cell Type", var_name="Covariate")
+    if not plot_zero_cell_type:
+        zero_covariates = set(effects) - {
+            name for name in effects if effects[name].any()
+        }
+        if plot_facets and zero_covariates and len(effects) > len(zero_covariates):
+            # The pinned workflow sorts all facets before removing unused cell types.
+            sentinel = pd.DataFrame(
+                [
+                    {"Covariate": name, "Cell Type": "zero", "value": 0}
+                    for name in zero_covariates
+                ]
+            )
+            source = pd.concat([source, sentinel], ignore_index=True)
+            order = pd.Categorical(source["Covariate"], list(effects))
+            source = (
+                source.assign(_order=order).sort_values("_order").drop(columns="_order")
+            )
+        nonzero_types = frame.index[frame.ne(0).any(axis=1)]
+        source = source.loc[source["Cell Type"].isin(nonzero_types)]
+    return source
 
 
 def plot_composition_effects(
@@ -367,6 +386,7 @@ def plot_composition_effects(
         covariates=covariates,
         plot_zero_covariate=plot_zero_covariate,
         plot_zero_cell_type=plot_zero_cell_type,
+        plot_facets=plot_facets,
     )
     if source.empty:
         raise ValueError(
