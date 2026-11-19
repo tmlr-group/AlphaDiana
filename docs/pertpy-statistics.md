@@ -55,6 +55,30 @@ on the same ordered features. It returns separate Pearson coefficients
 and p-values for observations with and without reference rows.
 `plot_cell_line_correlation` shows paired values for selected matches.
 
+## Perturbation spaces
+
+Install `alphadiana[bio-perturbation-space]` to use
+`alphadiana.analysis.perturbation_spaces`.
+
+| Function | Representation |
+| --- | --- |
+| `embedding_space` | External vectors aligned to the observed labels |
+| `centroid_space` | Observed cells nearest the mean of each condition |
+| `distance_space` | Pairwise distances in both `X` and `obsp["distances"]` |
+| `logistic_regression_space` | One-vs-rest coefficients and held-out accuracy |
+
+Pass the result to `cluster_space` for K-Means or HDBSCAN.
+`evaluate_space_clustering` computes NMI and ARI from the fitted labels
+and silhouette width from the reference labels, following pertpy.
+`plot_space_similarity` plots the saved distances or computes them from
+the selected coordinates.
+
+`alphadiana.analysis.perturbation_comparison` compares fixed observed
+and estimated profiles by normalized classification accuracy or
+nearest-neighbor label proportions. It accepts dense and sparse matrices.
+Choose a neighbor count that fits the indexed profiles. Requests with
+missing neighbors raise an error.
+
 ## Group profile distances
 
 ```python
