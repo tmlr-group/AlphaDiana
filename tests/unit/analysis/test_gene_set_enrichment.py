@@ -196,3 +196,40 @@ def test_plot_uses_stored_signature_and_available_sets(marker_data, monkeypatch)
     assert calls[0][1] is targets
     assert calls[0][2] is table
     assert calls[0][3] == {"n": 1, "interactive_plot": False}
+
+
+def test_default_targets_roundtrip_and_keep_full_names(
+    marker_data, monkeypatch, tmp_path
+):
+    from alphadiana.analysis import gene_set_enrichment as module
+
+    source = tmp_path / "chembl.json"
+    source.write_text('{"one":{"Drug/A":["A"],"Drug%2FA":["B"]},"two":{"other":["C"]}}')
+    catalog = module.load_chembl_gene_sets(source)
+    monkeypatch.setattr(module, "load_chembl_gene_sets", lambda: catalog)
+    expected = catalog["one"]
+    table = pd.DataFrame({"nes": [1.2, 0.1]}, index=list(expected))
+
+    def gsea(signature, targets):
+        assert targets == expected
+        return table
+
+    def top_table(signature, targets, result, **options):
+        assert {name: list(members) for name, members in targets.items()} == expected
+        pd.testing.assert_frame_equal(result, table)
+        return SimpleNamespace(suptitle=lambda title: None)
+
+    monkeypatch.setitem(
+        sys.modules,
+        "blitzgsea",
+        SimpleNamespace(gsea=gsea, plot=SimpleNamespace(top_table=top_table)),
+    )
+    overrepresented = gene_set_overrepresentation(marker_data, categories="one")
+    assert set(overrepresented["one"].index) == set(expected)
+    for column in ("names", "scores", "pvals_adj"):
+        marker_data.uns["rank_genes_groups"][column].dtype.names = ("one/two", "two")
+    result = gene_set_enrichment(marker_data, categories="one")
+    marker_data.write_h5ad(tmp_path / "gsea.h5ad")
+    loaded = ad.read_h5ad(tmp_path / "gsea.h5ad")
+    figures = plot_gene_set_enrichment(loaded, result)
+    assert set(figures) == {"one/two", "two"}
