@@ -1,0 +1,344 @@
+"""The Diana ALE feedback protocol using synthetic judge and Pi bridge responses."""
+
+import hashlib
+import json
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.benchmarks import ale_bench as ale
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness._native import invocation
+from alphadiana.harness.pi.agent import PiAgent
+from alphadiana.workflows.ale_feedback import ALEFeedback
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+
+
+def make_config(tmp_path):
+    return ExperimentConfig(
+        agent_name="pi",
+        agent_version="fixture",
+        agent_config={
+            "image": "sha256:" + "a" * 64,
+            "model": "fixture",
+            "api_base": "http://model.invalid/v1",
+        },
+        benchmark_name="ale_bench",
+        benchmark_config={"lite_version": False},
+        scorer_name="ale_bench",
+        scorer_config={"evaluation_mode": "private", "record_case_results": True},
+        output_dir=str(tmp_path),
+        task_retries=0,
+        ale_feedback={"rounds": 5, "parallel_judges": 2},
+    )
+
+
+@pytest.fixture
+def protocol(monkeypatch, tmp_path):
+    public_seeds = list(range(50))
+    private_seeds = [200, 201, 202]
+    sources = [f"\r\n // 编号 {index}\r\nint main() {{}}\r\n" for index in range(1, 6)]
+    state = SimpleNamespace(
+        public_calls=[],
+        private_calls=[],
+        bridge_requests=[],
+        containers=[],
+        closed_sessions=0,
+        sources=sources,
+        scores=[1, 9, 9, 5, 3],
+        faulty_round=None,
+        bridge_finish="completed",
+        cancel_after_first=None,
+    )
+
+    class Session:
+        def __init__(self, **settings):
+            assert settings["problem_id"] == "ahc002"
+            assert settings["lite_version"] is False
+            self.public_seeds = public_seeds
+            self._private_seeds = private_seeds
+
+        def public_eval(self, source, **options):
+            state.public_calls.append(source)
+            assert options["code_language"] == "cpp20"
+            index = sources.index(source)
+            result = self.result(50, state.scores[index], f"fixture-round-{index + 1}")
+            if state.faulty_round == index + 1:
+                result.case_results[0].judge_result.value = "INTERNAL_ERROR"
+            return result
+
+        def private_eval(self, source, **options):
+            state.private_calls.append(source)
+            assert options["judge_version"] == "202301"
+            return self.result(3, 100, "private-case-marker"), 10, 1234
+
+        @staticmethod
+        def result(count, score, feedback):
+            return SimpleNamespace(
+                overall_judge_result=SimpleNamespace(value="ACCEPTED"),
+                overall_absolute_score=score,
+                overall_relative_score=0,
+                allow_score_non_ac=False,
+                case_results=[
+                    SimpleNamespace(
+                        judge_result=SimpleNamespace(value="ACCEPTED"),
+                        absolute_score=1,
+                        message=feedback,
+                    )
+                    for _ in range(count)
+                ],
+            )
+
+        def close(self):
+            state.closed_sessions += 1
+
+    class Podman:
+        def rootless(self):
+            return True
+
+        def image_exists(self, _image):
+            return True
+
+        def host_loopback_network(self, *, timeout=None):
+            return "slirp4netns:allow_host_loopback=true"
+
+        def create(self, _image, **options):
+            state.containers.append(options)
+
+        def start_attached(self, name, *, input_text, timeout=None):
+            options = state.containers[-1]
+            assert options["name"] == name
+            state.bridge_requests.append(json.loads(input_text))
+            round_index = len(state.bridge_requests) - 1
+            work = Path(
+                next(
+                    mount for mount in options["volumes"] if mount.endswith(":/work:rw")
+                )[:-9]
+            )
+            public = Path(
+                next(
+                    mount
+                    for mount in options["volumes"]
+                    if mount.endswith(":/input:ro")
+                )[:-10]
+            )
+            assert (public / "attachments" / "statement.txt").exists() == (
+                round_index == 0
+            )
+            if round_index > 0 and sources[round_index - 1] is not None:
+                assert (work / "solution.cpp").read_bytes() == sources[
+                    round_index - 1
+                ].encode()
+            source = sources[round_index]
+            if source is not None:
+                (work / "solution.cpp").write_bytes(source.encode())
+            if round_index == 0 and state.cancel_after_first is not None:
+                state.cancel_after_first.set()
+            return SimpleNamespace(
+                stdout=json.dumps(
+                    {
+                        "answer": "",
+                        "finish_reason": state.bridge_finish,
+                        "response_json": {"session_id": f"fresh-session-{round_index}"},
+                        "token_usage": {"completion_tokens": round_index + 1},
+                    }
+                ),
+            )
+
+        def stop(self, *_args, **_kwargs):
+            pass
+
+        def rm(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(
+        ale, "_require_ale_bench", lambda: (SimpleNamespace(start=Session), None)
+    )
+    monkeypatch.setattr(ale, "_package_version", lambda: "fixture")
+    monkeypatch.setattr(invocation, "PodmanCLI", Podman)
+    config = make_config(tmp_path)
+    agent = PiAgent()
+    agent.setup(config.agent_config)
+    state.config = config
+    state.agent = agent
+    state.task = BenchmarkTask(
+        "ale_bench_ahc002",
+        "Public statement.\n\nReturn a complete contest submission as a single fenced code block. "
+        "The time limit is 2 seconds and the memory limit is 1073741824 bytes.",
+        "protected-answer-marker",
+        metadata={
+            "problem_id": "ahc002",
+            "lite_version": False,
+            "code_language": "cpp20",
+            "judge_version": "202301",
+            "ale_bench_version": "fixture",
+            "score_type": "maximize",
+            "public_seed_count": 50,
+            "public_seeds_digest": ale._digest_values(public_seeds),
+            "private_seeds_digest": ale._digest_values(private_seeds),
+        },
+        attachments={"statement.txt": b"public attachment"},
+    )
+    yield state
+    agent.teardown()
+
+
+@pytest.mark.parametrize("direction", ["maximize", "minimize"])
+def test_rounds_share_workspace_and_privately_judge_first_best_once(
+    protocol, direction
+):
+    run = protocol
+    run.task.metadata["score_type"] = direction
+    if direction == "minimize":
+        run.scores = [9, 1, 1, 5, 3]
+    feedback = ALEFeedback(run.config)
+    response = feedback.solve(
+        run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task)
+    )
+    report = response.metadata["ale_feedback"]
+    assert report["selected_round"] == 2
+    assert run.public_calls == run.sources
+    assert run.private_calls == []
+    assert response.answer == run.sources[1]
+    assert response.workspace_file_contents["solution.cpp"] == run.sources[1]
+    assert response.token_usage == {"completion_tokens": 15}
+    assert all(
+        "The time limit is 2 seconds and the memory limit is 1073741824 bytes."
+        in request["problem"]
+        and "single fenced code block" not in request["problem"]
+        for request in run.bridge_requests
+    )
+    assert [entry["source_sha256"] for entry in report["rounds"]] == [
+        hashlib.sha256(source.encode()).hexdigest() for source in run.sources
+    ]
+    assert [entry["native"]["session_id"] for entry in report["rounds"]] == [
+        f"fresh-session-{index}" for index in range(5)
+    ]
+    assert len({options["name"] for options in run.containers}) == 5
+    mounts = {
+        mount
+        for options in run.containers
+        for mount in options["volumes"]
+        if mount.endswith(":/work:rw")
+    }
+    assert len(mounts) == 1
+    assert not Path(next(iter(mounts))[:-9]).exists()
+    assert all(len(entry["public"]["case_results"]) == 50 for entry in report["rounds"])
+    for index, request in enumerate(run.bridge_requests):
+        encoded = json.dumps(request)
+        assert (
+            "protected-answer-marker" not in encoded
+            and "private_seeds_digest" not in encoded
+        )
+        assert "Public statement." in request["problem"]
+        assert "single fenced code block" not in request["problem"]
+        assert [
+            round_no
+            for round_no in range(1, 6)
+            if f"fixture-round-{round_no}" in encoded
+        ] == ([index] if index else [])
+
+    final = ale.ALEBenchScorer()
+    final.setup(run.config.scorer_config)
+    result = feedback.score_final(final, run.task, response)
+    assert result.expected == "protected-answer-marker"
+    assert result.metadata["performance"] == 1234
+    assert run.private_calls == [run.sources[1]]
+    assert run.closed_sessions == 6
+
+
+def test_no_candidate_has_no_public_or_private_eval(protocol):
+    run = protocol
+    run.sources[:] = [None] * 5
+    feedback = ALEFeedback(run.config)
+    response = feedback.solve(
+        run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task)
+    )
+    final = ale.ALEBenchScorer()
+    final.setup(run.config.scorer_config)
+    result = feedback.score_final(final, run.task, response)
+    assert response.answer is None
+    assert len(run.bridge_requests) == 5
+    assert all(
+        entry["outcome"] == "no_submission"
+        for entry in response.metadata["ale_feedback"]["rounds"]
+    )
+    assert (
+        "previous round produced no solution.cpp" in run.bridge_requests[1]["problem"]
+    )
+    assert result.correct is False
+    assert run.public_calls == run.private_calls == []
+
+
+def test_infrastructure_error_keeps_partial_source_and_stops_rounds(protocol):
+    run = protocol
+    run.faulty_round = 2
+    feedback = ALEFeedback(run.config)
+    with pytest.raises(ale.ALEBenchEvaluationError, match="INTERNAL_ERROR") as raised:
+        feedback.solve(
+            run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task)
+        )
+    partial = raised.value.partial_response
+    assert len(run.bridge_requests) == 2
+    assert run.public_calls == run.sources[:2]
+    assert run.private_calls == []
+    assert partial.workspace_file_contents == {
+        "round-1/solution.cpp": run.sources[0],
+        "round-2/solution.cpp": run.sources[1],
+    }
+    assert "selected_round" not in partial.metadata["ale_feedback"]
+    assert run.closed_sessions == 2
+
+
+def test_cancellation_between_rounds_starts_no_additional_episode(protocol):
+    run = protocol
+    cancel = threading.Event()
+    run.cancel_after_first = cancel
+    feedback = ALEFeedback(run.config)
+    with pytest.raises(RuntimeError, match="cancel") as raised:
+        feedback.solve(
+            run.agent,
+            run.task,
+            ale.ALEBenchBenchmark().public_task(run.task),
+            cancel_event=cancel,
+        )
+    assert len(run.bridge_requests) == 1
+    assert len(run.public_calls) <= 1
+    assert run.private_calls == []
+    rounds = raised.value.partial_response.metadata["ale_feedback"]["rounds"]
+    assert len(rounds) <= 1
+
+
+def test_failed_native_round_does_not_judge_its_workspace(protocol):
+    run = protocol
+    run.bridge_finish = "error"
+    feedback = ALEFeedback(run.config)
+    with pytest.raises(invocation.NativeHarnessError, match="protocol"):
+        feedback.solve(
+            run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task)
+        )
+    assert len(run.bridge_requests) == 1
+    assert run.public_calls == run.private_calls == []
+
+
+def test_runner_persists_only_the_selected_final_judgment(protocol, monkeypatch):
+    from alphadiana.workflows.runner import Runner
+
+    run = protocol
+    monkeypatch.setattr(
+        ale.ALEBenchBenchmark, "load_tasks", lambda self, config: [run.task]
+    )
+    runner = Runner(run.config)
+    try:
+        runner.setup()
+        runner.run()
+        rows = runner.result_store.load()
+    finally:
+        runner.teardown()
+
+    assert len(rows) == 1
+    assert rows[0]["score"] == 1234
+    assert len(run.public_calls) == 5
+    assert run.private_calls == [run.sources[1]]

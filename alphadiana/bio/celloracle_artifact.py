@@ -75,6 +75,7 @@ class CellOracleReadout(Strict):
     feature_ids: tuple[Name, ...] = Field(min_length=2)
     train_candidate_ids: tuple[Name, ...] = Field(min_length=1)
     fit_inputs_digest: Digest
+    readout_alpha: Finite = Field(gt=0)
     refit: Literal[False] = False
     mappings: dict[Name, CellOracleTargetMapping] = Field(min_length=1)
 
@@ -305,6 +306,7 @@ def _fit_inputs_digest(
     *,
     ridge_alpha: float,
     propagation_steps: int,
+    readout_alpha: float,
 ) -> str:
     import numpy as np
 
@@ -326,6 +328,7 @@ def _fit_inputs_digest(
             "regulators_by_target": dict(regulators_by_target),
             "ridge_alpha": float(ridge_alpha),
             "propagation_steps": propagation_steps,
+            "readout_alpha": float(readout_alpha),
         }
     )
 
@@ -400,6 +403,7 @@ def fit_celloracle_readout(
         split_digest=public.split_digest,
         feature_ids=features,
         train_candidate_ids=train_tfs,
+        readout_alpha=float(readout_alpha),
         fit_inputs_digest=_fit_inputs_digest(
             public,
             features,
@@ -407,6 +411,7 @@ def fit_celloracle_readout(
             regulators_by_target,
             ridge_alpha=ridge_alpha,
             propagation_steps=propagation_steps,
+            readout_alpha=readout_alpha,
         ),
         refit=False,
         mappings=mappings,
@@ -477,6 +482,7 @@ def celloracle_scores(
         base_grn.regulators_by_target,
         ridge_alpha=spec.ridge_alpha,
         propagation_steps=spec.propagation_steps,
+        readout_alpha=readout.readout_alpha,
     ):
         raise ValueError(
             "CellOracle readout fit inputs do not match the task specification"

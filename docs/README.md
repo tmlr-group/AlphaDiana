@@ -68,11 +68,14 @@ and request or token evidence, see [observability](architecture/observability.md
 | Score authorized AlphaApollo captures for AlphaHebe SFT | [Training export example](https://github.com/tmlr-group/AlphaApollo/blob/main/examples/training_export/README.md) |
 | Reopen or rescore existing records | [Reopen and rescore](getting-started/python-api.md#reopen-and-rescore) |
 | Compare runs, export figures or extend measurements | [Built-in measurements](getting-started/python-api.md#built-in-measurements), [analysis package](../alphadiana/analysis/README.md) |
+| Measure energy distance between groups of cells | [Pertpy energy distance](pertpy-energy-distance.md) |
 | Label saved behavior using an explicit analysis model | [Optional model judgments](getting-started/python-api.md#optional-model-judgments) |
 | Launch and monitor jobs or inspect records in a browser | [Evaluation dashboard](dashboard.md) |
 | Review source-linked outputs and freeze regression cases | [Review workspace](native-review-workspace.md), [research workspace](native-research-workspace.md) |
 | Inspect native observations, tool calls, and execution timing | [Workflow observability](workflow-observability.md), [observation lifecycle](native-observation-lifecycle.md) |
 | Set up optional storage or inspect its validation scope | [Optional engine](native-optional-engine.md), [beta acceptance](validation/native-beta-acceptance.md) |
+| Test energy distance or compare sample-level expression | [Pertpy statistical tests](pertpy-statistics.md) |
+| Cluster a saved BioLLM embedding and reopen its UMAP | [BioLLM clustering report](biollm-clustering.md) |
 
 When comparing runs, check the number of planned and valid scored samples,
 recorded isolation and evidence coverage. Token, tool and probability

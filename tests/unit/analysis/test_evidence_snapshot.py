@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+from pathlib import Path
 
+from alphadiana.analysis.evidence import EvidenceSnapshot
 from alphadiana.analysis.measurements import Measurement
 from alphadiana.analysis.pipeline import Analyzer
+from alphadiana.results.artifacts import Artifacts
 
 
 def test_plugins_see_one_snapshot_despite_source_and_projection_mutation(tmp_path):
@@ -54,3 +57,38 @@ def test_plugins_see_one_snapshot_despite_source_and_projection_mutation(tmp_pat
         {"path": str(source), "sha256": hashlib.sha256(content.encode()).hexdigest()}
     ]
     assert not list(tmp_path.glob("diana-analysis-*"))
+
+
+def test_snapshot_reads_result_once_and_retains_projected_identity(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "run.jsonl"
+    content = (
+        b'\r\n{"task_id":"first"}\r\n' + b" " * (1024 * 1024) + b'\n{"task_id":"last"}'
+    )
+    path.write_bytes(content)
+    original = Artifacts(path)
+    opens = []
+    open_file = Path.open
+
+    def track_source(file, *args, **kwargs):
+        if file == path:
+            opens.append(file)
+        return open_file(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track_source)
+    frozen = EvidenceSnapshot(original, tmp_path / "frozen")
+    assert opens == [path]
+    digest = hashlib.sha256(content).hexdigest()
+    assert frozen.provenance["sha256"] == digest
+    projected = frozen.project(tmp_path / "projected")
+    assert projected.result_digest() == digest
+    assert [row["task_id"] for row in projected.records()] == ["first", "last"]
+
+    nested = EvidenceSnapshot(projected, tmp_path / "nested")
+    assert (
+        nested.provenance["sha256"]
+        == hashlib.sha256(projected.path.read_bytes()).hexdigest()
+    )
+    assert nested.provenance["sha256"] != digest
+    assert nested.project(tmp_path / "reprojected").result_digest() == digest
