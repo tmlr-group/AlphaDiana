@@ -154,8 +154,15 @@ def harness(tmp_path, monkeypatch):
         state.pi_tasks.append((task, self.config, tool_session))
         if getattr(state, "pi_failure", None):
             raise state.pi_failure
+        # Like the bridge: report the input modalities of Pi's model entry.
+        model_input = getattr(state, "bridge_input", None) or self.config.get(
+            "input_modalities", ["text"]
+        )
         return AgentResponse(
-            answer="I stacked them.", finish_reason="stop", trajectory=[{"t": 1}]
+            answer="I stacked them.",
+            finish_reason="stop",
+            trajectory=[{"t": 1}],
+            response_json={"model_input": model_input},
         )
 
     monkeypatch.setattr(adapter, "run_native", run_native)
@@ -189,6 +196,7 @@ def test_pi_sees_only_the_public_instruction_and_generic_tools(tmp_path, harness
     assert session.tool_ids == list(robot_pi.GENERAL_ROBOT_TOOLS)
     assert pi_config["tool_session"]["native_tools"] == list(robot_pi.MODES[mode])
     assert pi_config["tool_session"]["image_history_messages"] == 4
+    assert pi_config["input_modalities"] == ["text", "image"]
     # The served Environment's clock bounds Pi, not Diana's process bound.
     assert 6000 < pi_config["timeout"] <= 6061
     assert harness.report["termination_reason"] == "final"
@@ -258,6 +266,7 @@ def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness)
         ({"tool_session": {"server": {}}}, "overrides must be among"),
         ({"extra": 1}, "requires python_executable"),
         ({"gpu_slots": {"gpus": [0]}}, "gpu_slots"),
+        ({"pi": {"model": "m", "input_modalities": ["text"]}}, "must include 'image'"),
     ],
 )
 def test_invalid_baseline_settings_are_refused(tmp_path, change, message):
@@ -356,3 +365,17 @@ def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(tmp_path, har
         and worker["request"]["concurrent"] is True
     )
     assert response.metadata["robotics_slot"]["worker_port"] in (19200, 19201)
+
+
+def test_text_only_model_entry_is_never_scored(tmp_path, harness):
+    # A stale Pi bridge ignores input_modalities and drops every camera image.
+    harness.bridge_input = ["text"]
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(
+        adapter.ApolloRoboticsExecutionError, match="camera images"
+    ) as caught:
+        agent.solve(_task(tmp_path))
+    partial = caught.value.partial_response
+    assert partial.metadata["infra_reason"] == "agent_model_text_only"
+    assert harness.report["termination_reason"] == "external_error"

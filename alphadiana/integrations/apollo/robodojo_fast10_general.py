@@ -22,7 +22,7 @@ import yaml
 from alphadiana.benchmarks.robotics.robodojo import RoboDojoBenchmark
 
 from .robodojo_fast10 import AGENT_TIMEOUT_S, case_recipe
-from .robot_pi import DEFAULT_SYSTEM_PROMPT, MODES
+from .robot_pi import DEFAULT_SYSTEM_PROMPT, IMAGE_INPUT, MODES
 
 PI_RUNTIME = {
     "llm-tools": {
@@ -39,6 +39,7 @@ PI_MODEL = {
     "api_key": "${OPENAI_API_KEY}",
     "reasoning": "medium",
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
+    "input_modalities": list(IMAGE_INPUT),
 }
 
 

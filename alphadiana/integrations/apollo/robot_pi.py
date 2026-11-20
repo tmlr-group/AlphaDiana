@@ -47,6 +47,8 @@ DEFAULT_SYSTEM_PROMPT = (
     "finish when the task is done or you cannot make further progress."
 )
 _RELAY = "alphaapollo.reasoning.agents.external.bridge.served_relay"
+# Pi's model entry must accept the camera images the robot tools return.
+IMAGE_INPUT = ["text", "image"]
 _SESSION_DEFAULTS = {
     "max_calls": 2000,
     "call_timeout_s": 900,
@@ -82,6 +84,13 @@ def validate_robot_pi_config(config: dict) -> None:
     } & set(pi):
         raise ValueError(
             "pi settings may not declare tool_session, disable_tools or output files"
+        )
+    if "image" not in pi.get("input_modalities", IMAGE_INPUT):
+        # Every observation is camera images; a text-only model entry makes Pi
+        # drop them silently, which is not the baseline being measured.
+        raise ValueError(
+            "the general robot baselines send camera images; pi.input_modalities "
+            "must include 'image' (default ['text', 'image'])"
         )
     overrides = config.get("tool_session", {})
     if not isinstance(overrides, dict) or set(overrides) - set(_SESSION_DEFAULTS):
@@ -163,6 +172,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         agent = PiAgent()
         agent.setup(
             {
+                "input_modalities": list(IMAGE_INPUT),
                 **copy.deepcopy(self.config["pi"]),
                 "tool_session": tool_session_settings(self.config, served),
                 "timeout": timeout,
@@ -330,6 +340,15 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             raise
         pi_response.metadata["mcp_tool_session"] = session.receipt()
         pi_response.wall_time_sec = time.monotonic() - started
+        model_input = (pi_response.response_json or {}).get("model_input")
+        if not isinstance(model_input, list) or "image" not in model_input:
+            # An older Pi bridge (for example a stale Podman image) ignores
+            # input_modalities; its text-only run must not become a score.
+            raise _ServedEpisodeError(
+                f"Pi's model entry accepted {model_input!r}, not camera images; "
+                "rebuild the Pi image from this Diana revision",
+                "agent_model_text_only",
+            )
         pi_response = AgentResponse(
             **redact_payload(asdict(pi_response), credentials=credentials)
         )

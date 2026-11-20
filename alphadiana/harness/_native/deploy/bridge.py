@@ -231,7 +231,8 @@ def pi_run(request):
         "id": config["model"],
         "name": config["model"],
         "reasoning": bool(config.get("reasoning")),
-        "input": ["text"],
+        # Without "image" Pi drops every image block before the model request.
+        "input": list(config.get("input_modalities", ["text"])),
         "contextWindow": config.get("context_window", 128000),
         "maxTokens": config["context_window"]
         if runtime_settings
@@ -566,6 +567,7 @@ export default function(pi) {{
         ),
         "response_json": {
             "native_events": events,
+            "model_input": model["input"],
             **(
                 {
                     "runtime_budgets": [
