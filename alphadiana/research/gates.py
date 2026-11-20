@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 
 from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.statistics import RunStatistics
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import rows
+from alphadiana.results.statistics import RunStatistics
 
 
 def gate_exit_code(state):

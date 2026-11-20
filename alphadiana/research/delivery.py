@@ -8,9 +8,9 @@ from uuid import uuid4
 
 from alphacore.storage import FileLease, LeaseBusyError
 
-from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import resolve_sources
+from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review.workspace import ReviewWorkspace
 
 

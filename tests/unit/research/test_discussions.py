@@ -8,8 +8,8 @@ from alphacore.access import ROLE_SCOPES, Principal
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.research.service import ResearchService
-from alphadiana.results.store import ResultStore
 from alphadiana.results.review import ReviewConflict
+from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
 
 

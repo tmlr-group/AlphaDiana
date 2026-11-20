@@ -5,9 +5,9 @@ import json
 import pytest
 
 from alphadiana.research.observation_queue import ObservationQueue
-from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
+from alphadiana.results.review.storage import WorkspaceStore
 
 
 class Target:
