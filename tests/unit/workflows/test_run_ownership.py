@@ -24,7 +24,7 @@ from alphadiana.harness.base import Agent, AgentResponse
 
 @pytest.fixture(autouse=True)
 def close_created_managers(monkeypatch):
-    from alphadiana.evaluation_service.job_manager import JobManager
+    from alphadiana.services.evaluation.job_manager import JobManager
 
     managers = []
     original = JobManager.__init__
@@ -211,8 +211,8 @@ def test_setup_failure_closes_components_and_releases_lease(
 
 
 def manager_job(tmp_path, **kwargs):
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.models import CreateJobRequest, JobStatus
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import CreateJobRequest, JobStatus
 
     manager = JobManager(str(tmp_path / "results"), str(tmp_path / "configs"))
     request = CreateJobRequest(
@@ -354,8 +354,9 @@ def test_service_tilde_output_replaces_the_canonical_result_file(
     tmp_path, components, monkeypatch
 ):
     from pathlib import Path
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.models import CreateJobRequest, JobStatus
+
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import CreateJobRequest, JobStatus
 
     home = tmp_path / "home"
     home.mkdir()

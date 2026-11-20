@@ -1,11 +1,14 @@
 """Offline graph isolation and exact execution selection regressions."""
 import json
 from pathlib import Path
+
 import pytest
+
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.information_flow import build_information_flow
-from alphadiana.evaluation_service.data_loader import DataLoader
+from alphadiana.services.evaluation.data_loader import DataLoader
 from tests.unit.analysis.test_workflow import record, source
+
 
 @pytest.mark.parametrize("payload", [[], [1], "invalid", 3])
 def test_malformed_optional_sidecar_preserves_result(tmp_path, payload):

@@ -24,7 +24,7 @@ def _write(path, value):
 
 
 def create_fixture(root, *, grants=("state_predict",), fail_prediction=False):
-    from alphadiana.bio.score_artifact import BioPublicTask, TrainExample
+    from alphadiana.benchmarks.bio.score_artifact import BioPublicTask, TrainExample
 
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=False)

@@ -6,7 +6,7 @@ import base64
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask, public_text_task
 from alphadiana.benchmarks.registry import register_benchmark
-from alphadiana.review.workspace import ReviewWorkspace
+from alphadiana.results.review.workspace import ReviewWorkspace
 
 
 @register_benchmark("review_cases")

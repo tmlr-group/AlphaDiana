@@ -25,14 +25,14 @@ from urllib.parse import quote
 
 from alphacore.storage import atomic_json
 
-from alphadiana.bio.knowledge_graph import (
+from alphadiana.benchmarks.bio.knowledge_graph import (
     KGEdge,
     KGNode,
     KGSnapshotManifest,
     KGSource,
     admit_file,
 )
-from alphadiana.bio.score_artifact import BoundFile, canonical_digest
+from alphadiana.benchmarks.bio.score_artifact import BoundFile, canonical_digest
 
 
 def _name(value):

@@ -64,7 +64,7 @@ def provider_config(tmp_path):
         config = json.loads(Path(os.environ["ALPHADIANA_KG_PROVIDER"]).read_text())
         config["artifact_root"] = str(tmp_path / "artifacts")
         return config
-    from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot
+    from alphadiana.benchmarks.bio.knowledge_graph import KnowledgeGraphSnapshot
     from alphadiana.data_preprocess.bio.prepare_knowledge_graph import prepare_snapshot
 
     path = tmp_path / "process.txt"

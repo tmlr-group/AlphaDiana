@@ -29,7 +29,7 @@ class PerturbHDScorer(Scorer):
         self.allow_fixtures = config.get("allow_constructed_fixtures", False)
 
     def validate_task(self, task):
-        from alphadiana.bio.manifest import task_context
+        from alphadiana.benchmarks.bio.manifest import task_context
 
         context = task_context(task)
         if context.entry.evaluator.kind == "constructed_fixture":
@@ -145,8 +145,11 @@ class PerturbHDScorer(Scorer):
             )
 
     def score(self, task, response):
-        from alphadiana.bio.manifest import task_context
-        from alphadiana.bio.score_artifact import CandidateScores, train_mean_scores
+        from alphadiana.benchmarks.bio.manifest import task_context
+        from alphadiana.benchmarks.bio.score_artifact import (
+            CandidateScores,
+            train_mean_scores,
+        )
 
         context = task_context(task)
         public = context.entry.public
@@ -277,7 +280,7 @@ class PerturbHDScorer(Scorer):
         )
 
     def rescore(self, task, response, *, artifacts):
-        from alphadiana.bio.manifest import task_context
+        from alphadiana.benchmarks.bio.manifest import task_context
 
         if task_context(task).entry.evaluator.kind != "constructed_fixture":
             raise ValueError(

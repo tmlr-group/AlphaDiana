@@ -13,7 +13,7 @@ def _check_saved_bio_inputs(config, tasks, contexts):
     """Compare cached public definitions and evaluator references by value."""
     from alphacore.storage import read_bytes
 
-    from alphadiana.bio.content import compare_contents, require_json_content
+    from alphadiana.benchmarks.bio.content import compare_contents, require_json_content
     from alphadiana.results.status import is_valid_completed_record
     from alphadiana.results.store import ResultStore
 
@@ -62,7 +62,7 @@ def _check_saved_bio_inputs(config, tasks, contexts):
 
 
 def _task_problem(entry):
-    from alphadiana.bio.score_artifact import CandidateScores
+    from alphadiana.benchmarks.bio.score_artifact import CandidateScores
 
     schema = CandidateScores.model_json_schema()
     for name, value in (
@@ -112,7 +112,7 @@ class PerturbHDBenchmark(Benchmark):
 
     @classmethod
     def validate_experiment_config(cls, config):
-        from alphadiana.bio.manifest import task_context
+        from alphadiana.benchmarks.bio.manifest import task_context
 
         errors = []
         if config.scorer_name != "perturbhd":
@@ -166,8 +166,8 @@ class PerturbHDBenchmark(Benchmark):
         return errors
 
     def load_tasks(self, config):
-        from alphadiana.bio.manifest import load_contexts
-        from alphadiana.bio.score_artifact import BoundFile
+        from alphadiana.benchmarks.bio.manifest import load_contexts
+        from alphadiana.benchmarks.bio.score_artifact import BoundFile
 
         if set(config) != {"manifest"}:
             raise ValueError("PerturbHD benchmark requires one content-bound manifest")
@@ -210,7 +210,7 @@ class PerturbHDBenchmark(Benchmark):
         return "perturbhd"
 
     def public_task(self, task):
-        from alphadiana.bio.manifest import task_context
+        from alphadiana.benchmarks.bio.manifest import task_context
 
         entry = task_context(task).entry
         return BenchmarkTask(

@@ -223,13 +223,13 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 | Component | What belongs there |
 | --- | --- |
 | [`api.py`](alphadiana/api.py), [`command_api.py`](alphadiana/command_api.py) | Python factories and the provider operations used by the CLI. |
-| [`workflows/`](alphadiana/workflows/), [`evaluation_service/`](alphadiana/evaluation_service/) | Configuration, dispatch, single rollouts and campaigns. The service owns application jobs, lifecycle and recovery. |
+| [`workflows/`](alphadiana/workflows/) | Configuration, dispatch, single rollouts and campaigns. |
+| [`services/`](alphadiana/services/) | Evaluation jobs and recovery, plus research workspace operations. |
 | [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Agent contract, native runtime bridges, session policy, agent skills, capture evidence and the optional AlphaApollo adapter. |
-| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Benchmark task contracts and verifier adapters. Preprocessing builds prepared datasets and records their sources. |
-| [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility and run statistics. |
+| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Benchmark task contracts, including Bio evaluation schemas, and verifier adapters. Preprocessing builds prepared datasets and records their sources. |
+| [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility, run statistics and source-linked review. |
 | [`measurement/`](alphadiana/measurement/), [`analysis/`](alphadiana/analysis/README.md) | Evidence and measurement contracts, analysis of saved runs and exports. |
-| [`research/`](alphadiana/research/), [`review/`](alphadiana/review/) | Local research workspace and source-linked review, including immutable review and case revisions. |
-| [`bio/`](alphadiana/bio/), [`testing/`](alphadiana/testing/) | Bio score artifacts, reference manifests and AlphaApollo result import. Reusable fixtures and helpers live in `testing/`. |
+| [`testing/`](alphadiana/testing/) | Reusable fixtures and helpers. |
 
 ## Develop and extend
 
@@ -240,8 +240,9 @@ composed explicitly in
 The [validation guide](docs/development/validation.md) explains source checks,
 independent wheel validation and how to record workload-specific prerequisites.
 
-When updating old imports or launch commands, use the
-[0.2 migration](docs/migrations/0.2-canonical-layout.md). The
+Use the [package map](alphadiana/README.md#path-migration) for current import
+paths and the [0.2 migration](docs/migrations/0.2-canonical-layout.md) for the
+original 0.2 cutover. The
 [documentation index](docs/README.md) lists current setup guides and the
 historical configuration and acceptance records.
 

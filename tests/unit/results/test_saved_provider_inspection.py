@@ -1,7 +1,9 @@
 import copy
+
 import pytest
+
+from alphadiana.results.bio.observations import inspect_bio_trace
 from alphadiana.results.information_flow import build_information_flow, related_nodes
-from alphadiana.bio.observations import inspect_bio_trace
 
 
 def fixture():

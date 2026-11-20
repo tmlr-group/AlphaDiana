@@ -61,8 +61,8 @@ silently sampling. The Python function also accepts `max_input_bytes`,
 
 ```python
 from pathlib import Path
-from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot
-from alphadiana.bio.score_artifact import BoundFile
+from alphadiana.benchmarks.bio.knowledge_graph import KnowledgeGraphSnapshot
+from alphadiana.benchmarks.bio.score_artifact import BoundFile
 
 ref = BoundFile(path="/data/kg/snapshot/manifest.json", sha256="sha256:...",
                 reference_path="/data/kg/snapshot/manifest.reference.json")

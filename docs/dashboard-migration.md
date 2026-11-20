@@ -1,7 +1,8 @@
 # Evaluation dashboard ownership and validation
 
-The public `alphadiana.evaluation_service.api` version 1 is the provider contract for the
-Core evaluation application. `DashboardService` retains the existing result,
+The Core evaluation application loads version 1 of the public provider at
+`alphadiana.evaluation_service.api`. Diana implements the provider in
+`alphadiana.services.evaluation.api`. `DashboardService` retains the existing result,
 configuration, job, resume, credential-reference and deployment decisions.
 `AnalysisJobs` retains canonical analysis workers and completed exports.
 Importing the public provider starts no workers, creates no directories, changes

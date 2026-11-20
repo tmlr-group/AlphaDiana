@@ -17,13 +17,13 @@ import pytest
 
 pytest.importorskip("fastapi")
 pytest.importorskip("matplotlib")
+from alphacore_gui.evaluation.analysis_api import create_router
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import alphadiana as ad
-from alphacore_gui.evaluation.analysis_api import create_router
-from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
-from alphadiana.evaluation_service.models import CreateAnalysisRequest
+from alphadiana.services.evaluation.analysis_jobs import AnalysisJobs
+from alphadiana.services.evaluation.models import CreateAnalysisRequest
 
 
 @pytest.fixture
@@ -204,7 +204,8 @@ def test_judge_configuration_is_validated_before_launch(
 
 def test_worker_crash_and_shutdown_are_visible(dashboard, tmp_path, monkeypatch):
     import subprocess
-    from alphadiana.evaluation_service import analysis_jobs
+
+    from alphadiana.services.evaluation import analysis_jobs
 
     client, jobs = dashboard
     saved_run(tmp_path)
@@ -250,13 +251,13 @@ if {stage!r} == 'startup':
     ready.touch()
     while not release.exists():
         time.sleep(0.01)
-runpy.run_module('alphadiana.evaluation_service.analysis_jobs', run_name='__main__')
+runpy.run_module('alphadiana.services.evaluation.analysis_jobs', run_name='__main__')
 """
     owner_code = f"""
 import json, subprocess, time
 from pathlib import Path
-from alphadiana.evaluation_service.analysis_jobs import AnalysisJobs
-from alphadiana.evaluation_service.models import CreateAnalysisRequest
+from alphadiana.services.evaluation.analysis_jobs import AnalysisJobs
+from alphadiana.services.evaluation.models import CreateAnalysisRequest
 popen = subprocess.Popen
 def worker(args, **kwargs):
     return popen([args[0], '-c', {worker_code!r}, *args[3:]], **kwargs)

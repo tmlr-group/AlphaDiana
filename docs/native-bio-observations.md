@@ -1,6 +1,6 @@
 # Inspect retained Bio exchanges
 
-`alphadiana.bio.saved_episode.read_saved_episode` reads retained episode files
+`alphadiana.results.bio.saved_episode.read_saved_episode` reads retained episode files
 into Diana's existing saved-provider evidence contract. It verifies exact
 request/response/message correlation and an optional operator-verified SHA256
 inventory. Reads are confined to named regular files with a cumulative 64 MiB
@@ -8,8 +8,8 @@ limit and at most 500 retained responses. A final reread rejects changing source
 bytes. The reader executes no tools, model calls, mapper or scorer.
 
 ```python
-from alphadiana.bio.saved_episode import read_saved_episode
-from alphadiana.bio.observations import inspect_bio_trace
+from alphadiana.results.bio.saved_episode import read_saved_episode
+from alphadiana.results.bio.observations import inspect_bio_trace
 
 snapshot = read_saved_episode(
     "retained-episode",

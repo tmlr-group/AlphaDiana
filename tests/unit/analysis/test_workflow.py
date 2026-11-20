@@ -268,8 +268,8 @@ def test_captured_zeroclaw_events_keep_time_but_do_not_invent_dependencies(tmp_p
 def test_registered_new_format_reaches_dashboard_without_harness_changes(
     tmp_path, monkeypatch
 ):
-    from alphadiana.evaluation_service.data_loader import DataLoader
     from alphadiana.results import information_flow
+    from alphadiana.services.evaluation.data_loader import DataLoader
 
     monkeypatch.setattr(information_flow, "_TRACE_ADAPTERS", {})
     information_flow.register_trace_adapter(
