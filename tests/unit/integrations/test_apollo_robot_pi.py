@@ -1,0 +1,313 @@
+"""General RoboDojo baselines: Diana's Pi drives a served Apollo episode.
+
+The Apollo worker, Pi process and MCP session are constructed fakes here; the
+served Environment and its stdio relay are exercised end to end in AlphaApollo's
+``tests/integration/workflows/test_robotics_served_agent.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness.base import AgentResponse
+from alphadiana.harness.pi import tool_session as tool_session_module
+from alphadiana.integrations.apollo import robot_pi
+from alphadiana.integrations.apollo import robotics as adapter
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
+
+served = pytest.importorskip("alphaapollo.reasoning.agents.external.agents.served")
+
+_PROMPT = "Stack the three blocks into a tower."
+
+
+def _settings(tmp_path, mode="llm-tools"):
+    recipe = tmp_path / "case.yaml"
+    recipe.write_text("# constructed recipe\n")
+    pi_bin = tmp_path / "pi"
+    pi_bin.write_text("#!/bin/sh\n")
+    pi_bin.chmod(0o755)
+    pi = {
+        "model": "qwen3.8-27b-fp8",
+        "api_base": "http://127.0.0.1:19400/v1",
+        "api_key": "sk-test-secret-value",
+        "reasoning": "medium",
+        "system_prompt": "You control a robot.",
+    }
+    process_root = tmp_path / "pi-root"
+    process_root.mkdir(mode=0o700, exist_ok=True)
+    if mode == "pi-coding":
+        pi["image"] = "sha256:" + "a" * 64  # coding tools run only inside Podman
+    else:
+        pi.update(
+            {
+                "runtime": "process",
+                "pi_bin": str(pi_bin),
+                "process_root": str(process_root),
+            }
+        )
+    return {
+        "python_executable": sys.executable,
+        "config_paths": {"robodojo-task": str(recipe)},
+        "timeout": 30,
+        "endpoint_timeout": 10,
+        "mode": mode,
+        "pi": pi,
+    }
+
+
+def _task(tmp_path):
+    return BenchmarkTask(
+        task_id="robodojo-task",
+        problem="Execute RoboDojo task build_tower with layout group 1.",
+        ground_truth=True,
+        metadata={
+            "robotics": {"benchmark": "robodojo", "case": {"layout_id": 1}},
+            "execution_id": "b" * 32,
+            "_lifecycle_path": str(tmp_path / "run/lifecycle/task.jsonl"),
+        },
+    )
+
+
+class _Session:
+    """Stands in for the MCP task session; records what Diana asked of it."""
+
+    created: list = []
+
+    def __init__(self, config, *, task_id, tool_ids, local, remaining_timeout):
+        self.config, self.tool_ids, self.local = config, tool_ids, local
+        self.remaining_timeout = remaining_timeout
+        _Session.created.append(self)
+        self.credentials = ("session-key",)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def raise_if_failed(self, *, require_ready=False):
+        return None
+
+    def receipt(self):
+        return {"tool_ids": list(self.tool_ids), "calls": []}
+
+
+@pytest.fixture
+def harness(tmp_path, monkeypatch):
+    """Fake worker that serves an endpoint, then waits for Diana's stop report."""
+
+    state = SimpleNamespace(
+        tools=list(robot_pi.GENERAL_ROBOT_TOOLS), pi_tasks=[], workers=[]
+    )
+    _Session.created = []
+
+    def run_native(argv, *, cwd, env, log, timeout):
+        request = json.loads(Path(argv[-1]).read_text())
+        directory = Path(env[served.SERVED_AGENT_DIR_ENV])
+        state.workers.append({"env": env, "request": request})
+        (directory / served.ENDPOINT_FILE).write_text(
+            json.dumps(
+                {
+                    "schema": served.SERVED_SCHEMA,
+                    "task_id": "apollo-task",
+                    "environment_socket": "/unused",
+                    "events_path": str(directory / served.EVENTS_FILE),
+                    "tools": state.tools,
+                    "prompt": _PROMPT,
+                    "initial_images": 3,
+                    "deadline_unix": time.time() + 6000,
+                }
+            )
+        )
+        deadline = time.monotonic() + 10
+        while not (directory / served.DONE_FILE).exists():
+            assert time.monotonic() < deadline, "Diana never reported the agent stop"
+            time.sleep(0.01)
+        state.report = json.loads((directory / served.DONE_FILE).read_text())
+        root = Path(request["output_root"])
+        root.mkdir()
+        (root / "episode_plan.json").write_text("constructed fixture")
+
+    projection = SimpleNamespace(
+        correct=False,
+        episode_id="ep",
+        terminal_reason="driver_stop:completed",
+        policy_steps=4,
+    )
+    readback = SimpleNamespace(projection=projection, record=None)
+
+    def verified(task, root, *, driver):
+        assert driver == "agent"
+        return readback, "f" * 64
+
+    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None):
+        state.pi_tasks.append((task, self.config, tool_session))
+        if getattr(state, "pi_failure", None):
+            raise state.pi_failure
+        return AgentResponse(
+            answer="I stacked them.", finish_reason="stop", trajectory=[{"t": 1}]
+        )
+
+    monkeypatch.setattr(robot_pi, "run_native", run_native)
+    monkeypatch.setattr(robot_pi, "verified_episode", verified)
+    monkeypatch.setattr(adapter, "verified_episode", verified)
+    monkeypatch.setattr(
+        robot_pi, "expected_episode", lambda task: {"benchmark": "robodojo"}
+    )
+    monkeypatch.setattr(tool_session_module, "TaskToolSession", _Session)
+    from alphadiana.harness._native import invocation
+    from alphadiana.harness.pi.agent import PiAgent
+
+    monkeypatch.setattr(PiAgent, "_solve", pi_solve)
+    monkeypatch.setattr(
+        invocation,
+        "PodmanCLI",
+        lambda: SimpleNamespace(rootless=lambda: True, image_exists=lambda image: True),
+    )
+    return state
+
+
+@pytest.mark.parametrize("mode", sorted(robot_pi.MODES))
+def test_pi_sees_only_the_public_instruction_and_generic_tools(tmp_path, harness, mode):
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path, mode))
+    response = agent.solve(_task(tmp_path))
+
+    task, pi_config, session = harness.pi_tasks[0]
+    assert task.problem == _PROMPT
+    assert task.ground_truth is None and "robotics" not in task.metadata
+    assert "layout group" not in json.dumps(task.metadata) + task.problem
+    assert session.tool_ids == list(robot_pi.GENERAL_ROBOT_TOOLS)
+    assert pi_config["tool_session"]["native_tools"] == list(robot_pi.MODES[mode])
+    assert pi_config["tool_session"]["image_history_messages"] == 4
+    # The served Environment's clock bounds Pi, not Diana's process bound.
+    assert 6000 < pi_config["timeout"] <= 6061
+    assert harness.report["termination_reason"] == "final"
+    assert harness.report["agent"]["mode"] == mode
+    env = harness.workers[0]["env"]
+    assert env["ALPHAAPOLLO_SERVED_MODEL_LABEL"] == f"diana-pi:{mode}:qwen3.8-27b-fp8"
+    assert os.stat(env[served.SERVED_AGENT_DIR_ENV]).st_mode & 0o777 == 0o700
+    assert response.answer is False and response.trajectory == [{"t": 1}]
+    assert "sk-test-secret-value" not in json.dumps(response.metadata)
+    scored = adapter.ApolloRoboticsScorer().score(_task(tmp_path), response)
+    assert scored.score == 0
+
+
+def test_both_modes_serve_identical_robot_tools(tmp_path):
+    coding = robot_pi.tool_session_settings(
+        _settings(tmp_path, "pi-coding"), Path("/d")
+    )
+    tools = robot_pi.tool_session_settings(_settings(tmp_path, "llm-tools"), Path("/d"))
+    assert coding["server"] == tools["server"]
+    assert coding["tool_ids"] == tools["tool_ids"] == list(robot_pi.GENERAL_ROBOT_TOOLS)
+    assert tools["native_tools"] == [] and coding["native_tools"] == [
+        "read",
+        "bash",
+        "edit",
+        "write",
+    ]
+    assert "--tools" in tools["server"]["args"]
+    served_tools = tools["server"]["args"][tools["server"]["args"].index("--tools") + 1]
+    assert served_tools.split(",") == list(robot_pi.GENERAL_ROBOT_TOOLS)
+    for banned in ("vla_act", "move_to", "grasp_plan", "locate", "back_project", "act"):
+        assert banned not in served_tools.split(",")
+
+
+def test_recipe_granting_other_tools_fails_before_pi_starts(tmp_path, harness):
+    harness.tools = [*robot_pi.GENERAL_ROBOT_TOOLS, "vla_act"]
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(
+        adapter.ApolloRoboticsExecutionError, match="general robot interface"
+    ):
+        agent.solve(_task(tmp_path))
+    assert harness.pi_tasks == []
+    assert harness.report["termination_reason"] == "external_error"
+
+
+def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness):
+    harness.pi_failure = RuntimeError("provider unavailable")
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(adapter.ApolloRoboticsExecutionError, match="Pi failed"):
+        agent.solve(_task(tmp_path))
+    assert harness.report["termination_reason"] == "external_error"
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"mode": "vla"}, "mode must be one of"),
+        ({"pi": {"tool_session": {}}}, "may not declare tool_session"),
+        ({"tool_session": {"server": {}}}, "overrides must be among"),
+        ({"extra": 1}, "requires python_executable"),
+    ],
+)
+def test_invalid_baseline_settings_are_refused(tmp_path, change, message):
+    settings = {**_settings(tmp_path), **change}
+    with pytest.raises(ValueError, match=message):
+        robot_pi.validate_robot_pi_config(settings)
+
+
+def test_coding_tools_require_podman_isolation(tmp_path):
+    from alphadiana.harness._native.configuration import validate_config
+
+    settings = _settings(tmp_path, "pi-coding")
+    process = _settings(tmp_path, "llm-tools")["pi"]
+    pi = {
+        **process,
+        "tool_session": robot_pi.tool_session_settings(settings, Path("/d")),
+    }
+    with pytest.raises(ValueError, match="native_tools require the Pi Podman runtime"):
+        validate_config(pi, harness="pi", check_candidate=False)
+
+
+def test_tool_session_native_tool_and_receipt_options_are_validated():
+    from alphadiana.harness.pi.tool_session import validate_tool_session
+
+    base = {"server": {"command": sys.executable}, "tool_ids": ["control_arm"]}
+    validate_tool_session(
+        {
+            **base,
+            "native_tools": ["bash"],
+            "image_history_messages": 4,
+            "receipt_results": "digest",
+        }
+    )
+    for bad, message in (
+        ({"native_tools": ["browser"]}, "native_tools"),
+        ({"native_tools": ["bash", "bash"]}, "native_tools"),
+        ({"tool_ids": ["bash"], "native_tools": ["bash"]}, "built-in tool names"),
+        ({"image_history_messages": 0}, "image_history_messages"),
+        ({"receipt_results": "none"}, "receipt_results"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            validate_tool_session({**base, **bad})
+
+
+def test_validator_pairs_the_baseline_with_verified_apollo_evidence(tmp_path):
+    config = ExperimentConfig(
+        agent_name="apollo_robot_pi",
+        agent_version="general-baseline.v1",
+        agent_config=_settings(tmp_path),
+        benchmark_name="robodojo",
+        benchmark_config={},
+        scorer_name="apollo_robotics_episode",
+        redo_all=True,
+        task_retries=0,
+        output_dir=str(tmp_path / "results"),
+    )
+    assert ConfigValidator().validate(config) == []
+    config.scorer_name = "native_episode"
+    assert any(
+        "apollo_robotics_episode" in e for e in ConfigValidator().validate(config)
+    )

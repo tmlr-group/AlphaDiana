@@ -23,6 +23,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
+# Pi's built-in coding tools. A task session keeps them inactive unless the
+# operator lists them, so MCP grants stay the complete tool surface by default.
+PI_NATIVE_TOOLS = frozenset({"read", "bash", "edit", "write", "grep", "find", "ls"})
+
+
 class _IntegerZero(Enum):
     """Retain zero's token sign without allocating per-number wrappers."""
 
@@ -71,8 +76,25 @@ def validate_tool_session(config):
         "max_request_bytes",
         "max_result_bytes",
         "files",
+        "native_tools",
+        "image_history_messages",
+        "receipt_results",
     }:
         raise ValueError("invalid Pi tool_session settings")
+    native = config.get("native_tools", [])
+    if (
+        not isinstance(native, list)
+        or len(set(native)) != len(native)
+        or not set(native) <= PI_NATIVE_TOOLS
+    ):
+        raise ValueError(
+            f"native_tools must be unique Pi built-in tools from {sorted(PI_NATIVE_TOOLS)}"
+        )
+    history = config.get("image_history_messages")
+    if history is not None and (type(history) is not int or history < 1):
+        raise ValueError("image_history_messages must be a positive integer")
+    if config.get("receipt_results", "full") not in {"full", "digest"}:
+        raise ValueError("receipt_results must be 'full' or 'digest'")
     server = config.get("server")
     if not isinstance(server, dict) or set(server) - {"command", "args", "env", "cwd"}:
         raise ValueError("tool_session requires one operator-owned stdio server")
@@ -107,6 +129,8 @@ def validate_tool_session(config):
         or len(set(ids)) != len(ids)
     ):
         raise ValueError("tool_session requires unique allowed tool_ids")
+    if set(ids) & set(native):
+        raise ValueError("MCP tool_ids cannot reuse Pi built-in tool names")
     for key, default in (
         ("max_calls", 50),
         ("max_request_bytes", 1048576),
@@ -542,11 +566,21 @@ class TaskToolSession:
                 result = self._sanitize(native, sensitive_fields=False)
                 failed = result.get("isError", False)
                 self._receipt["failed_calls" if failed else "successful_calls"] += 1
-                entry.update(
-                    status="tool_error" if failed else "completed",
-                    result=self._sanitize(result),
-                    result_redacted=self._sanitize(result) != result,
-                )
+                entry["status"] = "tool_error" if failed else "completed"
+                if self.config.get("receipt_results", "full") == "digest":
+                    # Image observations make full receipts unbounded across a
+                    # long episode; the digest still binds what the model saw.
+                    import hashlib
+
+                    entry.update(
+                        result_sha256=hashlib.sha256(payload).hexdigest(),
+                        result_bytes=len(payload),
+                    )
+                else:
+                    entry.update(
+                        result=self._sanitize(result),
+                        result_redacted=self._sanitize(result) != result,
+                    )
                 self._replies[call_id] = (
                     [name, arguments],
                     copy.deepcopy(result),
@@ -671,6 +705,8 @@ class TaskToolSession:
             if self.local
             else "/input/diana-tools/mcp_tools.ts",
             "timeout_ms": max(1, int(self.config.get("call_timeout_s", 30) * 1000)),
+            "native_tools": list(self.config.get("native_tools", [])),
+            "image_history_messages": self.config.get("image_history_messages"),
         }
 
     def close(self):

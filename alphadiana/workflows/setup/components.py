@@ -44,6 +44,7 @@ def load_builtin_agents() -> None:
     import alphadiana.harness.gears.agent  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.integrations.apollo.robot_pi  # noqa: F401
     import alphadiana.harness.sweagent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
     import alphadiana.harness.container_patch.agent  # noqa: F401
@@ -69,6 +70,7 @@ def load_builtin_agent_validators() -> None:
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.integrations.apollo.robot_pi  # noqa: F401
     import alphadiana.harness.direct_vla.agent  # noqa: F401
 
 
