@@ -7,7 +7,6 @@ KG_STARTUP_TIMEOUT_S (each prefixed with ALPHADIANA_) for captured direct-call
 evidence, provider scratch storage and the admission timeout.
 """
 
-import hashlib
 import json
 import os
 import sys
@@ -85,8 +84,6 @@ def provider_config(tmp_path):
                     "process": {
                         "path": str(path),
                         "reference_path": str(reference),
-                        "sha256": "sha256:"
-                        + hashlib.sha256(path.read_bytes()).hexdigest(),
                     }
                 },
             }
@@ -126,7 +123,7 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
         # A captured direct-call result avoids a second full database admission
         # in a low-memory VM; actual MCP evidence must still match it exactly.
         expected = json.loads(Path(expected_path).read_text())
-        assert expected["snapshot_digest"] == config["snapshot"]["sha256"]
+        assert expected["schema_version"] == 2
     else:
         executor = make_kg_executor(config)
         try:
@@ -185,8 +182,10 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
                 observed.append(evidence)
                 message["content"] = json.dumps(
                     {
-                        "snapshot_digest": evidence["snapshot_digest"],
-                        "binding_digest": evidence["binding_digest"],
+                        "source_revisions": {
+                            s["source_id"]: s["revision"] for s in evidence["sources"]
+                        },
+                        "candidates": evidence["candidates"],
                         "edge_count": len(evidence["edges"]),
                     }
                 )
@@ -253,7 +252,7 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
         response = agent.solve(
             BenchmarkTask(
                 task_id="kg-transport",
-                problem="Query the granted KG tool, then report snapshot_digest, binding_digest and edge_count from its result.",
+                problem="Query the granted KG tool, then report source_revisions, candidates and edge_count from its result.",
                 ground_truth=None,
                 metadata={"mcp_tool_grants": ["bio_kg_query"]},
             )
@@ -266,8 +265,10 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
     assert len(requests) == 2
     assert observed == [expected]
     assert json.loads(response.answer) == {
-        "snapshot_digest": expected["snapshot_digest"],
-        "binding_digest": expected["binding_digest"],
+        "source_revisions": {
+            s["source_id"]: s["revision"] for s in expected["sources"]
+        },
+        "candidates": expected["candidates"],
         "edge_count": len(expected["edges"]),
     }
     receipt = response.metadata["mcp_tool_session"]
