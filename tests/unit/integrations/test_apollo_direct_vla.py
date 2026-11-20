@@ -293,7 +293,7 @@ def test_solve_guards_stay_explicit(execution, tmp_path, monkeypatch, guard):
 
 @pytest.mark.parametrize(
     "profile,diagnostic",
-    [("robodojo_fast10_v1", False), ("robodojo_fast10_officialloop_v1", True)],
+    [("robodojo_fast10_v1", False), ("robodojo_fast5x50_officialloop_v1", True)],
 )
 def test_fast_records_name_their_decoding_profile(
     execution, tmp_path, monkeypatch, profile, diagnostic

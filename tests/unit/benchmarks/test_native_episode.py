@@ -355,3 +355,26 @@ def test_exclusion_is_refused_outside_the_official_panel(official_dojo_case):
     response.response_json["benchmark"] = "liberopro"
     with pytest.raises(ValueError, match="RoboDojo outcome"):
         NativeEpisodeScorer().score(task, response)
+
+
+@pytest.mark.parametrize(
+    "protocol,accepted",
+    [("robodojo_fast5x50_officialloop_v1", True), ("robodojo_fast10_v1", False)],
+)
+def test_fast_official_loop_keeps_the_official_exclusion_rule(
+    official_dojo_case, protocol, accepted
+):
+    task, _, exclusion, _ = official_dojo_case
+    response = _dojo_response(
+        exclusion, finish_reason="native_unstable_excluded", answer=None
+    )
+    task.metadata["robotics"]["protocol"] = protocol
+    response.response_json["protocol"] = protocol
+    if accepted:
+        score = NativeEpisodeScorer().score(task, response)
+        assert (score.correct, score.score) == (None, None)
+        assert score.metadata["native_official_exclusion"] is True
+    else:
+        # Fast counts support-arm instability as an ordinary result.
+        with pytest.raises(ValueError, match="official RoboDojo panel"):
+            NativeEpisodeScorer().score(task, response)

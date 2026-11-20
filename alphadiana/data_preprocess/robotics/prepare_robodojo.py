@@ -37,7 +37,9 @@ def prepare(
     extra_episode_steps=0,
     official_full=False,
     fast=False,
+    official_loop=False,
 ):
+    from .protocols import robodojo_fast5x50 as fast5x50
     from .protocols import robodojo_fast10 as fast10
     from .protocols import robodojo_memory as memory_panel
     from .protocols import robodojo_official as official
@@ -52,7 +54,9 @@ def prepare(
         raise ValueError(
             "Official RoboDojo cannot select memory or extra_episode_steps"
         )
-    if fast and (memory or official_full or extra_episode_steps):
+    if (fast or official_loop) and (
+        memory or official_full or fast + official_loop > 1 or extra_episode_steps
+    ):
         raise ValueError(
             "The RoboDojo Fast subset cannot select another panel or extra_episode_steps"
         )
@@ -61,6 +65,8 @@ def prepare(
         if official_full
         else fast10.TASK_HORIZONS
         if fast
+        else fast5x50.TASK_HORIZONS
+        if official_loop
         else memory_panel.TASK_HORIZONS
         if memory
         else TASK_HORIZONS
@@ -70,6 +76,8 @@ def prepare(
         if official_full
         else fast10.PROTOCOL
         if fast
+        else fast5x50.PROTOCOL
+        if official_loop
         else memory_panel.PROTOCOL
         if memory
         else PROTOCOL
@@ -80,6 +88,7 @@ def prepare(
         memory=memory,
         official_full=official_full,
         fast=fast,
+        official_loop=official_loop,
     )
     for name in {case["runtime_task"] for case in panel["cases"]}:
         path = Path(native_checkout) / "task/RoboDojo/tasks" / f"{name}.py"
@@ -95,7 +104,15 @@ def prepare(
         ]
         if limits != [horizons[name.removesuffix("_random")]]:
             raise ValueError(f"Native task horizon changed: {name}")
-    selection = "official" if official_full else "fast10" if fast else "panel60"
+    selection = (
+        "official"
+        if official_full
+        else "fast10"
+        if fast
+        else "fast5x50_officialloop"
+        if official_loop
+        else "panel60"
+    )
     data_source = f"robodojo://{selection}/group/{eval_seed}/{panel['panel_sha256']}"
     extension = {}
     if extra_episode_steps:
