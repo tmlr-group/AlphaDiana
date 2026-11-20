@@ -24,7 +24,7 @@ from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
-from .robotics_slots import SlotPool, parse_gpu_slots
+from .robotics_slots import SlotPool, parse_gpu_slots, rdsim_slot_hooks
 from .robotics_worker import check_episode
 
 
@@ -182,6 +182,9 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
 # Diana's process deadline is only a backstop: Apollo's own 6000 s agent
 # episode clock decides budget exhaustion, and Diana adds startup/teardown room.
 DEFAULT_TIMEOUT_S = {"agent": 7800, "direct": 3600}
+# rd-sim tears its container down for up to ~20 s after SIGTERM; give the
+# worker this long before its process group is killed.
+TERMINATE_GRACE_S = 30
 _REQUIRED_OPTIONS = {"python_executable", "config_paths"}
 _OPTIONAL_OPTIONS = {"timeout", "gpu_slots", "reportable", "rd_setup_result", "attempt"}
 _ATTEMPT_ROLES = {"primary", "replacement"}
@@ -265,6 +268,14 @@ def _infra_reason(exc: BaseException, phase: str) -> str:
     if phase == "evidence":
         return "evidence_invalid"  # the worker exited, but evidence is not VALID
     return "worker_failed"
+
+
+def _evidence_at_kill(task, root: Path, driver: str) -> dict:
+    try:
+        readback, _ = verified_episode(task, root, driver=driver)
+    except Exception as exc:  # no or unusable evidence is the expected case
+        return {"valid": False, "reason": f"{type(exc).__name__}: {exc}"[:500]}
+    return {"valid": True, "native_success": readback.projection.correct}
 
 
 class ApolloRoboticsExecutionError(RuntimeError):
@@ -354,7 +365,13 @@ class ApolloRoboticsAgent(Agent):
         self.attempt = _validate_attempt(config.get("attempt"))
         self.slots = None
         if "gpu_slots" in config:
-            self.slots = SlotPool(*parse_gpu_slots(config["gpu_slots"]))
+            probe, reclaim = rdsim_slot_hooks(os.environ)
+            self.slots = SlotPool(
+                *parse_gpu_slots(config["gpu_slots"]),
+                ledger_dir=config["gpu_slots"].get("ledger_dir"),
+                probe=probe,
+                reclaim=reclaim,
+            )
         self.provenance = None
         if config.get("reportable") is True:
             from .robotics_gate import reportable_provenance
@@ -439,6 +456,7 @@ class ApolloRoboticsAgent(Agent):
                 env=environment,
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
+                terminate_grace_s=TERMINATE_GRACE_S,
             )
             phase = "evidence"
             readback, digest = verified_episode(task, root, driver=self.driver)
@@ -462,6 +480,12 @@ class ApolloRoboticsAgent(Agent):
             response.answer = None
             response.metadata["robotics_outcome"] = "infra_invalid"
             response.metadata["infra_reason"] = _infra_reason(exc, phase)
+            if isinstance(exc, subprocess.TimeoutExpired):
+                # Audit only: whether the killed episode had already left a
+                # VALID native verdict (a too-tight deadline would hide it).
+                response.metadata["evidence_at_kill"] = _evidence_at_kill(
+                    task, root, self.driver
+                )
             error_type = (
                 "timeout"
                 if isinstance(exc, subprocess.TimeoutExpired)
@@ -471,8 +495,8 @@ class ApolloRoboticsAgent(Agent):
                 str(exc), response, error_type=error_type
             ) from exc
         finally:
-            if slot is not None:
-                self.slots.release(slot)
+            if slot is not None and not self.slots.release(slot):
+                response.metadata["slot_quarantined"] = slot.to_dict()
             response.wall_time_sec = time.monotonic() - started
             try:
                 response.artifact_manifest = {

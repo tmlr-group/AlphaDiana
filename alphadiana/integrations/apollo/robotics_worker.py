@@ -143,10 +143,25 @@ def _backend(config) -> tuple[str | None, dict]:
     return backend.get("type"), dict(backend.get("options") or {})
 
 
+def _uses_rdsim_launcher(options: dict) -> bool:
+    """Apollo's own test for rd-sim mode; only that launcher reads ROBODOJO_GPU."""
+    from alphaapollo.domains.robotics.runtime.backends.robodojo.rdsim_hostenv import (
+        uses_launcher,
+    )
+
+    command = options.get("worker_command")
+    return bool(command) and uses_launcher(command)
+
+
 def _check_slot(config, slot: dict, concurrent: bool) -> None:
     kind, options = _backend(config)
     if kind != "robodojo":
         raise ValueError("GPU slots apply only to the RoboDojo backend")
+    if not _uses_rdsim_launcher(options):
+        raise ValueError(
+            "GPU slots require worker_command to start rdsim_launch.py; "
+            "otherwise ROBODOJO_GPU is ignored and every simulator shares one GPU"
+        )
     if options.get("port") != slot["worker_port"]:
         raise ValueError("Apollo did not bind the slot's worker port")
     if concurrent and _policy_lifecycle(config) != "external":
@@ -263,6 +278,7 @@ def recipe_summary(path: str) -> dict:
         "benchmark": None if profile is None else profile.benchmark,
         "episode_timeout_s": None if profile is None else profile.episode_timeout_s,
         "backend": _backend(config)[0],
+        "rdsim_launcher": _uses_rdsim_launcher(_backend(config)[1]),
         "driver": None if config.driver is None else config.driver.type,
         "execution_concurrency": config.execution.concurrency,
         "resume": config.execution.resume,

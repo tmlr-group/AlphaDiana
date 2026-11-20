@@ -17,6 +17,9 @@ import subprocess
 from pathlib import Path
 
 AGENT_EPISODE_CLOCK_S = 6000
+# Diana's deadline starts before Apollo's worker start-up and must cover
+# start-up and teardown too, or time-exhausted failures turn infra-invalid.
+MIN_AGENT_DEADLINE_S = 7800
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -93,6 +96,10 @@ def check_recipe_summary(summary: dict, *, driver: str, concurrent: bool) -> Non
     """Validate one recipe as Apollo resolved it in the episode interpreter."""
     if summary.get("benchmark") != "robodojo" or summary.get("backend") != "robodojo":
         raise ValueError("A reportable run requires a RoboDojo recipe and backend")
+    if summary.get("rdsim_launcher") is not True:
+        raise ValueError(
+            "Recipe worker_command must start the worker through rdsim_launch.py"
+        )
     if summary.get("driver") != driver:
         raise ValueError(f"Recipe driver must be {driver!r}")
     if summary.get("execution_concurrency") != 1 or summary.get("resume") is not False:
@@ -152,11 +159,12 @@ def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dic
 
     if driver == "agent" and not (
         type(config["timeout"]) in (int, float)
-        and config["timeout"] > AGENT_EPISODE_CLOCK_S
+        and config["timeout"] >= MIN_AGENT_DEADLINE_S
     ):
         raise ValueError(
-            "A reportable agent run needs a Diana timeout above the "
-            f"{AGENT_EPISODE_CLOCK_S} s Apollo episode clock (7800 s recommended)"
+            f"A reportable agent run needs a Diana timeout of at least "
+            f"{MIN_AGENT_DEADLINE_S} s: the {AGENT_EPISODE_CLOCK_S} s Apollo episode "
+            "clock plus worker start-up and teardown"
         )
     setup = check_setup_result(config.get("rd_setup_result") or default_setup_result())
     launch = check_rdsim_launch(os.environ)
