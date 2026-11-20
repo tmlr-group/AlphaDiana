@@ -136,3 +136,40 @@ def test_effect_selection_ignores_missing_values_when_dropping_zero_covariates(c
         counts, parameter="HDI 3%", plot_zero_covariate=False
     )
     assert source["Covariate"].unique().tolist() == ["group[T.a]"]
+
+
+def test_faceted_effects_keep_pinned_order_with_zero_covariates():
+    names = ["zero", *(f"t_{i:02}" for i in range(1, 51))]
+    counts = ad.AnnData(
+        np.zeros((1, len(names))),
+        obs=pd.DataFrame(index=["sample"]),
+        var=pd.DataFrame(index=names),
+    )
+    covariates = ["zero_1", "signal", "zero_2"]
+    counts.uns["scCODA_params"] = {
+        "sample_names": counts.obs_names.tolist(),
+        "cell_type_names": names,
+        "covariate_names": covariates,
+        "mcmc": {"samples": {}},
+    }
+    key = "log2-fold change"
+    values = np.zeros(len(names))
+    values[[0, 6, 29, 31, 32, 34, 35, 36, 37]] = 1
+    for name in covariates:
+        counts.varm[f"effect_df_{name}"] = pd.DataFrame(
+            {key: values if name == "signal" else 0}, index=names
+        )
+
+    source = composition_effect_plot_data(counts, plot_facets=True)
+    assert source["Covariate"].unique().tolist() == covariates
+    assert set(source["Cell Type"]) == {names[i] for i in np.flatnonzero(values)}
+    assert not source.duplicated(["Covariate", "Cell Type"]).any()
+    assert source.index.tolist() == list(range(len(source)))
+    assert source.loc[source["Covariate"].eq("signal"), "Cell Type"].tolist() != [
+        names[i] for i in np.flatnonzero(values)
+    ]
+    stable = composition_effect_plot_data(counts)
+    assert stable.index.tolist() == list(range(len(stable)))
+    assert stable.loc[stable["Covariate"].eq("signal"), "Cell Type"].tolist() == [
+        names[i] for i in np.flatnonzero(values)
+    ]
