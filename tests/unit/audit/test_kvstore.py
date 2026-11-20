@@ -7,6 +7,7 @@ import pytest
 
 from alphadiana.audit.kvstore import (
     VerificationError,
+    compile_kvstore_probe,
     run_kvstore_test,
     validate_kvstore_regression,
 )
@@ -318,3 +319,38 @@ def test_input_mutation_preserves_both_command_receipt_and_validation_error():
         )
     assert "audit/probe/execution.json" in caught.value.logs
     assert any("changed" in text for text in caught.value.logs.values())
+
+
+@pytest.mark.parametrize(
+    "response,passed_check",
+    [(result(0), True), (result(1, "", "probe.cc:3: error: x undeclared"), False)],
+)
+def test_compile_check_type_checks_probe_alone(response, passed_check):
+    session = RecordedSession([response])
+    run = compile_kvstore_probe(
+        session,
+        test="tests/probe.cc",
+        interface="interface",
+        timeout_sec=5,
+        evidence_prefix="probe/0",
+    )
+    assert run.passed is passed_check
+    assert run.diagnostics == response.stderr
+    assert run.log_ref == "probe/0/compile.json" and run.log_ref in run.logs
+    command = session.commands[0]
+    assert "-fsyntax-only" in command and "-std=c++17" in command
+    # No implementation is staged or linked, so nothing can produce a verdict.
+    assert "candidate.cc" not in command and "reference" not in command
+
+
+def test_compile_check_timeout_is_environment_error():
+    session = RecordedSession([result(124)])
+    with pytest.raises(VerificationError) as exc:
+        compile_kvstore_probe(
+            session,
+            test="tests/probe.cc",
+            interface="interface",
+            timeout_sec=5,
+            evidence_prefix="probe/0",
+        )
+    assert "probe/0/compile.json" in exc.value.logs

@@ -16,6 +16,7 @@ from dataclasses import asdict
 
 from alphadiana.audit.evidence import AuditDecision, FindingEvidence, assess_finding
 from alphadiana.audit.kvstore import VerificationError
+from alphadiana.audit.probe_skeleton import PROBE_SKELETON
 from alphadiana.audit.verification import frozen_inputs
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.skysynth_kvstore.scorer import candidate_source
@@ -108,6 +109,7 @@ class _AuditRun:
                     "probe_timeout_sec",
                     "max_repair_rounds",
                     "max_probe_repairs",
+                    "max_compile_fixes",
                     "probe_sessions",
                     "reaudit_reserve_calls",
                 )
@@ -340,13 +342,31 @@ class _AuditRun:
             ), None
         return AuditDecision("inconclusive", "probe_attempts_exhausted"), None
 
+    def compile_probe(self, probe, index):
+        timeout = min(self.config.probe_timeout_sec, int(self.remaining(40)))
+        result = self.stage.verifier.compile_probe(
+            self.task,
+            probe,
+            timeout_sec=timeout,
+            prefix=f"{self.prefix}/probes/{index}",
+        )
+        self.files.update(result.logs)
+        self.checkpoint()
+        return result
+
     def probe_direction(self, covered, direction):
         """Run one fresh probe direction and its bounded test-side repairs."""
         feedback = {}
         previous = {}
         unresolved = False
-        for _ in range(self.config.max_probe_repairs + 1):
+        # A probe that does not compile tells nothing about any subject. Its
+        # fixes draw on max_compile_fixes before the direction's test repairs.
+        attempts_left = self.config.max_probe_repairs + 1
+        compile_fixes_left = self.config.max_compile_fixes
+        while attempts_left:
+            attempts_left -= 1
             attachments = self.public_inputs()
+            attachments["probe_skeleton.cc"] = PROBE_SKELETON.encode()
             attachments.update({n: c.encode() for n, c in previous.items()})
             if feedback:
                 attachments["feedback.json"] = json.dumps(feedback).encode()
@@ -359,6 +379,10 @@ class _AuditRun:
                 "Read requirements, interface, original tests and candidate. Do not assume a defect exists. "
                 "If covered.json exists, it lists requirements already probed without a violation in this "
                 "candidate; probe a different requirement or failure mode that is not covered there. "
+                "probe_skeleton.cc compiles and holds only mechanics (headers, check(), values, store and "
+                "crash helpers); you may copy it to probe.cc and write your checks in probe(). It does not "
+                "suggest what to test. Include every header you use and keep helper calls matching their "
+                "declarations. "
                 "Produce a small meaningful standalone C++ probe.cc (including all necessary headers), "
                 "and finding.json with string fields requirement, expected, scope and status "
                 "(suspected_violation or no_finding). Test observable contract behavior with explicit checks: "
@@ -368,6 +392,7 @@ class _AuditRun:
                 "A suspicion is not confirmation. Avoid large exhaustive test rewrites. "
                 "If feedback.json exists, copy previous_probe.cc to probe.cc and fix test-side mistakes using "
                 "the actual receipt; preserve meaningful assertions, never weaken a test just to pass. "
+                "If it has compile_error, fix only those compiler errors and keep the test logic unchanged. "
                 "Write outputs at workspace root. Finish after exporting the two files."
             )
             result = self.solve(
@@ -398,7 +423,24 @@ class _AuditRun:
                 feedback = {"artifact_error": str(exc)}
                 self.current["attempts"].append(feedback)
                 continue
-            pair = self.verify_probe(probe, len(self.current["attempts"]))
+            index = len(self.current["attempts"])
+            compiled = self.compile_probe(probe, index)
+            if not compiled.passed:
+                feedback = {"compile_error": compiled.diagnostics[-4000:]}
+                self.current["attempts"].append(
+                    {
+                        "probe_digest": _digest(probe),
+                        "direction": direction,
+                        "claimed": claimed,
+                        "compile_failed": True,
+                        "compile_ref": compiled.log_ref,
+                    }
+                )
+                if compile_fixes_left:
+                    compile_fixes_left -= 1
+                    attempts_left += 1
+                continue
+            pair = self.verify_probe(probe, index)
             feedback = {
                 "results": {k: asdict(v) for k, v in pair.items()},
                 "receipts": {

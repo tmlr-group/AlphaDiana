@@ -7,7 +7,7 @@ from typing import ClassVar
 
 from alphadiana.audit.config import AuditConfig
 from alphadiana.audit.evidence import ExecutionEvidence, RegressionEvidence
-from alphadiana.audit.kvstore import RegressionRun
+from alphadiana.audit.kvstore import CompileRun, RegressionRun
 from alphadiana.audit.kvstore import TestRun as Run
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import AgentRegistry
@@ -36,6 +36,9 @@ class Verifier:
         "skydiscover/synthesize/workflow/agents/2-synthesis-loop/auditor.md": "upstream role"
     }
 
+    def __init__(self):
+        self.compiled = []
+
     def check_environment(self, task):
         return {}
 
@@ -60,6 +63,14 @@ class Verifier:
                     }
                 )
             },
+        )
+
+    def compile_probe(self, t, probe, *, timeout_sec, prefix):
+        self.compiled.append(probe)
+        ok = "does not compile" not in probe
+        log = prefix + "/compile.json"
+        return CompileRun(
+            ok, "" if ok else "error: x was not declared", log, {log: "{}"}
         )
 
     def regression(self, t, candidate, probe, mutant, *, timeout_sec, prefix):
@@ -607,3 +618,74 @@ def test_reserve_funds_mutant_repair_and_fresh_audit(tmp_path, monkeypatch):
     assert audit["outcome"] == "no_finding" and audit["finished"]
     assert audit["versions"][0]["decision"]["outcome"] == "confirmed_violation"
     assert len(instances) == 4 and scores == ["repaired"]
+
+
+def test_compile_failure_is_fixed_without_spending_test_repairs(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    outputs = [
+        response({"probe.cc": "p0 does not compile", "finding.json": passing("r")}),
+        response({"probe.cc": "p0 does not compile", "finding.json": passing("r")}),
+        response({"probe.cc": "p0", "finding.json": passing("r")}),
+    ]
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=1,
+        max_probe_repairs=0,
+        max_compile_fixes=2,
+    )
+    (final, _), _, instances, inputs, _ = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    assert (audit["outcome"], len(instances)) == ("no_finding", 3)
+    assert audit["budgets"]["max_compile_fixes"] == 2
+    attempts = audit["versions"][0]["attempts"]
+    assert [a.get("compile_failed", False) for a in attempts] == [True, True, False]
+    # Fixes start from the failed probe and see the actual compiler output.
+    feedback = json.loads(inputs[1].attachments["feedback.json"])
+    assert "not declared" in feedback["compile_error"]
+    assert inputs[1].attachments["previous_probe.cc"] == b"p0 does not compile"
+    assert "compile_error" in inputs[1].problem
+    assert all(b"probe passed" in t.attachments["probe_skeleton.cc"] for t in inputs)
+    assert "results" not in attempts[0]
+
+
+def test_compile_failures_beyond_the_fix_budget_spend_test_repairs(
+    tmp_path, monkeypatch
+):
+    bad = response({"probe.cc": "does not compile", "finding.json": passing("r")})
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=1,
+        max_probe_repairs=0,
+        max_compile_fixes=1,
+    )
+    # Two directions (the reissue bound) of one free fix plus one attempt each.
+    (final, _), _, instances, _, scores = execute(tmp_path, cfg, [bad] * 4, monkeypatch)
+    audit = final.metadata["audit"]
+    assert (audit["outcome"], audit["reason"]) == (
+        "inconclusive",
+        "probe_attempts_exhausted",
+    )
+    assert len(instances) == 4 and not scores
+
+
+def test_uncompiled_probe_never_reaches_reference_or_candidate(tmp_path, monkeypatch):
+    runs = []
+    old = Verifier.run
+
+    def run(self, t, candidate, probe, **kwargs):
+        runs.append(probe)
+        return old(self, t, candidate, probe, **kwargs)
+
+    monkeypatch.setattr(Verifier, "run", run)
+    bad = response({"probe.cc": "does not compile", "finding.json": finding()})
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=1,
+        max_probe_repairs=0,
+        max_compile_fixes=0,
+    )
+    execute(tmp_path, cfg, [bad, bad], monkeypatch)
+    assert runs == []

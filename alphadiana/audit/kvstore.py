@@ -27,6 +27,14 @@ class TestRun:
 
 
 @dataclass(frozen=True)
+class CompileRun:
+    passed: bool
+    diagnostics: str
+    log_ref: str
+    logs: dict[str, str]
+
+
+@dataclass(frozen=True)
 class RegressionRun:
     evidence: RegressionEvidence
     logs: dict[str, str]
@@ -193,6 +201,41 @@ def run_kvstore_test(
         log_ref,
     )
     return TestRun(evidence, logs)
+
+
+def compile_kvstore_probe(
+    session: SandboxSession,
+    *,
+    test: str,
+    interface: str,
+    timeout_sec: int,
+    evidence_prefix: str,
+) -> CompileRun:
+    """Type-check one probe alone with test.sh's language flags.
+
+    Nothing is linked or run, so no implementation is staged and no verdict on
+    any subject can come from this check; it only returns compiler feedback.
+    """
+    for path in (test, interface, evidence_prefix):
+        _relative(path)
+    _budget(timeout_sec)
+    argv = [
+        "timeout",
+        "--kill-after=2",
+        str(timeout_sec),
+        "g++",
+        "-std=c++17",
+        "-O2",
+        "-fsyntax-only",
+        f"-I{interface}",
+        test,
+    ]
+    log_ref = f"{evidence_prefix}/compile.json"
+    paths = (test, f"{interface}/kvstore_interface.h")
+    result, _, logs = _checked_execution(session, argv, paths, log_ref)
+    if result.exit_code in {124, 137}:
+        raise VerificationError("Probe compile check did not finish", logs)
+    return CompileRun(result.exit_code == 0, result.stderr, log_ref, logs)
 
 
 def validate_kvstore_regression(

@@ -54,6 +54,7 @@ audit:
   probe_timeout_sec: 30
   total_time_sec: 5400
   max_probe_repairs: 2
+  max_compile_fixes: 2
   probe_sessions: 3
   reaudit_reserve_calls: 80
   max_repair_rounds: 1

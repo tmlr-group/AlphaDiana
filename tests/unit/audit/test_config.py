@@ -31,6 +31,7 @@ def test_omitted_audit_is_disabled():
         {"enabled": True, "probe_timeout_sec": -1},
         {"enabled": True, "probe_sessions": 0},
         {"enabled": True, "reaudit_reserve_calls": -1},
+        {"enabled": True, "max_compile_fixes": -1},
         {"enabled": True, "max_model_calls": 4},
         {"enabled": True, "max_model_calls": 10, "reaudit_reserve_calls": 4},
         {"enabled": True, "max_repair_rounds": True},
