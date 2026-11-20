@@ -62,6 +62,7 @@ ACTION_LAYOUT = RobotActionLayout(
 
 def validate_robodojo_task(task):
     """Check every prepared case before acquiring an expensive worker."""
+    from . import robodojo_fast5x50 as fast5x50
     from . import robodojo_fast10 as fast10
     from . import robodojo_memory as memory_panel
     from . import robodojo_official as official
@@ -73,6 +74,8 @@ def validate_robodojo_task(task):
         return official.validate_task(task)
     if task.backend_metadata.get("protocol") == fast10.PROTOCOL:
         return fast10.validate_task(task)
+    if task.backend_metadata.get("protocol") == fast5x50.PROTOCOL:
+        return fast5x50.validate_task(task)
     if task.backend_metadata.get("protocol") == memory_panel.PROTOCOL:
         if extra_steps:
             raise ValueError(
