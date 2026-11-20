@@ -46,7 +46,15 @@ export default async function (pi: ExtensionAPI) {
     if (active.length !== names.length || names.some((name: string) => !active.includes(name))) {
       throw new Error("Pi active tools do not match task grants");
     }
-    await request("/ready", { tool_ids: names, catalog_sha256: catalog.catalog_sha256 });
+    const definitions = pi.getAllTools();
+    const registered = new Map(definitions.map(tool => [tool.name, tool]));
+    if (registered.size !== definitions.length) throw new Error("Pi tool registration is ambiguous");
+    const tools = names.map((name: string) => {
+      const tool = registered.get(name);
+      if (!tool) throw new Error("Pi tool registration is missing");
+      return { name: tool.name, description: tool.description, inputSchema: tool.parameters };
+    });
+    await request("/ready", { tool_ids: names, tools });
   };
   pi.on("session_start", activate);
   pi.on("tool_result", (event: any) => event.details?.[ERROR] ? { isError: true } : undefined);

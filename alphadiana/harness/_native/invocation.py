@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
+import stat
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -40,6 +43,7 @@ from alphadiana.harness._native.configuration import (
 from alphadiana.harness._native.configuration import (
     validate_config as validate_config,
 )
+from alphadiana.harness._native.delivery import decode_native_response
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
@@ -75,69 +79,6 @@ def cleanup_execution(execution_id: str, runtime: PodmanCLI | None = None) -> No
     cli = runtime or PodmanCLI()
     for container in cli.list_ids(labels={"alphadiana.execution": execution_id}):
         remove_container(cli, container)
-
-
-def read_native_log(path):
-    """Reassemble trusted conmon partial records, never repair arbitrary JSON."""
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Missing owned native response log")
-    chunks, pending = [], False
-    with path.open("rb") as stream:
-        for line in stream:
-            if not line.endswith(b"\n"):
-                raise ValueError("Incomplete native log record")
-            fields = line[:-1].split(b" ", 3)
-            if (
-                len(fields) != 4
-                or fields[1] not in {b"stdout", b"stderr"}
-                or fields[2] not in {b"P", b"F"}
-            ):
-                raise ValueError("Malformed native log framing")
-            if fields[1] == b"stdout":
-                chunks.append(fields[3])
-                pending = fields[2] == b"P"
-                if not pending:
-                    chunks.append(b"\n")
-    if pending:
-        raise ValueError("Incomplete native stdout record")
-    return b"".join(chunks).decode("utf-8")
-
-
-def decode_native_response(result, runtime, name, execution_id, log_path=None):
-    """Recover lost attach delivery only from this normally exited container."""
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError:
-        if runtime is None or log_path is None:
-            raise
-    inspected = json.loads(runtime.inspect(name, timeout=15).stdout)
-    if not isinstance(inspected, list) or len(inspected) != 1:
-        raise ValueError("Native response container identity mismatch")
-    container = inspected[0]
-    state = container.get("State", {})
-    if (
-        container.get("Name", "").lstrip("/") != name
-        or container.get("Config", {}).get("Labels", {}).get("alphadiana.execution")
-        != execution_id
-        or state.get("Status") != "exited"
-        or type(state.get("ExitCode")) is not int
-        or state["ExitCode"] != 0
-        or container.get("RestartCount") != 0
-    ):
-        raise ValueError(
-            "Native response recovery requires its owned successful execution"
-        )
-    response = json.loads(read_native_log(log_path))
-    if isinstance(response, dict):
-        details = response.setdefault("response_json", {})
-        if not isinstance(details, dict):
-            raise ValueError("Malformed native response metadata")
-        details["transport_delivery"] = {
-            "source": "owned_container_log",
-            "attach_stdout_chars": len(result.stdout),
-            "resampled": False,
-        }
-    return response
 
 
 class _TaskBudgetExpired(TimeoutError):
@@ -196,12 +137,39 @@ class NativePodmanAgent(Agent):
     def solve(self, task, sandbox=None) -> AgentResponse:
         return self._solve(task, sandbox)
 
-    def _solve(self, task, sandbox=None, *, tool_session=None, started=None) -> AgentResponse:
+    def _solve(
+        self,
+        task,
+        sandbox=None,
+        *,
+        tool_session=None,
+        started=None,
+        retained_workspace: Path | None = None,
+    ) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
                 "This agent owns Podman isolation; an additional sandbox is unsupported"
             )
         validate_config(self.config, harness=self.name, check_candidate=False)
+        local = self.config.get("runtime") == "process"
+        if retained_workspace is not None:
+            if (
+                local
+                or self.config.get("training") is not None
+                or self.config.get("tool_session") is not None
+                or tool_session is not None
+            ):
+                raise ValueError("Retained workspaces require standalone Podman evaluation")
+            info = retained_workspace.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o700
+            ):
+                raise ValueError("Retained workspace must be an owned directory with mode 0700")
+            retained_workspace = retained_workspace.resolve(strict=True)
+            if ":" in str(retained_workspace):
+                raise ValueError("Retained workspace path cannot contain a volume separator")
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         launched = time.monotonic()
         started = launched if started is None else started
@@ -213,7 +181,6 @@ class NativePodmanAgent(Agent):
         )
         capture = None
         capture_endpoint = None
-        local = self.config.get("runtime") == "process"
         model_network = None
         runtime_metadata = (
             {
@@ -225,9 +192,31 @@ class NativePodmanAgent(Agent):
             if local
             else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
+        if retained_workspace is not None:
+            runtime_metadata["workspace_scope"] = "task"
+        if local and sys.platform == "darwin":
+            runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
+        if self.name == "deepseek_harness":
+            runtime_metadata["enable_thinking"] = self.config.get("enable_thinking", "endpoint-default")
+            if "enable_thinking" in self.config:
+                runtime_metadata["thinking_extension"] = "chat-template-kwargs-v1"
+                runtime_metadata["sdk_reasoning_effort"] = self.config.get(
+                    "reasoning", "off" if self.config["enable_thinking"] is False else "sdk-default"
+                )
+            for field in ("request_retries", "stream_idle_timeout"):
+                runtime_metadata[field] = self.config.get(field, "sdk-default")
+            runtime_metadata["shell_mode"] = self.config.get("shell_mode", "persistent")
+            runtime_metadata["shell_profile"] = (
+                "sdk-minimal/subprocess-v1"
+                if runtime_metadata["shell_mode"] == "subprocess"
+                else "sdk-minimal/persistent"
+            )
         isolation = (
             "host_process_workspace" if local else "podman_disposable_task_container"
         )
+        if local and "macos_sandbox" in self.config:
+            isolation = "macos_seatbelt_allowlist_v1"
+            runtime_metadata["macos_sandbox"] = self.config["macos_sandbox"]
         if not local:
             try:
                 remaining = (
@@ -382,11 +371,19 @@ class NativePodmanAgent(Agent):
                             raise _TaskBudgetExpired() from None
                         raise
                 else:
+                    # Host-only conmon output: never mounted into the agent container.
                     log_root = root / "runtime-logs"
                     log_root.mkdir(mode=0o700)
                     log_path = log_root / "native.log"
                     log_path.touch(mode=0o600, exist_ok=False)
                     volumes = [f"{public}:/input:ro"]
+                    work_options = ["--tmpfs=/work:rw,mode=1777"]
+                    container_user = "1000:1000"
+                    if retained_workspace is not None:
+                        volumes.append(f"{retained_workspace}:/work:rw")
+                        # Keep the owner identity on the bind mount, including on Podman 3.
+                        work_options = ["--userns=keep-id"]
+                        container_user = f"{os.geteuid()}:{os.getegid()}"
                     if "candidate_root" in self.config:
                         volumes.append(
                             f"{Path(self.config['candidate_root']).resolve()}:/candidate:ro"
@@ -397,7 +394,7 @@ class NativePodmanAgent(Agent):
                         name=name,
                         remove=False,
                         command=["/opt/runtime/bin/python", "/opt/bridge.py"],
-                        user="1000:1000",
+                        user=container_user,
                         workdir="/work",
                         network=model_network,
                         volumes=volumes,
@@ -413,7 +410,7 @@ class NativePodmanAgent(Agent):
                             "--stop-timeout=0",
                             "--cap-drop=ALL",
                             "--security-opt=no-new-privileges",
-                            "--tmpfs=/work:rw,mode=1777",
+                            *work_options,
                             "--tmpfs=/tmp:rw,mode=1777",
                             "--label",
                             f"alphadiana.execution={self.execution_id}",
@@ -452,6 +449,7 @@ class NativePodmanAgent(Agent):
                     or (
                         not response["answer"].strip()
                         and response.get("finish_reason") != "length"
+                        and retained_workspace is None
                     )
                 ):
                     raise ValueError("Missing final assistant response")
@@ -555,6 +553,11 @@ class NativePodmanAgent(Agent):
                     + (f": {budget_error}" if budget_error is not None else "")
                     + f" [{cause}]"
                 )
+                # Public diagnostics contain types/positions, never native content
+                # or raw exception messages (which may contain credentials).
+                error.cause_type = cause
+                if isinstance(exc, json.JSONDecodeError):
+                    error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
                 if response is not None:
                     error.partial_response = _partial_response(

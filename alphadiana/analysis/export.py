@@ -7,20 +7,21 @@ import re
 import textwrap
 from collections import defaultdict
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from alphadiana.results.statistics import ERROR_STATUSES, RunStatistics
 from alphadiana.results.score_contract import aggregate_continuous
+from alphadiana.results.statistics import ERROR_STATUSES, RunStatistics
 from alphadiana.results.status import (
     INVALID_SCORE_STATUSES,
 )
 
 if TYPE_CHECKING:
-    from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.results.store import ResultStore
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 @dataclass
@@ -515,10 +516,12 @@ def export_report(
     if output.exists() and any(output.iterdir()):
         raise FileExistsError(f"Use a new or empty export directory: {output}")
     # Matplotlib stays optional for users needing only execution/structured data.
-    import matplotlib
+    plt = None
+    if any(analysis["figures"] for analysis in report["analyses"].values()):
+        import matplotlib
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
 
     output.mkdir(parents=True, exist_ok=True)
     (output / "report.json").write_text(
@@ -549,7 +552,7 @@ def export_report(
         "axes.spines.right": False,
         "savefig.dpi": 300,
     }
-    with plt.rc_context(style):
+    with plt.rc_context(style) if plt is not None else nullcontext():
         for name, analysis in report["analyses"].items():
             _safe_name(name)
             for spec in analysis["figures"]:

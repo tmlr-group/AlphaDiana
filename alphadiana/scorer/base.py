@@ -44,6 +44,11 @@ class Scorer(ABC):
         """Name of this scorer."""
         ...
 
+    @classmethod
+    def resolve_config(cls, config: dict) -> dict:
+        """Resolve public defaults before freezing a reproducible execution."""
+        return dict(config)
+
     def setup(self, config: dict) -> None:
         """Initialize the scorer with the given configuration.
 

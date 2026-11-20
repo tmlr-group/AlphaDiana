@@ -8,7 +8,6 @@ harnesses, benchmarks, scorers, and result files behave exactly as in
 
 ```bash
 python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
-  --import alphahebe.integrations.diana.benchmarks.hle_verified \
   --output result.json
 ```
 
@@ -77,11 +76,9 @@ by the official judge, can still be a valid measured low score. ALE
 
 ## Harness x benchmark templates
 
-Prepared native EvoX tasks are now also a Diana built-in: use benchmark/scorer
-`evox_native` without a Hebe plugin import. See [EvoX native tasks](../benchmarks/evox-native.md)
-for the catalog, exact source-output contract, model-free saved-program entry and
-Python/YAML configuration. The `evox_problems` templates below remain the distinct
-legacy SkyDiscover plugin path; their configs are not reinterpreted.
+AlphaDiana registers the benchmark and scorer keys `hle_verified`,
+`ale_bench`, and `evox_problems` during setup. For the separate prepared
+`evox_native` route, use the [native EvoX guide](../benchmarks/evox-native.md).
 
 `configs/examples/single_rollout/` has one entry per combination:
 
@@ -90,24 +87,16 @@ legacy SkyDiscover plugin path; their configs are not reinterpreted.
 | Pi | `pi_hle_verified.yaml` | `pi_ale_bench.yaml` | `pi_evox_problems.yaml` |
 | DeepSeek harness | `deepseek_hle_verified.yaml` | `deepseek_ale_bench.yaml` | `deepseek_evox_problems.yaml` |
 
-Each file names its `--import` module in the header comment:
-
-| Benchmark | `--import` |
-|---|---|
-| HLE-Verified | `alphahebe.integrations.diana.benchmarks.hle_verified` |
-| ALE-Bench | `alphahebe.integrations.diana.benchmarks.ale_bench` |
-| EvoX problems | `alphahebe.integrations.diana.benchmarks.evox_problems` |
-
 For Pi, run each template as a separate rollout (set the prerequisites below
 first). These commands are examples, not claims of a live end-to-end run:
 
 ```bash
 python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
-  --import alphahebe.integrations.diana.benchmarks.hle_verified --output hle-result.json
+  --output hle-result.json
 python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_ale_bench.yaml \
-  --import alphahebe.integrations.diana.benchmarks.ale_bench --output ale-result.json
+  --output ale-result.json
 python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_evox_problems.yaml \
-  --import alphahebe.integrations.diana.benchmarks.evox_problems --output evox-result.json
+  --output evox-result.json
 ```
 
 The templates read these environment variables:
@@ -120,9 +109,9 @@ The templates read these environment variables:
 
 ## Prerequisites
 
-- AlphaDiana and AlphaHebe installed in the same environment, with the
-  `ale-bench` and `evox-problems` extras when those benchmarks are used (see
-  AlphaHebe `docs/benchmarks.md`).
+- Install the AlphaDiana CLI profile and the AlphaDiana `ale-bench` or
+  `evox-problems` extra when selecting that benchmark.
+  [Installation](installation.md#install-the-package)
 - Rootless Podman and built native harness images; see
   [Native Podman harnesses](../harnesses/native-podman.md). A local model service
   is reachable from the container at `host.containers.internal`.
@@ -150,7 +139,7 @@ ownership label, not the Runner's separate task execution ID. After stopping
 the worker (and its process group), the supervisor can call:
 
 ```bash
-python -c 'import sys; from alphadiana.harness._native.invocation import cleanup_execution; cleanup_execution(sys.argv[1])' "$execution_id"
+python -c 'import sys; from alphadiana.harness.native import cleanup_podman_execution; cleanup_podman_execution(sys.argv[1])' "$execution_id"
 ```
 
 Retrying this cleanup is safe. Never clean another live execution's label or

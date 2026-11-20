@@ -146,6 +146,10 @@ def test_version_query_consumes_existing_task_timeout(tmp_path, monkeypatch):
     assert len(calls) == 2
 
 
+@pytest.mark.skipif(
+    sys.platform not in {"linux", "darwin"},
+    reason="Native process mode requires qualified POSIX process ownership",
+)
 @pytest.mark.parametrize("version", ["0.84.2", "private-diagnostic-token"])
 def test_native_error_exposes_only_safe_budget_guidance(tmp_path, version):
     from alphadiana.benchmarks.base import BenchmarkTask

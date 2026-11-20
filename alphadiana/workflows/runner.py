@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import logging
@@ -40,6 +41,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.harness.environments.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
+from alphadiana.results.paths import checked_result_path, relative_result_path
 from alphadiana.results.attempts import (
     AttemptAdmissionError,
     AttemptAuthority,
@@ -55,6 +57,8 @@ if TYPE_CHECKING:
     from alphadiana.harness.base import Agent
     from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
+
+from alphadiana.workflows.workflow_observation import AttemptObservation, window_id
 
 logger = logging.getLogger(__name__)
 _VALID_MEMORY_SCOPES = frozenset({"intra_task", "cross_sample", "cross_task"})
@@ -95,14 +99,18 @@ def _sanitize_history_entries(entries: object) -> list[dict]:
     return sanitized_entries
 
 
-def _sanitize_sandbox_metadata(metadata: dict | None, *, keep_command_history: bool) -> dict:
+def _sanitize_sandbox_metadata(
+    metadata: dict | None, *, keep_command_history: bool
+) -> dict:
     """Redact secrets from sandbox metadata and optionally preserve command history."""
     if not isinstance(metadata, dict):
         return {}
     sanitized = dict(metadata)
     if keep_command_history:
         if "command_history" in sanitized:
-            sanitized["command_history"] = _sanitize_history_entries(sanitized.get("command_history"))
+            sanitized["command_history"] = _sanitize_history_entries(
+                sanitized.get("command_history")
+            )
     else:
         sanitized.pop("command_history", None)
     if "artifact_collection_history" in sanitized:
@@ -131,7 +139,9 @@ def _agent_error_provenance_metadata(agent: object) -> dict:
     return dict(metadata) if isinstance(metadata, dict) else {}
 
 
-def _normalize_numeric_response_answer(config: "ExperimentConfig", response: object) -> None:
+def _normalize_numeric_response_answer(
+    config: "ExperimentConfig", response: object
+) -> None:
     """Normalize stored predictions only for the numeric scorer path."""
     if getattr(config, "scorer_name", "") != "numeric":
         return
@@ -180,7 +190,10 @@ def _needs_auto_rock_sandbox(config: "ExperimentConfig") -> bool:
     if is_openclaw_autodeploy(config):
         return True
     if config.agent_name == "zeroclaw":
-        if str(config.agent_config.get("runtime_backend", "") or "").strip().lower() == "podman":
+        if (
+            str(config.agent_config.get("runtime_backend", "") or "").strip().lower()
+            == "podman"
+        ):
             return False
         return bool(config.agent_config.get("rock_image"))
     return False
@@ -260,7 +273,9 @@ def _validate_stateful_checkpoint_resume(
     if scope not in {"cross_sample", "cross_task"} or not completed_samples:
         return
 
-    expected_samples = {(task.task_id, sample_index) for task, sample_index in work_items}
+    expected_samples = {
+        (task.task_id, sample_index) for task, sample_index in work_items
+    }
     completed_expected = expected_samples & completed_samples
     if not completed_expected or completed_expected == expected_samples:
         return
@@ -335,7 +350,8 @@ def _sandbox_config_provenance_metadata(config: "ExperimentConfig") -> dict:
             )
 
             docker_api_version = resolve_podman_docker_api_version(
-                docker_api_version or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
+                docker_api_version
+                or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
             )
             podman_socket = podman_socket_env(podman_socket or None)["DOCKER_HOST"]
         except Exception:
@@ -372,13 +388,16 @@ class Runner:
     """Top-level orchestrator that loads config, initializes components,
     runs the evaluation loop, and writes results."""
 
-    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None) -> None:
+    def __init__(self, config: "ExperimentConfig", cancel_event: "threading.Event | None" = None, *, attempt_limiter: "threading.BoundedSemaphore | None" = None, attempt_capacity: int | None = None) -> None:
         self.config = config
         self.cancel_event = cancel_event
+        self._attempt_limiter = attempt_limiter
+        self._attempt_capacity = attempt_capacity
         self.benchmark: Benchmark | None = None
         self.agent: Agent | None = None
         self.sandbox: Sandbox | None = None
         self.scorer: Scorer | None = None
+        self._ale_feedback = None
         self.metrics: list[EvaluationMetric] = []
         self.result_store: ResultStore | None = None
         self.report_generator: ReportGenerator | None = None
@@ -401,8 +420,12 @@ class Runner:
         """
         from alphacore.storage import FileLease
 
+        from alphadiana.results.paths import require_active_run
+
         self._require_open()
+        relative_result_path(self.config.run_id, label="Run ID")
         output_dir = Path(self.config.output_dir).expanduser().resolve()
+        require_active_run(output_dir, self.config.run_id)
         identity = (output_dir, self.config.run_id)
         if self._run_lease is not None:
             if self._run_lease.closed or identity != self._run_identity:
@@ -415,6 +438,7 @@ class Runner:
         # the same inode, just as the corresponding result filename does.
         self._run_lease = FileLease.acquire(lease_dir / f"{self.config.run_id}.lock")
         try:
+            require_active_run(output_dir, self.config.run_id)
             self._attempt_authority = AttemptAuthority(output_dir, self.config.run_id)
             self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         except BaseException:
@@ -435,6 +459,12 @@ class Runner:
         new_session = None
         try:
             new_agent.setup(self.config.agent_config)
+            previous_identity = getattr(old_agent, "execution_identity", None)
+            current_identity = getattr(new_agent, "execution_identity", None)
+            previous = previous_identity() if callable(previous_identity) else None
+            current = current_identity() if callable(current_identity) else None
+            if previous is not None and previous != current:
+                raise ValueError("Agent runtime identity changed during state reset")
             if shared_session is not None and self.sandbox is not None:
                 # Create the replacement before closing the current session so a
                 # transient startup failure leaves the committed state usable.
@@ -463,9 +493,15 @@ class Runner:
         try:
             _validate_stateful_run_policy(self.config)
             stabilize_gateway_token(self.config)
-            from alphadiana.workflows.setup.components import register_builtin_components
+            from alphadiana.workflows.setup.components import (
+                register_builtin_components,
+            )
 
             register_builtin_components()
+            if self.config.ale_feedback is not None:
+                from alphadiana.workflows.ale_feedback import ALEFeedback
+
+                self._ale_feedback = ALEFeedback(self.config)
 
             # Resolve and instantiate benchmark.
             benchmark_cls = BenchmarkRegistry.get(self.config.benchmark_name)
@@ -475,6 +511,17 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+            if self.config.benchmark_name == "perturbhd":
+                from alphadiana.workflows.config.validator import validate_perturbhd_resume
+
+                errors = validate_perturbhd_resume(self.config)
+                if errors:
+                    raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
+
+            if "campaign_plan" in self.config.metadata:
+                from alphadiana.workflows.campaign_assets import materialize_agent_assets
+
+                materialize_agent_assets(self.config)
 
             # Resolve and instantiate agent.
             agent_cls = AgentRegistry.get(self.config.agent_name)
@@ -510,6 +557,7 @@ class Runner:
                 run_metadata={
                     **({"score_contract":score_contract} if score_contract.get("kind")=="continuous" else {}),
                     "run_id": self.config.run_id,
+                    "observe_workflow": self.config.metadata.get("observe_workflow", True),
                     "agent_name": self.config.agent_name,
                     "agent_version": self.config.agent_version,
                     "benchmark_name": self.config.benchmark_name,
@@ -530,6 +578,37 @@ class Runner:
         )
         logger.info("Setup complete for run %s", self.config.run_id)
 
+    def _task_contract(self):
+        from alphadiana.results.store import _redact_for_persistence
+
+        def retained(name, config):
+            projected = _redact_for_persistence(config)
+            try:
+                encoded = json.dumps(projected, allow_nan=False, sort_keys=True)
+                if json.loads(encoded) != projected:
+                    raise ValueError("configuration does not round-trip as JSON")
+            except (TypeError, ValueError):
+                return {"name": name, "config": {}, "configuration_state": "unavailable"}
+            return {
+                "name": name,
+                "config": projected,
+                "configuration_state": "complete" if projected == config else "redacted",
+            }
+
+        return {
+            "schema": "diana.task-contract.v1",
+            "benchmark": retained(self.config.benchmark_name, self.config.benchmark_config),
+            "scorer": retained(self.config.scorer_name, self.config.scorer_config),
+            **(
+                {"ale_feedback": dict(self.config.ale_feedback)}
+                if self.config.ale_feedback is not None else {}
+            ),
+            "environment": {
+                **retained(self.config.sandbox_name, self.config.sandbox_config),
+                "restart_mode": "fresh_task_only",
+            },
+        }
+
     def run(self) -> RunSummary:
         """Execute the full evaluation loop and return a summary report."""
         self._require_open()
@@ -543,6 +622,12 @@ class Runner:
         # Load tasks from benchmark.
         self._attempt_authority.check_recovery(redo_all=self.config.redo_all)
         tasks = self.benchmark.load_tasks(self.config.benchmark_config)
+        seen_task_ids: set[str] = set()
+        for task in tasks:
+            relative_result_path(task.task_id, label="Benchmark task ID")
+            if task.task_id in seen_task_ids:
+                raise ValueError(f"Duplicate benchmark task ID: {task.task_id!r}")
+            seen_task_ids.add(task.task_id)
         logger.info("Loaded %d tasks from benchmark '%s'", len(tasks), self.config.benchmark_name)
         validate_task = getattr(self.scorer, "validate_task", None)
         if callable(validate_task):
@@ -552,12 +637,48 @@ class Runner:
         num_samples = getattr(self.config, "num_samples", 1)
         memory_scope = _configured_memory_scope(self.config)
         effective_max_concurrent = _effective_dispatch_concurrency(self.config)
+        if self._attempt_capacity is not None:
+            effective_max_concurrent = min(effective_max_concurrent, self._attempt_capacity)
+        if self._attempt_limiter is not None and self.cancel_event is not None and self.cancel_event.is_set():
+            raise RuntimeError("Campaign cancelled before attempt admission")
         memory_lifecycle = _MemoryScopeLifecycle(memory_scope)
+        observation_enabled = self.config.metadata.get("observe_workflow", True)
+        observation_window = window_id()
         contract_method = getattr(self.scorer, "score_contract", None)
         score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
-        identity_method = getattr(self.agent,"execution_identity",None)
+        manifest = self.result_store.load_manifest()
+        previous_windows = manifest.get("workflow_windows", [])
+        task_contract = self._task_contract()
+        result_path = Path(self.result_store.path)
+        has_results = result_path.exists() and result_path.stat().st_size > 0
+        identity_method = (
+            getattr(self.agent, "campaign_execution_identity", None)
+            if "campaign_plan" in self.config.metadata
+            else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(self.agent, "execution_identity", None)
+        agent_identity = identity_method() if callable(identity_method) else None
+        previous_identity = manifest.get("agent_identity")
+        if has_results and previous_identity is not None and previous_identity != agent_identity:
+            raise ValueError("Agent runtime identity changed; use a new run_id")
+        previous_contract = manifest.get("task_contract") or {}
+        is_ale_feedback = self._ale_feedback is not None
+        if has_results and (is_ale_feedback or "ale_feedback" in previous_contract):
+            if previous_contract != task_contract or manifest.get("num_samples") != num_samples:
+                raise ValueError("ALE feedback evaluation contract changed; use a new run_id")
+        validate_resume = getattr(self.agent, "validate_resume", None)
+        if callable(validate_resume):
+            validate_resume(manifest, has_results=has_results)
+        if "campaign_plan" in self.config.metadata:
+            from alphadiana.workflows.campaign import bind_campaign_run
+
+            bind_campaign_run(
+                self.config, tasks, agent_identity,
+                task_inputs=self.benchmark.campaign_task_identity(tasks),
+            )
         self.result_store.save_manifest({
-            **({"agent_identity":identity_method()} if callable(identity_method) else {}),
+            **({"agent_identity": agent_identity} if callable(identity_method) else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
@@ -567,6 +688,7 @@ class Runner:
             "num_samples": num_samples,
             "memory_scope": memory_scope,
             "samples_independent": memory_scope not in {"cross_sample", "cross_task"},
+            "workflow_windows": previous_windows,
             "expected_task_count": len(tasks),
             "expected_sample_count": len(tasks) * num_samples,
             "expected_task_ids": [task.task_id for task in tasks],
@@ -580,29 +702,34 @@ class Runner:
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
             },
+            "task_contract": task_contract,
         })
 
         # Expand tasks into (task, sample_index) work items.
-        work_items = [
-            (task, si)
-            for task in tasks
-            for si in range(num_samples)
-        ]
+        work_items = [(task, si) for task in tasks for si in range(num_samples)]
 
         # Checkpoint: skip already-completed samples unless redo_all is set.
         if not getattr(self.config, "redo_all", False):
             # Detect scorer mismatch: warn if existing records used a different scorer.
             existing_records = self.result_store.load()
             if existing_records:
-                prev_scorers = {r.get("scorer_name") for r in existing_records if r.get("scorer_name")}
+                prev_scorers = {
+                    r.get("scorer_name")
+                    for r in existing_records
+                    if r.get("scorer_name")
+                }
                 if prev_scorers and self.config.scorer_name not in prev_scorers:
                     logger.warning(
                         "Scorer mismatch: existing results used %s but current config uses '%s'. "
                         "Use a distinct run_id to re-evaluate all tasks with the new scorer.",
-                        prev_scorers, self.config.scorer_name,
+                        prev_scorers,
+                        self.config.scorer_name,
                     )
 
-            if num_samples > 1:
+            if is_ale_feedback:
+                recorded = {(row["task_id"], row.get("sample_index", 0)) for row in existing_records}
+                work_items = [(task, index) for task, index in work_items if (task.task_id, index) not in recorded]
+            elif num_samples > 1:
                 completed_samples = self.result_store.completed_sample_ids(
                     scorer_name=self.config.scorer_name,
                 )
@@ -614,7 +741,8 @@ class Runner:
                 if completed_samples:
                     before = len(work_items)
                     work_items = [
-                        (t, si) for t, si in work_items
+                        (t, si)
+                        for t, si in work_items
                         if (t.task_id, si) not in completed_samples
                     ]
                     logger.info(
@@ -633,18 +761,27 @@ class Runner:
                 )
                 if completed:
                     before = len(work_items)
-                    work_items = [(t, si) for t, si in work_items if t.task_id not in completed]
+                    work_items = [
+                        (t, si) for t, si in work_items if t.task_id not in completed
+                    ]
                     logger.info(
                         "Checkpoint: skipping %d completed tasks, %d remaining",
                         before - len(work_items),
                         len(work_items),
                     )
 
-        logger.info("Total work items: %d (tasks=%d, num_samples=%d)", len(work_items), len(tasks), num_samples)
+        logger.info(
+            "Total work items: %d (tasks=%d, num_samples=%d)",
+            len(work_items),
+            len(tasks),
+            num_samples,
+        )
 
         def _lifecycle_path_for(task_id: str, sample_index: int) -> Path:
             suffix = f"{task_id}.jsonl" if sample_index <= 0 else f"{task_id}.sample_{sample_index}.jsonl"
-            return self.result_store.output_dir / self.config.run_id / "lifecycle" / suffix
+            return checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "lifecycle" / suffix
+            )
 
         def _record_lifecycle(
             task: BenchmarkTask,
@@ -678,10 +815,12 @@ class Runner:
         dashboard = None
         try:
             from alphadiana.results.progress import PlainTextDashboard
-            status_dir = self.result_store.output_dir / self.config.run_id / "status"
-            status_dir.mkdir(parents=True, exist_ok=True)
+            status = checked_result_path(
+                self.result_store.output_dir, Path(self.config.run_id) / "status" / "dashboard.txt"
+            )
+            status.parent.mkdir(parents=True, exist_ok=True)
             dashboard = PlainTextDashboard(
-                status_dir / "dashboard.txt", [t for t, _ in work_items],
+                status, [t for t, _ in work_items],
             )
         except Exception:
             logger.debug("Dashboard initialization skipped", exc_info=True)
@@ -692,8 +831,11 @@ class Runner:
         # This is the CLI equivalent of the dashboard deploy-and-run flow:
         # create N sandboxes up front, start one gateway/bridge per sandbox, and let
         # the agent round-robin across the resulting gateway_pool.
+        gateway_options = {}
+        if self._attempt_capacity is not None:
+            gateway_options["allocation_capacity"] = self._attempt_capacity
         gateway_pool = OpenClawGatewayPool(
-            self.config, self.agent, self.cancel_event, len(work_items),
+            self.config, self.agent, self.cancel_event, len(work_items), **gateway_options,
         )
         effective_max_concurrent = gateway_pool.prepare(
             sandbox_configured=self.sandbox is not None,
@@ -712,6 +854,7 @@ class Runner:
             try:
                 import alphadiana.harness.environments.rock  # noqa: F401 — trigger registration
                 from alphadiana.harness.environments.registry import SandboxRegistry
+
                 rock_cls = SandboxRegistry.get("rock")
                 _auto_sandbox = rock_cls()
                 # Build sandbox config from agent config, with gateway-friendly defaults.
@@ -719,11 +862,13 @@ class Runner:
                     "admin_base_url": self.config.agent_config.get(
                         "admin_base_url",
                         self.config.agent_config.get("rock_admin_url", ""),
-                    ) or resolve_rock_ports_from_env().base_url,
+                    )
+                    or resolve_rock_ports_from_env().base_url,
                     "proxy_base_url": self.config.agent_config.get(
                         "proxy_base_url",
                         self.config.agent_config.get("rock_proxy_url", ""),
-                    ) or resolve_rock_ports_from_env().proxy_api_url,
+                    )
+                    or resolve_rock_ports_from_env().proxy_api_url,
                     "image": self.config.agent_config.get("rock_image", "python:3.11"),
                     # Lower resource profile to support multiple parallel sandboxes.
                     "memory": self.config.agent_config.get("rock_memory", "2g"),
@@ -738,16 +883,25 @@ class Runner:
                         if self.config.agent_config.get(
                             "rock_limit_cpus",
                             self.config.agent_config.get("limit_cpus"),
-                        ) is not None
+                        )
+                        is not None
                         else None
                     ),
-                    "startup_timeout": int(self.config.agent_config.get("rock_startup_timeout", 300)),
-                    "auto_clear_seconds": int(self.config.agent_config.get("rock_auto_clear_seconds", 7200)),
-                    "start_retries": int(self.config.agent_config.get("rock_start_retries", 3)),
+                    "startup_timeout": int(
+                        self.config.agent_config.get("rock_startup_timeout", 300)
+                    ),
+                    "auto_clear_seconds": int(
+                        self.config.agent_config.get("rock_auto_clear_seconds", 7200)
+                    ),
+                    "start_retries": int(
+                        self.config.agent_config.get("rock_start_retries", 3)
+                    ),
                     # Do NOT reset workspace between tasks: the in-sandbox gateway/bridge
                     # keeps running in the container and owns the workspace lifecycle.
                     "reset_between_tasks": False,
-                    "proxy_timeout": int(self.config.agent_config.get("proxy_timeout", 1800)),
+                    "proxy_timeout": int(
+                        self.config.agent_config.get("proxy_timeout", 1800)
+                    ),
                     "network_mode": self.config.agent_config.get("network_mode", None),
                     "use_kata_runtime": bool(
                         self.config.agent_config.get(
@@ -801,7 +955,9 @@ class Runner:
             isolation_mode = "auto_single_sandbox"
         elif self.sandbox is not None:
             isolation_mode = "explicit_sandbox"
-        self.result_store._run_metadata["strict_isolation"] = self.config.strict_isolation
+        self.result_store._run_metadata["strict_isolation"] = (
+            self.config.strict_isolation
+        )
         self.result_store._run_metadata["isolation_mode"] = isolation_mode
         if gateway_pool.active:
             self.result_store._run_metadata.update(gateway_pool.metadata)
@@ -831,6 +987,7 @@ class Runner:
             and self.config.agent_name != "openclaw"
         ):
             from alphadiana.harness.environments.pool import SandboxPool
+
             pool_size = effective_max_concurrent
             logger.info("Creating SandboxPool with %d sessions", pool_size)
             pool = SandboxPool(self.sandbox, pool_size)
@@ -844,10 +1001,14 @@ class Runner:
         shared_session = None
         sandbox_supports_shared_session = True
         if self.sandbox is not None:
-            supports_shared_session = getattr(self.sandbox, "supports_shared_session", None)
+            supports_shared_session = getattr(
+                self.sandbox, "supports_shared_session", None
+            )
             if callable(supports_shared_session):
                 sandbox_supports_shared_session = bool(supports_shared_session())
-        _persistent_memory = bool(self.config.agent_config.get("persistent_memory", False))
+        _persistent_memory = bool(
+            self.config.agent_config.get("persistent_memory", False)
+        )
         if (
             self.sandbox is not None
             and pool is None
@@ -870,6 +1031,7 @@ class Runner:
                 shared_session = self._reset_cross_sample_state(shared_session)
             memory_lifecycle.commit(task.task_id)
             runtime_task = _bind_runtime_task(task, sample_index)
+            observation = AttemptObservation(observation_window, runtime_task.metadata["execution_id"], enabled=observation_enabled)
             if memory_scope:
                 runtime_task.metadata["memory_scope"] = memory_scope
             runtime_task.metadata["_lifecycle_path"] = str(
@@ -928,19 +1090,32 @@ class Runner:
                     },
                     sandbox_metadata=sandbox_provenance,
                 )
-                error_response.metadata.update({
-                    key: value
-                    for key, value in sandbox_provenance.items()
-                    if key in {"container_engine", "sandbox_backend", "docker_api_version", "podman_socket"}
-                    and value not in (None, "")
-                })
+                error_response.metadata.update(
+                    {
+                        key: value
+                        for key, value in sandbox_provenance.items()
+                        if key
+                        in {
+                            "container_engine",
+                            "sandbox_backend",
+                            "docker_api_version",
+                            "podman_socket",
+                        }
+                        and value not in (None, "")
+                    }
+                )
                 if self.sandbox is not None:
-                    sandbox_backend_name = getattr(self.sandbox, "name", type(self.sandbox).__name__)
-                    error_response.metadata.setdefault("sandbox_backend", sandbox_backend_name)
+                    sandbox_backend_name = getattr(
+                        self.sandbox, "name", type(self.sandbox).__name__
+                    )
+                    error_response.metadata.setdefault(
+                        "sandbox_backend", sandbox_backend_name
+                    )
                 _apply_error_provenance_metadata(
                     error_response,
                     _agent_error_provenance_metadata(self.agent),
                 )
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -976,9 +1151,15 @@ class Runner:
                     sample_index,
                     "sandbox_started",
                     {
-                        "sandbox_id": str(getattr(sandbox_session, "sandbox_id", "") or ""),
-                        "container_engine": lifecycle_sandbox_metadata.get("container_engine", ""),
-                        "sandbox_backend": getattr(self.sandbox, "name", type(self.sandbox).__name__)
+                        "sandbox_id": str(
+                            getattr(sandbox_session, "sandbox_id", "") or ""
+                        ),
+                        "container_engine": lifecycle_sandbox_metadata.get(
+                            "container_engine", ""
+                        ),
+                        "sandbox_backend": getattr(
+                            self.sandbox, "name", type(self.sandbox).__name__
+                        )
                         if self.sandbox is not None
                         else "",
                     },
@@ -986,10 +1167,24 @@ class Runner:
             try:
                 # Run the agent.
                 project = getattr(self.benchmark, "public_task", None)
-                agent_task = project(runtime_task) if callable(project) else runtime_task
-                if not isinstance(agent_task, BenchmarkTask) or agent_task.task_id != task.task_id:
-                    raise ValueError("Benchmark public task must preserve the canonical task ID")
-                response = self.agent.solve(agent_task, sandbox_session)
+                agent_task = (
+                    project(runtime_task) if callable(project) else runtime_task
+                )
+                if (
+                    not isinstance(agent_task, BenchmarkTask)
+                    or agent_task.task_id != task.task_id
+                ):
+                    raise ValueError(
+                        "Benchmark public task must preserve the canonical task ID"
+                    )
+                if self._ale_feedback is None:
+                    response = self.agent.solve(agent_task, sandbox_session)
+                else:
+                    response = self._ale_feedback.solve(
+                        self.agent, _strip_lifecycle_metadata(runtime_task), agent_task,
+                        cancel_event=self.cancel_event,
+                    )
+                observation.finish(response)
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -997,7 +1192,9 @@ class Runner:
                     {
                         "finish_reason": getattr(response, "finish_reason", ""),
                         "answer_present": bool(getattr(response, "answer", None)),
-                        "raw_output_chars": len(str(getattr(response, "raw_output", "") or "")),
+                        "raw_output_chars": len(
+                            str(getattr(response, "raw_output", "") or "")
+                        ),
                     },
                 )
                 response.metadata.setdefault("sample_index", sample_index)
@@ -1015,11 +1212,17 @@ class Runner:
                         response.sandbox_metadata
                     )
                 if sandbox_session is not None and not response.sandbox_id:
-                    response.sandbox_id = response.sandbox_metadata.get("sandbox_id", "")
+                    response.sandbox_id = response.sandbox_metadata.get(
+                        "sandbox_id", ""
+                    )
                 response_sandbox_id = str(response.sandbox_id or "")
                 if self.sandbox is not None:
-                    sandbox_backend_name = getattr(self.sandbox, "name", type(self.sandbox).__name__)
-                    response.metadata.setdefault("sandbox_backend", sandbox_backend_name)
+                    sandbox_backend_name = getattr(
+                        self.sandbox, "name", type(self.sandbox).__name__
+                    )
+                    response.metadata.setdefault(
+                        "sandbox_backend", sandbox_backend_name
+                    )
                 guard_reason, guard_error_type = integrity_guard_reason(
                     self.config,
                     response,
@@ -1041,7 +1244,12 @@ class Runner:
                     {"scorer": self.config.scorer_name},
                 )
                 persisted_task = _strip_lifecycle_metadata(runtime_task)
-                score = self.scorer.score(persisted_task, response)
+                if self._ale_feedback is None:
+                    score = self.scorer.score(persisted_task, response)
+                else:
+                    score = self._ale_feedback.score_final(
+                        self.scorer, persisted_task, response, cancel_event=self.cancel_event
+                    )
                 # Metrics are read-only observations computed after the primary
                 # scorer. A broken optional metric is recorded but cannot turn
                 # a valid benchmark result into a different score.
@@ -1055,8 +1263,11 @@ class Runner:
                 # failure: even a failed close may have written a complete row.
                 try:
                     self.result_store.append(
-                        persisted_task, response, score,
-                        sample_index=sample_index, attempt_id=attempt_id,
+                        persisted_task,
+                        response,
+                        score,
+                        sample_index=sample_index,
+                        attempt_id=attempt_id,
                     )
                 except ResultViewWriteError:
                     raise
@@ -1109,6 +1320,7 @@ class Runner:
                 error_response = getattr(exc, "partial_response", None) or response
                 if error_response is None:
                     from alphadiana.harness.base import AgentResponse
+
                     error_response = AgentResponse(
                         answer=None,
                         wall_time_sec=time.monotonic() - start,
@@ -1126,42 +1338,84 @@ class Runner:
                             keep_command_history=True,
                         )
                     if not error_response.sandbox_id:
-                        error_response.sandbox_id = error_response.sandbox_metadata.get("sandbox_id", "")
+                        error_response.sandbox_id = error_response.sandbox_metadata.get(
+                            "sandbox_id", ""
+                        )
                     response_sandbox_id = str(error_response.sandbox_id or "")
                     runtime_manager = getattr(self.agent, "_runtime_manager", None)
-                    if runtime_manager is not None and getattr(runtime_manager, "is_configured", False):
+                    if runtime_manager is not None and getattr(
+                        runtime_manager, "is_configured", False
+                    ):
                         try:
-                            artifact_data = runtime_manager.collect_artifacts(sandbox_session)
-                            existing_manifest = dict(error_response.artifact_manifest or {})
-                            existing_files = dict(error_response.workspace_file_contents or {})
-                            error_response.artifact_manifest = _merge_artifact_manifests(
-                                existing_manifest,
-                                artifact_data.get("artifact_manifest", {}),
+                            artifact_data = runtime_manager.collect_artifacts(
+                                sandbox_session
+                            )
+                            existing_manifest = dict(
+                                error_response.artifact_manifest or {}
+                            )
+                            existing_files = dict(
+                                error_response.workspace_file_contents or {}
+                            )
+                            error_response.artifact_manifest = (
+                                _merge_artifact_manifests(
+                                    existing_manifest,
+                                    artifact_data.get("artifact_manifest", {}),
+                                )
                             )
                             if not error_response.gateway_log_excerpt:
-                                error_response.gateway_log_excerpt = artifact_data.get("gateway_log_excerpt", "")
-                            existing_paths = list(error_response.workspace_snapshot_paths or [])
-                            new_paths = list(artifact_data.get("workspace_snapshot_paths", []) or [])
+                                error_response.gateway_log_excerpt = artifact_data.get(
+                                    "gateway_log_excerpt", ""
+                                )
+                            existing_paths = list(
+                                error_response.workspace_snapshot_paths or []
+                            )
+                            new_paths = list(
+                                artifact_data.get("workspace_snapshot_paths", []) or []
+                            )
                             error_response.workspace_snapshot_paths = existing_paths + [
                                 path for path in new_paths if path not in existing_paths
                             ]
-                            existing_files.update(artifact_data.get("workspace_file_contents", {}) or {})
+                            existing_files.update(
+                                artifact_data.get("workspace_file_contents", {}) or {}
+                            )
                             error_response.workspace_file_contents = existing_files
-                            sandbox_metadata = dict(error_response.sandbox_metadata or {})
-                            sandbox_metadata.update(artifact_data.get("sandbox_metadata", {}) or {})
-                            error_response.sandbox_metadata = _sanitize_sandbox_metadata(
-                                sandbox_metadata,
-                                keep_command_history=True,
+                            sandbox_metadata = dict(
+                                error_response.sandbox_metadata or {}
+                            )
+                            sandbox_metadata.update(
+                                artifact_data.get("sandbox_metadata", {}) or {}
+                            )
+                            error_response.sandbox_metadata = (
+                                _sanitize_sandbox_metadata(
+                                    sandbox_metadata,
+                                    keep_command_history=True,
+                                )
                             )
                         except Exception as artifact_exc:
-                            logger.warning("Artifact collection failed for task %s: %s", task.task_id, artifact_exc)
-                    if not error_response.gateway_url and hasattr(sandbox_session, "proxy_v1_base"):
-                        error_response.gateway_url = f"{sandbox_session.proxy_v1_base()}/chat/completions"
-                    elif not error_response.gateway_url and hasattr(sandbox_session, "gateway_api_base"):
-                        error_response.gateway_url = f"{sandbox_session.gateway_api_base()}/chat/completions"
+                            logger.warning(
+                                "Artifact collection failed for task %s: %s",
+                                task.task_id,
+                                artifact_exc,
+                            )
+                    if not error_response.gateway_url and hasattr(
+                        sandbox_session, "proxy_v1_base"
+                    ):
+                        error_response.gateway_url = (
+                            f"{sandbox_session.proxy_v1_base()}/chat/completions"
+                        )
+                    elif not error_response.gateway_url and hasattr(
+                        sandbox_session, "gateway_api_base"
+                    ):
+                        error_response.gateway_url = (
+                            f"{sandbox_session.gateway_api_base()}/chat/completions"
+                        )
                 if self.sandbox is not None:
-                    sandbox_backend_name = getattr(self.sandbox, "name", type(self.sandbox).__name__)
-                    error_response.metadata.setdefault("sandbox_backend", sandbox_backend_name)
+                    sandbox_backend_name = getattr(
+                        self.sandbox, "name", type(self.sandbox).__name__
+                    )
+                    error_response.metadata.setdefault(
+                        "sandbox_backend", sandbox_backend_name
+                    )
                 _apply_error_provenance_metadata(
                     error_response,
                     _agent_error_provenance_metadata(self.agent),
@@ -1172,7 +1426,9 @@ class Runner:
                     runtime_task.metadata.get("execution_id", ""),
                 )
                 if not response_sandbox_id:
-                    response_sandbox_id = str(getattr(error_response, "sandbox_id", "") or "")
+                    response_sandbox_id = str(
+                        getattr(error_response, "sandbox_id", "") or ""
+                    )
                 retry_responses = getattr(exc, "retry_responses", None)
                 if retry_responses and "retry_responses" not in error_response.metadata:
                     error_response.metadata["retry_responses"] = retry_responses
@@ -1182,10 +1438,12 @@ class Runner:
                         error_response,
                     )
                     if predeployed_quarantine_reason:
-                        error_response.metadata["predeployed_session_quarantined"] = True
-                        error_response.metadata["predeployed_session_quarantine_reason"] = (
-                            predeployed_quarantine_reason
+                        error_response.metadata["predeployed_session_quarantined"] = (
+                            True
                         )
+                        error_response.metadata[
+                            "predeployed_session_quarantine_reason"
+                        ] = predeployed_quarantine_reason
                 if used_pool:
                     pooled_session_replacement_reason = session_failure_reason(
                         exc,
@@ -1196,13 +1454,16 @@ class Runner:
                         error_response.metadata["pooled_session_replacement_reason"] = (
                             pooled_session_replacement_reason
                         )
-                task_retry_reason = predeployed_quarantine_reason or pooled_session_replacement_reason
+                task_retry_reason = (
+                    predeployed_quarantine_reason or pooled_session_replacement_reason
+                )
                 try:
                     setattr(exc, "retryable_task_failure", bool(task_retry_reason))
                     if task_retry_reason:
                         setattr(exc, "task_retry_reason", task_retry_reason)
                 except Exception:
                     pass
+                observation.finish(error_response)
                 self.result_store.append_error(
                     _strip_lifecycle_metadata(runtime_task),
                     error=_build_error_info(exc),
@@ -1236,7 +1497,9 @@ class Runner:
                     try:
                         if used_predeployed_pool:
                             gateway_pool.release(
-                                sandbox_session, final_sandbox_id, task.task_id,
+                                sandbox_session,
+                                final_sandbox_id,
+                                task.task_id,
                                 quarantine_reason=predeployed_quarantine_reason,
                             )
                         elif used_pool:
@@ -1254,7 +1517,8 @@ class Runner:
                             except Exception as reset_exc:
                                 logger.warning(
                                     "shared_session reset failed for task %s: %s, recreating session",
-                                    task.task_id, reset_exc,
+                                    task.task_id,
+                                    reset_exc,
                                 )
                                 try:
                                     sandbox_session.close()
@@ -1263,12 +1527,17 @@ class Runner:
                                 try:
                                     shared_session = self.sandbox.create_session()
                                 except Exception as create_exc:
-                                    logger.error("Failed to recreate shared_session: %s", create_exc)
+                                    logger.error(
+                                        "Failed to recreate shared_session: %s",
+                                        create_exc,
+                                    )
                                     shared_session = None
                         else:
                             sandbox_session.close()
                     except Exception as cleanup_exc:
-                        logger.warning("Cleanup failed for task %s: %s", task.task_id, cleanup_exc)
+                        logger.warning(
+                            "Cleanup failed for task %s: %s", task.task_id, cleanup_exc
+                        )
 
         # Retain operation failures even though the dispatcher represents ordinary
         # subject failures as outcomes. Drain owned work before surfacing them.
@@ -1305,10 +1574,42 @@ class Runner:
             task_retries=getattr(self.config, "task_retries", 0),
             retry_if=retry_task,
             stop_on_error=memory_scope in {"cross_sample", "cross_task"},
+            attempt_limiter=self._attempt_limiter,
         )
+        dispatch_started_at = time.time()
+        dispatch_started = time.monotonic()
+        dispatch_complete = False
         try:
+            prepare = getattr(self.agent, "prepare_tasks", None)
+            if callable(prepare) and prepare(
+                [task for task, _ in work_items],
+                concurrency=effective_max_concurrent,
+                cancelled=self.cancel_event.is_set
+                if self.cancel_event is not None
+                else None,
+            ):
+                # Apollo owns the batch workers. Diana scores and persists
+                # every episode through the existing sequential admission path.
+                dispatcher.max_concurrent = 1
             outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
+            dispatch_complete = len(outcomes) == len(work_items) and not (self.cancel_event and self.cancel_event.is_set())
         finally:
+            if observation_enabled:
+                try:
+                    manifest = self.result_store.load_manifest()
+                    manifest["workflow_windows"] = [*previous_windows, {
+                        "window_id": observation_window,
+                        "started_at": dispatch_started_at,
+                        "ended_at": time.time(),
+                        "duration_sec": time.monotonic() - dispatch_started,
+                        "complete": dispatch_complete,
+                        "cohort": [[task.task_id, sample] for task, sample in work_items],
+                        "max_concurrent": effective_max_concurrent,
+                        "boundary": "dispatch_including_retry_backoff_scoring_and_task_cleanup",
+                    }]
+                    self.result_store.save_manifest(manifest)
+                except Exception:
+                    logger.exception("Could not persist workflow window")
             # Teardown pool / shared session even if dispatch raises.
             if pool is not None:
                 try:
@@ -1360,10 +1661,16 @@ class Runner:
         try:
             self._teardown_components()
         finally:
-            if self._run_lease is not None:
-                self._run_lease.close()
-                self._run_lease = None
-                self._run_identity = None
+            try:
+                if "campaign_plan" in self.config.metadata:
+                    from alphadiana.workflows.campaign_assets import cleanup_agent_assets
+
+                    cleanup_agent_assets(self.config)
+            finally:
+                if self._run_lease is not None:
+                    self._run_lease.close()
+                    self._run_lease = None
+                    self._run_identity = None
 
     def _teardown_components(self) -> None:
         if self._components_torn_down:

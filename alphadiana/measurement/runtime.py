@@ -80,7 +80,7 @@ class MeasurementConfig:
     image: str
     reasoning: str = "high"
     instructions: str = DEFAULT_INSTRUCTIONS
-    pi_version: str = "0.85.1"
+    pi_version: str = "1.5.0"
     timeout_seconds: float = 180.0
     max_tokens: int = 4096
     transport_network: str = "slirp4netns:allow_host_loopback=true"
@@ -390,7 +390,7 @@ class MeasurementJudge:
             )
             try:
                 with tempfile.TemporaryDirectory(prefix="measurement-pi-") as directory:
-                    root = Path(directory)
+                    root = Path(directory).resolve(strict=True)
                     root.chmod(0o755)
                     (root / "judge.ts").write_text(extension)
                     (root / "judge.ts").chmod(0o644)

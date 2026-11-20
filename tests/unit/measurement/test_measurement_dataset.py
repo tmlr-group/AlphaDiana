@@ -58,7 +58,7 @@ def _dataset():
             "item_id": "mc",
             "sample_index": 0,
             "predicted": r"\boxed{B}",
-            "trajectory": [{"role": "assistant", "content": "worked it out"}],
+            "trajectory": [{"role": "assistant", "content": "worked\u0085it\u2028out\u2029now"}],
             "solver_source": "opencode",
         },
         {
@@ -238,6 +238,14 @@ def test_data_cli_reads_native_diana_result_store(tmp_path):
     assert _read_solver_records(tasks.parent) == [
         {"task_id": "hle_1", "predicted": "A", "trajectory": []}
     ]
+
+
+def test_measurement_reads_literal_unicode_in_solver_jsonl(tmp_path):
+    path = tmp_path / "solver.jsonl"
+    record = {"task_id": "hle_1", "predicted": "A\u2028B\u2029C\u0085D"}
+    path.write_text(json.dumps(record, ensure_ascii=False) + "\r\n", encoding="utf-8")
+
+    assert _read_solver_records(path) == [record]
 
 
 def test_data_cli_reads_actual_diana_task_arrays(tmp_path):
@@ -531,7 +539,11 @@ def test_constructed_data_and_evaluation_cli_pipeline(tmp_path, monkeypatch, dec
     assert build_main() == 0
     dataset = HLEEvaluationDataset.read(output)
     results = tmp_path / "results.jsonl"
-    results.write_text("\n".join(json.dumps(row) for row in _records(dataset)), encoding="utf-8")
+    observed = _records(dataset)
+    next(row for row in observed if row["result"]["valid"])["result"]["rationale"] += "\u2028note"
+    results.write_text(
+        "\n".join(json.dumps(row, ensure_ascii=False) for row in observed), encoding="utf-8"
+    )
     report = tmp_path / "evaluation.json"
     monkeypatch.setattr(
         sys,

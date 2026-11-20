@@ -32,6 +32,8 @@ def validate_pi_runtime_settings(value, config):
     }:
         raise ValueError("Invalid Pi runtime_settings fields")
     window = value["context_window"]
+    if "sampling_params" in config:
+        raise ValueError("runtime_settings and sampling_params are conflicting sampling authorities")
     if type(window) is not int or window <= 0 or window != config.get("context_window"):
         raise ValueError("runtime_settings context window must match the model")
     if (
@@ -58,12 +60,19 @@ def validate_pi_runtime_settings(value, config):
             "Dynamic context runtime forbids fixed thinking budgets and training capture"
         )
     sampling = value["sampling"]
-    if not isinstance(sampling, dict) or set(sampling) != {
-        "temperature",
-        "top_p",
-        "seed",
-    }:
-        raise ValueError("runtime sampling requires temperature, top_p and seed")
+    required_sampling = {"temperature", "top_p", "seed"}
+    if (
+        not isinstance(sampling, dict)
+        or not required_sampling <= set(sampling)
+        or set(sampling) - (required_sampling | {"top_k"})
+    ):
+        raise ValueError(
+            "runtime sampling requires temperature, top_p and seed; only top_k is optional"
+        )
+    if "top_k" in sampling and (
+        type(sampling["top_k"]) is not int or not 1 <= sampling["top_k"] <= 1000
+    ):
+        raise ValueError("runtime sampling.top_k must be an integer from 1 to 1000")
     if (
         type(sampling["temperature"]) not in (int, float)
         or not 0 <= sampling["temperature"] <= 2
@@ -101,15 +110,15 @@ def _pi_sdk_root(executable):
         if manifest.is_file():
             info = json.loads(manifest.read_text())
             if info.get("name") == "@earendil-works/pi-coding-agent":
-                if info.get("version") != "0.85.1":
-                    raise ValueError("runtime_settings requires pinned Pi0.85.1")
+                if info.get("version") != "1.5.0":
+                    raise ValueError("runtime_settings requires pinned Pi1.5.0")
                 return parent
     raise ValueError("Cannot locate pinned Pi SDK from pi_bin")
 
 
 def pi_compaction_settings(context_window):
-    # Pi also uses 80% of this reserve as the summary output budget. Scaling it
-    # with the solver's max_tokens produces oversized summaries; keep its default.
+    # The reserve only sets when compaction starts; Pi sizes the summary request
+    # from the model's output limit. Keep Pi's default rather than scaling it.
     reserve = 16384
     if type(context_window) is not int or context_window <= 0:
         raise ValueError("context_window must be a positive integer")
@@ -185,17 +194,33 @@ def validate_pi_final_response_retries(config, harness="pi"):
                 "final_response_retries requires Pi with explicit max_turns"
             )
         training = config.get("training")
-        if training is not None and training.get("enabled", True):
+        if training is not None and (
+            not isinstance(training, dict) or training.get("enabled", True)
+        ):
             raise ValueError(
                 "final_response_retries is not supported with native training capture"
             )
     return retries
 
 
+def validate_pi_progress_logging(config, harness="pi"):
+    enabled = config.get("progress_logging", False)
+    if type(enabled) is not bool:
+        raise ValueError("progress_logging must be a boolean")
+    if "progress_logging" in config and harness != "pi":
+        raise ValueError("progress_logging is supported only for Pi")
+    if enabled and config.get("runtime", "podman") != "podman":
+        raise ValueError(
+            "Live progress_logging requires the protected Podman log spool"
+        )
+    return enabled
+
+
 def pi_run(request):
     global PHASE
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
+    progress_logging = validate_pi_progress_logging(config)
     runtime_settings = config.get("runtime_settings")
     if runtime_settings is not None:
         validate_pi_runtime_settings(runtime_settings, config)
@@ -213,8 +238,13 @@ def pi_run(request):
         else config.get("max_tokens", 4096),
         "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
     }
+    sampling = {}
     if "presence_penalty" in config:
-        model["samplingParams"] = {"presence_penalty": config["presence_penalty"]}
+        sampling["presence_penalty"] = config["presence_penalty"]
+    if "sampling_params" in config:
+        sampling.update(config["sampling_params"])
+    if sampling:
+        model["samplingParams"] = sampling
     if "model_compat" in config:
         model["compat"] = config["model_compat"]
     if "thinking_level_map" in config:
@@ -324,6 +354,8 @@ def pi_run(request):
         "--system-prompt",
         config.get("system_prompt", "Solve the task using available tools."),
     ]
+    if config.get("disable_tools", False):
+        command += ["--no-tools"]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
     if request.get("tool_session") is not None:
@@ -428,16 +460,29 @@ export default function(pi) {{
     budget = None
     delivery = None
     try:
-        process = subprocess.run(
-            command,
-            input=request["problem"],
-            env=environment,
-            text=True,
-            capture_output=True,
-            cwd=request.get("work_dir"),
-            check=True,
-            timeout=timeout,
-        )
+        if progress_logging:
+            if __package__:
+                from .pi_progress import run_pi_with_progress
+            else:
+                from pi_progress import run_pi_with_progress
+            process = run_pi_with_progress(
+                command,
+                input=request["problem"],
+                env=environment,
+                cwd=request.get("work_dir"),
+                timeout=timeout,
+            )
+        else:
+            process = subprocess.run(
+                command,
+                input=request["problem"],
+                env=environment,
+                text=True,
+                capture_output=True,
+                cwd=request.get("work_dir"),
+                check=True,
+                timeout=timeout,
+            )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
         if delivery_file.exists():
@@ -652,6 +697,96 @@ def deepseek_events(events):
     return trajectory, usage
 
 
+def deepseek_patches(config, *, tools_guard_path=None):
+    """Compose official SDK plugins; never silently replace persistent shell semantics."""
+    patches = []
+    provider = {}
+    if "request_retries" in config:
+        provider["retryPolicy"] = {
+            "mode": "normal",
+            "maxRetries": config["request_retries"],
+        }
+    if "stream_idle_timeout" in config:
+        provider["streamIdleTimeoutMs"] = config["stream_idle_timeout"] * 1000
+    if provider:
+        patches.append({"id": "llm-deepseek", "config": provider})
+    if config.get("disable_tools", False):
+        if tools_guard_path is None:
+            raise ValueError(
+                "Disabled DeepSeek tools require the trusted registry guard"
+            )
+        patches.extend(
+            {"id": name, "disabled": True}
+            for name in (
+                "persistent-bash",
+                "terminal-bash",
+                "persistent-pwsh",
+                "terminal-pwsh",
+                "str-replace-editor",
+            )
+        )
+        patches.append(
+            {"insert": [{"id": "diana-disabled-tools", "name": str(tools_guard_path)}]}
+        )
+    elif config.get("shell_mode", "persistent") == "subprocess":
+        timeout_ms = config.get("timeout", 120) * 1000
+        patches.extend(
+            [
+                {"id": "persistent-bash", "disabled": True},
+                {"id": "terminal-bash", "disabled": True},
+                {
+                    "insert": [
+                        {
+                            "id": "diana-subprocess-bash",
+                            "name": "@deepseek-ai/dsh-bash-local",
+                            "config": {
+                                "timeoutMs": timeout_ms,
+                                "maxTimeoutMs": timeout_ms,
+                            },
+                        },
+                        {"id": "diana-shell-env", "name": "@deepseek-ai/dsh-shell-env"},
+                        {
+                            "id": "diana-bash-tool",
+                            "name": "@deepseek-ai/dsh-tool-bash",
+                            "config": {"enableRunInBackground": False},
+                        },
+                    ]
+                },
+            ]
+        )
+    if "candidate_entry" in config:
+        patches.append(
+            {
+                "insert": [
+                    {
+                        "id": "diana-candidate",
+                        "name": config.get(
+                            "candidate_path", "/candidate/" + config["candidate_entry"]
+                        ),
+                    }
+                ]
+            }
+        )
+    return patches
+
+
+def deepseek_thinking_patch(config):
+    """Own exactly one typed field through the SDK's public extension registry."""
+    plugin = Path(os.environ["HOME"]) / "diana-thinking-v1.ts"
+    plugin.write_text(
+        "export const name = 'diana-thinking-v1';\n"
+        "export const inject = ['deepseekLlmApiExtensions'];\n"
+        "export function apply(ctx) {\n"
+        "  ctx.deepseekLlmApiExtensions.register('chat_template_kwargs', {\n"
+        "    prepare() { return { value: { enable_thinking: "
+        + json.dumps(config["enable_thinking"])
+        + " } }; }\n"
+        "  });\n"
+        "}\n"
+    )
+    return {"insert": [{"id": "diana-thinking-v1", "name": str(plugin)}]}
+
+
 def deepseek_run(request):
     global PHASE
     from deepseek_harness import DeepSeekHarness
@@ -681,11 +816,28 @@ def deepseek_run(request):
     ):
         if field in config:
             options[target] = config[field]
+    if config.get("enable_thinking") is False and "reasoning" not in config:
+        options["reasoning_effort"] = "off"
     if config.get("training", {}).get("enabled", True) and "training" in config:
         # The checkpoint contract freezes enable_thinking=False. The SDK's
         # default is high reasoning, which would otherwise change that policy.
         options["reasoning_effort"] = "off"
-    if "candidate_entry" in config:
+    tools_guard_path = None
+    if config.get("disable_tools", False):
+        # A provider-owned plugin uses the official monotonic guard. It also
+        # rejects a forced call to any future/scoped tool, independently of
+        # the known sdk-minimal tool plugins disabled below. No SDK patching.
+        tools_guard_path = Path(os.environ["HOME"]) / "diana-disabled-tools.mjs"
+        tools_guard_path.write_text(
+            'export const inject = ["tools"];\n'
+            "export function apply(ctx) {\n"
+            '  ctx.tools.guard(() => "Diana disable_tools forbids tool execution");\n'
+            "}\n"
+        )
+    patches = deepseek_patches(config, tools_guard_path=tools_guard_path)
+    if "enable_thinking" in config:
+        patches.append(deepseek_thinking_patch(config))
+    if patches:
         # JSON is valid YAML. The runtime compiles the local TS plugin; no package
         # installation or candidate-controlled startup command is involved.
         patch = (
@@ -693,23 +845,7 @@ def deepseek_run(request):
             if config.get("runtime") == "process"
             else Path("/tmp/candidate.patch.yml")
         )
-        patch.write_text(
-            json.dumps(
-                [
-                    {
-                        "insert": [
-                            {
-                                "id": "diana-candidate",
-                                "name": config.get(
-                                    "candidate_path",
-                                    "/candidate/" + config["candidate_entry"],
-                                ),
-                            }
-                        ]
-                    }
-                ]
-            )
-        )
+        patch.write_text(json.dumps(patches))
         options["patches"] = (str(patch),)
     PHASE = "initialization"
     with DeepSeekHarness(**options) as harness:

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import hashlib
 import hmac
 import json
 import math
@@ -18,16 +17,48 @@ import threading
 import time
 import uuid
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def _digest(value):
-    return hashlib.sha256(
-        json.dumps(
-            value, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
-    ).hexdigest()
+class _IntegerZero(Enum):
+    """Retain zero's token sign without allocating per-number wrappers."""
+
+    POSITIVE = "0"
+    NEGATIVE = "-0"
+
+
+def _same_json_value(left, right, *, numeric_equivalence=False):
+    """Compare actual JSON values, including types, without key-order dependence."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, (int, float, Decimal)) and isinstance(
+        right, (int, float, Decimal)
+    ):
+        if numeric_equivalence:
+            return left == right
+        if type(left) is not type(right):
+            return False
+        if left == right == 0:
+            return math.copysign(1, left) == math.copysign(1, right)
+        return left == right
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _same_json_value(
+                left[key], right[key], numeric_equivalence=numeric_equivalence
+            )
+            for key in left
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _same_json_value(a, b, numeric_equivalence=numeric_equivalence)
+            for a, b in zip(left, right)
+        )
+    return left == right
 
 
 def validate_tool_session(config):
@@ -89,22 +120,19 @@ def validate_tool_session(config):
             raise ValueError(f"{key} must be positive and finite")
     files = config.get("files", [])
     if not isinstance(files, list):
-        raise ValueError("tool_session files must be explicit bindings")
+        raise ValueError("tool_session files must be explicit JSON value bindings")
     for ref in files:
         if (
             not isinstance(ref, dict)
-            or set(ref) != {"path", "sha256"}
-            or not isinstance(ref["path"], str)
-            or not Path(ref["path"]).is_absolute()
+            or set(ref) != {"path", "expected_path"}
+            or any(
+                not isinstance(ref[key], str) or not Path(ref[key]).is_absolute()
+                for key in ("path", "expected_path")
+            )
         ):
-            raise ValueError("tool_session files require absolute path and SHA256")
-        digest = ref["sha256"]
-        if (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(c not in "0123456789abcdef" for c in digest)
-        ):
-            raise ValueError("tool_session file digest must be lowercase SHA256")
+            raise ValueError(
+                "tool_session files require absolute path and expected_path; replace sha256 with an independent expected JSON file"
+            )
 
 
 class ToolSessionError(RuntimeError):
@@ -157,10 +185,12 @@ class TaskToolSession:
         self._catalog = []
         self._validators = {}
         self._replies = {}
+        self._bound_values = None
+        self._bound_bytes = {}
         self._closing = False
         self._attempts = 0
         self._receipt = {
-            "schema": "alphadiana.mcp-tool-session.v1",
+            "schema": "alphadiana.mcp-tool-session.v2",
             "task_id": task_id,
             "session_id": self.session_id,
             "status": "starting",
@@ -173,17 +203,7 @@ class TaskToolSession:
             "failed_calls": 0,
             "replayed_calls": 0,
             "calls": [],
-            "input_digests": [r["sha256"] for r in config.get("files", [])],
         }
-        server = config["server"]
-        self._receipt["server_identity"] = _digest(
-            {
-                "command": server["command"],
-                "args": server.get("args", []),
-                "env_names": sorted(server.get("env", {})),
-                "cwd": server.get("cwd"),
-            }
-        )
 
     @property
     def credentials(self):
@@ -192,7 +212,7 @@ class TaskToolSession:
         return (self.key,) + tuple(
             v
             for k, v in self.config["server"].get("env", {}).items()
-            if _looks_sensitive_key(k) or k.lower() == "token"
+            if _looks_sensitive_key(k, environment=True)
         )
 
     def _sanitize(self, value, *, sensitive_fields=True):
@@ -202,21 +222,73 @@ class TaskToolSession:
             value, credentials=self.credentials, sensitive_fields=sensitive_fields
         )
 
-    def _check_files(self):
-        from alphacore.storage import read_bytes
-
-        for ref in self.config.get("files", []):
-            path = Path(ref["path"])
-            payload = read_bytes(path.parent, path.name, limit=32 * 1024 * 1024)
-            if hashlib.sha256(payload).hexdigest() != ref["sha256"]:
-                raise ValueError("MCP bound configuration changed")
-
     def _remaining(self, maximum):
         return (
             maximum
             if self.deadline is None
             else max(0, min(maximum, self.deadline - time.monotonic()))
         )
+
+    def _check_files(self):
+        from alphacore.storage import read_bytes
+
+        def parse(payload):
+            def integer(value):
+                # Python int erases -0. Singleton tokens also keep integer zero
+                # distinct from the exact fractional Decimal representation.
+                return _IntegerZero(value) if value in ("0", "-0") else int(value)
+
+            def reject_constant(value):
+                raise ValueError("MCP configuration requires finite JSON numbers")
+
+            def unique_object(pairs):
+                value = {}
+                for key, child in pairs:
+                    if key in value:
+                        raise ValueError(
+                            "MCP configuration requires unique object keys"
+                        )
+                    value[key] = child
+                return value
+
+            return json.loads(
+                payload,
+                parse_int=integer,
+                parse_float=Decimal,
+                parse_constant=reject_constant,
+                object_pairs_hook=unique_object,
+            )
+
+        try:
+            if self._bound_values is None:
+                bindings = []
+                for ref in self.config.get("files", []):
+                    path, expected_path = Path(ref["path"]), Path(ref["expected_path"])
+                    if path.samefile(expected_path):
+                        raise ValueError(
+                            "MCP expected input must be an independent file"
+                        )
+                    expected = parse(
+                        read_bytes(
+                            expected_path.parent,
+                            expected_path.name,
+                            limit=32 * 1024 * 1024,
+                        )
+                    )
+                    bindings.append((path, expected))
+                self._bound_values = bindings
+            for index, (path, expected) in enumerate(self._bound_values):
+                payload = read_bytes(path.parent, path.name, limit=32 * 1024 * 1024)
+                if self._bound_bytes.get(index) == payload:
+                    continue
+                if not _same_json_value(parse(payload), expected):
+                    raise ValueError("MCP bound configuration changed")
+                self._bound_bytes[index] = payload
+        except (ValueError, OSError, RecursionError, InvalidOperation):
+            self._failure = self._failure or "bound_input_changed"
+            raise ValueError(
+                "MCP bound configuration changed or is unreadable"
+            ) from None
 
     def __enter__(self):
         try:
@@ -255,9 +327,9 @@ class TaskToolSession:
             self._ready.set()
 
     async def _serve(self):
+        from jsonschema import Draft202012Validator
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
-        from jsonschema import Draft202012Validator
 
         self._loop = asyncio.get_running_loop()
         self._task = asyncio.current_task()
@@ -314,9 +386,9 @@ class TaskToolSession:
                                     "MCP catalog contains a provider credential"
                                 )
                             self._catalog.append(copy.deepcopy(descriptor))
-                        if len(json.dumps(self._catalog).encode()) > self.config.get(
-                            "max_result_bytes", 1048576
-                        ):
+                        if len(
+                            json.dumps(self._catalog, allow_nan=False).encode()
+                        ) > self.config.get("max_result_bytes", 1048576):
                             raise ValueError("MCP catalog exceeds result budget")
                         self._receipt["server_info"] = self._sanitize(
                             info.serverInfo.model_dump(mode="json")
@@ -325,7 +397,6 @@ class TaskToolSession:
                         self._receipt["catalog_redacted"] = (
                             self._sanitize(self._catalog) != self._catalog
                         )
-                        self._receipt["catalog_sha256"] = _digest(self._catalog)
 
                     await asyncio.wait_for(
                         initialize(),
@@ -367,6 +438,9 @@ class TaskToolSession:
             try:
                 try:
                     encoded_arguments = json.dumps(arguments, allow_nan=False).encode()
+                    # Match the JSON tree actually forwarded over MCP, including
+                    # Python tuple/list normalization, without retaining aliases.
+                    arguments = json.loads(encoded_arguments)
                 except (ValueError, TypeError):
                     entry.update(
                         arguments=None,
@@ -382,38 +456,39 @@ class TaskToolSession:
                 ):
                     entry.update(status="rejected", reason="invalid_request")
                     return self._reply(error="invalid_request")
-                request_id = _digest([name, arguments])
                 if len(encoded_arguments) > self.config.get(
                     "max_request_bytes", 1048576
                 ):
                     entry.update(status="rejected", reason="request_exceeds_budget")
                     return self._reply(error="request_exceeds_budget")
-                if call_id in self._replies:
-                    previous, reply = self._replies[call_id]
-                    if request_id != previous:
+                replay = self._replies.get(call_id)
+                if replay is not None:
+                    previous, reply = replay
+                    if not _same_json_value([name, arguments], previous):
                         entry.update(status="rejected", reason="call_identity_changed")
                         return self._reply(error="call_identity_changed")
-                    self._receipt["replayed_calls"] += 1
-                    entry.update(status="replayed", result_sha256=_digest(reply))
-                    return self._reply(result=copy.deepcopy(reply))
-                if name not in self._validators:
-                    entry.update(status="rejected", reason="tool_not_granted")
-                    return self._reply(error="tool_not_granted")
-                try:
-                    valid = self._validators[name].is_valid(arguments)
-                except Exception:
-                    self._failure = "invalid_tool_schema"
-                    entry.update(status="rejected", reason="invalid_tool_schema")
-                    return self._reply(error="invalid_tool_schema")
-                if not valid:
-                    entry.update(status="rejected", reason="invalid_arguments")
-                    return self._reply(error="invalid_arguments")
+                else:
+                    if name not in self._validators:
+                        entry.update(status="rejected", reason="tool_not_granted")
+                        return self._reply(error="tool_not_granted")
+                    try:
+                        valid = self._validators[name].is_valid(arguments)
+                    except Exception:
+                        self._failure = "invalid_tool_schema"
+                        entry.update(status="rejected", reason="invalid_tool_schema")
+                        return self._reply(error="invalid_tool_schema")
+                    if not valid:
+                        entry.update(status="rejected", reason="invalid_arguments")
+                        return self._reply(error="invalid_arguments")
                 try:
                     self._check_files()
                 except (ValueError, OSError):
-                    self._failure = "bound_input_changed"
                     entry.update(status="rejected", reason="invalid_or_changed_input")
                     return self._reply(error="invalid_or_changed_input")
+                if replay is not None:
+                    self._receipt["replayed_calls"] += 1
+                    entry.update(status="replayed")
+                    return self._reply(result=copy.deepcopy(reply))
                 budget = self._remaining(self.config.get("call_timeout_s", 30))
                 if budget <= 0:
                     entry.update(status="rejected", reason="task_deadline_exhausted")
@@ -459,7 +534,7 @@ class TaskToolSession:
                     entry.update(
                         status="failed",
                         reason="tool_result_exceeds_budget",
-                        native_result_sha256=hashlib.sha256(payload).hexdigest(),
+                        native_result_bytes=len(payload),
                     )
                     return self._reply(error="tool_result_exceeds_budget")
                 # Forward scientific payloads unchanged except exact known
@@ -471,9 +546,11 @@ class TaskToolSession:
                     status="tool_error" if failed else "completed",
                     result=self._sanitize(result),
                     result_redacted=self._sanitize(result) != result,
-                    result_sha256=_digest(result),
                 )
-                self._replies[call_id] = (request_id, copy.deepcopy(result))
+                self._replies[call_id] = (
+                    [name, arguments],
+                    copy.deepcopy(result),
+                )
                 return self._reply(result=result)
             except (ValueError, TypeError):
                 entry.update(status="rejected", reason="invalid_or_changed_input")
@@ -517,7 +594,6 @@ class TaskToolSession:
                     200,
                     {
                         "tools": owner._catalog,
-                        "catalog_sha256": owner._receipt["catalog_sha256"],
                     },
                 )
 
@@ -526,18 +602,34 @@ class TaskToolSession:
                     return self.reply(401, {"error": "unauthorized"})
                 try:
                     size = int(self.headers.get("Content-Length", "-1"))
-                    if not 0 <= size <= owner.config.get("max_request_bytes", 1048576):
+                    limit = owner.config.get("max_request_bytes", 1048576)
+                    if self.path == "/ready" and size >= 0:
+                        owner._receipt["registration_request_bytes"] = size
+                    if not 0 <= size <= limit:
+                        if self.path == "/ready" and size > limit:
+                            owner._failure = "registration_exceeds_request_budget"
                         raise ValueError()
-                    request = json.loads(self.rfile.read(size))
+                    payload = self.rfile.read(size)
+                    # Pi acknowledges effective IEEE-754 schema numbers. Parse
+                    # its shortest decimal spelling back to that same value.
+                    request = (
+                        json.loads(payload, parse_int=float, parse_float=float)
+                        if self.path == "/ready"
+                        else json.loads(payload)
+                    )
                     if not isinstance(request, dict):
                         raise ValueError()
                 except (ValueError, TimeoutError):
                     return self.reply(400, {"error": "invalid_request"})
                 if self.path == "/ready":
                     if (
-                        request.get("tool_ids") != list(owner.tool_ids)
-                        or request.get("catalog_sha256")
-                        != owner._receipt["catalog_sha256"]
+                        set(request) != {"tool_ids", "tools"}
+                        or request.get("tool_ids") != list(owner.tool_ids)
+                        or not _same_json_value(
+                            request.get("tools"),
+                            owner._catalog,
+                            numeric_equivalence=True,
+                        )
                     ):
                         owner._failure = "pi_tool_registration_mismatch"
                         return self.reply(400, {"error": "tool_registration_mismatch"})
@@ -571,7 +663,6 @@ class TaskToolSession:
         target.parent.mkdir()
         payload = source.read_bytes()
         target.write_bytes(payload)
-        self._receipt["client_extension_sha256"] = hashlib.sha256(payload).hexdigest()
         host = "127.0.0.1" if self.local else "host.containers.internal"
         return {
             "endpoint": f"http://{host}:{self._http.server_port}",
@@ -586,9 +677,8 @@ class TaskToolSession:
         if self._closing:
             return
         self._closing = True
-        if self._http is not None:
+        if self._http_thread is not None and self._http_thread.is_alive():
             self._http.shutdown()
-        if self._http_thread is not None:
             self._http_thread.join(timeout=5)
         if (
             self._loop is not None
@@ -612,7 +702,7 @@ class TaskToolSession:
                         future.cancel()
                         self._failure = "mcp_health_check_failed"
                 self._loop.call_soon_threadsafe(self._stop.set)
-        if self._worker is not None:
+        if self._worker is not None and self._worker.is_alive():
             self._worker.join(timeout=self.config.get("startup_timeout_s", 15) + 8)
             if self._worker.is_alive():
                 self._failure = self._failure or "mcp_shutdown_failed"
@@ -621,9 +711,12 @@ class TaskToolSession:
         try:
             self._check_files()
         except (ValueError, OSError):
-            self._failure = self._failure or "bound_input_changed"
+            pass  # _check_files records the failure without retaining input data.
         self._receipt["status"] = "failed" if self._failure else "closed"
         self._receipt["failure"] = self._failure
+        self._replies.clear()
+        self._bound_values = None
+        self._bound_bytes.clear()
 
     def raise_if_failed(self, *, require_ready=False):
         if require_ready and not self._receipt["client_ready"]:

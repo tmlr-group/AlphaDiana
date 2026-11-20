@@ -170,3 +170,35 @@ def analyzer(artifacts, **options: Any) -> Analyzer:
     from alphadiana.analysis.pipeline import Analyzer
 
     return Analyzer(artifacts, **options)
+
+
+def prepare_agent(agent: AgentSpec, *, cache_dir: str | Path, timeout: float = 600) -> dict:
+    """Explicitly prepare an OpenCode software image; never execute a model."""
+    if not isinstance(agent, AgentSpec) or agent.name != "opencode":
+        raise ValueError("prepare_agent supports an OpenCode AgentSpec")
+    from alphadiana.harness.opencode.preparation import prepare_opencode
+
+    return prepare_opencode(deepcopy(agent.config), cache_dir=cache_dir, timeout=timeout)
+
+
+def campaign(
+    agents, *, data: DatasetSpec, scorer: ScorerSpec, campaign_id: str,
+    env: EnvironmentSpec | None = None, max_concurrent_attempts: int = 4, **options,
+):
+    """Plan independent variants with the same resolver used by campaign YAML."""
+    from dataclasses import asdict
+    from alphadiana.workflows.campaign import plan_campaign
+
+    if not isinstance(data, DatasetSpec) or not isinstance(scorer, ScorerSpec):
+        raise TypeError("campaign requires DatasetSpec and ScorerSpec inputs")
+    if env is not None and not isinstance(env, EnvironmentSpec):
+        raise TypeError("campaign env must be an EnvironmentSpec")
+    variants = []
+    for subject in agents:
+        if not isinstance(subject, AgentSpec):
+            raise TypeError("campaign agents must be AgentSpec values")
+        variants.append({"agent": asdict(subject)})
+    defaults = {**options, "data": asdict(data), "scorer": asdict(scorer)}
+    if env is not None:
+        defaults["env"] = asdict(env)
+    return plan_campaign({"schema_version": 1, "campaign_id": campaign_id, "max_concurrent_attempts": max_concurrent_attempts, "defaults": defaults, "variants": variants})

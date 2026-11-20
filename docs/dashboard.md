@@ -14,16 +14,11 @@ or the runner's `status/dashboard.txt` terminal-status artifact.
 
 ## Install
 
-Install Core, Diana and `alphacore-gui[evaluation]` from a validated system
-combination. From the Diana checkout, install the domain and analysis extras:
+Install the **Evaluation dashboard** profile from
+[Installation](getting-started/installation.md#install-the-package).
+From the repository root, with that environment active, run:
 
-```bash
-source .venv/bin/activate
-# Use the approved offline bundle; omit this variable for authenticated GHCR retrieval.
-export ALPHADIANA_ARTIFACT_BUNDLE=/absolute/path/to/approved-bundle
-source install/setup/system_wheels.sh
-install_alpha_system_wheels dashboard python -m pip
-python -m pip install --constraint "$PIP_CONSTRAINT" -e '.[dashboard,analysis]'
+```sh
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs
 ```
 
@@ -43,15 +38,14 @@ assets under `apps/gui/src/alphacore_gui/evaluation/web`. The independent GUI
 package owns FastAPI routes; `alphadiana.evaluation_service.api` owns state, credentials,
 resume rules, result loading and analysis operations.
 
-The checkout launcher `alphadiana/dashboard/run.sh` forwards to the Core launcher.
-Its default development mode needs an editable Core GUI checkout (or explicit
-`ALPHACORE_GUI_FRONTEND_DIR`); `--prod` serves packaged assets without rebuilding.
-It preserves checkout result/config paths, ROCK settings, Python selection and
-next-available-port behavior. The legacy ASGI path
-`alphadiana.dashboard.backend.main:app` also forwards to Core.
+Launch through `alpha-evaluation-dashboard` or
+`python -m alphacore_gui.evaluation`. The canonical 0.2 layout removed
+the old AlphaDiana checkout launcher and ASGI forwarding module.
+[Dashboard migration](dashboard-migration.md)
 
-Both launchers bind the backend to `127.0.0.1`. The application has no
-authentication layer; do not expose it through an unauthenticated public proxy.
+The launcher binds to `127.0.0.1` and defaults to local operator mode.
+Pass `--identity-dir` and configure workspace membership to enable the
+authenticated multi-user mode. [Identity setup](native-research-workspace.md)
 
 ## Data and runtime configuration
 
