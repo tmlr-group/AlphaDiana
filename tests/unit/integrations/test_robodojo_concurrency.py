@@ -6,6 +6,7 @@ No simulator, GPU or Apollo process runs here; real-GPU checks are separate.
 
 import json
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 from alphadiana.integrations.apollo import robotics as adapter
 from alphadiana.integrations.apollo import robotics_gate as gate
 from alphadiana.integrations.apollo import robotics_worker as worker
+from alphadiana.harness._native.process import run_native
 from alphadiana.integrations.apollo.robotics_slots import (
     SlotPool,
     parse_gpu_slots,
@@ -61,29 +63,121 @@ def test_invalid_slot_settings_are_refused(change):
         parse_gpu_slots({**SLOTS, **change})
 
 
-def test_starts_on_one_gpu_are_staggered_and_slots_are_reused_lowest_first():
-    now = [1000.0]
-    waits = []
-    pool = SlotPool(
-        *parse_gpu_slots({**SLOTS, "per_gpu": 3}),
+def _pool(ledger, now, waits, config=SLOTS, **options):
+    if "stagger_s" in options:
+        config = {**config, "stagger_s": options.pop("stagger_s")}
+    return SlotPool(
+        *parse_gpu_slots(config),
+        ledger_dir=ledger,
+        probe=options.pop("probe", lambda slot: True),
         clock=lambda: now[0],
-        sleep=waits.append,
+        sleep=options.pop("sleep", waits.append),
+        **options,
     )
+
+
+def test_starts_are_staggered_per_gpu_and_rate_limited_per_host(tmp_path):
+    now, waits = [1000.0], []
+    pool = _pool(tmp_path, now, waits, {**SLOTS, "per_gpu": 3})
     first, second, third = pool.acquire(), pool.acquire(), pool.acquire()
     assert [s.gpu for s in (first, second, third)] == [0, 0, 0]
     assert waits == [180.0, 360.0]  # the first start on a GPU never waits
     fourth = pool.acquire()
-    assert fourth.gpu == 1 and waits == [180.0, 360.0]  # other GPUs are independent
-    now[0] += 1000
-    pool.release(second)
+    # GPU 1 is idle, but at most two simulators may start within 240 s on a
+    # host: starts at 1000/1180/1360 push it to 1420.
+    assert fourth.gpu == 1 and waits[-1] == 420.0
+    now[0] += 2000
+    assert pool.release(second) is True
     assert pool.acquire() == second  # lowest free slot first, no wait after the gap
-    assert waits == [180.0, 360.0]
+    assert waits[-1] == 420.0
     pool.release(fourth)
     with pytest.raises(ValueError, match="twice"):
         pool.release(fourth)
 
 
+def test_two_runs_on_one_host_never_share_a_seat_or_a_port(tmp_path):
+    """A method run and its VLA-only control share the host ledger."""
+    now, waits = [0.0], []
+    method = _pool(tmp_path, now, waits, stagger_s=0, host_starting_s=0)
+    control = _pool(tmp_path, now, waits, stagger_s=0, host_starting_s=0)
+    taken = [method.acquire(), control.acquire(), method.acquire(), control.acquire()]
+    assert sorted((s.gpu, s.worker_port) for s in taken) == [
+        (0, 19200),
+        (0, 19201),
+        (1, 19202),
+        (1, 19203),
+    ]
+
+    class Full(Exception):
+        pass
+
+    def full(_):
+        raise Full
+
+    blocked = _pool(tmp_path, now, waits, sleep=full, stagger_s=0, host_starting_s=0)
+    with pytest.raises(Full):  # every seat on the host is taken: it must wait
+        blocked.acquire()
+    method.release(taken[0])
+    assert blocked.acquire() == taken[0]
+
+
+def test_host_start_rate_is_shared_across_runs(tmp_path):
+    now, waits = [0.0], []
+    one = _pool(tmp_path, now, waits, {**SLOTS, "gpus": [0]})
+    two = _pool(tmp_path, now, waits, {**SLOTS, "gpus": [1], "worker_port_base": 19300})
+    three = _pool(
+        tmp_path, now, waits, {**SLOTS, "gpus": [2], "worker_port_base": 19400}
+    )
+    one.acquire(), two.acquire(), three.acquire()
+    assert waits == [240.0]  # the third start on the host waits for the window
+
+
+def test_a_busy_slot_is_quarantined_until_clean(tmp_path):
+    now, waits, busy = [0.0], [], [3]
+
+    def probe(slot):
+        busy[0] -= 1
+        return busy[0] < 0
+
+    pool = _pool(tmp_path, now, waits, probe=probe, poll_s=1.0)
+    slot = pool.acquire()
+    assert pool.release(slot) is True
+    assert waits == [1.0, 1.0, 1.0]  # held until the port and payload cleared
+    assert pool.free_count == len(pool)
+
+
+def test_a_slot_that_never_clears_is_retired_and_reclaimed(tmp_path):
+    now, waits, reclaimed = [0.0], [], []
+    pool = _pool(
+        tmp_path,
+        now,
+        waits,
+        probe=lambda slot: False,
+        reclaim=reclaimed.append,
+        poll_s=10.0,
+        quarantine_s=60.0,
+    )
+    slot = pool.acquire()
+    assert pool.release(slot) is False
+    assert reclaimed == [slot]  # its leftover rd-sim payload was killed once
+    assert slot.index in pool.retired
+    other = _pool(tmp_path, now, waits)
+    assert other.acquire() != slot  # its locks stay held host-wide
+
+
 # --- concurrent episodes keep their inputs ------------------------------------
+
+
+@pytest.fixture
+def fast_slots(tmp_path, monkeypatch):
+    """Slots on a private ledger, with no real start waits or port probes."""
+
+    def pool(*args, **kwargs):
+        kwargs.update(probe=lambda slot: True, poll_s=0.001, host_starting_s=0)
+        return SlotPool(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "SlotPool", pool)
+    return {**SLOTS, "stagger_s": 0, "ledger_dir": str(tmp_path / "ledger")}
 
 
 @pytest.fixture
@@ -122,7 +216,7 @@ def episodes(tmp_path, monkeypatch):
     return tasks, settings
 
 
-def _requests(tasks, settings, monkeypatch, *, concurrent):
+def _requests(tasks, settings, monkeypatch, *, concurrent, slots=None):
     seen, active, lock = {}, set(), threading.Lock()
 
     def run(argv, **kwargs):
@@ -156,7 +250,7 @@ def _requests(tasks, settings, monkeypatch, *, concurrent):
     ]
     agent = adapter.ApolloRoboticsAgent()
     if concurrent:
-        settings = {**settings, "gpu_slots": {**SLOTS, "stagger_s": 0}}
+        settings = {**settings, "gpu_slots": slots}
     agent.setup(settings)
     if concurrent:
         threads = [threading.Thread(target=agent.solve, args=(t,)) for t in tasks]
@@ -164,17 +258,21 @@ def _requests(tasks, settings, monkeypatch, *, concurrent):
             thread.start()
         for thread in threads:
             thread.join()
-        assert len(agent.slots._free) == len(agent.slots)  # every slot came back
+        assert agent.slots.free_count == len(agent.slots)  # every slot came back
     else:
         for task in tasks:
             agent.solve(task)
     return seen
 
 
-def test_concurrency_never_changes_per_episode_inputs(episodes, monkeypatch):
+def test_concurrency_never_changes_per_episode_inputs(
+    episodes, monkeypatch, fast_slots
+):
     tasks, settings = episodes
     serial = _requests(tasks, settings, monkeypatch, concurrent=False)
-    parallel = _requests(tasks, settings, monkeypatch, concurrent=True)
+    parallel = _requests(
+        tasks, settings, monkeypatch, concurrent=True, slots=fast_slots
+    )
     placement = {"slot", "concurrent", "output_root"}
     assert len(serial) == len(parallel) == 10
     for case, request in serial.items():
@@ -192,8 +290,11 @@ def test_a_slot_moves_only_the_worker_port():
     ]
 
 
-def _apollo_config(port, lifecycle):
-    backend = {"type": "robodojo", "options": {"port": port}}
+LAUNCHER = ("/opt/rdh/rdsim_launch.py", "-m", "alphaapollo.worker")
+
+
+def _apollo_config(port, lifecycle, command=LAUNCHER):
+    backend = {"type": "robodojo", "options": {"port": port, "worker_command": command}}
     options = {} if lifecycle is None else {"lifecycle": lifecycle}
     return SimpleNamespace(
         environment=SimpleNamespace(options={"backend": backend}),
@@ -210,6 +311,54 @@ def test_concurrent_slots_require_the_shared_external_vla():
             worker._check_slot(_apollo_config(19200, lifecycle), slot, True)
     with pytest.raises(ValueError, match="worker port"):
         worker._check_slot(_apollo_config(19113, "external"), slot, True)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [("/opt/rdh/worker-wrapper.sh",), ("python", "-m", "alphaapollo.worker"), None],
+)
+def test_slots_refuse_a_worker_that_bypasses_the_rdsim_launcher(command):
+    """Only rdsim_launch.py reads ROBODOJO_GPU; without it sims share one GPU."""
+    pytest.importorskip("alphaapollo")
+    slot = {"index": 0, "gpu": 1, "worker_port": 19200}
+    with pytest.raises(ValueError, match="rdsim_launch.py"):
+        worker._check_slot(_apollo_config(19200, "external", command), slot, False)
+    module_form = ("python", "-m", "alphaapollo.x.rdsim_launch", "-m", "w")
+    worker._check_slot(_apollo_config(19200, "external", module_form), slot, False)
+
+
+def test_worker_gets_time_to_tear_down_rdsim(episodes, monkeypatch):
+    tasks, settings = episodes
+    seen = []
+    monkeypatch.setattr(adapter, "run_native", lambda *a, **k: seen.append(k))
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(settings)
+    agent.solve(tasks[0])
+    assert seen[0]["terminate_grace_s"] >= 25
+
+
+@pytest.mark.parametrize("grace,finished", [(5.0, True), (0.2, False)])
+def test_run_native_waits_the_grace_after_sigterm(tmp_path, grace, finished):
+    marker = tmp_path / "torn-down"
+    script = (
+        "import signal, sys, time\n"
+        "def stop(*_):\n"
+        "    time.sleep(1)\n"
+        f"    open({str(marker)!r}, 'w').close()\n"
+        "    sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM, stop)\n"
+        "time.sleep(60)\n"
+    )
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_native(
+            [sys.executable, "-c", script],
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin:/bin"},
+            log=tmp_path / "log",
+            timeout=1.0,
+            terminate_grace_s=grace,
+        )
+    assert marker.exists() is finished
 
 
 def _experiment(**changes):
@@ -263,7 +412,7 @@ def test_concurrency_needs_slots_and_stays_within_them():
     ],
 )
 def test_faults_are_infra_invalid_and_release_their_slot(
-    episodes, monkeypatch, fault, reason, error_type
+    episodes, monkeypatch, fast_slots, fault, reason, error_type
 ):
     tasks, settings = episodes
 
@@ -280,7 +429,7 @@ def test_faults_are_infra_invalid_and_release_their_slot(
     if fault == "evidence":
         monkeypatch.setattr(adapter, "verified_episode", invalid)
     agent = adapter.ApolloRoboticsAgent()
-    agent.setup({**settings, "gpu_slots": SLOTS})
+    agent.setup({**settings, "gpu_slots": fast_slots})
     with pytest.raises(adapter.ApolloRoboticsExecutionError) as error:
         agent.solve(tasks[0])
     response = error.value.partial_response
@@ -288,12 +437,40 @@ def test_faults_are_infra_invalid_and_release_their_slot(
     assert response.answer is None
     assert response.metadata["robotics_outcome"] == "infra_invalid"
     assert response.metadata["infra_reason"] == reason
-    assert len(agent.slots._free) == len(agent.slots)
+    assert agent.slots.free_count == len(agent.slots)
     rescored = adapter.ApolloRoboticsScorer().rescore(
         tasks[0], response, artifacts=None
     )
     assert (rescored.correct, rescored.score) == (None, None)
     assert rescored.metadata == {"infra_invalid": True, "infra_reason": reason}
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_a_killed_episode_records_whether_valid_evidence_existed(
+    episodes, monkeypatch, valid
+):
+    tasks, settings = episodes
+
+    def kill(*args, **kwargs):
+        raise subprocess.TimeoutExpired("worker", 7800)
+
+    def readback(*args, **kwargs):
+        if not valid:
+            raise ValueError("Missing Apollo native episode plan")
+        projection = SimpleNamespace(correct=False)
+        return SimpleNamespace(projection=projection), "d"
+
+    monkeypatch.setattr(adapter, "run_native", kill)
+    monkeypatch.setattr(adapter, "verified_episode", readback)
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(settings)
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as error:
+        agent.solve(tasks[0])
+    metadata = error.value.partial_response.metadata
+    assert metadata["robotics_outcome"] == "infra_invalid"  # still unscored
+    assert metadata["evidence_at_kill"]["valid"] is valid
+    if valid:
+        assert metadata["evidence_at_kill"]["native_success"] is False
 
 
 def test_default_deadline_is_a_backstop_above_the_episode_clock(episodes):
@@ -402,6 +579,7 @@ def gate_inputs(tmp_path, monkeypatch):
         "composed_sha256": "c" * 64,
         "benchmark": "robodojo",
         "backend": "robodojo",
+        "rdsim_launcher": True,
         "driver": "agent",
         "execution_concurrency": 1,
         "resume": False,
@@ -462,6 +640,12 @@ def _mutate(gate_inputs, monkeypatch, case):
         checked["code"]["alphaapollo"]["dirty"] = True
     elif case == "deadline":
         config["timeout"] = 6000
+    elif case == "small-margin":
+        config["timeout"] = 6001
+    elif case == "just-below":
+        config["timeout"] = 7799
+    elif case == "no-launcher":
+        summary["rdsim_launcher"] = False
     monkeypatch.setattr(gate, "recipe_check", lambda *a: checked)
     return config
 
@@ -477,6 +661,9 @@ def _mutate(gate_inputs, monkeypatch, case):
         "serial-recipe",
         "dirty",
         "deadline",
+        "small-margin",
+        "just-below",
+        "no-launcher",
     ],
 )
 def test_gate_refuses_unproven_conditions(gate_inputs, monkeypatch, case):
@@ -500,7 +687,7 @@ def test_reportable_setup_refuses_before_any_episode(
 
 
 def test_reportable_provenance_is_attached_to_every_record(
-    episodes, gate_inputs, monkeypatch
+    episodes, gate_inputs, monkeypatch, fast_slots
 ):
     tasks, settings = episodes
     config, setup, *_ = gate_inputs
@@ -511,7 +698,7 @@ def test_reportable_provenance_is_attached_to_every_record(
             **settings,
             "reportable": True,
             "rd_setup_result": str(setup),
-            "gpu_slots": SLOTS,
+            "gpu_slots": fast_slots,
         }
     )
     response = agent.solve(tasks[0])

@@ -132,9 +132,20 @@ exported to Apollo's rd-sim launcher as `ROBODOJO_GPU`, and its own worker port,
 passed to Apollo as the only recipe override. Seeds, case, horizon and budgets
 are unchanged. Slots fill one GPU before the next, and starts on the same GPU
 wait `stagger_s` (default 180 s); waiting happens before the episode deadline.
-Set Runner `max_concurrent` between 1 and the number of slots. More than one
-slot requires the shared external VLA service
+Set Runner `max_concurrent` between 1 and the number of slots. Slots require a
+`worker_command` that starts `rdsim_launch.py` (only it reads `ROBODOJO_GPU`),
+and more than one slot requires the shared external VLA service
 (`deployment.options.lifecycle: external`).
+
+Ownership is host-wide: every run of one user on the host takes flock files
+under `gpu_slots.ledger_dir` (default `$TMPDIR/alphadiana-robodojo-slots-<uid>`),
+one per GPU seat and one per port, so a method run and its VLA-only control
+never double-book. Start times share one ledger: `stagger_s` per GPU and at
+most two simulator starts within 240 s per host, as `rd-slots` advises. Other
+users' simulators remain `rd-slots`' concern. A killed worker gets 30 s after
+SIGTERM to tear rd-sim down; its slot returns only once the port is free and no
+process with its `RD_CACHE` remains, and is retired for the run if it never
+clears.
 
 ```yaml
 agent:
@@ -170,7 +181,8 @@ launch config with `num_envs` 1 and a pinned image; the host's `rd-setup`
 verdict (`rd_setup_result`, default under `~/.local/share/rd-sim/user`) is
 `usable`; every recipe, resolved by the episode interpreter, is a fresh
 one-episode RoboDojo recipe with the selected driver and, for agent recipes,
-`episode_timeout_s: 6000`; Diana's agent deadline exceeds 6000 s; and the
+`episode_timeout_s: 6000` and a `worker_command` through `rdsim_launch.py`;
+Diana's agent deadline is at least 7800 s; and the
 Apollo, Core and Diana checkouts have no uncommitted changes (installed wheels
 record their version). The resulting provenance (code commits, recipe digests,
 model and endpoint names, rd-setup verdict and host class, launch config
