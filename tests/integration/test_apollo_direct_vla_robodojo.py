@@ -198,7 +198,9 @@ def test_official_exclusion_is_distinct_from_failure_and_runtime_error(
         "unscored",
         "runtime_error",
     ]
-    assert [record["score"] for record in rescored.records()] == [0.2, None, 0.0]
+    # The runtime error stays unscored (infrastructure-invalid), never score 0.
+    assert [record["score"] for record in rescored.records()] == [0.2, None, None]
+    assert [record["correct"] for record in rescored.records()] == [False, None, None]
     assert [record["finish_reason"] for record in rescored.records()] == [
         "native_terminal",
         "native_unstable_excluded",
