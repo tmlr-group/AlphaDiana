@@ -68,6 +68,22 @@
           "default": null,
           "title": "Feature Axis Digest"
         },
+        "feature_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Ids"
+        },
         "kind": {
           "enum": [
             "baseline",
@@ -95,6 +111,19 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "precheck_decision_json": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Decision Json"
         },
         "precheck_digest": {
           "anyOf": [

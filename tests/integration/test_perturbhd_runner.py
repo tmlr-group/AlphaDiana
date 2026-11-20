@@ -141,7 +141,7 @@ def test_changed_manifest_and_ungranted_fixture_evaluation_stop_early(fixture):
     with pytest.raises(ValueError, match="explicitly enabled"):
         scorer.validate_task(task(fixture))
     (fixture["root"] / "manifest.json").write_text("{}")
-    with pytest.raises(ValueError, match="digest mismatch"):
+    with pytest.raises(ValueError, match="changed JSON evidence"):
         task(fixture)
 
 
@@ -176,6 +176,7 @@ def test_exported_default_analysis_uses_named_continuous_metrics(tmp_path):
 
 def test_changed_method_does_not_reuse_a_completed_baseline(tmp_path):
     import yaml
+
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.workflows.config.validator import ConfigValidator
 
@@ -186,6 +187,24 @@ def test_changed_method_does_not_reuse_a_completed_baseline(tmp_path):
     config.agent_config = saved["agent"]["config"]
     errors = ConfigValidator().validate(config)
     assert any("method or artifact binding changed" in e for e in errors)
+
+
+def test_changed_score_values_refuse_reuse_even_with_unchanged_declared_ids(tmp_path):
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.validator import ConfigValidator
+
+    root = tmp_path / "content-resume"
+    run_fixture(root)
+    config = ExperimentConfig.from_yaml(str(root / "artifact.yaml"))
+    binding = next(iter(config.agent_config["artifacts"].values()))
+    value = json.loads(Path(binding["path"]).read_bytes())
+    value["scores"][0]["hit_score"] += 0.1
+    for name in ("path", "reference_path"):
+        path = Path(binding[name])
+        path.chmod(0o600)
+        path.write_text(json.dumps(value))
+    errors = ConfigValidator().validate(config)
+    assert any("method or artifact binding changed" in error for error in errors)
 
 
 def test_failed_saved_method_is_retained_without_a_scientific_zero(fixture):
@@ -264,3 +283,44 @@ def test_invalid_private_input_is_not_reflected_in_validation_errors(fixture):
             }
         )
     assert canary not in str(error.value)
+
+
+def test_artifact_identity_and_solve_share_the_same_admitted_values(fixture):
+    binding = fixture["captured"]
+    agent = DirectBioAgent()
+    config = {"mode": "artifact", "artifacts": {fixture["public"].unit_id: binding}}
+    agent.setup(config)
+    identity = agent.execution_identity()
+    original = CandidateScores.model_validate_json(Path(binding["path"]).read_bytes())
+    changed = original.model_dump(mode="json")
+    changed["scores"][0]["hit_score"] += 1
+    for key in ("path", "reference_path"):
+        path = Path(binding[key])
+        path.chmod(0o600)
+        path.write_text(json.dumps(changed))
+    result = agent.solve(task(fixture))
+    assert CandidateScores.model_validate_json(result.answer) == original
+    assert agent.execution_identity() == identity
+    fresh = DirectBioAgent()
+    fresh.setup(config)
+    assert fresh.execution_identity() != identity
+
+
+def test_private_label_snapshot_preserves_the_exact_scored_bytes(fixture):
+    manifest = json.loads(Path(fixture["manifest"]["path"]).read_bytes())
+    binding = manifest["tasks"][0]["evaluator"]["labels"]
+    raw = (
+        Path(binding["path"])
+        .read_text()
+        .replace("{", '{"unused_numeric_metadata":0.10000000000000001,', 1)
+        .encode()
+    )
+    for key in ("path", "reference_path"):
+        path = Path(binding[key])
+        path.chmod(0o600)
+        path.write_bytes(raw)
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+    score = scorer.score(task(fixture), agent_answer(fixture))
+    assert Path(score.metadata["fixture_label_reference"]).read_bytes() == raw
+    assert "unused_numeric_metadata" not in json.dumps(score.metadata)
