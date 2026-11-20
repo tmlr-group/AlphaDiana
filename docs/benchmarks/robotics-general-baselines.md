@@ -2,29 +2,42 @@
 
 Design: [#331](https://github.com/tmlr-group/AlphaDiana/issues/331).
 Pi directly controls RoboDojo's dual-arm robot through a generic interface:
-no VLA, no perception models, no motion primitives and no domain tools.
+no VLA, no perception models, no motion primitives and no domain tools. Runs use
+the frozen Fast subset (`robodojo_fast10_v1`, #335) and the concurrent,
+infrastructure-aware `apollo_robotics` route (#333).
 
 ## How a run is wired
 
-`apollo_robot_pi` runs each task as follows:
+`apollo_robot_pi` is `apollo_robotics` with one difference: while Apollo's
+worker runs the episode, Diana runs Pi against it. For each Fast case:
 
-1. It starts Apollo's robotics worker with the frozen recipe
-   `examples/robotics/configs/runs/robodojo_general_served.yaml` (AlphaApollo).
-   That recipe selects Apollo's `served` external agent. Apollo starts the
-   environment and its 6000 s episode clock before environment initialization.
-   It records native evidence and launches no agent or prompt of its own.
-2. When the episode is ready, Apollo publishes an endpoint into a private task
-   directory. Diana then starts Pi with a task MCP session. The session's only
-   server is Apollo's `served_relay`, which serves exactly the six granted tools.
+1. Diana starts Apollo's worker with that case's frozen recipe. The recipe
+   inherits AlphaApollo's `examples/robotics/configs/runs/robodojo_general_served.yaml`,
+   which provides the fast10 profile (predict 50, execute 10), the 6000 s
+   episode clock started before environment initialization, the shared
+   external VLA service, and the `served` external agent. Apollo records the
+   native evidence and launches no agent or prompt of its own. The RoboDojo
+   worker needs a policy endpoint even though `vla_act` is not granted, so
+   every episode attaches to the one operator-owned VLA service.
+2. When the episode is ready, Apollo publishes an endpoint into a private
+   directory. Diana then starts Pi with a task MCP session whose only server is
+   Apollo's `served_relay`. The relay serves exactly the six granted tools.
 3. Pi receives only the public instruction that the environment authored. The
-   Diana task text, which names the task and its layout group, is not forwarded.
-4. When Pi stops, Diana writes the stop report. Apollo then closes the episode.
+   Diana task text, which names the task and its layout group, is not
+   forwarded. The environment's deadline plus 60 s bounds Pi.
+4. When Pi stops, Diana writes the stop report and Apollo closes the episode.
    The score comes from the verified native evidence (`apollo_robotics_episode`),
    the same reader that scores the Apollo agent methods.
 
-If Pi itself fails (for example, a provider error), the record is a runtime
-error, not a measured task failure. If Apollo's recipe grants any tool set other
-than the generic one, the task fails before Pi starts.
+GPU slots, infrastructure-invalid outcomes, attempts and `reportable: true`
+behave exactly as for `apollo_robotics`. Infrastructure-invalid reasons added
+by this agent:
+
+| Reason | Meaning |
+|---|---|
+| `agent_failed` | Pi itself failed, for example a provider error |
+| `served_interface` | The recipe grants a tool set other than the generic one; Pi never starts |
+| `endpoint_timeout` | Apollo did not publish the episode within `endpoint_timeout` |
 
 ## Interface and modes
 
@@ -37,30 +50,60 @@ than the generic one, the task fails before Pi starts.
 | `control_arm` | Absolute dual-arm EEF targets with the gripper, 1–10 native steps per call |
 | `finish` | Advisory stop; the environment decides success |
 
-| Mode | Config | Pi built-in tools | Runtime |
-|---|---|---|---|
-| `llm-tools` | `configs/robotics/robodojo_general_llm_tools.yaml` | none | `process` |
-| `pi-coding` | `configs/robotics/robodojo_general_pi_coding.yaml` | `read`, `bash`, `edit`, `write` | Podman only, so Pi cannot see host files such as RoboDojo sources |
+| Mode | Pi built-in tools | Pi runtime |
+|---|---|---|
+| `llm-tools` | none | `process` (`PI_BIN`, `PI_PROCESS_ROOT`) |
+| `pi-coding` | `read`, `bash`, `edit`, `write` | Podman only (`PI_IMAGE`), so Pi cannot see host files such as RoboDojo sources |
 
-Both modes use the same robot tool schemas, system prompt, `reasoning: medium`,
-and image window. Only the newest 4 image-bearing messages keep their pixels
-in each model request. Tool receipts store result digests instead of images.
+Both modes share the robot tool schemas, `DEFAULT_SYSTEM_PROMPT`,
+`reasoning: medium` and the image window. Only the newest 4 image-bearing
+messages keep their pixels in each model request. Tool receipts store result
+digests instead of images.
+
+## Writing a Fast campaign
+
+```bash
+python -m alphadiana.integrations.apollo.robodojo_fast10_general \
+  --method /path/to/AlphaApollo-v3-dev/examples/robotics/configs/runs/robodojo_general_served.yaml \
+  --root /path/to/prepared --python "$APOLLO_PYTHON" --output fast10-general \
+  --gpus 0,1 --per-gpu 3 --stagger-s 180          # optional gpu_slots
+alphadiana run fast10-general/llm-tools/experiment.yaml
+alphadiana run fast10-general/pi-coding/experiment.yaml
+```
+
+The generator writes the following:
+- One frozen recipe per Fast case under `recipes/`, shared by both modes.
+- One experiment per mode. `max_concurrent` equals the number of slots, or 1
+  without `--gpus`.
+- `method.json`, recording the method recipe's digest.
+
+`--case-ids build_tower__standard__g1__l0` selects some cases, for example
+for a smoke run. `--modes llm-tools` writes only one mode.
+`--reportable --rd-setup-result PATH` enables the reporting gate. Prepare the
+dataset with `prepare_robodojo.prepare(..., eval_seed=1, fast=True,
+dataset_name="robodojo_fast10")`.
 
 ## Variables
 
+Diana expands the experiment's `${VAR}` references when it loads it, so the
+written files contain no credentials:
+
 | Variable | Meaning |
 |---|---|
-| `APOLLO_PYTHON` | Absolute interpreter with AlphaApollo, AlphaCore and the RoboDojo provider installed |
-| `APOLLO_GENERAL_RECIPE` | Absolute path to a per-task recipe that inherits `robodojo_general_served.yaml` |
-| `ROBODOJO_TASK_UID`, `ROBODOJO_PREPARED_ROOT` | The prepared task and its preparation root |
-| `PI_BIN` and `PI_PROCESS_ROOT` (llm-tools) / `PI_IMAGE` (pi-coding, immutable digest) | The Pi executable and an owned mode-0700 work directory, or the Pi image |
+| `PI_BIN`, `PI_PROCESS_ROOT` (llm-tools) | The Pi executable and an owned mode-0700 work directory |
+| `PI_IMAGE` (pi-coding) | The Pi Podman image, as an immutable digest |
 | `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` | The model endpoint |
 
 The Apollo worker also needs the robotics variables that its recipe reads:
-`APOLLO_ROBODOJO_CHECKOUT`, `ALPHAAPOLLO_ROBODOJO_DATASET`,
-`ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT`, `ALPHAAPOLLO_ROBOTICS_RUN_DIR` and the
-launcher/checkpoint variables of `robodojo_pi05_direct.yaml`. Diana sets
-`ALPHAAPOLLO_SERVED_AGENT_DIR` and `ALPHAAPOLLO_SERVED_MODEL_LABEL` itself.
+- `APOLLO_ROBODOJO_CHECKOUT`, `ALPHAAPOLLO_ROBODOJO_DATASET`,
+  `ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT`, `ALPHAAPOLLO_ROBOTICS_RUN_DIR` and
+  `APOLLO_ROBODOJO_WORKER_LAUNCHER`.
+- `APOLLO_ROBODOJO_CHECKPOINT_SHA256` for the shared VLA service. That service
+  listens on port 18830, and the operator starts it once per host (see
+  AlphaApollo `docs/guides/robodojo-shared-vla.md`).
+
+Diana sets `ALPHAAPOLLO_SERVED_AGENT_DIR` and `ALPHAAPOLLO_SERVED_MODEL_LABEL`
+(`diana-pi:<mode>:<model>`) itself.
 
 Model endpoints:
 
@@ -71,15 +114,4 @@ Model endpoints:
 | GPT | the OpenAI-compatible endpoint you use | for example `gpt-6-astra` |
 | DeepSeek | the DeepSeek OpenAI-compatible endpoint | the DeepSeek chat model |
 
-Keys come from your own credential sources. Never write them into a config.
-
-## Smoke run (one episode per mode)
-
-```bash
-alphadiana run configs/robotics/robodojo_general_llm_tools.yaml -o output_dir=./general-smoke
-alphadiana run configs/robotics/robodojo_general_pi_coding.yaml -o output_dir=./general-smoke
-```
-
-The bundled configs select prepared task index 6 (`build_tower`) as one
-case. Fast-subset campaigns replace `config_paths` and the benchmark
-selection with the frozen `fast10` cases from #332.
+Keys come from your own credential sources. Never write them into a file.

@@ -262,6 +262,9 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
 
 def _infra_reason(exc: BaseException, phase: str) -> str:
     """Name why no verified native outcome exists, for infra-invalid reporting."""
+    named = getattr(exc, "infra_reason", None)
+    if isinstance(named, str) and named:
+        return named  # e.g. an outside agent failed while Apollo served the episode
     if isinstance(exc, subprocess.TimeoutExpired):
         return "diana_timeout"  # Diana killed the worker at its backstop deadline
     if phase == "evidence":
@@ -429,7 +432,7 @@ class ApolloRoboticsAgent(Agent):
                 started = time.monotonic()
             request_path = directory / "request.json"
             request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
-            run_native(
+            self._run_worker(
                 [
                     self.config["python_executable"],
                     "-I",
@@ -437,10 +440,9 @@ class ApolloRoboticsAgent(Agent):
                     "--request",
                     str(request_path),
                 ],
-                cwd=directory,
-                env=environment,
-                log=directory / "worker.log",
-                timeout=self.config["timeout"],
+                directory=directory,
+                environment=environment,
+                response=response,
             )
             phase = "evidence"
             readback, digest = verified_episode(task, root, driver=self.driver)
@@ -488,6 +490,17 @@ class ApolloRoboticsAgent(Agent):
                 }
             except OSError as exc:
                 response.metadata["artifact_capture_error"] = str(exc)
+
+
+    def _run_worker(self, argv, *, directory, environment, response):
+        """Run Apollo's one-episode worker; subclasses may drive it alongside."""
+        run_native(
+            argv,
+            cwd=directory,
+            env=environment,
+            log=directory / "worker.log",
+            timeout=self.config["timeout"],
+        )
 
 
 def infra_invalid_score(response) -> ScoreResult:
