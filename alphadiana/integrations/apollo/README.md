@@ -172,8 +172,18 @@ Ownership is host-wide: every run of one user on the host takes flock files
 under `gpu_slots.ledger_dir` (default `$TMPDIR/alphadiana-robodojo-slots-<uid>`),
 one per GPU seat and one per port, so a method run and its VLA-only control
 never double-book. Start times share one ledger: `stagger_s` per GPU and at
-most two simulator starts within 240 s per host, as `rd-slots` advises. Other
-users' simulators remain `rd-slots`' concern. A killed worker gets 30 s after
+most `host_max_starting` simulator starts (default 2) within `host_starting_s`
+(default 240 s) per host, as `rd-slots` advises; raise them only on a lightly
+loaded host. Both are recorded on every record. Each reservation names its
+owner process; a future reservation whose owner is gone is dropped on the next
+acquire, so a killed run never delays later runs. Other users' simulators
+remain `rd-slots`' concern.
+
+On SIGTERM or SIGINT the runner starts no new episode, sends SIGTERM to every
+in-flight worker and its `rdsim_launch` processes (they run in their own
+session), waits the 30 s grace, kills what remains, records those episodes as
+infrastructure-invalid (`runner_terminated`), releases or quarantines their
+slots, and then hands the signal to the previous handler. A killed worker gets 30 s after
 SIGTERM to tear rd-sim down; its slot returns only once the port is free and no
 process with its `RD_CACHE` remains, and is retired for the run if it never
 clears.
