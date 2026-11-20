@@ -46,8 +46,13 @@ def run_native(
     input_text: str | None = None,
     lease_dir: Path | None = None,
     sandbox_profile: str | None = None,
+    terminate_grace_s: float = 10,
 ) -> subprocess.CompletedProcess[str] | None:
-    """Execute a native command; optionally exchange a JSON request/response."""
+    """Execute a native command; optionally exchange a JSON request/response.
+
+    ``terminate_grace_s`` is how long the leader may run after SIGTERM before
+    the group is killed (Linux; macOS keeps its own settle bound).
+    """
     if sys.platform == "darwin":
         from .macos_process import run_native as run_macos
 
@@ -104,7 +109,7 @@ def run_native(
             except ProcessLookupError:
                 pass
             try:
-                process.wait(timeout=10)
+                process.wait(timeout=terminate_grace_s)
             except subprocess.TimeoutExpired:
                 pass
             finally:
