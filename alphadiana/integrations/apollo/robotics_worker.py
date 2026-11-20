@@ -180,6 +180,33 @@ def execute(request: dict) -> None:
         run_robotics_evaluation,
     )
 
+    try:
+        config, inputs = _admit(request, load_configured_robotics, load_prepared_inputs)
+        if not callable(read_robotics_episode_plan):
+            raise ValueError("Apollo provider lacks the verified robotics readback API")
+        episodes = build_robotics_episode_plan(
+            config, inputs, driver_identity="preflight"
+        )
+        if len(episodes) != 1:
+            raise ValueError(
+                "Apollo robotics adapter requires exactly one planned episode"
+            )
+        check_episode(request["expected"], episodes[0].to_dict())
+    except ValueError as exc:
+        # A wrong case, recipe or slot binding is a protocol error: Diana
+        # stops the run instead of counting an infra-invalid episode.
+        refused = Path(request["output_root"]).parent / "protocol_error.json"
+        try:
+            refused.write_text(json.dumps({"error": str(exc)}), encoding="utf-8")
+        except OSError:
+            pass  # the raised error still stops this episode
+        raise
+    run_robotics_evaluation(
+        config, inputs=inputs, workdir=Path(request["output_root"]), resume=False
+    )
+
+
+def _admit(request: dict, load_configured_robotics, load_prepared_inputs):
     path = Path(request["config_path"])
     if hashlib.sha256(path.read_bytes()).hexdigest() != request["config_sha256"]:
         raise ValueError("Apollo configuration changed after Diana dispatch")
@@ -189,8 +216,6 @@ def execute(request: dict) -> None:
     else:
         config = load_configured_robotics(path, overrides=slot_overrides(slot))
         _check_slot(config, slot, request.get("concurrent") is True)
-    if not callable(read_robotics_episode_plan):
-        raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")
     if driver not in {"agent", "direct"} or config.driver.type != driver:
         raise ValueError(
@@ -202,18 +227,15 @@ def execute(request: dict) -> None:
         raise ValueError("Apollo robotics adapter requires task-isolated execution")
     if config.workflow is not None and config.workflow.ensemble is not None:
         raise ValueError("Apollo robotics adapter does not run ensembles")
-    inputs = load_prepared_inputs(config)
-    episodes = build_robotics_episode_plan(config, inputs, driver_identity="preflight")
-    if len(episodes) != 1:
-        raise ValueError("Apollo robotics adapter requires exactly one planned episode")
-    check_episode(request["expected"], episodes[0].to_dict())
-    run_robotics_evaluation(
-        config, inputs=inputs, workdir=Path(request["output_root"]), resume=False
-    )
+    return config, load_prepared_inputs(config)
 
 
-def code_identity(names=("alphaapollo", "alphacore")) -> dict:
-    """Commit and cleanliness of each package's checkout, or its wheel version."""
+def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
+    """Commit and cleanliness of each package's checkout, or its wheel version.
+
+    Cleanliness covers the package directory, including untracked files there
+    (they can be imported); files elsewhere in the checkout are not code.
+    """
     import importlib
     import importlib.metadata
     import subprocess
@@ -235,7 +257,9 @@ def code_identity(names=("alphaapollo", "alphacore")) -> dict:
         entry = {"path": str(directory)}
         commit = git(directory, "rev-parse", "HEAD")
         if commit is not None:
-            status = git(directory, "status", "--porcelain", "--untracked-files=no")
+            status = git(
+                directory, "status", "--porcelain", "--untracked-files=all", "--", "."
+            )
             entry.update(commit=commit, dirty=status is None or bool(status))
         else:
             try:
@@ -248,17 +272,50 @@ def code_identity(names=("alphaapollo", "alphacore")) -> dict:
 
 # Provenance never copies credentials resolved into a composed recipe.
 _RUNTIME_FIELDS = ("model", "base_url", "api_base", "endpoint", "provider")
+_SECRET_WORDS = ("key", "token", "secret", "password", "authorization")
+
+
+def _settings(value):
+    """JSON-safe copy of settings, dropping anything that looks like a secret."""
+    if isinstance(value, dict) or hasattr(value, "items"):
+        return {
+            str(k): _settings(v)
+            for k, v in dict(value).items()
+            if not any(word in str(k).lower() for word in _SECRET_WORDS)
+        }
+    if isinstance(value, (list, tuple)):
+        return [_settings(v) for v in value]
+    return (
+        value
+        if isinstance(value, (str, int, float, bool)) or value is None
+        else str(value)
+    )
 
 
 def _runtime_identity(options) -> dict:
-    """Model and endpoint names, from the runtime and its nested backend."""
+    """Model, endpoint, sampling and thinking settings of one runtime."""
     options = dict(options or {})
     backend = dict(dict(options.get("backend") or {}).get("options") or {})
-    return {
+    identity = {
         key: value
         for source in (backend, options)
         for key, value in source.items()
         if key in _RUNTIME_FIELDS and isinstance(value, str)
+    }
+    if "sampling" in options:
+        identity["sampling"] = _settings(options["sampling"])
+    for source in (backend, options):
+        for key, value in source.items():
+            if any(word in key.lower() for word in ("reasoning", "thinking", "effort")):
+                identity[key] = _settings(value)
+    return identity
+
+
+def _observation(options: dict) -> dict:
+    """Declared observation switches; ``None`` when the recipe leaves one out."""
+    return {
+        key: options[key] if type(options.get(key)) is bool else None
+        for key in ("enable_depth", "enable_calibration")
     }
 
 
@@ -279,6 +336,7 @@ def recipe_summary(path: str) -> dict:
         "episode_timeout_s": None if profile is None else profile.episode_timeout_s,
         "backend": _backend(config)[0],
         "rdsim_launcher": _uses_rdsim_launcher(_backend(config)[1]),
+        "observation": _observation(_backend(config)[1]),
         "driver": None if config.driver is None else config.driver.type,
         "execution_concurrency": config.execution.concurrency,
         "resume": config.execution.resume,

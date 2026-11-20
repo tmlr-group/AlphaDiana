@@ -21,7 +21,7 @@ Diana import still does not import Apollo or start a simulator.
 The adapter requires `python_executable` and a `config_paths` mapping from
 Diana task IDs to absolute Apollo recipe paths. `timeout` is Diana's per-episode
 process deadline in seconds; it defaults to 7800 for agent recipes and 3600 for
-Direct recipes. Use one sample, zero task retries and `redo_all=true`; run
+planner-free (Direct, replay) recipes. Use one sample, zero task retries and `redo_all=true`; run
 serially unless RoboDojo `gpu_slots` are configured (see below).
 The child interpreter must contain the installed compatible Apollo provider.
 Its public robotics API must expose `read_robotics_episode_plan` and
@@ -169,7 +169,23 @@ evidence that is not VALID) is infrastructure-invalid: the record keeps its
 error, `metadata.robotics_outcome` is `infra_invalid` with an `infra_reason`
 (`worker_failed`, `diana_timeout` or `evidence_invalid`), and scoring or
 rescoring leaves it unscored (`correct` and `score` are null). `native_episode`
-rescoring treats an incomplete Direct VLA episode the same way.
+rescoring treats an incomplete Direct VLA episode the same way. A killed
+episode also records `evidence_at_kill`: whether a VALID verdict already
+existed (audit only; it stays unscored).
+
+A protocol error stops the run: a task without a recipe, a recipe edited after
+the reporting gate, or evidence or a worker bound to another case, driver or
+backend. The record is labelled `robotics_outcome: protocol_error` and every
+later episode of the run is refused without starting. A verified official
+RoboDojo instability exclusion keeps its own outcome (`official_exclusion`,
+`finish_reason: native_unstable_excluded`): unscored and outside the
+denominator, but neither a failure nor infrastructure-invalid.
+
+`robotics_summary(records)` reports success over valid primary episodes and
+counts infra-invalid, protocol-error and excluded episodes apart, with
+replacements beside the primary numbers. Use it for robotics reports: Diana's
+planned-sample views (`avg@k`, `pass@k`, expected-sample accuracy) count every
+unscored episode as a failure.
 
 A replacement attempt is a new run with a new `run_id` and
 `attempt: {role: replacement, replaces_run_id: ..., reason: ...}`; an in-place
@@ -179,14 +195,20 @@ primary record per task sample and lists replacements separately.
 `reportable: true` refuses to start unless: `RDSIM_LAUNCH_CONFIG` names a
 launch config with `num_envs` 1 and a pinned image; the host's `rd-setup`
 verdict (`rd_setup_result`, default under `~/.local/share/rd-sim/user`) is
-`usable`; every recipe, resolved by the episode interpreter, is a fresh
+`usable`, was recorded on this host (rd-setup records no hostname, so its
+fingerprint's kernel, CPU and memory are compared), for this image, and for the
+model and driver of every GPU the run uses; every recipe declares backend
+`enable_depth` and `enable_calibration` (main results: RGB + calibration, no
+depth); every recipe, resolved by the episode interpreter, is a fresh
 one-episode RoboDojo recipe with the selected driver and, for agent recipes,
 `episode_timeout_s: 6000` and a `worker_command` through `rdsim_launch.py`;
 Diana's agent deadline is at least 7800 s; and the
-Apollo, Core and Diana checkouts have no uncommitted changes (installed wheels
-record their version). The resulting provenance (code commits, recipe digests,
-model and endpoint names, rd-setup verdict and host class, launch config
-digest) and each episode's GPU slot are stored on every record.
+Apollo, Core and Diana packages, as the episode interpreter imports them, and
+the runner's own Diana have no uncommitted or untracked files (installed
+wheels record their version). The resulting provenance (code commits, recipe
+digests, model, endpoint, sampling and thinking settings, observation mode,
+rd-setup verdict and host class, launch config digest) and each episode's GPU
+slot are stored on every record.
 
 `direct_vla` with `apollo_config` runs Apollo's own batch, which assigns no GPU
 per episode and no start stagger; use `apollo_direct_vla` with `gpu_slots` for

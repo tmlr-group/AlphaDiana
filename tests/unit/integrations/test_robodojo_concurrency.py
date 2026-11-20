@@ -4,6 +4,7 @@ classification, labelled replacement attempts and the reporting gate.
 No simulator, GPU or Apollo process runs here; real-GPU checks are separate.
 """
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -561,9 +562,22 @@ def _write(path, value):
 
 @pytest.fixture
 def gate_inputs(tmp_path, monkeypatch):
+    host = {"kernel": "6.8.0", "cpu_model": "Xeon", "cpu_count": 64, "mem_gib": 503.5}
+    run_dir = tmp_path / "verify-run"
+    run_dir.mkdir()
+    _write(run_dir / "fingerprint.json", {"host": {"label": "rd-setup-rtx", **host}})
     setup = _write(
         tmp_path / "setup-result.json",
-        {"verdict": "usable", "release": "rc1.4.5", "render_class": "rtx", "gpus": "0"},
+        {
+            "verdict": "usable",
+            "release": "rc1.4.5",
+            "render_class": "rtx",
+            "gpus": "0",
+            "gpu_model": "NVIDIA GeForce RTX 3090",
+            "driver": "570.207",
+            "selftest": {"image_sha256": "a" * 64},
+            "run_dir": str(run_dir),
+        },
     )
     launch = _write(
         tmp_path / "launch.json",
@@ -571,9 +585,14 @@ def gate_inputs(tmp_path, monkeypatch):
             "rd_sim": "/r/rd-sim",
             "robodojo_revision": "fbfbbcb",
             "image_sha256": "a" * 64,
+            "gpu": 0,
         },
     )
     monkeypatch.setenv("RDSIM_LAUNCH_CONFIG", str(launch))
+    monkeypatch.delenv("ROBODOJO_GPU", raising=False)
+    monkeypatch.setattr(gate, "host_fingerprint", lambda: dict(host))
+    rtx = {"name": "NVIDIA GeForce RTX 3090", "driver": "570.207"}
+    monkeypatch.setattr(gate, "query_gpus", lambda: {0: dict(rtx), 1: dict(rtx)})
     summary = {
         "sha256": "b" * 64,
         "composed_sha256": "c" * 64,
@@ -585,12 +604,13 @@ def gate_inputs(tmp_path, monkeypatch):
         "resume": False,
         "episode_timeout_s": 6000,
         "policy_lifecycle": "external",
+        "observation": {"enable_depth": False, "enable_calibration": True},
         "runtimes": {"planner": {"type": "openai", "model": "qwen3.8-27b-fp8"}},
     }
     clean = {"path": "/src/alphaapollo", "commit": "1" * 40, "dirty": False}
     checked = {
         "recipes": {"/r.yaml": summary},
-        "code": {"alphaapollo": clean, "alphacore": clean},
+        "code": {"alphaapollo": clean, "alphacore": clean, "alphadiana": clean},
     }
     monkeypatch.setattr(
         gate, "recipe_check", lambda *a: json.loads(json.dumps(checked))
@@ -615,10 +635,16 @@ def test_gate_accepts_a_verified_run_and_records_provenance(gate_inputs):
     assert provenance["rd_setup"]["verdict"] == "usable"
     assert provenance["host_class"] == "rtx"
     assert provenance["rdsim_launch"]["image_sha256"] == "a" * 64
-    assert set(provenance["code"]) == {"alphaapollo", "alphacore", "alphadiana"}
-    assert provenance["recipes"]["/r.yaml"]["runtimes"]["planner"]["model"] == (
-        "qwen3.8-27b-fp8"
-    )
+    # The episode interpreter's alphadiana and the runner's are both recorded.
+    assert set(provenance["code"]) == {
+        "alphaapollo",
+        "alphacore",
+        "alphadiana",
+        "alphadiana_runner",
+    }
+    recipe = provenance["recipes"]["/r.yaml"]
+    assert recipe["runtimes"]["planner"]["model"] == "qwen3.8-27b-fp8"
+    assert recipe["observation_mode"] == "rgb+calibration"
 
 
 def _mutate(gate_inputs, monkeypatch, case):
@@ -646,6 +672,30 @@ def _mutate(gate_inputs, monkeypatch, case):
         config["timeout"] = 7799
     elif case == "no-launcher":
         summary["rdsim_launcher"] = False
+    elif case == "other-image":
+        result = json.loads(setup.read_text())
+        _write(setup, {**result, "selftest": {"image_sha256": "e" * 64}})
+    elif case == "other-host":
+        monkeypatch.setattr(
+            gate, "host_fingerprint", lambda: {"kernel": "5.4", "cpu_model": "Xeon"}
+        )
+    elif case == "other-gpu-model":
+        a100 = {"name": "NVIDIA A100-SXM4-80GB", "driver": "570.207"}
+        monkeypatch.setattr(gate, "query_gpus", lambda: {0: a100})
+    elif case == "other-driver":
+        rtx595 = {"name": "NVIDIA GeForce RTX 3090", "driver": "595.99"}
+        monkeypatch.setattr(gate, "query_gpus", lambda: {0: rtx595})
+    elif case == "missing-gpu":
+        config["gpu_slots"] = {"gpus": [0, 7], "per_gpu": 1, "worker_port_base": 19200}
+    elif case == "observation-undeclared":
+        summary["observation"] = {"enable_depth": None, "enable_calibration": True}
+    elif case == "dirty-episode-diana":
+        checked["code"]["alphadiana"] = {**checked["code"]["alphadiana"], "dirty": True}
+    elif case == "dirty-runner-diana":
+        dirty = {"path": "/d", "commit": "1" * 40, "dirty": True}
+        monkeypatch.setattr(
+            worker, "code_identity", lambda names=(): {"alphadiana": dirty}
+        )
     monkeypatch.setattr(gate, "recipe_check", lambda *a: checked)
     return config
 
@@ -664,6 +714,14 @@ def _mutate(gate_inputs, monkeypatch, case):
         "small-margin",
         "just-below",
         "no-launcher",
+        "other-image",
+        "other-host",
+        "other-gpu-model",
+        "other-driver",
+        "missing-gpu",
+        "observation-undeclared",
+        "dirty-episode-diana",
+        "dirty-runner-diana",
     ],
 )
 def test_gate_refuses_unproven_conditions(gate_inputs, monkeypatch, case):
@@ -690,7 +748,8 @@ def test_reportable_provenance_is_attached_to_every_record(
     episodes, gate_inputs, monkeypatch, fast_slots
 ):
     tasks, settings = episodes
-    config, setup, *_ = gate_inputs
+    _, setup, _, checked = gate_inputs
+    _bind_recipes(monkeypatch, checked, settings)
     monkeypatch.setattr(adapter, "run_native", lambda *a, **k: None)
     agent = adapter.ApolloRoboticsAgent()
     agent.setup(
@@ -709,3 +768,309 @@ def test_reportable_provenance_is_attached_to_every_record(
         "worker_port": 19200,
     }
     assert response.metadata["robotics_outcome"] == "valid"
+
+
+def _bind_recipes(monkeypatch, checked, settings):
+    """Let the gate see the episodes' real recipe path and digest."""
+    path = next(iter(settings["config_paths"].values()))
+    summary = {
+        **checked["recipes"]["/r.yaml"],
+        "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+    }
+    bound = {**checked, "recipes": {path: summary}}
+    monkeypatch.setattr(gate, "recipe_check", lambda *a: json.loads(json.dumps(bound)))
+    return path
+
+
+def test_a_recipe_edited_after_the_gate_stops_the_run(
+    episodes, gate_inputs, monkeypatch, fast_slots
+):
+    tasks, settings = episodes
+    _, setup, _, checked = gate_inputs
+    path = _bind_recipes(monkeypatch, checked, settings)
+    ran = []
+    monkeypatch.setattr(adapter, "run_native", lambda *a, **k: ran.append(a))
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(
+        {
+            **settings,
+            "reportable": True,
+            "rd_setup_result": str(setup),
+            "gpu_slots": fast_slots,
+        }
+    )
+    Path(path).write_text("# edited after the gate\n")
+    with pytest.raises(adapter.ApolloRoboticsProtocolError, match="changed after"):
+        agent.solve(tasks[0])
+    with pytest.raises(adapter.ApolloRoboticsProtocolError, match="halted"):
+        agent.solve(tasks[1])
+    assert ran == []
+
+
+# --- protocol errors, exclusions and summaries --------------------------------
+
+
+def test_a_refused_episode_still_carries_its_labels(episodes):
+    tasks, settings = episodes
+    label = {"role": "replacement", "replaces_run_id": "run-1", "reason": "infra"}
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup({**settings, "attempt": label})
+    stray = SimpleNamespace(
+        task_id="unknown", attachments=None, metadata=tasks[0].metadata
+    )
+    with pytest.raises(adapter.ApolloRoboticsProtocolError) as error:
+        agent.solve(stray)
+    metadata = error.value.partial_response.metadata
+    assert metadata["robotics_attempt"] == label
+    assert metadata["robotics_outcome"] == "protocol_error"
+    assert error.value.error_type == "protocol_error"
+    split = adapter.robotics_attempts(
+        [
+            {
+                "task_id": "unknown",
+                "metadata": {"robotics_attempt": {"role": "primary"}},
+            },
+            {"task_id": "unknown", "metadata": metadata},
+        ]
+    )
+    assert len(split["replacements"]) == 1  # never a second primary
+
+
+def test_a_wrong_case_stops_the_run_instead_of_counting_infra(episodes, monkeypatch):
+    tasks, settings = episodes
+    calls = []
+
+    def mismatch(*args, **kwargs):
+        calls.append(1)
+        raise adapter.EpisodeIdentityError("Apollo episode reset_seed differs")
+
+    monkeypatch.setattr(adapter, "run_native", lambda *a, **k: None)
+    monkeypatch.setattr(adapter, "verified_episode", mismatch)
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(settings)
+    with pytest.raises(adapter.ApolloRoboticsProtocolError) as error:
+        agent.solve(tasks[0])
+    assert error.value.partial_response.metadata["robotics_outcome"] == "protocol_error"
+    with pytest.raises(adapter.ApolloRoboticsProtocolError, match="halted"):
+        agent.solve(tasks[1])
+    assert calls == [1]  # the next episode never started
+
+
+def test_a_worker_refusal_is_a_protocol_error(episodes, monkeypatch):
+    tasks, settings = episodes
+
+    def refuse(argv, **kwargs):
+        request = json.loads(Path(argv[-1]).read_text())
+        refused = Path(request["output_root"]).parent / "protocol_error.json"
+        refused.write_text(json.dumps({"error": "case differs"}))
+        raise RuntimeError("Native harness exited 1")
+
+    monkeypatch.setattr(adapter, "run_native", refuse)
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(settings)
+    with pytest.raises(adapter.ApolloRoboticsProtocolError):
+        agent.solve(tasks[0])
+    assert agent.halted
+
+
+def test_identity_checks_raise_identity_errors(monkeypatch):
+    """verified_episode marks a different case as a protocol (identity) error."""
+    import alphaapollo.workflows.robotics as api
+
+    manifest = {
+        "method": {"driver": "agent", "memory": None},
+        "backend": {"type": "robodojo"},
+        "evaluator": {"identity": "e"},
+    }
+    plan = {"entries": [{"episode": {"case": 9}}], "run_manifest_digest": "d"}
+    monkeypatch.setattr(
+        api, "read_robotics_episode_plan", lambda root: (manifest, plan)
+    )
+    monkeypatch.setattr(
+        adapter, "expected_episode", lambda task: {"benchmark": "robodojo"}
+    )
+
+    def differs(expected, episode):
+        raise ValueError("Apollo episode case differs from the Diana task")
+
+    monkeypatch.setattr(adapter, "check_episode", differs)
+    with pytest.raises(adapter.EpisodeIdentityError):
+        adapter.verified_episode(SimpleNamespace(), Path("/x"))
+
+
+def _exclusion_readback():
+    native = {
+        "status": "native_unstable_excluded",
+        "native_unstable": True,
+        "complete": True,
+        "valid_for_success_rate": False,
+        "metric_authority": "vla-evaluation-harness",
+        "native_success": False,
+        "score": 0.2,
+    }
+    projection = SimpleNamespace(
+        validity="EVIDENCE_INVALID",
+        terminal_reason="native_unstable_excluded",
+        correct=None,
+        episode_id="ep",
+        error="excluded from success rate",
+    )
+    evidence = {"execution": {"boundaries": {"robodojo": {"native_outcome": native}}}}
+    return SimpleNamespace(projection=projection, evidence=evidence), native
+
+
+def test_an_official_exclusion_keeps_its_own_status(episodes, monkeypatch):
+    tasks, settings = episodes
+    readback, native = _exclusion_readback()
+
+    def excluded(*args, **kwargs):
+        raise adapter.OfficialExclusionEvidence(readback, "d", native)
+
+    monkeypatch.setattr(adapter, "run_native", lambda *a, **k: None)
+    monkeypatch.setattr(adapter, "verified_episode", excluded)
+    agent = adapter.ApolloDirectVLAAgent()
+    agent.setup(settings)
+    response = agent.solve(tasks[0])  # returned, not raised: not infra-invalid
+    assert response.answer is None
+    assert response.finish_reason == "native_unstable_excluded"
+    assert response.metadata["robotics_outcome"] == "official_exclusion"
+    score = adapter.ApolloDirectVLAScorer()._score(tasks[0], response, Path("/x"))
+    assert (score.correct, score.score) == (None, None)
+    assert score.metadata["native_official_exclusion"] is True
+    assert score.metadata["native_score"] == 0.2
+    assert agent.halted is None
+
+
+def test_exclusion_detection_requires_the_complete_native_record():
+    readback, native = _exclusion_readback()
+    assert adapter._official_exclusion(readback) == native
+    for key, value in [
+        ("native_unstable", False),
+        ("complete", False),
+        ("valid_for_success_rate", True),
+        ("metric_authority", "planner"),
+    ]:
+        broken, _ = _exclusion_readback()
+        broken.evidence["execution"]["boundaries"]["robodojo"]["native_outcome"][
+            key
+        ] = value
+        assert adapter._official_exclusion(broken) is None
+
+
+def test_a_claimed_exclusion_with_valid_evidence_is_refused(monkeypatch):
+    projection = SimpleNamespace(correct=True, episode_id="ep")
+    monkeypatch.setattr(
+        adapter,
+        "verified_episode",
+        lambda *a, **k: (SimpleNamespace(projection=projection), "d"),
+    )
+    response = SimpleNamespace(
+        answer=None,
+        finish_reason="native_unstable_excluded",
+        response_json={"run_manifest_digest": "d", "episode_id": "ep"},
+    )
+    with pytest.raises(ValueError, match="VALID"):
+        adapter.ApolloRoboticsScorer()._score(SimpleNamespace(), response, Path("/x"))
+
+
+def _scored(task_id, outcome, correct=None, attempt=None):
+    metadata = {"robotics_outcome": outcome}
+    if attempt:
+        metadata["robotics_attempt"] = attempt
+    return {"task_id": task_id, "correct": correct, "metadata": metadata}
+
+
+def test_summary_keeps_unscored_episodes_out_of_the_denominator():
+    replacement = {"role": "replacement", "replaces_run_id": "run-1", "reason": "infra"}
+    summary = adapter.robotics_summary(
+        [
+            _scored("a", "valid", True),
+            _scored("b", "valid", False),
+            _scored("c", "infra_invalid"),
+            _scored("d", "protocol_error"),
+            _scored("e", "official_exclusion"),
+            _scored("c", "valid", True, replacement),
+        ]
+    )
+    primary = summary["primary"]
+    assert (primary["valid"], primary["successes"], primary["success_rate"]) == (
+        2,
+        1,
+        0.5,
+    )
+    assert (
+        primary["infra_invalid"],
+        primary["protocol_error"],
+        primary["official_exclusion"],
+    ) == (1, 1, 1)
+    assert summary["replacements"]["successes"] == 1  # beside, never inside
+
+
+@pytest.mark.parametrize("run_id", ["../x", "a b", "/abs"])
+def test_replacement_run_ids_are_validated(episodes, run_id):
+    _, settings = episodes
+    attempt = {"role": "replacement", "replaces_run_id": run_id, "reason": "infra"}
+    with pytest.raises(ValueError, match="run ID"):
+        adapter.validate_config({**settings, "attempt": attempt})
+
+
+def test_a_replacement_cannot_reuse_its_own_run_id():
+    attempt = {"role": "replacement", "replaces_run_id": "fast10-a", "reason": "x"}
+    config = _experiment(
+        run_id="fast10-a",
+        agent_config={**_experiment().agent_config, "attempt": attempt},
+    )
+    errors = adapter.ApolloRoboticsAgent.validate_experiment_config(config)
+    assert any("new run_id" in e for e in errors)
+
+
+def test_other_drivers_get_a_planner_free_default_deadline(episodes):
+    class Replay(adapter.ApolloRoboticsAgent):
+        driver = "replay"
+
+    agent = Replay()
+    agent.setup(episodes[1])  # no KeyError for drivers beyond agent/direct
+    assert agent.config["timeout"] == adapter.DEFAULT_PLANNER_FREE_TIMEOUT_S
+
+
+# --- worker-side identity and recipe facts ------------------------------------
+
+
+def test_untracked_code_in_a_package_marks_its_checkout_dirty(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    package = repo / "fakepkg_e2"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (repo / "notes.txt").write_text("outside the package")
+    (repo / ".gitignore").write_text("__pycache__/\n")  # as in Apollo/Core/Diana
+    git = ["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", ".gitignore", "fakepkg_e2/__init__.py"], check=True)
+    subprocess.run([*git, "commit", "-qm", "init"], check=True)
+    monkeypatch.syspath_prepend(str(repo))
+    assert worker.code_identity(("fakepkg_e2",))["fakepkg_e2"]["dirty"] is False
+    (package / "patch.py").write_text("x = 1\n")  # untracked but importable
+    assert worker.code_identity(("fakepkg_e2",))["fakepkg_e2"]["dirty"] is True
+
+
+def test_recipe_facts_capture_observation_and_model_settings():
+    assert worker._observation({"enable_calibration": True}) == {
+        "enable_depth": None,
+        "enable_calibration": True,
+    }
+    identity = worker._runtime_identity(
+        {
+            "model": "qwen3.8-27b-fp8",
+            "sampling": {"temperature": 1.0, "top_p": 0.95, "api_key": "sk-x"},
+            "reasoning_effort": "medium",
+            "backend": {
+                "options": {"base_url": "http://127.0.0.1:19400/v1", "token": "t"}
+            },
+        }
+    )
+    assert identity == {
+        "base_url": "http://127.0.0.1:19400/v1",
+        "model": "qwen3.8-27b-fp8",
+        "sampling": {"temperature": 1.0, "top_p": 0.95},
+        "reasoning_effort": "medium",
+    }
