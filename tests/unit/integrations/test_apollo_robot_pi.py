@@ -143,7 +143,8 @@ def harness(tmp_path, monkeypatch):
         terminal_reason="driver_stop:completed",
         policy_steps=4,
     )
-    readback = SimpleNamespace(projection=projection, record=None)
+    record = SimpleNamespace(metrics_evidence_status="incomplete")
+    readback = SimpleNamespace(projection=projection, record=record)
 
     def verified(task, root, *, driver):
         assert driver == "agent"
@@ -157,11 +158,10 @@ def harness(tmp_path, monkeypatch):
             answer="I stacked them.", finish_reason="stop", trajectory=[{"t": 1}]
         )
 
-    monkeypatch.setattr(robot_pi, "run_native", run_native)
-    monkeypatch.setattr(robot_pi, "verified_episode", verified)
+    monkeypatch.setattr(adapter, "run_native", run_native)
     monkeypatch.setattr(adapter, "verified_episode", verified)
     monkeypatch.setattr(
-        robot_pi, "expected_episode", lambda task: {"benchmark": "robodojo"}
+        adapter, "expected_episode", lambda task: {"benchmark": "robodojo"}
     )
     monkeypatch.setattr(tool_session_module, "TaskToolSession", _Session)
     from alphadiana.harness._native import invocation
@@ -238,9 +238,16 @@ def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness)
     harness.pi_failure = RuntimeError("provider unavailable")
     agent = robot_pi.ApolloRobotPiAgent()
     agent.setup(_settings(tmp_path))
-    with pytest.raises(adapter.ApolloRoboticsExecutionError, match="Pi failed"):
+    with pytest.raises(
+        adapter.ApolloRoboticsExecutionError, match="Pi failed"
+    ) as caught:
         agent.solve(_task(tmp_path))
     assert harness.report["termination_reason"] == "external_error"
+    partial = caught.value.partial_response
+    assert partial.answer is None
+    assert partial.metadata["robotics_outcome"] == "infra_invalid"
+    assert partial.metadata["infra_reason"] == "agent_failed"
+    assert adapter.infra_invalid_score(partial).score is None
 
 
 @pytest.mark.parametrize(
@@ -250,6 +257,7 @@ def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness)
         ({"pi": {"tool_session": {}}}, "may not declare tool_session"),
         ({"tool_session": {"server": {}}}, "overrides must be among"),
         ({"extra": 1}, "requires python_executable"),
+        ({"gpu_slots": {"gpus": [0]}}, "gpu_slots"),
     ],
 )
 def test_invalid_baseline_settings_are_refused(tmp_path, change, message):
@@ -311,3 +319,40 @@ def test_validator_pairs_the_baseline_with_verified_apollo_evidence(tmp_path):
     assert any(
         "apollo_robotics_episode" in e for e in ConfigValidator().validate(config)
     )
+
+
+def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(tmp_path, harness):
+    settings = {
+        **_settings(tmp_path),
+        "gpu_slots": {
+            "gpus": [3],
+            "per_gpu": 2,
+            "worker_port_base": 19200,
+            "stagger_s": 0,
+        },
+    }
+    config = ExperimentConfig(
+        agent_name="apollo_robot_pi",
+        agent_version="general-baseline.v1",
+        agent_config=settings,
+        benchmark_name="robodojo",
+        benchmark_config={},
+        scorer_name="apollo_robotics_episode",
+        redo_all=True,
+        task_retries=0,
+        max_concurrent=2,
+        output_dir=str(tmp_path / "results"),
+    )
+    assert ConfigValidator().validate(config) == []
+    config.max_concurrent = 3
+    assert any("GPU slots" in e for e in ConfigValidator().validate(config))
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(settings)
+    response = agent.solve(_task(tmp_path))
+    worker = harness.workers[0]
+    assert worker["env"]["ROBODOJO_GPU"] == "3"
+    assert (
+        worker["request"]["slot"]["gpu"] == 3
+        and worker["request"]["concurrent"] is True
+    )
+    assert response.metadata["robotics_slot"]["worker_port"] in (19200, 19201)
