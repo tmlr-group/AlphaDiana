@@ -10,7 +10,7 @@ from pathlib import Path
 from alphacore.storage import read_bytes
 
 from alphadiana.results.paths import relative_result_path, require_active_run
-from alphadiana.review.contracts import canonical, digest
+from alphadiana.results.review.contracts import canonical, digest
 
 SOURCE_LIMIT = 64 * 1024 * 1024
 

@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from alphadiana.research.assets import AssetWorkspace, _selector
 from alphadiana.research.generation import admit, budget, connection
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 class StudioWorkspace(AssetWorkspace):
@@ -71,7 +71,7 @@ class StudioWorkspace(AssetWorkspace):
         )
 
     def open_generation(self, *, source):
-        from alphadiana.review.evidence import public_record, resolve
+        from alphadiana.results.review.evidence import public_record, resolve
 
         record = resolve(self.root, source)
         public = public_record(source, record, detail=True, mask=self.mask)

@@ -16,10 +16,10 @@ from uuid import uuid4
 
 from alphacore.storage import read_bytes
 
-from alphadiana.research.storage import MAX_CONTENT_BYTES, WorkspaceStore
-from alphadiana.review import contracts
-from alphadiana.review.anchors import validate_anchor
-from alphadiana.review.evidence import (
+from alphadiana.results.review.storage import MAX_CONTENT_BYTES, WorkspaceStore
+from alphadiana.results.review import contracts
+from alphadiana.results.review.anchors import validate_anchor
+from alphadiana.results.review.evidence import (
     ReviewConflict,
     observations,
     public_record,
@@ -33,7 +33,7 @@ def _now():
 
 
 def _public_case(case):
-    from alphadiana.review.origin import public_origin
+    from alphadiana.results.review.origin import public_origin
 
     result = {
         k: case[k]
@@ -377,7 +377,7 @@ class ReviewWorkspace(WorkspaceStore):
                 raise ReviewConflict("Case version changed; reload before editing")
             if source is not None:
                 record = resolve(self.root, source)
-                from alphadiana.review.origin import saved_task_origin
+                from alphadiana.results.review.origin import saved_task_origin
 
                 origin = saved_task_origin(self.root, source, record, db=db)
                 retained_scorer_config = (origin.get("scorer") or {}).get("config")

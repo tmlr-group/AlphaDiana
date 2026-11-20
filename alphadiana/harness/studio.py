@@ -8,7 +8,7 @@ from pathlib import Path
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import register_agent
 from alphadiana.research.generation import GenerationControl, admit, budget, generate
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 
 @register_agent("studio_llm")

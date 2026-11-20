@@ -2,7 +2,7 @@
 
 import inspect
 
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 DRAFT_OPERATIONS = {
     "create_queue",
@@ -31,7 +31,7 @@ def validate_draft(root, operation, arguments, *, actor=None, mask=None):
     from alphadiana.research.assets import AssetWorkspace
     from alphadiana.research.evaluators import EvaluatorWorkspace
     from alphadiana.research.monitoring import MonitoringWorkspace
-    from alphadiana.review.workspace import ReviewWorkspace
+    from alphadiana.results.review.workspace import ReviewWorkspace
 
     if (
         operation not in DRAFT_OPERATIONS
@@ -68,7 +68,7 @@ def investigate(root, queries, *, actor=None, mask=None):
     from alphadiana.research.indexing import ObservationIndex
     from alphadiana.research.inspection import WorkflowInspection
     from alphadiana.research.monitoring import MonitoringWorkspace
-    from alphadiana.review.workspace import ReviewWorkspace
+    from alphadiana.results.review.workspace import ReviewWorkspace
 
     if not isinstance(queries, list) or not 1 <= len(queries) <= 8:
         raise ValueError("Investigation requires 1–8 explicit read-only queries")

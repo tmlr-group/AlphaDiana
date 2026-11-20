@@ -13,7 +13,7 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.research.delivery import WorkspaceDelivery
 from alphadiana.results.store import ResultStore
-from alphadiana.review import ReviewWorkspace
+from alphadiana.results.review import ReviewWorkspace
 from alphadiana.scorer.base import ScoreResult
 
 

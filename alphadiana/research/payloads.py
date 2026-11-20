@@ -3,8 +3,8 @@
 import base64
 import hashlib
 
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict, public_record, resolve
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict, public_record, resolve
 
 
 class PayloadReader:

@@ -11,7 +11,7 @@ from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.research.service import ResearchService
 from alphadiana.results.store import ResultStore
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.workflows.campaign import plan_campaign
 
 

@@ -1,6 +1,6 @@
 """One exact public-source text anchor contract for reviews and discussions."""
 
-from alphadiana.review.evidence import ReviewConflict, public_record
+from alphadiana.results.review.evidence import ReviewConflict, public_record
 
 
 def validate_anchor(anchor, record, *, mask=None):

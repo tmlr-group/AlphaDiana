@@ -18,7 +18,7 @@ from alphadiana.evaluation_service.job_manager import (
 from alphadiana.evaluation_service.sandbox_manager import SandboxManager
 from alphadiana.evaluation_service.service import DashboardError, DashboardService
 from alphadiana.research.service import RESEARCH_API_VERSION, ResearchService
-from alphadiana.review import ReviewConflict, ReviewWorkspace
+from alphadiana.results.review import ReviewConflict, ReviewWorkspace
 
 REVIEW_API_VERSION = 1
 DASHBOARD_API_VERSION = 1

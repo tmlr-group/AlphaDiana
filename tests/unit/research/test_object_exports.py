@@ -19,7 +19,7 @@ from alphadiana.research.publications import ExportPublications
 from alphadiana.research.scheduler import ExportScheduler
 from alphadiana.research.service import ResearchService
 from alphadiana.results.store import ResultStore
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.scorer.base import ScoreResult
 
 

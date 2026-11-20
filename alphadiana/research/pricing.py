@@ -7,8 +7,8 @@ from decimal import Decimal
 
 from alphadiana.analysis.workflow import WorkflowMetrics
 from alphadiana.research.evidence import workspace_artifacts
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
 
 CATEGORIES = ("input", "output", "cache_read", "cache_write")
 

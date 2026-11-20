@@ -12,8 +12,8 @@ from alphacore.storage import read_bytes
 from alphadiana.measurement.contracts import public_solver_content
 from alphadiana.results.paths import relative_result_path, require_active_run
 from alphadiana.results.store import _redact_for_persistence
-from alphadiana.review import contracts
-from alphadiana.review.evidence import SOURCE_LIMIT, public_record
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import SOURCE_LIMIT, public_record
 
 INLINE_BYTES = 32 * 1024
 

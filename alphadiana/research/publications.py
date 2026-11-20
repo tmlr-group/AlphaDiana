@@ -9,10 +9,10 @@ from uuid import uuid4
 
 from alphacore.storage import FileLease, LeaseBusyError
 
-from alphadiana.research.storage import WorkspaceStore
+from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.paths import checked_result_file, require_active_run
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 class ExportPublications(WorkspaceStore):

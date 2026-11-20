@@ -10,7 +10,7 @@ from alphadiana.harness.base import AgentResponse
 from alphadiana.research.governance import GovernanceWorkspace
 from alphadiana.research.monitoring import MonitoringWorkspace, empty_query
 from alphadiana.results.store import ResultStore
-from alphadiana.review import ReviewConflict, ReviewWorkspace
+from alphadiana.results.review import ReviewConflict, ReviewWorkspace
 from alphadiana.scorer.base import ScoreResult
 
 

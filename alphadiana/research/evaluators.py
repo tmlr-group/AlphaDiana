@@ -11,8 +11,8 @@ from alphadiana.measurement.contracts import JudgmentRequest, project_solver_rec
 from alphadiana.research.assistant import frozen_messages, record_execution
 from alphadiana.research.generation import admit, budget
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.review import contracts
-from alphadiana.review.evidence import public_record, resolve, resolve_sources, rows
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import public_record, resolve, resolve_sources, rows
 
 
 class EvaluatorWorkspace(StudioWorkspace):

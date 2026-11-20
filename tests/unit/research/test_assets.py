@@ -9,7 +9,7 @@ import pytest
 
 from alphadiana.research.generation import admit
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 
 def prompt(template="Hello {{name}}", **overrides):

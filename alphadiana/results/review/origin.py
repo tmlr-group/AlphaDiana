@@ -5,8 +5,8 @@ import json
 
 from alphacore.storage import read_bytes
 
-from alphadiana.review import contracts
-from alphadiana.review.evidence import SOURCE_LIMIT
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import SOURCE_LIMIT
 
 
 def saved_task_origin(root, source, record, *, db):
