@@ -24,7 +24,7 @@ from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
-from .robotics_worker import check_episode
+from .robotics_worker import APOLLO_DRIVERS, check_episode
 
 
 def _expected_robocasa_episode(raw: dict) -> dict:
@@ -143,7 +143,7 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     manifest, plan = read_robotics_episode_plan(root)
     expected = expected_episode(task)
     if (
-        driver not in {"agent", "direct", "replay"}
+        driver not in APOLLO_DRIVERS
         or manifest["method"].get("driver") != driver
         or manifest["backend"].get("type")
         != {"liberopro": "libero", "robocasa": "robocasa", "robodojo": "robodojo"}[
