@@ -148,13 +148,26 @@ class PerturbHDScorer(Scorer):
         from alphadiana.bio.manifest import task_context
         from alphadiana.bio.score_artifact import CandidateScores, train_mean_scores
 
-        self.validate_task(task)
         context = task_context(task)
         public = context.entry.public
         try:
             artifact = CandidateScores.model_validate_json(response.answer)
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
+        if artifact.method.kind == "celloracle":
+            if (
+                response.metadata.get("execution_mode") != "offline_celloracle"
+                or response.metadata.get("method")
+                != artifact.method.model_dump(mode="json")
+            ):
+                raise ValueError(
+                    "CellOracle scores require verified offline_celloracle execution"
+                )
+            if context.entry.evaluator.kind != "constructed_fixture":
+                raise ValueError(
+                    "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
+                )
+        self.validate_task(task)
         submission = artifact.submission(public)
         if artifact.method.kind == "agent" or "mcp_tool_session" in response.metadata:
             if artifact.method != context.entry.agent_method:

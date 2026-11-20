@@ -89,17 +89,21 @@ class DirectBioAgent(Agent):
             "gears",
             "artifact",
             "apollo_run",
+            "celloracle",
         } or set(config) - {
             "mode",
             "artifacts",
         }:
             raise ValueError(
-                "direct_bio requires mode train_mean, gears, artifact or apollo_run"
+                "direct_bio requires mode train_mean, gears, artifact, apollo_run or celloracle"
             )
         raw = config.get("artifacts", {})
         if (
             not isinstance(raw, dict)
-            or (self.mode in {"gears", "artifact", "apollo_run"} and not raw)
+            or (
+                self.mode in {"gears", "artifact", "apollo_run", "celloracle"}
+                and not raw
+            )
             or (self.mode == "train_mean" and raw)
         ):
             raise ValueError(
@@ -142,12 +146,23 @@ class DirectBioAgent(Agent):
             if ref is None:
                 raise ValueError("no locked Apollo run for this Bio task")
             scores = import_apollo_run(public, ref, Path.cwd())
+        elif self.mode == "celloracle":
+            from alphadiana.bio.celloracle_artifact import celloracle_scores
+
+            ref = self.artifacts.get(task.task_id)
+            if ref is None:
+                raise ValueError("no bound CellOracle specification for this Bio task")
+            scores = celloracle_scores(public, ref, Path.cwd())
         else:
             if task.task_id not in self.artifacts:
                 raise ValueError("no saved score artifact for this Bio task")
             scores = self._captured_artifact_values()[task.task_id]
             if scores is None:
                 raise ValueError("invalid saved candidate-score artifact")
+            if scores.method.kind == "celloracle":
+                raise ValueError(
+                    "direct_bio mode 'artifact' does not accept 'celloracle'; use its dedicated mode"
+                )
         scores.submission(public)
         text = scores.model_dump_json()
         return AgentResponse(
@@ -158,12 +173,10 @@ class DirectBioAgent(Agent):
                     mode="json", exclude={"precheck_decision_json"}
                 ),
                 "task_digest": public.digest,
-                "execution_mode": "offline_gears"
-                if self.mode == "gears"
-                else (
-                    "offline_saved_artifact"
-                    if self.mode != "train_mean"
-                    else "offline_train_mean"
-                ),
+                "execution_mode": {
+                    "train_mean": "offline_train_mean",
+                    "gears": "offline_gears",
+                    "celloracle": "offline_celloracle",
+                }.get(self.mode, "offline_saved_artifact"),
             },
         )
