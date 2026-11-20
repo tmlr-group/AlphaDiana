@@ -138,6 +138,21 @@ class _ServedEpisodeError(RuntimeError):
         self.infra_reason = infra_reason
 
 
+def _stop_pi(pi) -> None:
+    """Stop one task's Pi in either runtime; never raise from a worker thread."""
+    try:
+        if pi.config.get("runtime") == "process":
+            from alphadiana.harness._native.process import cleanup_execution
+
+            cleanup_execution(pi.execution_id, pi.config["process_root"])
+        else:
+            from alphadiana.harness._native.invocation import cleanup_execution
+
+            cleanup_execution(pi.execution_id, pi.runtime)
+    except Exception:  # noqa: BLE001 - the episode's own outcome is reported
+        pass
+
+
 class _WorkerStopped(Exception):
     """The Apollo worker exited before publishing its episode endpoint."""
 
@@ -196,7 +211,16 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         )
         return agent
 
-    def _run_worker(self, argv, *, directory, environment, response):
+    def _run_worker(
+        self,
+        argv,
+        *,
+        directory,
+        environment,
+        response,
+        on_start=None,
+        on_terminate=None,
+    ):
         from alphaapollo.reasoning.agents.external.agents.served import (
             DONE_FILE,
             SERVED_AGENT_DIR_ENV,
@@ -217,17 +241,32 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             "pi": dict(self.pi_identity),
         }
         worker: dict = {}
+        # The running Pi of this episode, so the worker's end can stop it too.
+        agent: dict = {"pi": None, "done": False, "stopped": False}
+        lock = threading.Lock()
 
         def run():
             try:
+                # The runner's SIGTERM handler and Diana's deadline reach the
+                # worker through these hooks, exactly as for apollo_robotics.
                 super(ApolloRobotPiAgent, self)._run_worker(
                     argv,
                     directory=directory,
                     environment=environment,
                     response=response,
+                    on_start=on_start,
+                    on_terminate=on_terminate,
                 )
             except BaseException as exc:  # noqa: BLE001 - re-raised on the caller's thread
                 worker["error"] = exc
+            finally:
+                # Whatever ended the worker (runner signal, deadline, crash or
+                # a finished episode), Pi must not outlive its episode.
+                with lock:
+                    pi = agent["pi"]
+                    agent["stopped"] = pi is not None and not agent["done"]
+                if agent["stopped"]:
+                    _stop_pi(pi)
 
         thread = threading.Thread(target=run, name="apollo-served-worker", daemon=True)
         thread.start()
@@ -235,7 +274,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         report = None
         try:
             endpoint = self._await_endpoint(served, thread)
-            pi_response = self._run_pi(endpoint, served, response)
+            pi_response = self._run_pi(endpoint, served, response, agent, lock, thread)
             report = {
                 "termination_reason": "timeout"
                 if pi_response.finish_reason == "timeout"
@@ -256,6 +295,9 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             )
             failure.__cause__ = exc
             report = {"termination_reason": "external_error", "final_text": ""}
+        finally:
+            with lock:
+                agent["done"] = True
         if report is not None and not (served / DONE_FILE).exists():
             report.update(
                 schema=SERVED_SCHEMA,
@@ -271,6 +313,11 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         thread.join()
         if "error" in worker:
             raise worker["error"]
+        if failure is not None and agent["stopped"]:
+            # The episode ended first and its native evidence decides; Pi was
+            # only stopped because it outlived that episode.
+            response.metadata.setdefault("pi", {})["stopped_after_episode"] = True
+            failure = None
         if failure is not None:
             # A failed outside agent is an infrastructure outcome, not a measured
             # task failure, even though Apollo closed the episode cleanly.
@@ -313,7 +360,13 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         return endpoint
 
     def _run_pi(
-        self, endpoint: dict, served: Path, response: AgentResponse
+        self,
+        endpoint: dict,
+        served: Path,
+        response: AgentResponse,
+        agent: dict,
+        lock: threading.Lock,
+        worker: threading.Thread,
     ) -> AgentResponse:
         from alphadiana.harness._native.evidence import redact_payload
         from alphadiana.harness.pi.tool_session import TaskToolSession
@@ -327,6 +380,10 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         # The served Environment's clock bounds Pi, not Diana's process backstop.
         remaining = max(1.0, endpoint["deadline_unix"] - time.time()) + _PI_GRACE_S
         pi = self._pi_agent(served, timeout=remaining)
+        with lock:
+            if not worker.is_alive():
+                raise _WorkerStopped()  # the episode ended before Pi could start
+            agent["pi"] = pi
         session = TaskToolSession(
             pi.config["tool_session"],
             task_id=task_id,
@@ -338,7 +395,22 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         started = time.monotonic()
         try:
             with session:
-                pi_response = pi._solve(pi_task, tool_session=session, started=started)
+                try:
+                    pi_response = pi._solve(
+                        pi_task, tool_session=session, started=started
+                    )
+                except ValueError as exc:
+                    if "Missing final assistant response" not in str(exc):
+                        raise
+                    # Pi ended on an empty reply (for example after finish, or
+                    # after the continue nudges). That is an agent stop; the
+                    # served episode's native evidence decides the outcome.
+                    pi_response = AgentResponse(
+                        answer="",
+                        finish_reason="stop",
+                        response_json={"model_input": pi.config["input_modalities"]},
+                        metadata={"final_response_missing": True},
+                    )
             session.raise_if_failed(require_ready=True)
         except Exception as exc:
             partial = getattr(exc, "partial_response", None) or AgentResponse(

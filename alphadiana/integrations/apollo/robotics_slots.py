@@ -35,7 +35,16 @@ DEFAULT_STAGGER_S = 180.0
 HOST_STARTING_S = 240.0  # a simulator's start-up burst lasts about 4 minutes
 MAX_STARTING = 2  # at most 2 simulators starting per host (rd-slots)
 QUARANTINE_S = 300.0
-_KEYS = {"gpus", "per_gpu", "worker_port_base", "stagger_s", "ledger_dir"}
+_KEYS = {
+    "gpus",
+    "per_gpu",
+    "worker_port_base",
+    "stagger_s",
+    "ledger_dir",
+    "host_max_starting",
+    "host_starting_s",
+}
+LEDGER_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -78,6 +87,7 @@ def parse_gpu_slots(value) -> tuple[tuple[Slot, ...], float]:
     stagger = value.get("stagger_s", DEFAULT_STAGGER_S)
     if type(stagger) not in (int, float) or not math.isfinite(stagger) or stagger < 0:
         raise ValueError("gpu_slots.stagger_s must be a finite nonnegative number")
+    slot_policy(value)
     ledger = value.get("ledger_dir")
     if ledger is not None and (
         not isinstance(ledger, str) or not os.path.isabs(ledger)
@@ -88,6 +98,38 @@ def parse_gpu_slots(value) -> tuple[tuple[Slot, ...], float]:
         for i in range(count)
     )
     return slots, float(stagger)
+
+
+def slot_policy(value: dict) -> dict:
+    """Start spacing of a ``gpu_slots`` setting, recorded with every run."""
+    stagger = value.get("stagger_s", DEFAULT_STAGGER_S)
+    starting = value.get("host_max_starting", MAX_STARTING)
+    window = value.get("host_starting_s", HOST_STARTING_S)
+    if type(starting) is not int or starting < 1:
+        raise ValueError("gpu_slots.host_max_starting must be a positive integer")
+    if type(window) not in (int, float) or not math.isfinite(window) or window < 0:
+        raise ValueError(
+            "gpu_slots.host_starting_s must be a finite nonnegative number"
+        )
+    return {
+        "stagger_s": float(stagger),
+        "host_max_starting": starting,
+        "host_starting_s": float(window),
+    }
+
+
+def _process_start(pid: int) -> int | None:
+    """Kernel start tick of a live process; with the PID it names the process."""
+    try:
+        data = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    # Fields after the parenthesised command; starttime is field 22 overall.
+    return int(data[data.rindex(")") + 2 :].split()[19])
+
+
+def owner_alive(pid: int, start: int) -> bool:
+    return _process_start(pid) == start
 
 
 def port_free(port: int) -> bool:
@@ -151,6 +193,10 @@ def rdsim_slot_hooks(environ):
     return probe, reclaim
 
 
+class SlotsCancelled(RuntimeError):
+    """The run is terminating; the episode never started."""
+
+
 class SlotPool:
     """Host-wide slot ownership, start spacing and post-episode quarantine."""
 
@@ -163,11 +209,13 @@ class SlotPool:
         probe=None,
         reclaim=None,
         clock=time.time,
-        sleep=time.sleep,
+        sleep=None,
         poll_s=2.0,
         host_starting_s=HOST_STARTING_S,
         max_starting=MAX_STARTING,
         quarantine_s=QUARANTINE_S,
+        owner=None,
+        alive=owner_alive,
     ):
         self._slots = tuple(slots)
         self._stagger = stagger_s
@@ -175,7 +223,14 @@ class SlotPool:
         self._ledger.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._probe = probe or (lambda slot: port_free(slot.worker_port))
         self._reclaim = reclaim
-        self._clock, self._sleep, self._poll = clock, sleep, poll_s
+        self._cancelled = threading.Event()
+        # Cancellable by default, so a terminating run never sleeps on.
+        self._sleep = sleep or self._cancelled.wait
+        # Quarantine keeps waiting for a clean slot even while terminating.
+        self._settle = sleep or time.sleep
+        self._clock, self._poll = clock, poll_s
+        self._owner = owner or (os.getpid(), _process_start(os.getpid()))
+        self._alive = alive
         self._window, self._max_starting = host_starting_s, max_starting
         self._quarantine = quarantine_s
         self._lock = threading.Lock()
@@ -216,8 +271,14 @@ class SlotPool:
                     return slot
         return None
 
-    def _reserve_start(self, gpu: int) -> float:
-        """Reserve the earliest start honouring GPU stagger and host start rate."""
+    def _ledger_update(self, change):
+        """Read, change and write the host start ledger under its lock.
+
+        Each reservation names its owner (PID and kernel start tick). Future
+        reservations whose owner is gone are phantoms and are dropped; past
+        ones of a dead owner still count until they age out, because the
+        simulator they started may outlive it.
+        """
         fd = os.open(self._ledger / "starts.lock", os.O_CREAT | os.O_RDWR, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -226,34 +287,98 @@ class SlotPool:
                 ledger = json.loads(path.read_text())
             except (OSError, ValueError):
                 ledger = {}
+            entries = (
+                ledger.get("reservations", [])
+                if ledger.get("version") == LEDGER_VERSION
+                else []
+            )
             now = self._clock()
-            gpus = {str(k): float(v) for k, v in ledger.get("gpu", {}).items()}
-            starts = [
-                float(s) for s in ledger.get("host", []) if s > now - self._window
+            horizon = now - max(self._window, self._stagger)
+            entries = [
+                e
+                for e in entries
+                if e["t"] > horizon
+                and (e["t"] <= now or self._alive(e["pid"], e["pstart"]))
             ]
-            start = max(now, gpus.get(str(gpu), -math.inf) + self._stagger)
-            while True:
-                near = [s for s in starts if abs(s - start) < self._window]
-                if len(near) < self._max_starting:
-                    break
-                start = min(s + self._window for s in near)
-            gpus[str(gpu)] = start
-            starts.append(start)
-            path.write_text(json.dumps({"gpu": gpus, "host": sorted(starts)}))
-            return start
+            result = change(entries, now)
+            path.write_text(
+                json.dumps({"version": LEDGER_VERSION, "reservations": entries})
+            )
+            return result
         finally:
             os.close(fd)
 
+    def _reserve_start(self, gpu: int) -> float:
+        """Reserve the earliest start honouring GPU stagger and host start rate."""
+
+        def reserve(entries, now):
+            last = max((e["t"] for e in entries if e["gpu"] == gpu), default=None)
+            start = now if last is None else max(now, last + self._stagger)
+            while True:
+                near = [e["t"] for e in entries if abs(e["t"] - start) < self._window]
+                if len(near) < self._max_starting:
+                    break
+                start = min(t + self._window for t in near)
+            pid, pstart = self._owner
+            entries.append({"t": start, "gpu": gpu, "pid": pid, "pstart": pstart})
+            return start
+
+        return self._ledger_update(reserve)
+
+    def _cancel_start(self, gpu: int, start: float) -> None:
+        pid, pstart = self._owner
+
+        def cancel(entries, now):
+            entries[:] = [
+                e
+                for e in entries
+                if not (
+                    e["gpu"] == gpu
+                    and e["t"] == start
+                    and (e["pid"], e["pstart"]) == (pid, pstart)
+                )
+            ]
+
+        self._ledger_update(cancel)
+
+    def cancel(self) -> None:
+        """Stop handing out slots; waiting acquires give up."""
+        self._cancelled.set()
+
+    def _wait(self, seconds: float) -> None:
+        self._sleep(seconds)
+        if self._cancelled.is_set():
+            raise SlotsCancelled("The run is terminating; no new episode starts")
+
     def acquire(self) -> Slot:
+        if self._cancelled.is_set():
+            raise SlotsCancelled("The run is terminating; no new episode starts")
         slot = self._take()
         while slot is None:
-            self._sleep(self._poll)
+            self._wait(self._poll)
             slot = self._take()
-        start = self._reserve_start(slot.gpu)
+        try:
+            start = self._reserve_start(slot.gpu)
+        except BaseException:
+            self._drop(slot)
+            raise
         wait = start - self._clock()
-        if wait > 0:
-            self._sleep(wait)
+        try:
+            if wait > 0:
+                self._wait(wait)
+            elif self._cancelled.is_set():
+                raise SlotsCancelled("The run is terminating; no new episode starts")
+        except BaseException:
+            # Never leave a future reservation or a held slot behind.
+            self._cancel_start(slot.gpu, start)
+            self._drop(slot)
+            raise
         return slot
+
+    def _drop(self, slot: Slot) -> None:
+        with self._lock:
+            for fd in self._held.pop(slot.index, ()):
+                os.close(fd)
 
     def release(self, slot: Slot) -> bool:
         """Return the slot once it is clean; retire it if it never clears."""
@@ -274,9 +399,7 @@ class SlotPool:
             ):
                 self._reclaim(slot)
                 reclaimed = True
-            self._sleep(self._poll)
+            self._settle(self._poll)
             waited += self._poll
-        with self._lock:
-            for fd in self._held.pop(slot.index):
-                os.close(fd)
+        self._drop(slot)
         return True

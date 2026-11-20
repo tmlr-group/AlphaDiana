@@ -437,3 +437,89 @@ def test_pinned_pi_version_is_the_image_lock():
     packages = json.loads(lock.read_text())["packages"]
     agent = packages["node_modules/@earendil-works/pi-coding-agent"]
     assert pinned_pi_version() == agent["version"]
+
+
+@pytest.mark.parametrize("cause", ["diana_timeout", "runner_terminated"])
+def test_termination_with_pi_running_stops_worker_and_pi(
+    tmp_path, harness, monkeypatch, cause
+):
+    """A deadline or a runner SIGTERM reaches the worker and the running Pi."""
+    import subprocess
+    import threading
+
+    pi_running, pi_stopped = threading.Event(), threading.Event()
+    seen = {}
+
+    def run_native(
+        argv, *, cwd, env, log, timeout, on_start=None, on_terminate=None, **_
+    ):
+        directory = Path(env[served.SERVED_AGENT_DIR_ENV])
+        (directory / served.ENDPOINT_FILE).write_text(
+            json.dumps(
+                {
+                    "schema": served.SERVED_SCHEMA,
+                    "task_id": "apollo-task",
+                    "environment_socket": "/unused",
+                    "events_path": str(directory / served.EVENTS_FILE),
+                    "tools": list(robot_pi.GENERAL_ROBOT_TOOLS),
+                    "prompt": _PROMPT,
+                    "initial_images": 3,
+                    "deadline_unix": time.time() + 6000,
+                }
+            )
+        )
+        seen["served"] = directory
+        # A real process group stands in for the rd-sim worker.
+        worker = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        seen["worker"] = worker
+        on_start(worker)
+        assert pi_running.wait(10)
+        if cause == "diana_timeout":
+            on_terminate(worker)  # run_native's deadline step
+            raise subprocess.TimeoutExpired(argv, timeout)
+        threading.Thread(
+            target=lambda: agent.terminate_inflight(wait_s=10), daemon=True
+        ).start()
+        worker.wait(10)  # the runner's SIGTERM reaches the worker group
+        raise subprocess.CalledProcessError(worker.returncode, argv)
+
+    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None):
+        pi_running.set()
+        assert pi_stopped.wait(20), "Pi kept running after its episode ended"
+        raise RuntimeError("Pi process was stopped")
+
+    def stop_pi(pi):
+        seen["stopped_pi"] = pi
+        pi_stopped.set()
+
+    from alphadiana.harness.pi.agent import PiAgent
+
+    monkeypatch.setattr(adapter, "run_native", run_native)
+    monkeypatch.setattr(PiAgent, "_solve", pi_solve)
+    monkeypatch.setattr(robot_pi, "_stop_pi", stop_pi)
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    try:
+        with pytest.raises(adapter.ApolloRoboticsExecutionError) as caught:
+            agent.solve(_task(tmp_path))
+    finally:
+        agent.teardown()
+    partial = caught.value.partial_response
+    assert partial.metadata["robotics_outcome"] == "infra_invalid"
+    assert partial.metadata["infra_reason"] == cause
+    assert seen["worker"].poll() is not None  # SIGTERM ended the worker group
+    assert seen["stopped_pi"] is not None  # and the running Pi was stopped
+    report = json.loads((seen["served"] / served.DONE_FILE).read_text())
+    assert report["termination_reason"] == "external_error"
+    assert adapter.unscored_score(partial).score is None
+
+
+def test_empty_final_reply_is_an_agent_stop_not_a_pi_failure(tmp_path, harness):
+    # After finish or after the continue nudges, Pi may end on an empty reply.
+    harness.pi_failure = ValueError("Missing final assistant response")
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    response = agent.solve(_task(tmp_path))
+    assert response.metadata["robotics_outcome"] == "valid"
+    assert response.answer is False
+    assert harness.report["termination_reason"] == "final"
