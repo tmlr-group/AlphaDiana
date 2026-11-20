@@ -33,7 +33,15 @@ _PROMPT = "Stack the three blocks into a tower."
 def _settings(tmp_path, mode="llm-tools"):
     recipe = tmp_path / "case.yaml"
     recipe.write_text("# constructed recipe\n")
-    pi_bin = tmp_path / "pi"
+    # A pinned Pi install: the executable lives inside its npm package.
+    package = tmp_path / "pi/node_modules/@earendil-works/pi-coding-agent"
+    (package / "dist").mkdir(parents=True, exist_ok=True)
+    (package / "package.json").write_text(
+        json.dumps(
+            {"name": "@earendil-works/pi-coding-agent", "version": pinned_pi_version()}
+        )
+    )
+    pi_bin = package / "dist" / "cli.js"
     pi_bin.write_text(f"#!/bin/sh\necho {pinned_pi_version()}\n")
     pi_bin.chmod(0o755)
     pi = {
@@ -712,3 +720,13 @@ def test_dry_run_prints_the_served_pi_coding_podman_commands(tmp_path, monkeypat
         assert flag in create
     assert printed["api_base"] == "http://host.containers.internal:19400/v1"
     assert "served_relay" in printed["mcp_relay"]
+
+
+def test_a_pi_wrapper_outside_its_package_fails_at_setup(tmp_path):
+    settings = _settings(tmp_path)
+    wrapper = tmp_path / "pi-wrapper"
+    wrapper.write_text(f"#!/bin/sh\necho {pinned_pi_version()}\n")
+    wrapper.chmod(0o755)
+    settings["pi"] = {**settings["pi"], "pi_bin": str(wrapper)}
+    with pytest.raises(ValueError, match="not inside the pinned Pi package"):
+        robot_pi.ApolloRobotPiAgent().setup(settings)
