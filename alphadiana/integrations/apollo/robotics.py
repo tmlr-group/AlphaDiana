@@ -13,7 +13,9 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -25,7 +27,14 @@ from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
-from .robotics_slots import SlotPool, parse_gpu_slots, rdsim_slot_hooks
+from .robotics_slots import (
+    QUARANTINE_S,
+    SlotPool,
+    SlotsCancelled,
+    parse_gpu_slots,
+    rdsim_slot_hooks,
+    slot_policy,
+)
 from .robotics_worker import check_episode
 
 
@@ -314,13 +323,82 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
             )
 
 
-def _infra_reason(exc: BaseException, phase: str) -> str:
+def _infra_reason(exc: BaseException, phase: str, terminating: bool = False) -> str:
     """Name why no verified native outcome exists, for infra-invalid reporting."""
+    if terminating or isinstance(exc, SlotsCancelled):
+        return "runner_terminated"  # Diana itself received SIGTERM/SIGINT
     if isinstance(exc, subprocess.TimeoutExpired):
         return "diana_timeout"  # Diana killed the worker at its backstop deadline
     if phase == "evidence":
         return "evidence_invalid"  # the worker exited, but evidence is not VALID
     return "worker_failed"
+
+
+class _Worker:
+    """One in-flight episode worker and the rd-sim launcher it started.
+
+    The worker runs in its own session, so neither a terminal signal nor a
+    signal to Diana's process group reaches it. Termination is explicit:
+    SIGTERM to the worker group and to its ``rdsim_launch`` processes (which
+    forward it to rd-sim and wait for the container teardown), a grace
+    period, then ``run_native`` kills whatever remains.
+    """
+
+    def __init__(self, invocation: str, port: int | None):
+        self.invocation, self.port = invocation, port
+        self.process = None
+
+    def _launchers(self) -> list:
+        import psutil
+
+        found = []
+        for process in psutil.process_iter():
+            try:
+                if process.uids().real != os.getuid():
+                    continue
+                command = process.cmdline()
+                if not any("rdsim_launch" in part for part in command):
+                    continue
+                marked = (
+                    process.environ().get("ALPHADIANA_PROCESS_INVOCATION")
+                    == self.invocation
+                )
+                on_port = self.port is not None and any(
+                    a == "--port" and b == str(self.port)
+                    for a, b in zip(command, command[1:])
+                )
+                if marked or on_port:
+                    found.append(process)
+            except (psutil.Error, OSError):
+                continue
+        return found
+
+    def signal(self) -> list:
+        """Send SIGTERM to the worker group and its launchers; do not wait."""
+        launchers = self._launchers()
+        if self.process is not None:
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for launcher in launchers:
+            try:
+                launcher.terminate()
+            except Exception:
+                pass
+        return launchers
+
+    def terminate(self, process, grace: float = None) -> None:
+        """``run_native``'s termination step: SIGTERM, then wait the grace."""
+        self.process = process
+        launchers = self.signal()
+        deadline = time.monotonic() + (TERMINATE_GRACE_S if grace is None else grace)
+        while time.monotonic() < deadline:
+            if process.poll() is not None and not any(
+                launcher.is_running() for launcher in launchers
+            ):
+                return
+            time.sleep(0.5)
 
 
 def _evidence_at_kill(task, root: Path, driver: str) -> dict:
@@ -437,15 +515,23 @@ class ApolloRoboticsAgent(Agent):
         }
         self.attempt = _validate_attempt(config.get("attempt"))
         self.slots = None
+        self.slot_policy = None
         if "gpu_slots" in config:
             probe, reclaim = rdsim_slot_hooks(os.environ)
+            self.slot_policy = slot_policy(config["gpu_slots"])
             self.slots = SlotPool(
                 *parse_gpu_slots(config["gpu_slots"]),
                 ledger_dir=config["gpu_slots"].get("ledger_dir"),
                 probe=probe,
                 reclaim=reclaim,
+                max_starting=self.slot_policy["host_max_starting"],
+                host_starting_s=self.slot_policy["host_starting_s"],
             )
         self.halted = None
+        self.terminating = False
+        self._inflight: dict[str, _Worker] = {}
+        self._inflight_lock = threading.Lock()
+        self._install_signal_handlers()
         self.provenance = None
         if config.get("reportable") is True:
             from .robotics_gate import reportable_provenance
@@ -457,6 +543,61 @@ class ApolloRoboticsAgent(Agent):
                 driver=self.driver,
                 concurrent=self.slots is not None and len(self.slots) > 1,
             )
+            self.provenance = {**self.provenance, "slot_policy": self.slot_policy}
+
+    def _install_signal_handlers(self) -> None:
+        """Terminate in-flight workers on SIGTERM/SIGINT (main thread only)."""
+        if getattr(self, "_previous_handlers", None) is not None:
+            return
+        if threading.current_thread() is not threading.main_thread():
+            self._previous_handlers = None
+            return
+        self._previous_handlers = {
+            signum: signal.signal(signum, self._on_signal)
+            for signum in (signal.SIGTERM, signal.SIGINT)
+        }
+
+    def _restore_signal_handlers(self) -> None:
+        previous = getattr(self, "_previous_handlers", None) or {}
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+        self._previous_handlers = None
+
+    def terminate_inflight(self, *, wait_s: float) -> None:
+        """Stop new episodes, SIGTERM running workers, wait for their cleanup.
+
+        Each worker thread then runs the normal path: grace, kill, an
+        infra-invalid record (``runner_terminated``) and slot quarantine.
+        """
+        self.terminating = True
+        if self.slots is not None:
+            self.slots.cancel()
+        with self._inflight_lock:
+            workers = list(self._inflight.values())
+        for worker in workers:
+            worker.signal()
+        deadline = time.monotonic() + wait_s
+        while time.monotonic() < deadline:
+            with self._inflight_lock:
+                if not self._inflight:
+                    return
+            time.sleep(0.2)
+
+    def _on_signal(self, signum, frame) -> None:
+        if not self.terminating:
+            self.terminate_inflight(wait_s=TERMINATE_GRACE_S + QUARANTINE_S + 30)
+        previous = (self._previous_handlers or {}).get(signum, signal.SIG_DFL)
+        self._restore_signal_handlers()
+        if callable(previous):
+            previous(signum, frame)
+        elif previous == signal.SIG_DFL:
+            if signum == signal.SIGINT:
+                raise KeyboardInterrupt
+            signal.raise_signal(signum)
+
+    def teardown(self) -> None:
+        self._restore_signal_handlers()
+        super().teardown()
 
     def _protocol_error(self, message: str, response: AgentResponse):
         """Stop the run: every later episode is refused without starting."""
@@ -531,7 +672,12 @@ class ApolloRoboticsAgent(Agent):
         slot = None
         phase = "worker"
         started = time.monotonic()
+        invocation = environment["ALPHADIANA_PROCESS_INVOCATION"]
         try:
+            if self.terminating:
+                raise SlotsCancelled("The run is terminating; no new episode starts")
+            if self.slot_policy is not None:
+                response.metadata["robotics_slot_policy"] = self.slot_policy
             if self.slots is not None:
                 # Waiting for a slot or a same-GPU start gap happens before the
                 # episode's deadline starts; only the worker run is timed.
@@ -543,6 +689,15 @@ class ApolloRoboticsAgent(Agent):
                 started = time.monotonic()
             request_path = directory / "request.json"
             request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
+            worker = _Worker(invocation, None if slot is None else slot.worker_port)
+
+            def started_worker(process):
+                worker.process = process
+                with self._inflight_lock:
+                    self._inflight[invocation] = worker
+                if self.terminating:  # the signal arrived while it started
+                    worker.signal()
+
             run_native(
                 [
                     self.config["python_executable"],
@@ -556,6 +711,8 @@ class ApolloRoboticsAgent(Agent):
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
                 terminate_grace_s=TERMINATE_GRACE_S,
+                on_start=started_worker,
+                on_terminate=worker.terminate,
             )
             phase = "evidence"
             try:
@@ -595,7 +752,9 @@ class ApolloRoboticsAgent(Agent):
             # infrastructure-invalid: unscored and outside every success rate.
             response.answer = None
             response.metadata["robotics_outcome"] = "infra_invalid"
-            response.metadata["infra_reason"] = _infra_reason(exc, phase)
+            response.metadata["infra_reason"] = _infra_reason(
+                exc, phase, self.terminating
+            )
             if isinstance(exc, subprocess.TimeoutExpired):
                 # Audit only: whether the killed episode had already left a
                 # VALID native verdict (a too-tight deadline would hide it).
@@ -613,6 +772,8 @@ class ApolloRoboticsAgent(Agent):
         finally:
             if slot is not None and not self.slots.release(slot):
                 response.metadata["slot_quarantined"] = slot.to_dict()
+            with self._inflight_lock:
+                self._inflight.pop(invocation, None)
             response.wall_time_sec = time.monotonic() - started
             try:
                 response.artifact_manifest = {

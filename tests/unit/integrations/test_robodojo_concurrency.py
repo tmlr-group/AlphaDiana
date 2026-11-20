@@ -6,6 +6,8 @@ No simulator, GPU or Apollo process runs here; real-GPU checks are separate.
 
 import hashlib
 import json
+import os
+import signal
 import subprocess
 import sys
 import threading
@@ -21,11 +23,23 @@ from alphadiana.integrations.apollo import robotics_worker as worker
 from alphadiana.harness._native.process import run_native
 from alphadiana.integrations.apollo.robotics_slots import (
     SlotPool,
+    SlotsCancelled,
+    owner_alive,
     parse_gpu_slots,
+    slot_policy,
 )
 from alphadiana.results.attempts import AttemptAuthority, TrackedRedoError
 
 SLOTS = {"gpus": [0, 1], "per_gpu": 2, "worker_port_base": 19200, "stagger_s": 180}
+
+
+@pytest.fixture(autouse=True)
+def _keep_signal_handlers():
+    """Agents install SIGTERM/SIGINT handlers; never leak them across tests."""
+    saved = {n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}
+    yield
+    for signum, handler in saved.items():
+        signal.signal(signum, handler)
 
 
 # --- slots -------------------------------------------------------------------
@@ -1074,3 +1088,230 @@ def test_recipe_facts_capture_observation_and_model_settings():
         "sampling": {"temperature": 1.0, "top_p": 0.95},
         "reasoning_effort": "medium",
     }
+
+
+# --- review 3: phantom reservations, host start rate, runner termination ------
+
+DEAD = 999_999
+
+
+def _owned_pool(ledger, now, waits, owner, config=SLOTS, **options):
+    return _pool(
+        ledger,
+        now,
+        waits,
+        config,
+        owner=owner,
+        alive=lambda pid, start: pid != DEAD,
+        **options,
+    )
+
+
+def test_a_dead_runs_future_reservations_are_reclaimed(tmp_path):
+    now, waits = [1000.0], []
+    config = {**SLOTS, "per_gpu": 3}
+    dead = _owned_pool(tmp_path, now, waits, (DEAD, 1), config)
+    for _ in range(3):  # reserves GPU 0 at 1000, 1180 and 1360, then dies
+        dead.acquire()
+    for handles in dead._held.values():  # its flocks die with it
+        for fd in handles:
+            os.close(fd)
+    waits.clear()
+    live = _owned_pool(tmp_path, now, waits, (os.getpid(), 7), config)
+    slot = live.acquire()
+    # Only its past start (1000) still counts; 1180 and 1360 were phantoms.
+    assert slot.gpu == 0 and waits == [180.0]
+    ledger = json.loads((tmp_path / "starts.json").read_text())
+    assert [(e["t"], e["pid"]) for e in ledger["reservations"]] == [
+        (1000.0, DEAD),
+        (1180.0, os.getpid()),
+    ]
+
+
+def test_a_live_runs_future_reservations_still_count(tmp_path):
+    now, waits = [1000.0], []
+    config = {**SLOTS, "per_gpu": 3}
+    first = _owned_pool(tmp_path, now, waits, (os.getpid(), 7), config)
+    first.acquire(), first.acquire()  # 1000 and 1180 (future, owner alive)
+    waits.clear()
+    second = _owned_pool(tmp_path, now, waits, (os.getpid(), 8), config)
+    second.acquire()
+    assert waits == [360.0]
+
+
+def test_an_abandoned_wait_leaves_no_reservation_or_slot(tmp_path):
+    now = [0.0]
+    pool = None
+
+    def interrupted(seconds):
+        pool.cancel()
+
+    pool = _owned_pool(tmp_path, now, [], (os.getpid(), 7), sleep=interrupted)
+    pool.acquire()  # first start: no wait
+    with pytest.raises(SlotsCancelled):
+        pool.acquire()  # waits 180 s on GPU 0, then the run terminates
+    ledger = json.loads((tmp_path / "starts.json").read_text())
+    assert [e["t"] for e in ledger["reservations"]] == [0.0]
+    assert pool.free_count == len(pool) - 1
+
+
+def test_reservations_name_a_real_process():
+    stat = Path(f"/proc/{os.getpid()}/stat").read_text()
+    start = int(stat[stat.rindex(")") + 2 :].split()[19])
+    assert owner_alive(os.getpid(), start)
+    assert not owner_alive(os.getpid(), start + 1)  # a reused PID is another owner
+
+
+def test_a_legacy_ledger_is_ignored(tmp_path):
+    legacy = {"gpu": {"0": 9e9}, "host": [9e9]}
+    (tmp_path / "starts.json").write_text(json.dumps(legacy))
+    now, waits = [0.0], []
+    _owned_pool(tmp_path, now, waits, (os.getpid(), 7)).acquire()
+    assert waits == []
+
+
+def test_the_host_start_rate_is_configurable(tmp_path):
+    config = {
+        **SLOTS,
+        "gpus": [0, 1, 2, 3, 4],
+        "per_gpu": 1,
+        "host_max_starting": 4,
+        "host_starting_s": 240,
+    }
+    policy = slot_policy(config)
+    assert policy == {
+        "stagger_s": 180.0,
+        "host_max_starting": 4,
+        "host_starting_s": 240.0,
+    }
+    now, waits = [0.0], []
+    pool = _owned_pool(
+        tmp_path,
+        now,
+        waits,
+        (os.getpid(), 7),
+        config,
+        max_starting=policy["host_max_starting"],
+        host_starting_s=policy["host_starting_s"],
+    )
+    for _ in range(5):
+        pool.acquire()
+    assert waits == [240.0]  # four start together, the fifth waits the window
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"host_max_starting": 0}, {"host_max_starting": 2.5}, {"host_starting_s": -1}],
+)
+def test_invalid_host_start_rates_are_refused(change):
+    with pytest.raises(ValueError):
+        parse_gpu_slots({**SLOTS, **change})
+
+
+def test_the_start_rate_reaches_the_pool_and_every_record(
+    episodes, monkeypatch, fast_slots, gate_inputs
+):
+    tasks, settings = episodes
+    seen = {}
+
+    def pool(*args, **kwargs):
+        seen.update(kwargs)
+        kwargs.update(probe=lambda slot: True, poll_s=0.001, host_starting_s=0)
+        return SlotPool(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "SlotPool", pool)
+    monkeypatch.setattr(adapter, "run_native", lambda *a, **k: None)
+    _, setup, _, checked = gate_inputs
+    _bind_recipes(monkeypatch, checked, settings)
+    slots = {**fast_slots, "host_max_starting": 4, "host_starting_s": 120}
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(
+        {
+            **settings,
+            "gpu_slots": slots,
+            "reportable": True,
+            "rd_setup_result": str(setup),
+        }
+    )
+    assert (seen["max_starting"], seen["host_starting_s"]) == (4, 120.0)
+    response = agent.solve(tasks[0])
+    expected = {"stagger_s": 0.0, "host_max_starting": 4, "host_starting_s": 120.0}
+    assert response.metadata["robotics_slot_policy"] == expected
+    assert response.metadata["robotics_provenance"]["slot_policy"] == expected
+
+
+LAUNCHER = "\n".join(
+    [
+        "import os, signal, sys, time",
+        "d = os.environ['FAKE_DIR']",
+        "def stop(*_):",
+        "    time.sleep(0.5)  # rd-sim container teardown",
+        "    open(os.path.join(d, 'launcher-terminated'), 'w').close()",
+        "    sys.exit(0)",
+        "signal.signal(signal.SIGTERM, stop)",
+        "open(os.path.join(d, 'launcher-ready'), 'w').close()",
+        "time.sleep(120)",
+    ]
+)
+FAKE_WORKER = "\n".join(
+    [
+        "#!{python}",
+        "import os, signal, subprocess, sys, time",
+        "d = os.environ['FAKE_DIR']",
+        "# Like Apollo's managed backend: the launcher sits in its own session.",
+        "subprocess.Popen(",
+        "    [sys.executable, '-c', {launcher!r}, 'rdsim_launch.py', '-m', 'w'],",
+        "    start_new_session=True,",
+        ")",
+        "def stop(*_):",
+        "    open(os.path.join(d, 'worker-terminated'), 'w').close()",
+        "    sys.exit(1)",
+        "signal.signal(signal.SIGTERM, stop)",
+        "time.sleep(120)",
+    ]
+)
+
+
+def test_runner_sigterm_terminates_inflight_workers_and_their_rdsim(
+    episodes, monkeypatch, fast_slots, tmp_path
+):
+    tasks, settings = episodes
+    fake = tmp_path / "fake-python"
+    fake.write_text(FAKE_WORKER.format(python=sys.executable, launcher=LAUNCHER))
+    fake.chmod(0o755)
+    monkeypatch.setenv("FAKE_DIR", str(tmp_path))
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup({**settings, "python_executable": str(fake), "gpu_slots": fast_slots})
+    forwarded = []
+    agent._previous_handlers[signal.SIGTERM] = lambda signum, frame: forwarded.append(
+        signum
+    )
+    errors = []
+
+    def run():
+        try:
+            agent.solve(tasks[0])
+        except Exception as exc:  # noqa: BLE001 - inspected below
+            errors.append(exc)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    deadline = time.monotonic() + 30
+    while not (tmp_path / "launcher-ready").exists() or not agent._inflight:
+        assert time.monotonic() < deadline, "fake worker did not start"
+        time.sleep(0.05)
+    os.kill(os.getpid(), signal.SIGTERM)  # the Diana runner receives SIGTERM
+    thread.join(timeout=60)
+    assert not thread.is_alive()
+    assert forwarded == [signal.SIGTERM]  # the previous handler still runs
+    assert (tmp_path / "worker-terminated").exists()
+    assert (tmp_path / "launcher-terminated").exists()  # graceful, not killed
+    response = errors[0].partial_response
+    assert response.metadata["robotics_outcome"] == "infra_invalid"
+    assert response.metadata["infra_reason"] == "runner_terminated"
+    assert agent.slots.free_count == len(agent.slots)
+    assert not agent._inflight
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as refused:
+        agent.solve(tasks[1])  # no new episode after the signal
+    metadata = refused.value.partial_response.metadata
+    assert metadata["infra_reason"] == "runner_terminated"
