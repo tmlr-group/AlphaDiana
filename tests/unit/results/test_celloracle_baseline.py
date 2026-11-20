@@ -336,11 +336,17 @@ def test_readout_rejects_modified_train_examples_or_subset_train_tfs(tmp_path):
     with pytest.raises(ValueError, match="readout fit inputs"):
         celloracle_scores(modified_public, ref, Path("/"))
 
-    # A readout claiming only a subset of active training TFs is rejected.
     readout = json.loads((root / "readout.json").read_text())
+    spec = json.loads((root / "spec.json").read_text())
+    updated = {**readout, "readout_alpha": readout["readout_alpha"] * 2}
+    spec["readout"]["sha256"] = write_json(root / "readout.json", updated)["sha256"]
+    spec_ref = bound(write_json(root / "spec.json", spec))
+    with pytest.raises(ValueError, match="readout fit inputs"):
+        celloracle_scores(public, spec_ref, Path("/"))
+
+    # A readout claiming only a subset of active training TFs is rejected.
     readout["train_candidate_ids"] = ["TRAIN_A"]
     readout_ref = write_json(root / "readout.json", readout)
-    spec = json.loads((root / "spec.json").read_text())
     spec["readout"]["sha256"] = readout_ref["sha256"]
     spec_ref = bound(write_json(root / "spec.json", spec))
     with pytest.raises(ValueError, match="active training TFs"):
@@ -372,4 +378,3 @@ def test_saved_artifact_mode_and_scorer_reject_unverified_celloracle_payload(tmp
     )
     with pytest.raises(ValueError, match="verified offline_celloracle execution"):
         scorer.score(task, fake_response)
-

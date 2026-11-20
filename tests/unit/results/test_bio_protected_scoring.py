@@ -38,14 +38,15 @@ def context(tmp_path, monkeypatch):
 
 def response(fixture, task, mode):
     agent = DirectBioAgent()
+    artifacts = {}
+    if mode == "artifact":
+        artifacts = {"artifacts": {task.task_id: fixture["captured"]}}
+    elif mode == "gears":
+        artifacts = {"artifacts": {task.task_id: fixture["captured_gears"]}}
     agent.setup(
         {
             "mode": mode,
-            **(
-                {"artifacts": {task.task_id: fixture["captured"]}}
-                if mode == "artifact"
-                else {}
-            ),
+            **artifacts,
         }
     )
     return agent.solve(PerturbHDBenchmark().public_task(task))
@@ -179,3 +180,22 @@ def test_celloracle_never_calls_protected_evaluator_and_fails_config(
         "CellOracle requires a constructed" in error
         for error in PerturbHDBenchmark.validate_experiment_config(config)
     )
+
+
+def test_saved_gears_cannot_consume_protected_test_once_claim(context, monkeypatch):
+    fixture, task, _ = context
+    calls = []
+    evaluator = FinalEvaluationBundle(
+        lambda r: calls.append(r),
+        TestOnceLedger(fixture["root"] / "ledger"),
+        "constructed-gears-scope",
+        fixture["public"].evaluation_index,
+    )
+    monkeypatch.setattr(
+        PerturbHDScorer, "_protected_evaluator", staticmethod(lambda context: evaluator)
+    )
+    scorer = PerturbHDScorer()
+    scorer.setup({})
+    with pytest.raises(ValueError, match="protected GEARS scores require a qualified readout precheck"):
+        scorer.score(task, response(fixture, task, "gears"))
+    assert not evaluator.ledger.consumed(evaluator.scope) and calls == []

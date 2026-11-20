@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.registry import register_agent
 from alphadiana.harness._native.process import run_native
 from alphadiana.harness.base import Agent, AgentResponse
+from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.native_episode import validate_episode_result
 
 if TYPE_CHECKING:
@@ -127,6 +127,14 @@ class DirectVLAAgent(Agent):
 
     @classmethod
     def validate_experiment_config(cls, config: ExperimentConfig) -> list[str]:
+        if "apollo_config" in config.agent_config:
+            from alphadiana.integrations.apollo.direct_vla import validate_config
+
+            return validate_config(config)
+        if config.benchmark_name in {"libero", "robodojo"}:
+            return [
+                f"direct_vla benchmark {config.benchmark_name} requires agent.config.apollo_config"
+            ]
         errors: list[str] = []
         try:
             validate_runtime_config(config.agent_config)
@@ -147,15 +155,31 @@ class DirectVLAAgent(Agent):
         return errors
 
     def setup(self, config: dict) -> None:
+        self._apollo = None
+        if "apollo_config" in config:
+            from alphadiana.integrations.apollo.direct_vla import ApolloDirectVLA
+
+            self._apollo = ApolloDirectVLA(config)
+            return
         validate_runtime_config(config)
         self.config = dict(config)
         self._stream: _StreamRun | None = None
 
+    def prepare_tasks(self, tasks, *, concurrency, cancelled):
+        """Bind one complete plan when Apollo owns the parallel worker lifetime."""
+        if self._apollo is not None:
+            self._apollo.prepare(tasks, concurrency=concurrency, cancelled=cancelled)
+            return True
+        return False
+
     def teardown(self) -> None:
+        self._apollo = None
         self._stream = None
 
     def solve(self, task: BenchmarkTask, sandbox: Any = None) -> AgentResponse:
         """Run the stream at its first episode; later episodes read its records."""
+        if self._apollo is not None:
+            return self._apollo.solve(task, sandbox)
         if sandbox is not None:
             raise ValueError("direct_vla owns its simulator process; omit sandbox")
         episode = task.metadata.get("robotics")

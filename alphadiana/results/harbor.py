@@ -4,13 +4,18 @@ import hashlib
 import json
 
 
+def _read_json_with_digest(path):
+    content = path.read_bytes()
+    return json.loads(content.decode("utf-8")), hashlib.sha256(content).hexdigest()
+
+
 def read_trajectory(source, record):
     trajectory_path = source.workspace_file(record, "harbor_trajectory.json")
     result_path = source.workspace_file(record, "harbor_result.json")
     if trajectory_path is None or result_path is None:
         return None
-    raw = json.loads(trajectory_path.read_text(encoding="utf-8"))
-    result = json.loads(result_path.read_text(encoding="utf-8"))
+    raw, trajectory_digest = _read_json_with_digest(trajectory_path)
+    result, result_digest = _read_json_with_digest(result_path)
     if not isinstance(raw, dict) or not isinstance(result, dict):
         raise ValueError("Harbor evidence must contain objects")
     if raw.get("schema_version") != "ATIF-v1.7":
@@ -40,8 +45,8 @@ def read_trajectory(source, record):
         raise ValueError("Harbor prompt does not contain the recorded task")
     return raw, {
         "kind": "native_harbor_atif",
-        "sha256": hashlib.sha256(trajectory_path.read_bytes()).hexdigest(),
-        "result_sha256": hashlib.sha256(result_path.read_bytes()).hexdigest(),
+        "sha256": trajectory_digest,
+        "result_sha256": result_digest,
         "session_id": raw.get("session_id"),
         "attribution": "native step owns command batch and terminal observation",
     }
