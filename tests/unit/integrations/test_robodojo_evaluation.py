@@ -211,6 +211,7 @@ def test_bad_selection_fails_before_opening_prepared_files(options, tmp_path):
     [
         ("agent", adapter.ApolloRoboticsAgent, "apollo_robotics_episode"),
         ("direct", adapter.ApolloDirectVLAAgent, "apollo_direct_vla_episode"),
+        ("replay", adapter.ApolloRoboticsReplayAgent, "apollo_robotics_replay_episode"),
     ],
 )
 def test_public_configuration_distinguishes_direct_and_agent(
