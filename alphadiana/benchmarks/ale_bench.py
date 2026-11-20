@@ -21,6 +21,7 @@ from alphadiana.scorer.registry import ScorerRegistry
 from ._source_output import complete_source_output
 
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_+.-]*)\s*\n(.*?)```", re.DOTALL)
+ALE_WORKSPACE_SOURCE = "solution.cpp"
 _LANGUAGE_ALIASES = {
     "c++": "cpp20",
     "cc": "cpp20",
@@ -277,6 +278,7 @@ class ALEBenchScorer(Scorer):
         self._failure_score = -1_000_000_000.0
         self._reuse_containers = False
         self._record_case_results = False
+        self._submission_source = "response"
         self._native = None
 
     @property
@@ -294,6 +296,19 @@ class ALEBenchScorer(Scorer):
             raise ValueError("ALE-Bench record_case_results must be boolean")
         if record_case_results and profile != "docker":
             raise ValueError("ALE-Bench case results require the Docker judge profile")
+        # Old recipes that opted into case results also opted into workspace
+        # submission. Preserve that default, but let new recipes choose separately.
+        submission_source = config.get(
+            "submission_source", "workspace" if record_case_results else "response"
+        )
+        if submission_source not in ("response", "workspace"):
+            raise ValueError(
+                "ALE-Bench submission_source must be 'response' or 'workspace'"
+            )
+        if submission_source == "workspace" and profile != "docker":
+            raise ValueError(
+                "ALE-Bench workspace submission requires the Docker judge profile"
+            )
         if profile == "docker" and "native" in config:
             raise ValueError(
                 "Native ALE settings require its explicit execution profile"
@@ -308,6 +323,7 @@ class ALEBenchScorer(Scorer):
                 "failure_score",
                 "reuse_containers",
                 "record_case_results",
+                "submission_source",
             }
             if set(config) - allowed:
                 raise ValueError("Unsupported native ALE scorer settings")
@@ -346,18 +362,19 @@ class ALEBenchScorer(Scorer):
             raise ValueError("ALE-Bench failure_score must be finite and negative")
         self._reuse_containers = bool(config.get("reuse_containers", False))
         self._record_case_results = record_case_results
+        self._submission_source = submission_source
         if self._native is not None and (
             self._num_workers != 1 or self._reuse_containers
         ):
             raise ValueError("Native ALE requires one worker and no container reuse")
 
     def score(self, task: Any, response: Any) -> ScoreResult:
-        if self._record_case_results:
+        if self._submission_source == "workspace":
             files = getattr(response, "workspace_file_contents", None)
             if not isinstance(files, Mapping):
                 raise TypeError("ALE-Bench response requires workspace_file_contents")
-            source = files.get("solution.cpp", "")
-            if source == "":
+            source = files.get(ALE_WORKSPACE_SOURCE, "")
+            if isinstance(source, str) and not source.strip():
                 feedback = getattr(response, "metadata", {}).get("ale_feedback", {})
                 outcome = feedback.get("outcome", "no_submission")
                 return ScoreResult(
@@ -410,7 +427,8 @@ class ALEBenchScorer(Scorer):
                 code, language = _extract_code(predicted, language)
             if not code:
                 raise ValueError("ALE-Bench answer contains no source code")
-            if len(code.encode()) > 512 * 1024:
+            source_bytes = code.encode("utf-8")
+            if len(source_bytes) > 512 * 1024:
                 raise ValueError(
                     "ALE-Bench answer exceeds the official 512 KiB code limit"
                 )
@@ -470,6 +488,7 @@ class ALEBenchScorer(Scorer):
                 }
                 if self._record_case_results:
                     metadata["public_seed_count"] = seed_count
+                    metadata["reported_case_count"] = len(result.case_results)
                     metadata["case_results"] = [
                         {
                             "verdict": case.judge_result.value,
@@ -498,7 +517,13 @@ class ALEBenchScorer(Scorer):
                 }
                 if self._record_case_results:
                     metadata["private_case_count"] = len(session._private_seeds)
+                    metadata["reported_case_count"] = len(result.case_results)
                     metadata["case_results"] = self._case_evidence(result)
+            # Record the bytes handed to this judge, not the displayed answer.
+            metadata["source_sha256"] = hashlib.sha256(source_bytes).hexdigest()
+            metadata["submission_source"] = "workspace" if exact_source else "response"
+            if exact_source:
+                metadata["submission_path"] = ALE_WORKSPACE_SOURCE
             correct = result.overall_judge_result.value == "ACCEPTED"
             return ScoreResult(
                 correct, score, expected, "<submitted code>", "", metadata
@@ -527,17 +552,18 @@ class ALEBenchScorer(Scorer):
     def _check_case_results(self, result: Any, expected: int) -> None:
         cases = self._case_evidence(result)
         overall = result.overall_judge_result.value
-        if (
-            len(cases) == expected
-            and overall != "INTERNAL_ERROR"
-            and all(case["verdict"] != "INTERNAL_ERROR" for case in cases)
+        if len(cases) != expected:
+            detail = f"{len(cases)} of {expected} expected case results"
+        elif overall == "INTERNAL_ERROR" or any(
+            case["verdict"] == "INTERNAL_ERROR" for case in cases
         ):
+            detail = "INTERNAL_ERROR"
+        elif (overall == "ACCEPTED") != all(
+            case["verdict"] == "ACCEPTED" for case in cases
+        ):
+            detail = "a summary verdict inconsistent with the case results"
+        else:
             return
-        detail = (
-            f"{len(cases)} of {expected} expected case results"
-            if len(cases) != expected
-            else "INTERNAL_ERROR"
-        )
         error = ALEBenchEvaluationError(
             f"Official ALE-Bench {self._evaluation_mode} judge returned {detail}"
         )

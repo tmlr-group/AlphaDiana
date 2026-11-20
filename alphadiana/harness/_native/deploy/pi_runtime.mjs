@@ -2,9 +2,70 @@
 // Context budgeting follows the public vLLM tokenize/chat rendering contract.
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+const TRANSIENT_TOKENIZER_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+// Use Pi's default maximum provider Retry-After interval for the separate
+// tokenizer request. A larger server delay stops the attempt, not an early retry.
+const MAX_TOKENIZER_DELAY_MS = 60_000;
+
+class TokenizationError extends Error {}
+
+function checkTokenizationCancellation(signal) {
+  if (signal?.aborted) throw new TokenizationError("Context tokenization cancelled");
+}
+
+function retryAfterMs(headers) {
+  const value = headers.get("retry-after")?.trim();
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+}
+
+async function tokenize(url, request, retries, signal) {
+  for (let attempt = 0; ; attempt++) {
+    checkTokenizationCancellation(signal);
+    let failure;
+    let retryDelay;
+    try {
+      const response = await fetch(url, { ...request, signal });
+      if (response.ok) {
+        const counts = await response.json();
+        checkTokenizationCancellation(signal);
+        return { counts, attempts: attempt + 1 };
+      }
+      failure = `Context tokenization failed: HTTP ${response.status}`;
+      void response.body?.cancel().catch(() => {});
+      if (!TRANSIENT_TOKENIZER_STATUS.has(response.status)) throw new TokenizationError(failure);
+      retryDelay = retryAfterMs(response.headers);
+    } catch (error) {
+      checkTokenizationCancellation(signal);
+      if (error instanceof TokenizationError) throw error;
+      if (!(error instanceof TypeError)) {
+        throw new TokenizationError("Context tokenization returned an invalid response");
+      }
+      // Node fetch also rejects with TypeError if a response body loses its
+      // connection. By contrast, a fully received invalid JSON body fails closed.
+      failure = "Context tokenization connection failed";
+    }
+    if (attempt >= retries) throw new TokenizationError(failure);
+    if (retryDelay > MAX_TOKENIZER_DELAY_MS) {
+      throw new TokenizationError(`${failure}; Retry-After exceeds the tokenizer retry limit`);
+    }
+    try {
+      await sleep(retryDelay ?? Math.min(1000 * 2 ** attempt, MAX_TOKENIZER_DELAY_MS),
+        undefined, { signal });
+    } catch (error) {
+      checkTokenizationCancellation(signal);
+      throw error;
+    }
+  }
+}
+
 export async function preparePayload(payload, context, settings, kind, signal) {
+  checkTokenizationCancellation(signal);
   const model = context.model;
   if (model?.api !== "openai-completions" || model.contextWindow !== settings.context_window) {
     throw new Error("Runtime settings require the declared OpenAI chat context window");
@@ -35,14 +96,13 @@ export async function preparePayload(payload, context, settings, kind, signal) {
   for (const key of ["tools", "tool_choice", "mm_processor_kwargs"]) {
     if (ready[key] != null) body[key] = ready[key];
   }
-  const response = await fetch(new URL("/tokenize", model.baseUrl), {
-    method: "POST", headers, body: JSON.stringify(body), signal,
-  });
-  if (!response.ok) throw new Error(`Context tokenization failed: HTTP ${response.status}`);
-  const { count, max_model_len: capacity } = await response.json();
+  const { counts, attempts } = await tokenize(new URL("/tokenize", model.baseUrl), {
+    method: "POST", headers, body: JSON.stringify(body),
+  }, settings.transient_retries ?? 0, signal);
+  const { count, max_model_len: capacity } = counts ?? {};
   if (!Number.isSafeInteger(count) || count < 1 || count >= settings.context_window ||
       !Number.isSafeInteger(capacity) || capacity < settings.context_window) {
-    throw new Error("Invalid token count or insufficient serving context capacity");
+    throw new TokenizationError("Invalid token count or insufficient serving context capacity");
   }
   const remaining = settings.context_window - count;
   const key = ready.max_completion_tokens != null ? "max_completion_tokens" : "max_tokens";
@@ -51,7 +111,8 @@ export async function preparePayload(payload, context, settings, kind, signal) {
     ? Math.min(requested, remaining) : remaining;
   if (ready[key] < 1) throw new Error("No output context remains");
   const budget = { kind, prompt_tokens: count, max_tokens: ready[key],
-    context_window: settings.context_window, sampling: settings.sampling, reasoning: settings.reasoning };
+    context_window: settings.context_window, sampling: settings.sampling, reasoning: settings.reasoning,
+    tokenize_attempts: attempts };
   process.stderr.write(`DIANA_RUNTIME_BUDGET ${JSON.stringify(budget)}\n`);
   return ready;
 }
@@ -60,12 +121,13 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
   let failed = false;
   const fail = (context, error) => {
     failed = true;
-    process.stderr.write(`DIANA_RUNTIME_FAILURE ${String(error?.message || error)}\n`);
+    const stage = error instanceof TokenizationError ? "tokenize" : "execution";
+    process.stderr.write(`DIANA_RUNTIME_FAILURE ${stage}\n`);
     context.abort();
   };
   pi.on("before_provider_request", async (event, context) => {
     if (failed) { context.abort(); throw new Error("Runtime request preparation previously failed"); }
-    try { return await preparePayload(event.payload, context, settings, "generation"); }
+    try { return await preparePayload(event.payload, context, settings, "generation", context.signal); }
     catch (error) { fail(context, error); throw error; }
   });
   const sdkURL = pathToFileURL(join(sdkPath, "dist/index.js"));
@@ -74,6 +136,8 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
   if (!aiManifest) throw new Error("Pinned Pi model dependency is missing");
   const { streamSimple } = await import(pathToFileURL(join(dirname(aiManifest), "dist/compat.js")));
   pi.on("session_before_compact", async (event, context) => {
+    if (failed) return { cancel: true };
+    let preparationFailure;
     try {
       const auth = await context.modelRegistry.getApiKeyAndHeaders(context.model);
       if (!auth.ok) throw new Error("Compaction credential is unavailable");
@@ -81,12 +145,23 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
         event.customInstructions, event.signal, settings.reasoning,
         (model, messages, options) => streamSimple(model, messages, {
           ...options, providerRetry: { maxRetries: 0 },
-          onPayload: (payload) => preparePayload(payload, context, settings, "compaction", event.signal),
+          onPayload: async (payload) => {
+            try {
+              if (preparationFailure) throw preparationFailure;
+              return await preparePayload(payload, context, settings, "compaction", event.signal);
+            } catch (error) {
+              preparationFailure = error;
+              // Pi retries failed model streams, but tokenizer retries have
+              // already completed. Don't turn one into another model retry.
+              throw new Error("Diana compaction request preparation failed");
+            }
+          },
           onResponse: options?.onResponse,
         }), auth.env,
         { enabled: true, maxRetries: settings.transient_retries,
           baseDelayMs: 1000, provider: { maxRetries: 0 } });
+      if (preparationFailure) throw preparationFailure;
       return { compaction: result };
-    } catch (error) { fail(context, error); return { cancel: true }; }
+    } catch (error) { fail(context, preparationFailure ?? error); return { cancel: true }; }
   });
 }

@@ -262,7 +262,7 @@ class NativePodmanAgent(Agent):
             request_config = {
                 k: v
                 for k, v in self.config.items()
-                if k not in {"candidate_root", "_execution_id", "tool_session"}
+                if k not in {"candidate_root", "_execution_id", "tool_session", "workspace_output_file"}
             }
             if self.config.get("training") is not None:
                 from alphadiana.harness.capture.endpoint import (
@@ -523,6 +523,7 @@ class NativePodmanAgent(Agent):
                             "plugin",
                             "execution",
                             "protocol",
+                            "tokenize",
                         }:
                             stage = diagnostic["stage"]
                         if (

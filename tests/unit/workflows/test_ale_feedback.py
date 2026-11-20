@@ -2,11 +2,15 @@
 
 import hashlib
 import json
+import os
 import threading
+from dataclasses import replace
 from pathlib import Path
+from subprocess import TimeoutExpired
 from types import SimpleNamespace
 
 import pytest
+from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
 
 from alphadiana.benchmarks import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
@@ -50,6 +54,9 @@ def protocol(monkeypatch, tmp_path):
         scores=[1, 9, 9, 5, 3],
         faulty_round=None,
         bridge_finish="completed",
+        bridge_answer="",
+        attachment_timeout=False,
+        workspace_writer=None,
         cancel_after_first=None,
     )
 
@@ -132,14 +139,20 @@ def protocol(monkeypatch, tmp_path):
                     round_index - 1
                 ].encode()
             source = sources[round_index]
-            if source is not None:
+            if state.workspace_writer is not None:
+                state.workspace_writer(work)
+            elif source is not None:
                 (work / "solution.cpp").write_bytes(source.encode())
+            if state.attachment_timeout:
+                command = ("podman", "start", "--attach", name)
+                expired = TimeoutExpired(command, timeout)
+                raise PodmanError(PodmanResult(command, 124, "", "")) from expired
             if round_index == 0 and state.cancel_after_first is not None:
                 state.cancel_after_first.set()
             return SimpleNamespace(
                 stdout=json.dumps(
                     {
-                        "answer": "",
+                        "answer": state.bridge_answer,
                         "finish_reason": state.bridge_finish,
                         "response_json": {"session_id": f"fresh-session-{round_index}"},
                         "token_usage": {"completion_tokens": round_index + 1},
@@ -342,3 +355,120 @@ def test_runner_persists_only_the_selected_final_judgment(protocol, monkeypatch)
     assert rows[0]["score"] == 1234
     assert len(run.public_calls) == 5
     assert run.private_calls == [run.sources[1]]
+
+
+def _workspace_agent(protocol):
+    agent = PiAgent()
+    agent.setup({**protocol.config.agent_config, "workspace_output_file": "solution.cpp"})
+    return agent
+
+
+@pytest.mark.parametrize("answer", ["", "```cpp\nint main() { return 7; }\n```"])
+def test_runner_single_rollout_binds_public_score_to_workspace_file(protocol, monkeypatch, answer):
+    from alphadiana.workflows.runner import Runner
+
+    run = protocol
+
+    def write_outputs(workspace):
+        (workspace / "solution.cpp").write_bytes(run.sources[0].encode())
+        (workspace / "not-selected.txt").write_text("Do not capture this file.")
+
+    run.workspace_writer = write_outputs
+    run.bridge_answer = answer
+    config = replace(
+        run.config,
+        agent_config={**run.config.agent_config, "workspace_output_file": "solution.cpp"},
+        scorer_config={"evaluation_mode": "public", "submission_source": "workspace"},
+        ale_feedback=None,
+    )
+    monkeypatch.setattr(ale.ALEBenchBenchmark, "load_tasks", lambda self, _: [run.task])
+    runner = Runner(config)
+    try:
+        runner.setup()
+        runner.run()
+        rows = runner.result_store.load()
+    finally:
+        runner.teardown()
+
+    assert len(rows) == len(run.bridge_requests) == 1
+    assert run.public_calls == [run.sources[0]] and run.private_calls == []
+    assert "workspace_output_file" not in run.bridge_requests[0]["config"]
+    row = rows[0]
+    assert row["predicted"] == answer
+    assert row["metadata"]["workspace_output_file"] == "solution.cpp"
+    assert row["correct"] is True
+    metadata = row["score_metadata"]
+    assert metadata["submission_source"] == "workspace"
+    assert metadata["submission_path"] == "solution.cpp"
+    assert metadata["source_sha256"] == hashlib.sha256(run.sources[0].encode()).hexdigest()
+    assert "case_results" not in metadata
+    workspace_files = row["artifact_manifest"]["files"]["workspace_files"]
+    assert set(workspace_files) == {"solution.cpp"}
+    scored_file = runner.result_store.artifacts_dir / workspace_files["solution.cpp"]
+    assert scored_file.read_bytes() == run.sources[0].encode()
+    retained_mount = next(
+        mount for mount in run.containers[0]["volumes"] if mount.endswith(":/work:rw")
+    )
+    assert not Path(retained_mount.removesuffix(":/work:rw")).exists()
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+def test_pi_workspace_file_is_not_scored_when_missing_or_rollout_timed_out(protocol, timeout):
+    run = protocol
+    if not timeout:
+        run.sources[0] = None
+    run.attachment_timeout = timeout
+    agent = _workspace_agent(run)
+    try:
+        response = agent.solve(ale.ALEBenchBenchmark().public_task(run.task))
+    finally:
+        agent.teardown()
+
+    assert response.finish_reason == ("timeout" if timeout else "completed")
+    assert response.metadata["workspace_output_file"] == "solution.cpp"
+    assert response.workspace_file_contents == {}
+    scorer = ale.ALEBenchScorer()
+    scorer.setup({"evaluation_mode": "public", "submission_source": "workspace"})
+    result = scorer.score(run.task, response)
+    assert result.score is None and "source_sha256" not in result.metadata
+    assert run.public_calls == run.private_calls == []
+
+
+@pytest.mark.parametrize("artifact", ["link", "fifo", "oversize", "invalid-utf8"])
+def test_pi_workspace_capture_rejects_unsafe_file(protocol, tmp_path, artifact):
+    def write_output(workspace):
+        output = workspace / "solution.cpp"
+        if artifact == "link":
+            canary = tmp_path / "outside.cpp"
+            canary.write_text("must not be read")
+            output.symlink_to(canary)
+        elif artifact == "fifo":
+            os.mkfifo(output)
+        elif artifact == "oversize":
+            output.write_bytes(b"x" * (512 * 1024 + 1))
+        else:
+            output.write_bytes(b"invalid bytes: \xff")
+
+    protocol.workspace_writer = write_output
+    agent = _workspace_agent(protocol)
+    try:
+        with pytest.raises(ValueError, match="bounded regular UTF-8"):
+            agent.solve(ale.ALEBenchBenchmark().public_task(protocol.task))
+    finally:
+        agent.teardown()
+    assert protocol.public_calls == protocol.private_calls == []
+
+
+@pytest.mark.parametrize("config", [
+    {"workspace_output_file": "../solution.cpp"},
+    {"workspace_output_file": "subdir/solution.cpp"},
+    {"workspace_output_file": "solution.cpp", "runtime": "process"},
+    {"workspace_output_file": "solution.cpp", "training": {"enabled": False}},
+])
+def test_pi_workspace_output_config_fails_before_runtime(monkeypatch, config):
+    def unexpected_runtime():
+        pytest.fail("Invalid capture configuration opened the runtime")
+
+    monkeypatch.setattr(invocation, "PodmanCLI", unexpected_runtime)
+    with pytest.raises(ValueError, match="workspace_output_file"):
+        PiAgent().setup({**make_config("fixture").agent_config, **config})
