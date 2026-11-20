@@ -359,3 +359,39 @@ def test_transient_retry_overrides_the_runtime_retry_delays(tmp_path, monkeypatc
     assert seen["compaction"] == {"enabled": True, "reserveTokens": 16384, "keepRecentTokens": 20000}
     with pytest.raises(ValueError, match="transient_retry"):
         validate_config({**settings, "transient_retry": {**settings["transient_retry"], "max_retries": 2}})
+
+
+def test_bridge_failure_diagnostic_carries_a_redacted_message(tmp_path, monkeypatch):
+    import io
+    import subprocess
+    import sys
+
+    request = {
+        "harness": "pi",
+        "problem": "fixture",
+        "config": {**config(), "api_key": "sk-request-secret-123"},
+    }
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(request)))
+
+    def fail(_request):
+        raise ValueError("Cannot reach model with key sk-request-secret-123 at /opt/pi")
+
+    monkeypatch.setattr(bridge, "pi_run", fail)
+    monkeypatch.setattr(bridge, "_SECRETS", [])
+    with pytest.raises(ValueError) as caught:
+        bridge.main()  # main records this request's credentials before failing
+    message = bridge._diagnostic_message(caught.value)
+    assert message == "Cannot reach model with key <redacted> at /opt/pi"
+    # The script's own guard prints that message in its final diagnostic line.
+    result = subprocess.run(
+        [sys.executable, bridge.__file__],
+        input=json.dumps({"harness": "pi", "problem": "x", "config": {"api_key": "sk-abcdefgh12345"}}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        timeout=60,
+    )
+    diagnostic = json.loads(result.stderr.strip().splitlines()[-1])
+    assert result.returncode == 1 and diagnostic["stage"] == "initialization"
+    assert diagnostic["message"] and "sk-abcdefgh12345" not in diagnostic["message"]

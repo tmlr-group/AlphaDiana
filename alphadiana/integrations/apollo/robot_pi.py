@@ -329,6 +329,18 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         # Both modes run Diana's pinned Pi: the image is built from it, and a
         # host-process Pi must report exactly that version before any episode.
         process = pi.get("runtime") == "process"
+        if process and config.get("endpoint", "vllm") == "vllm":
+            from alphadiana.harness._native.deploy.bridge import _pi_sdk_root
+
+            # The remaining-context runtime loads Pi's SDK beside pi_bin; a
+            # wrapper outside node_modules must fail here, not in an episode.
+            try:
+                _pi_sdk_root(pi["pi_bin"])
+            except ValueError as exc:
+                raise ValueError(
+                    f"pi_bin {pi['pi_bin']} is not inside the pinned Pi package "
+                    f"(node_modules/@earendil-works/pi-coding-agent): {exc}"
+                ) from exc
         self.pi_identity = {
             "runtime": "process" if process else "podman",
             "version": require_pinned_pi(pi["pi_bin"])

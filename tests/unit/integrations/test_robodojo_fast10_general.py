@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import sys
 from pathlib import Path
 
@@ -61,7 +63,15 @@ def fast(tmp_path, monkeypatch):
         dataset_name="robodojo_fast10",
         fast=True,
     )
-    pi_bin = tmp_path / "pi"
+    # A pinned Pi install: the executable lives inside its npm package.
+    package = tmp_path / "pi/node_modules/@earendil-works/pi-coding-agent"
+    (package / "dist").mkdir(parents=True, exist_ok=True)
+    (package / "package.json").write_text(
+        json.dumps(
+            {"name": "@earendil-works/pi-coding-agent", "version": pinned_pi_version()}
+        )
+    )
+    pi_bin = package / "dist" / "cli.js"
     pi_bin.write_text(f"#!/bin/sh\necho {pinned_pi_version()}\n")
     pi_bin.chmod(0o755)
     (tmp_path / "pi-root").mkdir(mode=0o700)

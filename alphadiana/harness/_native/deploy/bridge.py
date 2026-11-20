@@ -945,8 +945,30 @@ def deepseek_run(request):
     }
 
 
+# Credentials of this request, redacted from any diagnostic text it prints.
+_SECRETS: list[str] = []
+
+
+def _diagnostic_message(exc: BaseException, limit: int = 500) -> str:
+    text = str(exc)
+    for secret in _SECRETS:
+        text = text.replace(secret, "<redacted>")
+    text = re.sub(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}", "<redacted>", text)
+    return text[:limit]
+
+
 def main():
     request = json.load(sys.stdin)
+    config = request.get("config") or {}
+    _SECRETS.extend(
+        value
+        for value in (
+            config.get("api_key"),
+            (request.get("tool_session") or {}).get("key"),
+            os.environ.get("DIANA_MODEL_API_KEY"),
+        )
+        if isinstance(value, str) and value
+    )
     Path(os.environ["HOME"]).mkdir(parents=True, exist_ok=True)
     attachments = Path(request.get("input_dir", "/input")) / "attachments"
     if attachments.exists():
@@ -961,7 +983,12 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        diagnostic = {"error": type(exc).__name__, "stage": PHASE}
+        diagnostic = {
+            "error": type(exc).__name__,
+            "stage": PHASE,
+            # Truncated, with this request's credentials redacted.
+            "message": _diagnostic_message(exc),
+        }
         if isinstance(exc, PiThinkingBudgetRuntimeError):
             diagnostic["pi_version"] = exc.version
         print(json.dumps(diagnostic), file=sys.stderr)
