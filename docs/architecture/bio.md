@@ -113,6 +113,15 @@ For either saved mode, `agent.config.artifacts` maps task/unit IDs to file
 bindings (`path`, `sha256`). Paths are operator-owned; the model cannot choose
 which file to load. Relative paths resolve from the working directory.
 
+For a GEARS prediction bundle, place the NPZ beside the bundle JSON or in a
+subdirectory. Set `predictions_path` relative to that JSON and set
+`predictions_sha256` to `sha256:` followed by the full-file checksum. Generate
+the outer `sha256` binding after updating the JSON. Direct Bio verifies the
+entire NPZ before decoding it. To migrate a registry with only
+`predictions_fingerprint` or an absolute path, export a relative
+`gears-bio-lock-v1` JSON for Direct Bio and retain the original registry for
+`gears_perturb`.
+
 The Apollo importer verifies preflight, decision snapshot, episode receipt and
 score-file hashes, checks task/method identities, selects complete `agent_state`
 episodes and projects every candidate/target score. It imports no Apollo runtime
