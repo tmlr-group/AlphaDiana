@@ -101,8 +101,7 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has five explicit modes; these are concrete methods, not a new
-algorithm registry:
+`direct_bio` supports these modes:
 
 - `train_mean`: the deterministic public TRAIN baseline.
 - `gears`: consume a hash-bound GEARS `bio.candidate_scores.v1` JSON artifact or project a locked GEARS prediction bundle (`gears-bio-lock-v1` / `gears-perturb-registry-v1`) onto the task's ordered candidate/target index.
@@ -110,9 +109,10 @@ algorithm registry:
 - `apollo_run`: import a content-aware Apollo `predictions.lock.json` v2 unit.
 - `celloracle`: run a deterministic ridge and mean-propagation approximation on
   constructed PerturbHD fixtures.
+- `gwas_prior`: rank candidates from task-bound synthetic L2G evidence.
 
 `agent.config.artifacts` maps task/unit IDs to file bindings. Each saved mode
-checks its primary input against a `reference_path`. The GEARS, CellOracle
+checks its primary input against a `reference_path`. The GEARS, GWAS prior, CellOracle
 fixture and ordinary artifact bindings also carry a `sha256` field.
 The CellOracle fixture's spec references independently approved copies of
 its Base GRN, control and readout within the spec directory.
@@ -147,6 +147,24 @@ rejects mismatches even if each file matches its approved reference. Regenerate
 readouts produced before the fit digest was required. The CellOracle method in
 the candidate-score schema has its own fields; existing baseline, STATE, GEARS
 and agent payloads retain their existing fields.
+
+## Run a synthetic GWAS prior on PerturbHD
+
+Use `direct_bio` with `mode: gwas_prior` and bind the generated
+`gwas-prior.json` and its approved reference under the task ID in
+`agent.config.artifacts`. The file
+declares `synthetic: true`, the public task digest, an explicit target-to-trait
+map, and L2G-style locus rows already expressed on the task's candidate axis.
+The example invents its evidence independently of the scorer's fixture labels.
+
+For each mapped target and candidate, the prior takes the highest score across
+supplied loci. Candidates with no evidence tie below every supplied score,
+including zero. An unmapped target has no GWAS ranking and all its candidates
+tie. The method records the evidence hash and number of covered candidates per
+target. The scorer rejects coverage that disagrees with the submitted scores.
+PerturbHD still evaluates the full frozen task. Only explicitly admitted
+constructed fixtures can be scored. The synthetic fixture exercises the ranking and scoring interfaces.
+Use a new run ID when replacing approved GWAS evidence.
 
 ## Use Pi with Apollo tools
 

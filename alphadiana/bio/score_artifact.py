@@ -7,11 +7,28 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
+GWAS_PRIOR_MISSING_SCORE = -1.0
+
+
+def require_synthetic_flag(value: object) -> Literal[True]:
+    if value is not True:
+        raise ValueError("synthetic must be the JSON boolean true")
+    return True
+
+
+SyntheticFlag = Annotated[Literal[True], BeforeValidator(require_synthetic_flag)]
 
 
 class Strict(BaseModel):
@@ -191,6 +208,15 @@ class CellOracleMethod(Strict):
     propagation_steps: int = Field(ge=1, le=20)
 
 
+class GwasPriorMethod(Strict):
+    kind: Literal["gwas_prior"] = "gwas_prior"
+    name: Literal["gwas_prior"] = "gwas_prior"
+    source_revision: Name
+    evidence_sha256: Digest
+    synthetic: SyntheticFlag = True
+    covered_candidates_by_target: dict[Name, Annotated[int, Field(ge=0)]]
+
+
 class CandidateScore(Strict):
     pert: Name
     pheno: Name
@@ -203,7 +229,7 @@ class CandidateScores(Strict):
     task_digest: Digest
     candidate_ids: tuple[Name, ...]
     target_ids: tuple[Name, ...]
-    method: BioMethod | CellOracleMethod = Field(discriminator="kind")
+    method: BioMethod | CellOracleMethod | GwasPriorMethod = Field(discriminator="kind")
     scores: tuple[CandidateScore, ...]
 
     def submission(self, task: BioPublicTask):
@@ -221,6 +247,18 @@ class CandidateScores(Strict):
             raise ValueError(
                 "score artifact must exactly cover the ordered frozen index"
             )
+        if self.method.kind == "gwas_prior":
+            coverage = dict.fromkeys(task.target_ids, 0)
+            for row in self.scores:
+                if row.hit_score == GWAS_PRIOR_MISSING_SCORE:
+                    continue
+                if not 0.0 <= row.hit_score <= 1.0:
+                    raise ValueError(
+                        "GWAS prior scores require missing or [0,1] evidence"
+                    )
+                coverage[row.pheno] += 1
+            if coverage != self.method.covered_candidates_by_target:
+                raise ValueError("GWAS prior coverage does not match candidate scores")
         return RankingSubmission.validate(
             [r.model_dump() for r in self.scores], task.evaluation_index
         )

@@ -147,6 +147,14 @@ class PerturbHDBenchmark(Benchmark):
                 errors.append(
                     "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
                 )
+            if (
+                protected
+                and config.agent_name == "direct_bio"
+                and config.agent_config.get("mode") == "gwas_prior"
+            ):
+                errors.append(
+                    "synthetic GWAS prior requires a constructed PerturbHD fixture"
+                )
             if protected and (
                 config.num_samples != 1 or config.task_retries != 0 or config.redo_all
             ):

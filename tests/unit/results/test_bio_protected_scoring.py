@@ -201,3 +201,44 @@ def test_saved_gears_cannot_consume_protected_test_once_claim(context, monkeypat
     ):
         scorer.score(task, response(fixture, task, "gears"))
     assert not evaluator.ledger.consumed(evaluator.scope) and calls == []
+
+
+def test_synthetic_gwas_prior_never_calls_protected_evaluator(context, monkeypatch):
+    fixture, task, _ = context
+    agent = DirectBioAgent()
+    agent.setup(
+        {
+            "mode": "gwas_prior",
+            "artifacts": {task.task_id: fixture["gwas_prior"]},
+        }
+    )
+    result = agent.solve(PerturbHDBenchmark().public_task(task))
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+
+    def unexpected_evaluator(*args):
+        pytest.fail("synthetic submissions must not open the protected evaluator")
+
+    monkeypatch.setattr(scorer, "_protected_evaluator", unexpected_evaluator)
+    with pytest.raises(ValueError, match="synthetic GWAS prior"):
+        scorer.score(task, result)
+
+
+def test_synthetic_gwas_prior_config_rejects_protected_run(context, monkeypatch):
+    fixture, task, _ = context
+    monkeypatch.setattr(PerturbHDBenchmark, "load_tasks", lambda *args: [task])
+    config = SimpleNamespace(
+        scorer_name="perturbhd",
+        benchmark_config={"manifest": fixture["manifest"]},
+        agent_name="direct_bio",
+        agent_config={"mode": "gwas_prior"},
+        output_dir=fixture["root"],
+        run_id="protected",
+        num_samples=1,
+        task_retries=0,
+        redo_all=False,
+    )
+    assert any(
+        "synthetic GWAS prior" in error
+        for error in PerturbHDBenchmark.validate_experiment_config(config)
+    )

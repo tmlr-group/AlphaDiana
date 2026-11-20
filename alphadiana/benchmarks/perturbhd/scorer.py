@@ -155,11 +155,11 @@ class PerturbHDScorer(Scorer):
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
         if artifact.method.kind == "celloracle":
-            if (
-                response.metadata.get("execution_mode") != "offline_celloracle"
-                or response.metadata.get("method")
-                != artifact.method.model_dump(mode="json")
-            ):
+            if response.metadata.get(
+                "execution_mode"
+            ) != "offline_celloracle" or response.metadata.get(
+                "method"
+            ) != artifact.method.model_dump(mode="json"):
                 raise ValueError(
                     "CellOracle scores require verified offline_celloracle execution"
                 )
@@ -167,6 +167,13 @@ class PerturbHDScorer(Scorer):
                 raise ValueError(
                     "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
                 )
+        if (
+            artifact.method.kind == "gwas_prior"
+            and context.entry.evaluator.kind != "constructed_fixture"
+        ):
+            raise ValueError(
+                "synthetic GWAS prior requires a constructed PerturbHD fixture"
+            )
         self.validate_task(task)
         submission = artifact.submission(public)
         if artifact.method.kind == "agent" or "mcp_tool_session" in response.metadata:
