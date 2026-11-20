@@ -7,12 +7,36 @@ import hashlib
 import json
 from pathlib import Path
 
+from alphadiana.data_preprocess.robotics.protocols import (
+    robodojo_fast5x50,
+    robodojo_fast10,
+)
+
 # Apollo drivers the Diana adapters dispatch. Every registered apollo_* agent and
 # scorer must name one of them (checked by tests).
 APOLLO_DRIVERS = frozenset({"agent", "direct", "replay"})
 
 
-def _check_robodojo_episode(expected: dict, episode: dict) -> None:
+FAST_PROTOCOL = robodojo_fast10.PROTOCOL
+
+# Decoding is part of each protocol; Panel60 keeps its diagnostic values.
+_PANEL_DECODING = {"prediction_horizon": 50, "replan_steps": 10}
+_DECODING = {
+    module.PROTOCOL: {
+        "prediction_horizon": module.PREDICTION_HORIZON,
+        "replan_steps": module.REPLAN_STEPS,
+    }
+    for module in (robodojo_fast10, robodojo_fast5x50)
+}
+
+# The Fast subset's per-episode wall clock (eval_setting.md), started by Apollo
+# before environment initialization.
+FAST_EPISODE_TIMEOUT_S = 6000
+
+
+def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
+    if expected["protocol"] == robodojo_fast5x50.PROTOCOL and driver != "direct":
+        raise ValueError("The Fast official-loop diagnostic is a Direct VLA check only")
     case = expected["case"]
     wanted = {
         "suite": "robodojo",
@@ -24,8 +48,7 @@ def _check_robodojo_episode(expected: dict, episode: dict) -> None:
         "rollout_index": case["rollout_index"],
         "policy_horizon": expected["horizon"],
         "settling_steps": 0,
-        "prediction_horizon": 50,
-        "replan_steps": 10,
+        **_DECODING.get(expected["protocol"], _PANEL_DECODING),
         "simulator_seed_scope": "episode",
     }
     for key, value in wanted.items():
@@ -60,13 +83,44 @@ def _check_robodojo_episode(expected: dict, episode: dict) -> None:
         actual = metadata.get(key, 0 if key == "extra_episode_steps" else None)
         if type(actual) is not type(value) or actual != value:
             raise ValueError(f"Apollo episode {key} differs from the Diana task")
+    if expected["protocol"] in _DECODING:
+        # An agent always runs under the Fast clock; a Direct harness stream or a
+        # model-free replay (diagnostic, no model time) may leave it to the native
+        # step limit, but never sets another value.
+        untimed = driver in {"direct", "replay"}
+        allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if untimed else ())
+        if episode.get("episode_timeout_s") not in allowed:
+            raise ValueError(
+                f"Apollo episode episode_timeout_s must be {FAST_EPISODE_TIMEOUT_S} s "
+                "for the Fast subset"
+            )
 
 
-def check_episode(expected: dict, episode: dict) -> None:
+def check_robodojo_reset(expected: dict, evidence: dict) -> None:
+    """Bind the layout the native worker actually reset to the Fast case."""
+    if expected.get("protocol") != FAST_PROTOCOL:
+        return
+    case = expected["case"]
+    try:
+        selected = evidence["reset"]["info"]["native_reset"]["metadata"]
+        identity = dict(selected["evaluation_case"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Apollo evidence lacks the native reset layout") from exc
+    for key, actual in (
+        ("eval_seed", selected.get("eval_seed")),
+        ("layout_id", selected.get("layout_id")),
+        ("case_id", identity.get("case_id")),
+        ("layout_id", identity.get("layout_id")),
+    ):
+        if type(actual) is not type(case[key]) or actual != case[key]:
+            raise ValueError(f"Native reset {key} differs from the Fast case")
+
+
+def check_episode(expected: dict, episode: dict, driver: str = "agent") -> None:
     """Reject a differently paired episode before starting any live resources."""
     benchmark = expected.get("benchmark")
     if benchmark == "robodojo":
-        _check_robodojo_episode(expected, episode)
+        _check_robodojo_episode(expected, episode, driver)
         return
     if benchmark not in {"liberopro", "robocasa"}:
         raise ValueError("Apollo robotics adapter supports liberopro and robocasa")
@@ -156,7 +210,7 @@ def execute(request: dict) -> None:
     episodes = build_robotics_episode_plan(config, inputs, driver_identity="preflight")
     if len(episodes) != 1:
         raise ValueError("Apollo robotics adapter requires exactly one planned episode")
-    check_episode(request["expected"], episodes[0].to_dict())
+    check_episode(request["expected"], episodes[0].to_dict(), driver)
     run_robotics_evaluation(
         config, inputs=inputs, workdir=Path(request["output_root"]), resume=False
     )
