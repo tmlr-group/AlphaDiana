@@ -62,7 +62,9 @@ GPU runtime or public assets have been installed or accepted on this machine.
 Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
 The [saved readout precheck](../../docs/bio-state-readout-precheck.md) evaluates
 already saved TRAIN-held-out predictions and owns the versioned decision consumed
-by Apollo. Loading a decision performs only identity/digest admission checks.
+by Apollo. Loading a decision checks actual approved JSON/NPZ contents and bindings without
+recomputing metrics or applying the mapper. Hash-only v1 inputs require migration
+to version 2 reference bindings.
 The full raw PerturbHD reconstruction requires its recorded scientific runtime
 and explicitly available upstream assets. `perturbhd-conformance` preserves the
 existing pinned comparison environment; it must be installed independently when

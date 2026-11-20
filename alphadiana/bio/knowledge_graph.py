@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
-import stat
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -114,30 +112,12 @@ class KGSnapshotManifest(Strict):
 
 
 def admit_file(
-    path: Path, destination: Path, expected_sha256: str, *, limit: int
+    path: Path, destination: Path, reference_path: Path, *, limit: int
 ) -> None:
-    """Copy one regular descriptor and validate the actual copied bytes."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise ValueError("KG input must be a regular file")
-        digest = hashlib.sha256()
-        size = 0
-        with (
-            os.fdopen(descriptor, "rb", closefd=False) as source,
-            destination.open("xb") as target,
-        ):
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                size += len(chunk)
-                if size > limit:
-                    raise ValueError("KG input exceeds its byte budget")
-                digest.update(chunk)
-                target.write(chunk)
-        if "sha256:" + digest.hexdigest() != expected_sha256:
-            raise ValueError("KG input digest mismatch")
-        destination.chmod(0o400)
-    finally:
-        os.close(descriptor)
+    """Admit exact source contents; parsers/SQLite own semantic validation."""
+    from .content import copy_approved_file
+
+    copy_approved_file(path, reference_path, destination, limit=limit)
 
 
 class KnowledgeGraphSnapshot:
@@ -157,10 +137,12 @@ class KnowledgeGraphSnapshot:
         try:
             directory = (base / manifest.path).resolve().parent
             target = Path(self._temporary.name) / "graph.sqlite3"
+            if self.manifest.database.reference_path is None:
+                raise ValueError("KG database requires an independent reference_path")
             admit_file(
                 directory / self.manifest.database.path,
                 target,
-                self.manifest.database.sha256,
+                directory / self.manifest.database.reference_path,
                 limit=max_database_bytes,
             )
             self._db = sqlite3.connect(
