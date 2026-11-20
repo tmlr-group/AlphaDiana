@@ -152,23 +152,35 @@ print(json.dumps({"type":"message_end","message":message}))
 
 def test_timeout_kills_spawned_tool_process(tmp_path, monkeypatch):
     monkeypatch.setattr(podman_agent, "PodmanCLI", no_podman)
-    marker = tmp_path / "tool-pid"
+    run_bridge = podman_agent.run_bridge
+    pid = None
+
+    def observe_bridge(request, public, root, *args, **kwargs):
+        nonlocal pid
+        try:
+            return run_bridge(request, public, root, *args, **kwargs)
+        finally:
+            # The host can read the owned workspace before the agent removes it.
+            marker = root / "work" / "tool-pid"
+            if marker.is_file():
+                pid = int(marker.read_text())
+
+    monkeypatch.setattr(podman_agent, "run_bridge", observe_bridge)
     cfg = settings(
         tmp_path,
-        f"""import subprocess,time
+        """import subprocess,time
 from pathlib import Path
 child=subprocess.Popen(["sleep","120"])
-Path({str(marker)!r}).write_text(str(child.pid))
+Path("tool-pid").write_text(str(child.pid))
 time.sleep(120)
 """,
     )
-    cfg["timeout"] = 0.5
+    cfg["timeout"] = 2
     agent = PiAgent()
     agent.setup(cfg)
     result = agent.solve(BenchmarkTask("task", "task", None))
     assert result.finish_reason == "timeout"
-    assert marker.exists()
-    pid = int(marker.read_text())
+    assert pid is not None, "tool did not start within the task budget"
     for _ in range(30):
         if not _running(pid):
             break
