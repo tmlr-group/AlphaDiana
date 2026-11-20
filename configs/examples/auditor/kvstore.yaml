@@ -1,0 +1,67 @@
+# Same task format also supports other KV implementations and selected test sets.
+# Use scripts/validation/prepare_auditor_acceptance.py to prepare the two cases.
+run_id: auditor-kvstore
+output_dir: ${AUDIT_RESULTS}
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+# An unfinished, invalid or inconclusive audit fails this existing gate.
+strict_report: true
+agent:
+  name: pi
+  version: v0.85.1
+  config:
+    image: ${AUDIT_AGENT_IMAGE}
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    timeout: 600
+    max_model_calls: 8
+    max_tokens: 4096
+    context_window: 49152
+    reasoning: "off"
+    model_compat:
+      thinkingFormat: qwen-chat-template
+      supportsDeveloperRole: false
+    bash_timeout: 20
+    output_files: [candidate.cc]
+benchmark:
+  name: skysynth_kvstore
+  config:
+    tasks:
+      - id: case_a
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_a.cc
+      - id: case_b
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_b.cc
+scorer:
+  name: skysynth_kvstore
+  config:
+    upstream_root: ${SKYSYNTH_ROOT}
+    image: ${AUDIT_VERIFIER_IMAGE}
+    timeout_sec: 30
+    cgroup_limits: true
+audit:
+  enabled: true
+  max_model_calls: 48
+  calls_per_session: 24
+  probe_timeout_sec: 30
+  total_time_sec: 2400
+  max_probe_repairs: 2
+  max_repair_rounds: 1
+  agent_config:
+    image: ${AUDIT_AGENT_IMAGE}
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    timeout: 600
+    max_tokens: 4096
+    context_window: 49152
+    reasoning: "off"
+    model_compat:
+      thinkingFormat: qwen-chat-template
+      supportsDeveloperRole: false
+    bash_timeout: 20
