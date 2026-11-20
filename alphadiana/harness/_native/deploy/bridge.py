@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -18,6 +19,73 @@ from pathlib import Path
 from types import SimpleNamespace
 
 PHASE = "initialization"
+
+OUTPUT_FILE_BYTES = 1024 * 1024
+OUTPUT_TOTAL_BYTES = 4 * OUTPUT_FILE_BYTES
+
+
+def output_file_names(names):
+    """Validate explicit, bounded UTF-8 artifact exports before runtime launch."""
+    if not isinstance(names, list) or len(names) > 16:
+        raise ValueError("output_files must be a list of at most 16 relative paths")
+    if any(
+        not isinstance(name, str)
+        or not name
+        or "\0" in name
+        or "\\" in name
+        or name.startswith("/")
+        or any(p in {"", ".", ".."} for p in name.split("/"))
+        for name in names
+    ) or len(set(names)) != len(names):
+        raise ValueError("output_files requires unique safe relative paths")
+    return names
+
+
+def collect_output_files(work, names):
+    """Read only declared regular files, with no symlink traversal or FIFO reads."""
+    names = output_file_names(names)
+    files, missing = {}, []
+    total = 0
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    for name in names:
+        parent = os.open(work, directory_flags)
+        fd = None
+        try:
+            parts = name.split("/")
+            for part in parts[:-1]:
+                child = os.open(part, directory_flags, dir_fd=parent)
+                os.close(parent)
+                parent = child
+            fd = os.open(
+                parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+            )
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("Output must be a regular file without hard links")
+            if info.st_size > OUTPUT_FILE_BYTES:
+                raise ValueError("Output file exceeds byte limit")
+            chunks = []
+            size = 0
+            while True:
+                chunk = os.read(fd, min(65536, OUTPUT_FILE_BYTES + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > OUTPUT_FILE_BYTES:
+                    raise ValueError("Output file exceeds byte limit")
+            total += size
+            if total > OUTPUT_TOTAL_BYTES:
+                raise ValueError("Combined output files exceed byte limit")
+            files[name] = b"".join(chunks).decode("utf-8")
+        except FileNotFoundError:
+            missing.append(name)
+        finally:
+            if fd is not None:
+                os.close(fd)
+            os.close(parent)
+    return files, missing
+
 
 
 def validate_pi_runtime_settings(value, config):
@@ -918,6 +986,11 @@ def main():
             attachments, Path(request.get("work_dir", "/work")) / "attachments"
         )
     result = pi_run(request) if request["harness"] == "pi" else deepseek_run(request)
+    if "output_files" in request["config"]:
+        files, missing = collect_output_files(
+            request.get("work_dir", "/work"), request["config"]["output_files"]
+        )
+        result.update(workspace_file_contents=files, missing_output_files=missing)
     print(json.dumps(result, allow_nan=False))
 
 

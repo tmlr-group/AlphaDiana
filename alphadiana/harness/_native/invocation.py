@@ -42,6 +42,11 @@ from alphadiana.harness._native.configuration import (
     validate_config as validate_config,
 )
 from alphadiana.harness._native.delivery import decode_native_response
+from alphadiana.harness._native.deploy.bridge import (
+    OUTPUT_FILE_BYTES,
+    OUTPUT_TOTAL_BYTES,
+    output_file_names,
+)
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
@@ -52,6 +57,29 @@ from alphadiana.harness._native.process import (
     validate_process_settings as validate_process_settings,
 )
 from alphadiana.harness.base import Agent, AgentResponse
+
+
+def exported_response_files(response: dict, requested: list[str]) -> dict[str, str]:
+    """Refuse old/incompatible bridges or undeclared exports at the boundary."""
+    files = response.get("workspace_file_contents")
+    missing = response.get("missing_output_files")
+    if not isinstance(files, dict) or not isinstance(missing, list):
+        raise TypeError("Native bridge did not report requested output files")
+    output_file_names(list(files))
+    output_file_names(missing)
+    if set(files) & set(missing) or set(files) | set(missing) != set(requested):
+        raise ValueError("Native bridge export names differ from requested files")
+    sizes = []
+    for value in files.values():
+        if not isinstance(value, str):
+            raise TypeError("Native exports must contain UTF-8 text")
+        sizes.append(len(value.encode("utf-8")))
+    if (
+        any(size > OUTPUT_FILE_BYTES for size in sizes)
+        or sum(sizes) > OUTPUT_TOTAL_BYTES
+    ):
+        raise ValueError("Native exports exceed byte limit")
+    return files
 
 
 def remove_container(cli: PodmanCLI, container: str) -> None:
@@ -417,6 +445,11 @@ class NativePodmanAgent(Agent):
                     raise ValueError("Missing final assistant response")
                 if response.get("finish_reason") not in {"stop", "completed", "length"}:
                     raise ValueError("Harness did not complete normally")
+                exported = (
+                    exported_response_files(response, self.config["output_files"])
+                    if "output_files" in self.config
+                    else {}
+                )
                 training_capture = None
                 if capture is not None:
                     training_capture = capture.capture().to_dict()
@@ -443,6 +476,7 @@ class NativePodmanAgent(Agent):
                     response["response_json"] = response_json
                 return AgentResponse(
                     answer=response["answer"],
+                    workspace_file_contents=exported,
                     trajectory=response.get("trajectory", []),
                     reasoning_trajectory=response.get("reasoning_trajectory", []),
                     token_usage=response.get("token_usage", {}),
@@ -452,6 +486,11 @@ class NativePodmanAgent(Agent):
                     metadata={
                         **runtime_metadata,
                         "candidate_digest": self.config.get("candidate_digest"),
+                        **(
+                            {"missing_output_files": response["missing_output_files"]}
+                            if "output_files" in self.config
+                            else {}
+                        ),
                         "usage_status": "reported"
                         if response.get("token_usage")
                         else "unavailable",
