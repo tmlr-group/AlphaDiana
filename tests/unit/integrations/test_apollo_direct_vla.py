@@ -289,3 +289,30 @@ def test_solve_guards_stay_explicit(execution, tmp_path, monkeypatch, guard):
         unprepared = ApolloDirectVLA(dict(RECIPE, apollo_config=str(run / "r.yaml")))
         with pytest.raises(ValueError, match="without a sandbox"):
             unprepared.solve(tasks[0])
+
+
+@pytest.mark.parametrize(
+    "profile,diagnostic",
+    [("robodojo_fast10_v1", False), ("robodojo_fast10_officialloop_v1", True)],
+)
+def test_fast_records_name_their_decoding_profile(
+    execution, tmp_path, monkeypatch, profile, diagnostic
+):
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+
+    run = tmp_path / "run"
+    (run / "lifecycle").mkdir(parents=True)
+    agent, tasks = make_agent(run, tasks=1)
+    # Only the protocol label is read here; the constructed episode stays LIBERO.
+    tasks[0].metadata["robotics"]["protocol"] = robodojo_fast10.PROTOCOL
+
+    def execute_batch(_config, *, episodes, output_dir, **_kwargs):
+        results = project_batch(output_dir, episodes, {tasks[0].task_id: "failure"})
+        for entry in results.values():
+            entry["profile_id"] = profile
+        return {"api_version": 1, "completed": True, "episodes": results}
+
+    monkeypatch.setattr(execution, "execute_batch", execute_batch)
+    response = agent.solve(tasks[0])
+    assert response.metadata["apollo_profile_id"] == profile
+    assert response.metadata.get("fast10_diagnostic_only", False) is diagnostic

@@ -24,7 +24,7 @@ from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
-from .robotics_worker import check_episode
+from .robotics_worker import FAST_PROTOCOL, check_episode, check_robodojo_reset
 
 
 def _expected_robocasa_episode(raw: dict) -> dict:
@@ -158,7 +158,7 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     if len(plan["entries"]) != 1:
         raise ValueError("Apollo execution must contain exactly one robot episode")
     entry = plan["entries"][0]
-    check_episode(expected, entry["episode"])
+    check_episode(expected, entry["episode"], driver)
     readback = read_episode(
         root,
         entry,
@@ -175,6 +175,8 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
         or type(projection.correct) is not bool
     ):
         raise ValueError("Apollo episode did not produce a valid native outcome")
+    if expected.get("protocol") == FAST_PROTOCOL:
+        check_robodojo_reset(expected, readback.evidence)
     return readback, plan["run_manifest_digest"]
 
 

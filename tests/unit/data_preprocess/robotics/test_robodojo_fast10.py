@@ -1,0 +1,337 @@
+"""The frozen Fast subset: catalog, preparation, admission and Apollo pairing."""
+
+import copy
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from alphadiana.benchmarks.robotics.robodojo import RoboDojoBenchmark
+from alphadiana.data_preprocess import read_prepared
+from alphadiana.data_preprocess.robotics import prepare_robodojo
+from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10 as fast10
+from alphadiana.data_preprocess.robotics.protocols import robodojo_official as official
+from alphadiana.data_preprocess.robotics.protocols import robodojo_panel as panels
+from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
+    ROBODOJO_REVISION,
+    validate_robodojo_task,
+)
+from alphadiana.integrations.apollo import robodojo_fast10 as recipes
+from alphadiana.integrations.apollo import robotics as adapter
+from alphadiana.integrations.apollo import robotics_worker as worker
+from alphadiana.scorer.native_episode import _validate_case_layout
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.validator import ConfigValidator
+
+CASE_IDS = [
+    f"{task}__standard__g1__l{layout}"
+    for task in (
+        "arrange_largest_number",
+        "classify_objects",
+        "build_tower",
+        "fold_clothes",
+        "cover_blocks",
+    )
+    for layout in (0, 1)
+]
+
+
+def task_for(case, protocol=fast10.PROTOCOL):
+    return SimpleNamespace(
+        benchmark="robodojo",
+        environment_version=ROBODOJO_REVISION,
+        backend_metadata=dict(
+            protocol=protocol,
+            source_revision=ROBODOJO_REVISION,
+            suite="robodojo",
+            task_index=case["replica_id"],
+            task_name=case["task"],
+            native_task=case["runtime_task"],
+            max_episode_steps=official.TASK_HORIZONS[case["task"]],
+            case=case,
+            panel_sha256="a" * 64,
+        ),
+    )
+
+
+def test_fast_decoding_is_the_preregistered_50_10():
+    assert (fast10.PREDICTION_HORIZON, fast10.REPLAN_STEPS) == (50, 10)
+
+
+def test_case_list_is_frozen_official_cases():
+    cases = list(fast10.case_specs())
+    assert [c["case_id"] for c in cases] == CASE_IDS
+    assert fast10.cases_sha256() == fast10.CASES_SHA256
+    for case in cases:
+        index = official.TASK_NAMES.index(case["task"])
+        assert case == official.case_spec(index, case["layout_id"], 1)
+        assert case["rollout_index"] == case["layout_id"]
+        validate_robodojo_task(task_for(case))
+    with pytest.raises(ValueError, match="group 1"):
+        list(fast10.case_specs(0))
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        official.case_spec(official.TASK_NAMES.index("build_tower"), 2, 1),
+        official.case_spec(official.TASK_NAMES.index("build_tower"), 0, 0),
+        official.case_spec(
+            official.TASK_NAMES.index("classify_objects_by_language"), 0, 1
+        ),
+    ],
+    ids=["wrong-layout", "wrong-group", "replaced-T1"],
+)
+def test_cases_outside_the_subset_are_rejected(case):
+    with pytest.raises(ValueError, match="Fast"):
+        validate_robodojo_task(task_for(case))
+
+
+def test_native_stream_catalog_is_the_ten_cases_in_group_one():
+    tasks = RoboDojoBenchmark().load_tasks({"panel": "fast10"})
+    streams = [t.metadata["robotics"] for t in tasks]
+    assert [s["case"]["case_id"] for s in streams] == CASE_IDS
+    assert {(s["seed"], s["episode_count"], s["protocol"]) for s in streams} == {
+        (1, 2, fast10.PROTOCOL)
+    }
+    assert [s["episode_index"] for s in streams] == [0, 1] * 5
+    for options in ({"seed": 0}, {"episodes": 1}):
+        with pytest.raises(ValueError):
+            RoboDojoBenchmark().load_tasks({"panel": "fast10", **options})
+
+
+@pytest.fixture
+def prepared(tmp_path, monkeypatch):
+    native = tmp_path / "native"
+    monkeypatch.setattr(panels, "git_output", lambda *a: panels.ROBODOJO_REVISION)
+    for case in fast10.case_specs():
+        for layout in range(3):
+            path = (
+                native
+                / "Assets/Eval_Layout/RoboDojo/arx_x5/1"
+                / f"{case['runtime_task']}_{layout}.json"
+            )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}")
+        module = native / "task/RoboDojo/tasks" / f"{case['runtime_task']}.py"
+        module.parent.mkdir(parents=True, exist_ok=True)
+        module.write_text(
+            "class Task:\n def reset(self):\n"
+            f"  self.step_lim = {fast10.TASK_HORIZONS[case['task']]}\n"
+        )
+    root = tmp_path / "prepared"
+    build = prepare_robodojo.prepare(
+        native_checkout=native,
+        eval_seed=1,
+        output_root=root,
+        dataset_name="robodojo_fast10",
+        output_format="jsonl",
+        fast=True,
+    )
+    return build, {"root": str(root), "dataset_name": "robodojo_fast10"}
+
+
+def test_prepared_fast_dataset_admits_every_case_as_a_fresh_episode(prepared):
+    build, config = prepared
+    panel = json.loads((build.root / "private/robodojo_panel.json").read_text())
+    assert panel["panel_id"] == fast10.PROTOCOL and panel["eval_seed"] == 1
+    tasks = RoboDojoBenchmark().load_tasks(config)
+    rows = read_prepared("robodojo_fast10", "v1", config["root"], split="test")
+    assert {t.task_id for t in tasks} == {r.task_uid for r in rows}
+    expected = [adapter.expected_episode(t) for t in tasks]
+    assert sorted(e["case"]["case_id"] for e in expected) == sorted(CASE_IDS)
+    assert {e["case"]["layout_id"] for e in expected} == {0, 1}
+    with pytest.raises(ValueError, match="case_ids"):
+        RoboDojoBenchmark().load_tasks({**config, "task_indices": [0]})
+    (single,) = RoboDojoBenchmark().load_tasks(
+        {**config, "case_ids": ["classify_objects__standard__g1__l1"]}
+    )
+    assert single.metadata["robotics"]["case"]["layout_id"] == 1
+    for bad in (["build_tower__standard__g1__l2"], [], "build_tower__standard__g1__l0"):
+        with pytest.raises(ValueError, match="case_ids"):
+            RoboDojoBenchmark().load_tasks({**config, "case_ids": bad})
+
+
+def test_layout_one_is_only_its_own_slot(prepared):
+    _, config = prepared
+    task = next(
+        t
+        for t in RoboDojoBenchmark().load_tasks(config)
+        if t.metadata["robotics"]["case"]["layout_id"] == 1
+    )
+    raw = copy.deepcopy(task.metadata["robotics"])
+    raw["case"]["rollout_index"] = 0
+    with pytest.raises(ValueError):
+        adapter.expected_episode(SimpleNamespace(metadata={"robotics": raw}))
+
+
+def test_panel_without_t10_is_refused(prepared):
+    build, config = prepared
+    path = build.root / "private/robodojo_panel.json"
+    panel = json.loads(path.read_text())
+    panel["cases"] = [c for c in panel["cases"] if c["task"] != "cover_blocks"]
+    panel["panel_sha256"] = panels.canonical_sha256(
+        {k: v for k, v in panel.items() if k != "panel_sha256"}
+    )
+    path.write_text(json.dumps(panel))
+    with pytest.raises(ValueError, match="all prepared cases"):
+        RoboDojoBenchmark().load_tasks(config)
+
+
+def _apollo_plan(build, case, *, timeout, cursor, replan=10):
+    """Plan one case with Apollo's public planner and the packaged Fast profile."""
+    from alphaapollo.domains.robotics.planning.profile import (
+        RobotEvaluationProfile,
+        RobotSuiteProfile,
+    )
+    from alphaapollo.workflows.config import DatasetConfig
+    from alphaapollo.workflows.data import load_prepared_inputs
+    from alphaapollo.workflows.robotics import build_robotics_episode_plan
+
+    profile = RobotEvaluationProfile(
+        profile_id="robodojo_fast10_v1"
+        if replan == 10
+        else "robodojo_fast10_officialloop_v1",
+        authority_revision="constructed",
+        benchmark="robodojo",
+        benchmark_revision=panels.ROBODOJO_REVISION,
+        rollouts_per_task=2,
+        numpy_seed=0,
+        simulator_seed=1,
+        simulator_seed_scope="episode",
+        camera_height=480,
+        camera_width=640,
+        settling_action=(0.0,) * 14,
+        settling_steps=0,
+        prediction_horizon=50,
+        replan_steps=replan,
+        invalid_episode_retries=0,
+        initial_state_selection="rollout_index",
+        success_metric="backend_task_success",
+        episode_timeout_s=timeout,
+        suites=(RobotSuiteProfile("robodojo", task_count=42, policy_horizon=1100),),
+    )
+    command = ["launcher"] + (["--resume-layout-cursor", str(cursor)] if cursor else [])
+    config = SimpleNamespace(
+        dataset=DatasetConfig(
+            path=build.public_splits["test"],
+            format="jsonl",
+            split="test",
+            input_key="statement",
+            id_key="task_uid",
+            metadata_keys=("domain", "group_id"),
+            task_payload_path=build.private_splits["test"],
+            task_payload_envelope="robot_task",
+        ),
+        evaluation_profile=profile,
+        environment=SimpleNamespace(
+            options={
+                "backend": {"type": "robodojo", "options": {"worker_command": command}}
+            }
+        ),
+        execution=SimpleNamespace(
+            scope="diagnostic",
+            run_id="constructed",
+            coverage=SimpleNamespace(
+                suites=("robodojo",),
+                rollouts=(case["rollout_index"],),
+                tasks=(f"robodojo:{case['replica_id']}:{case['task']}",),
+            ),
+        ),
+    )
+    (episode,) = build_robotics_episode_plan(
+        config, load_prepared_inputs(config), driver_identity="constructed"
+    )
+    return episode.to_dict()
+
+
+@pytest.mark.parametrize("layout", [0, 1])
+def test_apollo_plan_pairs_with_each_case_and_clock(prepared, layout):
+    build, config = prepared
+    task = next(
+        t
+        for t in RoboDojoBenchmark().load_tasks(config)
+        if t.metadata["robotics"]["case"]["case_id"]
+        == f"build_tower__standard__g1__l{layout}"
+    )
+    expected = adapter.expected_episode(task)
+    episode = _apollo_plan(build, expected["case"], timeout=6000, cursor=layout)
+    worker.check_episode(expected, episode, "agent")
+    worker.check_episode(expected, episode, "direct")
+    untimed = _apollo_plan(build, expected["case"], timeout=None, cursor=layout)
+    worker.check_episode(expected, untimed, "direct")
+    with pytest.raises(ValueError, match="episode_timeout_s"):
+        worker.check_episode(expected, untimed, "agent")
+    # The official client's whole-chunk loop is not the Fast protocol.
+    official_loop = _apollo_plan(
+        build, expected["case"], timeout=6000, cursor=layout, replan=50
+    )
+    with pytest.raises(ValueError, match="replan_steps"):
+        worker.check_episode(expected, official_loop, "direct")
+    episode["initial_state_index"] = 1 - layout
+    with pytest.raises(ValueError, match="initial_state_index"):
+        worker.check_episode(expected, episode, "agent")
+
+
+def _evidence(case, layout_id):
+    identity = {"case_id": case["case_id"], "layout_id": layout_id}
+    metadata = dict(eval_seed=1, layout_id=layout_id, evaluation_case=identity)
+    return {"reset": {"info": {"native_reset": {"metadata": metadata}}}}
+
+
+def test_reset_evidence_must_show_the_exact_case_layout(prepared):
+    _, config = prepared
+    for task in RoboDojoBenchmark().load_tasks(config):
+        expected = adapter.expected_episode(task)
+        case = expected["case"]
+        worker.check_robodojo_reset(expected, _evidence(case, case["layout_id"]))
+        with pytest.raises(ValueError, match="layout_id"):
+            worker.check_robodojo_reset(
+                expected, _evidence(case, case["layout_id"] + 1)
+            )
+        with pytest.raises(ValueError, match="native reset"):
+            worker.check_robodojo_reset(expected, {"reset": None})
+
+
+def test_direct_scorer_rejects_a_replacement_layout():
+    case = next(fast10.case_specs())
+    episode = {"protocol": fast10.PROTOCOL, "case": case}
+    _validate_case_layout(episode, {"actual_case": dict(case)})
+    replaced = {**case, "layout_id": 2, "reset_seed": 2}
+    with pytest.raises(ValueError, match="frozen layout"):
+        _validate_case_layout(episode, {"actual_case": replaced})
+
+
+def test_recipe_writer_freezes_one_recipe_per_case(prepared, tmp_path):
+    _, config = prepared
+    method = tmp_path / "method" / "agent.yaml"
+    method.parent.mkdir()
+    method.write_text("# constructed method recipe")
+    path = recipes.write(
+        method=method,
+        root=Path(config["root"]),
+        dataset_name="robodojo_fast10",
+        python_executable=Path(sys.executable),
+        output=tmp_path / "out",
+        worker_command=["launcher"],
+    )
+    experiment = yaml.safe_load(path.read_text())
+    paths = experiment["agent"]["config"]["config_paths"]
+    tasks = RoboDojoBenchmark().load_tasks(config)
+    assert set(paths) == {t.task_id for t in tasks}
+    for task in tasks:
+        case = task.metadata["robotics"]["case"]
+        recipe = yaml.safe_load(Path(paths[task.task_id]).read_text())
+        assert recipe["defaults"] == ["agent", "_self_"]
+        assert recipe["evaluation_profile"]["episode_timeout_s"] == 6000
+        assert recipe["execution"]["coverage"]["rollouts"] == [case["rollout_index"]]
+        command = recipe["environment"]["options"]["backend"]["options"][
+            "worker_command"
+        ]
+        cursor = ["--resume-layout-cursor", "1"] if case["layout_id"] else []
+        assert command == ["launcher", *cursor]
+    loaded = ExperimentConfig.from_yaml(str(path))
+    assert not ConfigValidator().validate(loaded)
