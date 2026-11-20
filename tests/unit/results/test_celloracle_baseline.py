@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from shutil import copyfile
 
 import numpy as np
 import pytest
@@ -16,7 +17,7 @@ from alphadiana.bio.celloracle_artifact import (
     fit_celloracle_readout,
     simulate_celloracle_shifts,
 )
-from alphadiana.bio.example import create_fixture, write_json
+from alphadiana.bio.example import bundle_reference, create_fixture, write_json
 from alphadiana.bio.score_artifact import (
     BoundFile,
     CandidateScores,
@@ -115,7 +116,13 @@ def test_npz_control_matrix_and_direct_bio_agent_round_trip(tmp_path):
     import hashlib
 
     npz_sha = "sha256:" + hashlib.sha256(npz_path.read_bytes()).hexdigest()
-    spec["control"] = {"path": "control.npz", "sha256": npz_sha}
+    approved = co_root / "control.approved.npz"
+    copyfile(npz_path, approved)
+    spec["control"] = {
+        "path": npz_path.name,
+        "sha256": npz_sha,
+        "reference_path": approved.name,
+    }
     spec_ref = write_json(co_root / "spec.json", spec)
 
     task = PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
@@ -125,6 +132,7 @@ def test_npz_control_matrix_and_direct_bio_agent_round_trip(tmp_path):
     assert response.metadata["execution_mode"] == "offline_celloracle"
     artifact = CandidateScores.model_validate_json(response.answer)
     assert artifact.method.kind == "celloracle"
+    assert artifact.method.name == "constructed_celloracle_grn_ridge"
     assert artifact.method.control_digest == npz_sha
     assert artifact.method.feature_axis_digest == canonical_digest(spec["feature_ids"])
 
@@ -136,7 +144,8 @@ def test_npz_control_matrix_and_direct_bio_agent_round_trip(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "damage", ["base_grn", "control", "readout", "escape", "missing_tf"]
+    "damage",
+    ["base_grn", "control", "readout", "escape", "approval_escape", "missing_tf"],
 )
 def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
     fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
@@ -146,16 +155,18 @@ def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
 
     if damage in {"base_grn", "control", "readout"}:
         target_file = co_root / f"{damage}.json"
-        target_file.write_bytes(target_file.read_bytes() + b" ")
+        value = json.loads(target_file.read_text())
+        target_file.write_text(json.dumps({**value, "schema_version": 2}))
         ref = bound(fixture["celloracle"])
-        with pytest.raises(ValueError, match="digest mismatch"):
+        with pytest.raises(ValueError, match="changed JSON evidence"):
             celloracle_scores(public, ref, Path("/"))
         return
 
-    if damage == "escape":
+    if damage in {"escape", "approval_escape"}:
         outside = fixture["root"] / "outside.json"
         outside_ref = write_json(outside, {"schema_version": 1})
-        spec["base_grn"] = {"path": "../outside.json", "sha256": outside_ref["sha256"]}
+        field = "path" if damage == "escape" else "reference_path"
+        spec["base_grn"] = {**bundle_reference(outside_ref), field: "../outside.json"}
         ref = bound(write_json(co_root / "spec.json", spec))
         with pytest.raises(ValueError, match="escapes"):
             celloracle_scores(public, ref, Path("/"))
@@ -168,7 +179,7 @@ def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
             for k, v in grn["regulators_by_target"].items()
         }
         grn_ref = write_json(co_root / "base_grn.json", grn)
-        spec["base_grn"]["sha256"] = grn_ref["sha256"]
+        spec["base_grn"] = bundle_reference(grn_ref)
         cells = json.loads((co_root / "control.json").read_text())["cells"]
         readout = fit_celloracle_readout(
             public,
@@ -179,7 +190,7 @@ def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
         readout_ref = write_json(
             co_root / "readout.json", readout.model_dump(mode="json")
         )
-        spec["readout"]["sha256"] = readout_ref["sha256"]
+        spec["readout"] = bundle_reference(readout_ref)
         ref = bound(write_json(co_root / "spec.json", spec))
         with pytest.raises(
             ValueError, match="does not cover the frozen candidate axis"
@@ -190,7 +201,7 @@ def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
 def test_celloracle_biomethod_rejects_missing_or_mixed_state_identities():
     sha = "sha256:" + "a" * 64
     valid = CellOracleMethod(
-        name="celloracle_grn_ridge",
+        name="constructed_celloracle_grn_ridge",
         source_revision="v1",
         base_grn_sha256=sha,
         readout_sha256=sha,
@@ -204,13 +215,13 @@ def test_celloracle_biomethod_rejects_missing_or_mixed_state_identities():
     assert valid.kind == "celloracle"
     with pytest.raises(ValueError, match="Field required"):
         CellOracleMethod(
-            name="celloracle_grn_ridge",
+            name="constructed_celloracle_grn_ridge",
             source_revision="v1",
             base_grn_sha256=sha,
         )
     with pytest.raises(ValueError, match="Extra inputs"):
         CellOracleMethod(
-            name="celloracle_grn_ridge",
+            name="constructed_celloracle_grn_ridge",
             source_revision="v1",
             base_grn_sha256=sha,
             readout_sha256=sha,
@@ -233,8 +244,6 @@ def test_packaged_bio_schemas_match_updated_celloracle_models():
 
 @pytest.mark.parametrize("mode", ["train_mean", "artifact"])
 def test_legacy_bio_v1_method_wire_shape(tmp_path, mode):
-    # Durable: strict v1 readers reject new keys even when their values are null.
-    # Reviewed 2026-11-18 against the pre-CellOracle v1 schema.
     fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     options = {"mode": mode}
     if mode == "artifact":
@@ -253,18 +262,20 @@ def test_legacy_bio_v1_method_wire_shape(tmp_path, mode):
         "model_spec_digest",
         "readout_sha256",
         "feature_axis_digest",
+        "feature_ids",
         "control_digest",
         "control_label",
         "predicted_cells_per_candidate",
         "control_cells",
         "precheck_digest",
+        "precheck_decision_json",
     }
 
 
 @pytest.mark.parametrize(
     "changed", ["control", "base_grn", "ridge_alpha", "propagation_steps"]
 )
-def test_readout_rejects_different_hash_valid_fit_inputs(tmp_path, changed):
+def test_readout_rejects_different_approved_fit_inputs(tmp_path, changed):
     # Durable: independently valid files must still belong to one fit.
     # Reviewed 2026-11-18.
     fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
@@ -273,11 +284,11 @@ def test_readout_rejects_different_hash_valid_fit_inputs(tmp_path, changed):
     if changed == "control":
         value = json.loads((root / "control.json").read_text())
         value["cells"][0][0] *= 2
-        spec[changed]["sha256"] = write_json(root / "control.json", value)["sha256"]
+        spec[changed] = bundle_reference(write_json(root / "control.json", value))
     elif changed == "base_grn":
         value = json.loads((root / "base_grn.json").read_text())
         value["regulators_by_target"]["READOUT_A"].remove("GENE00")
-        spec[changed]["sha256"] = write_json(root / "base_grn.json", value)["sha256"]
+        spec[changed] = bundle_reference(write_json(root / "base_grn.json", value))
     else:
         spec[changed] = {"ridge_alpha": 11.0, "propagation_steps": 4}[changed]
     ref = bound(write_json(root / "spec.json", spec))
@@ -306,7 +317,7 @@ def test_readout_rejects_modified_train_examples_or_subset_train_tfs(tmp_path):
     readout = json.loads((root / "readout.json").read_text())
     spec = json.loads((root / "spec.json").read_text())
     updated = {**readout, "readout_alpha": readout["readout_alpha"] * 2}
-    spec["readout"]["sha256"] = write_json(root / "readout.json", updated)["sha256"]
+    spec["readout"] = bundle_reference(write_json(root / "readout.json", updated))
     spec_ref = bound(write_json(root / "spec.json", spec))
     with pytest.raises(ValueError, match="readout fit inputs"):
         celloracle_scores(public, spec_ref, Path("/"))
@@ -314,7 +325,7 @@ def test_readout_rejects_modified_train_examples_or_subset_train_tfs(tmp_path):
     # A readout claiming only a subset of active training TFs is rejected.
     readout["train_candidate_ids"] = ["TRAIN_A"]
     readout_ref = write_json(root / "readout.json", readout)
-    spec["readout"]["sha256"] = readout_ref["sha256"]
+    spec["readout"] = bundle_reference(readout_ref)
     spec_ref = bound(write_json(root / "spec.json", spec))
     with pytest.raises(ValueError, match="active training TFs"):
         celloracle_scores(public, spec_ref, Path("/"))

@@ -3,38 +3,76 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+from alphadiana.data_preprocess.bio.state_readout_precheck import (
+    EvidenceFile,
+    StateReadoutPrecheckDecision,
+)
+
+from .content import (
+    APOLLO_CAPTURE_MAX_BYTES,
+    APOLLO_EPISODE_MAX_BYTES,
+    read_json_values,
+    require_json_values,
+    same_json_values,
+)
 from .score_artifact import (
     BioMethod,
     BioPublicTask,
-    BoundFile,
     CandidateScore,
     CandidateScores,
     canonical_digest,
 )
 
 
-def _locked_file(root: Path, relative: str, sha256: str) -> bytes:
+def _locked_file(
+    root: Path, relative: str, expected: object, *, limit=32 * 1024**2
+) -> bytes:
+    from alphacore.storage import read_bytes
+
     path = root / relative
     if not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Apollo artifact reference escapes its run directory")
-    return BoundFile(path=str(path), sha256="sha256:" + sha256).read(Path("/"))
+    payload = read_bytes(root, relative, limit=limit)
+    require_json_values(payload, expected)
+    return payload
 
 
 def import_apollo_run(
-    public: BioPublicTask, binding: BoundFile, base: Path
+    public: BioPublicTask, binding: EvidenceFile, base: Path
 ) -> CandidateScores:
-    """Project one complete agent_state unit from prediction-lock v2."""
+    """Project one complete unit from a lock carrying actual captured contents."""
     root = (base / binding.path).resolve().parent
     try:
-        lock = json.loads(binding.read(base))
-        if lock["schema_version"] != 2 or lock["status"] != "complete":
+        if binding.format != "json":
+            raise ValueError("Apollo capture requires JSON format")
+        lock = read_json_values(binding.read(base, max_bytes=APOLLO_CAPTURE_MAX_BYTES))
+        if (
+            lock["schema_version"] != 2
+            or type(lock.get("content_version")) is bool
+            or lock.get("content_version") != 1
+            or lock["status"] != "complete"
+        ):
             raise ValueError(
-                "Apollo candidate scores require a complete v2 prediction lock"
+                "Apollo candidate scores require a complete content-based v2 prediction lock"
             )
-        preflight = json.loads(
-            _locked_file(root, "preflight.json", lock["preflight_sha256"])
+        capture_revision = lock.get("capture_revision")
+        if (
+            not isinstance(capture_revision, str)
+            or re.fullmatch(r"[0-9a-f]{32}", capture_revision) is None
+        ):
+            raise ValueError(
+                "Apollo content capture requires its published revision ID"
+            )
+        preflight = read_json_values(
+            _locked_file(
+                root,
+                "preflight.json",
+                lock["preflight_content"],
+                limit=APOLLO_CAPTURE_MAX_BYTES,
+            )
         )
         if preflight["status"] != "preflight_passed":
             raise ValueError("Apollo preflight did not complete")
@@ -43,19 +81,23 @@ def import_apollo_run(
             raise ValueError("Apollo lock does not identify exactly one matching unit")
         unit = units[0]
         decision_ref = unit["readout_precheck"]
-        if lock["readout_prechecks"][public.unit_id] != decision_ref:
-            raise ValueError("Apollo precheck reference changed")
-        decision = json.loads(
-            _locked_file(root, decision_ref["path"], decision_ref["sha256"])
-        )
-        if (
-            decision["schema_version"] != 1
-            or decision["disposition"] != "Ready"
-            or canonical_digest(decision) != decision_ref["decision_digest"]
-            or decision["spec_digest"] != canonical_digest(decision["spec"])
-            or decision_ref["spec_digest"] != decision["spec_digest"]
+        if not same_json_values(
+            lock["readout_prechecks"][public.unit_id], decision_ref
         ):
+            raise ValueError("JSON content differs from its approved reference")
+        decision_payload = _locked_file(
+            root, decision_ref["path"], decision_ref["decision"]
+        )
+        decision = json.loads(decision_payload)
+        admitted = StateReadoutPrecheckDecision.model_validate_json(decision_payload)
+        if admitted.disposition != "Ready":
             raise ValueError("Apollo saved decision is not matching Ready evidence")
+        if set(admitted.spec.train_ids) != set(public.train_ids) or set(
+            admitted.spec.target_ids
+        ) != set(public.target_ids):
+            raise ValueError(
+                "Apollo readout TRAIN or target populations differ from the selected task"
+            )
         identity = decision["spec"]["binding"]
         model = unit["binding"]["model_spec"]
         if (
@@ -89,16 +131,24 @@ def import_apollo_run(
                 or episode[3] != seed
             ):
                 raise ValueError("Apollo episode identity is invalid or duplicated")
-            if entry["directory"] != canonical_digest(episode)[7:]:
-                raise ValueError("Apollo episode directory identity mismatch")
             folder = "episodes/" + entry["directory"]
-            receipt = json.loads(
-                _locked_file(root, folder + "/receipt.json", entry["receipt_sha256"])
+            receipt = read_json_values(
+                _locked_file(
+                    root,
+                    folder + "/receipt.json",
+                    entry["receipt_content"],
+                    limit=APOLLO_EPISODE_MAX_BYTES,
+                )
             )
             if receipt["status"] != "completed" or receipt["episode"] != episode:
                 raise ValueError("Apollo episode did not complete")
             scores = json.loads(
-                _locked_file(root, folder + "/scores.json", receipt["scores_sha256"])
+                _locked_file(
+                    root,
+                    folder + "/scores.json",
+                    entry["scores_content"],
+                    limit=APOLLO_EPISODE_MAX_BYTES,
+                )
             )
             if not isinstance(scores, dict) or tuple(scores) != public.candidate_ids:
                 raise ValueError(
@@ -114,7 +164,7 @@ def import_apollo_run(
             method=BioMethod(
                 kind="state",
                 name="apollo_agent_state",
-                source_revision="apollo-lock:" + binding.sha256,
+                source_revision="apollo-lock:" + capture_revision,
                 checkpoint_sha256=identity["checkpoint_sha256"],
                 model_spec_digest=identity["model_spec_digest"],
                 readout_sha256=identity["readout_sha256"],
@@ -123,7 +173,9 @@ def import_apollo_run(
                 control_label=identity["control_label"],
                 predicted_cells_per_candidate=identity["predicted_cells_per_candidate"],
                 control_cells=identity["control_cells"],
-                precheck_digest=decision_ref["decision_digest"],
+                precheck_digest=admitted.digest,
+                feature_ids=tuple(identity["feature_ids"]),
+                precheck_decision_json=admitted.model_dump_json(),
             ),
             scores=tuple(
                 CandidateScore(pert=c, pheno=t, hit_score=values[t][c])

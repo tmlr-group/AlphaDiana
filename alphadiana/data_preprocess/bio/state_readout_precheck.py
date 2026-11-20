@@ -7,47 +7,57 @@ packages are imported only by evaluation, not by the decision/binding reader.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
+import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 from zipfile import BadZipFile
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
+
+from alphadiana.bio.content import (
+    ContentReference as EvidenceFile,
+)
+from alphadiana.bio.content import (
+    read_json_values as _json_values,
+)
+from alphadiana.bio.content import (
+    require_json_content,
+)
+from alphadiana.bio.content import (
+    same_json_values as _same_values,
+)
+from alphadiana.bio.score_artifact import canonical_digest
 
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
 Correlation = Annotated[float, Field(ge=-1, le=1)]
 
 
-def canonical_digest(value: object) -> str:
-    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return "sha256:" + hashlib.sha256(payload.encode()).hexdigest()
-
-
-def file_digest(path: Path) -> str:
-    with path.open("rb") as stream:
-        value = (
-            hashlib.file_digest(stream, "sha256")
-            if hasattr(hashlib, "file_digest")
-            else None
-        )
-        if value is None:  # Python 3.10
-            value = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                value.update(chunk)
-    return "sha256:" + value.hexdigest()
-
-
 class Strict(BaseModel):
     model_config = ConfigDict(
-        extra="forbid", frozen=True, strict=True, allow_inf_nan=False
+        extra="forbid",
+        frozen=True,
+        strict=True,
+        allow_inf_nan=False,
+        hide_input_in_errors=True,
     )
 
 
-class EvidenceFile(Strict):
-    path: Name
-    sha256: Digest
+def _provided_fields_match(provided, normalized):
+    if isinstance(provided, dict) and isinstance(normalized, dict):
+        return all(
+            key in normalized and _provided_fields_match(value, normalized[key])
+            for key, value in provided.items()
+        )
+    return _same_values(provided, normalized)
 
 
 class StateReadoutBinding(Strict):
@@ -72,7 +82,7 @@ class StateReadoutBinding(Strict):
 
 
 class StateReadoutPrecheckSpec(Strict):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     profile: Literal["custom", "k562-state64-ridge100-v1"] = "custom"
     binding: StateReadoutBinding
     train_ids: tuple[Name, ...] = Field(min_length=1)
@@ -92,6 +102,24 @@ class StateReadoutPrecheckSpec(Strict):
     metric: Literal["macro_spearman", "macro_pearson"] = "macro_spearman"
     minimum_metric: float = 0.0
     parity_atol: float = Field(default=1e-6, ge=0)
+    profile_reference: Name | None = None
+
+    @classmethod
+    def model_validate_json(cls, json_data, **kwargs):
+        model = super().model_validate_json(json_data, **kwargs)
+        raw = json_data.encode() if isinstance(json_data, str) else json_data
+        if not _provided_fields_match(
+            _json_values(raw), _json_values(model.model_dump_json().encode())
+        ):
+            raise ValueError("specification JSON values lose type or numeric precision")
+        return model
+
+    @field_validator("selection_locked_before_validation", mode="before")
+    @classmethod
+    def explicit_selection_chronology(cls, value):
+        if value is not True:
+            raise ValueError("selection chronology must be explicitly true")
+        return value
 
     @property
     def digest(self) -> str:
@@ -99,12 +127,15 @@ class StateReadoutPrecheckSpec(Strict):
 
 
 class StateReadoutPrecheckDecision(Strict):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
+    evaluation_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+    publication_status: Literal["evaluated", "published"] = "evaluated"
     spec: StateReadoutPrecheckSpec
-    spec_digest: Digest
     disposition: Literal["Ready", "Not ready", "Inconclusive"]
     reasons: tuple[Name, ...]
-    evidence_digests: dict[str, Digest]
+    evidence_files: dict[str, EvidenceFile]
+    evidence_archive: dict[str, Name] = Field(default_factory=dict)
+    _evaluated_payloads: dict[str, bytes] = PrivateAttr(default_factory=dict)
     correlations: dict[str, Correlation] = Field(default_factory=dict)
     macro_metric: Correlation | None = None
     maximum_absolute_error: float | None = Field(default=None, ge=0)
@@ -115,21 +146,36 @@ class StateReadoutPrecheckDecision(Strict):
 
     @model_validator(mode="after")
     def result_is_consistent(self):
-        if self.spec_digest != self.spec.digest:
-            raise ValueError("decision specification digest mismatch")
         expected = {
-            name: ref.sha256
+            name: ref
             for name in ("selection_lock", "mapper", "predictions", "targets")
             if (ref := getattr(self.spec, name)) is not None
         }
-        if not set(self.evidence_digests) <= set(expected) or any(
-            value != expected[name] for name, value in self.evidence_digests.items()
+        if not set(self.evidence_files) <= set(expected) or any(
+            value != expected[name] for name, value in self.evidence_files.items()
         ):
-            raise ValueError("decision evidence digest mismatch")
+            raise ValueError("decision evidence reference mismatch")
+        archive_paths = {
+            name: f"evidence/{name}.{'npz' if ref.format == 'npz' else 'json'}"
+            for name, ref in self.evidence_files.items()
+        }
+        if any(
+            name not in archive_paths or value != archive_paths[name]
+            for name, value in self.evidence_archive.items()
+        ):
+            raise ValueError("invalid evaluated evidence archive")
+        if (
+            self.publication_status == "published"
+            and self.disposition == "Ready"
+            and self.evidence_archive != archive_paths
+        ):
+            raise ValueError(
+                "published Ready requires its complete evaluated evidence archive"
+            )
         if self.disposition == "Ready":
             if (
                 self.reasons
-                or set(self.evidence_digests)
+                or set(self.evidence_files)
                 != {"selection_lock", "mapper", "predictions", "targets"}
                 or set(self.correlations) != set(self.spec.target_ids)
                 or self.macro_metric is None
@@ -162,8 +208,12 @@ def validate_spec(spec: StateReadoutPrecheckSpec) -> None:
         raise ValueError("fit, tune and validation membership must be disjoint")
     if not (fit | tune | validation) <= set(spec.train_ids):
         raise ValueError("precheck membership must lie entirely in official TRAIN")
-    if spec.mapper.sha256 != spec.binding.readout_sha256:
-        raise ValueError("mapper identity does not match binding")
+    for name in ("selection_lock", "mapper", "predictions", "targets"):
+        ref = getattr(spec, name)
+        if ref is not None and ref.format != (
+            "npz" if name in {"predictions", "targets"} else "json"
+        ):
+            raise ValueError("incorrect evidence format: " + name)
     if spec.profile == "k562-state64-ridge100-v1":
         _validate_k562(spec)
 
@@ -181,10 +231,7 @@ def _validate_k562(spec: StateReadoutPrecheckSpec) -> None:
         or tuple(map(len, (spec.fit_ids, spec.tune_ids, spec.validation_ids)))
         != (686, 229, 229)
         or len(spec.target_ids) != 50
-        or b.checkpoint_sha256
-        != "sha256:ca790099b46a87999bd030af24805cd48f8601b3d5eb17724ea4335dad3d7d60"
-        or b.readout_sha256
-        != "sha256:436126b66f4a119396d462a2e391f1a813fea0a19f6b86f0f8220635cacbff78"
+        or spec.profile_reference is None
         or spec.metric != "macro_spearman"
         or spec.minimum_metric != 0.0
         or spec.parity_atol != 1e-6
@@ -196,17 +243,53 @@ def _validate_k562(spec: StateReadoutPrecheckSpec) -> None:
         raise ValueError(
             "K562 STATE64/Ridge100 task does not match the declared first-task binding"
         )
-    if spec.predictions is not None and spec.predictions.sha256 != (
-        "sha256:09715f130202af318863708d7338f55dc4a53793af60bba39b396d67b250aa0b"
+
+
+def _check_profile_reference(
+    spec: StateReadoutPrecheckSpec, base: Path, payloads=None
+) -> None:
+    from alphacore.storage import read_bytes
+
+    from alphadiana.bio.content import compare_contents
+
+    if spec.profile == "custom":
+        return
+    if spec.profile_reference is None:
+        raise ValueError(
+            "registered profile requires an independently approved specification"
+        )
+    path = base / spec.profile_reference
+    raw_approval = read_bytes(path.parent, path.name, limit=32 * 1024**2)
+    approval_values = _json_values(raw_approval)
+    approved = StateReadoutPrecheckSpec.model_validate_json(raw_approval)
+
+    if not _provided_fields_match(
+        approval_values, _json_values(approved.model_dump_json().encode())
     ):
-        raise ValueError("K562 validation prediction identity mismatch")
-
-
-def _evidence_bytes(ref: EvidenceFile, base: Path) -> bytes:
-    payload = (base / ref.path).read_bytes()
-    if "sha256:" + hashlib.sha256(payload).hexdigest() != ref.sha256:
-        raise ValueError("changed evidence: " + ref.path)
-    return payload
+        raise ValueError("approved profile JSON values lose type or numeric precision")
+    if approved.profile_reference is not None:
+        raise ValueError(
+            "profile approval must be standalone, not a candidate or recursive reference"
+        )
+    excluded = {
+        "profile_reference",
+        "mapper",
+        "selection_lock",
+        "predictions",
+        "targets",
+    }
+    if approved.model_dump(exclude=excluded) != spec.model_dump(exclude=excluded):
+        raise ValueError(
+            "registered profile differs from the independently approved specification"
+        )
+    if payloads is not None:
+        for name in ("selection_lock", "mapper", "predictions", "targets"):
+            ref, registered = getattr(spec, name), getattr(approved, name)
+            if ref is None or registered is None or ref.format != registered.format:
+                raise ValueError("registered profile has incomplete evidence: " + name)
+            compare_contents(
+                payloads[name], registered.read(path.parent), kind=ref.format
+            )
 
 
 def _measure(spec: StateReadoutPrecheckSpec, payloads: dict[str, bytes]):
@@ -219,22 +302,26 @@ def _measure(spec: StateReadoutPrecheckSpec, payloads: dict[str, bytes]):
 
     mapper = json.loads(payloads["mapper"])
     if not isinstance(mapper, dict):
-        raise ValueError("mapper evidence must be a JSON object")
+        raise ValueError("mapper evidence must be a JSON object")  # noqa: TRY004 -- invalid evidence, not a Python caller type
     b = spec.binding
-    lock = json.loads(payloads["selection_lock"])
-    if not isinstance(lock, dict):
-        raise ValueError("selection lock evidence must be a JSON object")
     expected_lock = {
-        "schema_version": 1,
+        "schema_version": 2,
         "fit_ids": list(spec.fit_ids),
         "tune_ids": list(spec.tune_ids),
         "validation_ids": list(spec.validation_ids),
         "partition_seed": spec.partition_seed,
-        "mapper_sha256": spec.mapper.sha256,
-        "predictions_sha256": spec.predictions.sha256,
+        "predictions_reference": spec.predictions.reference_path,
         "selection_locked_before_validation": True,
     }
-    if any(lock.get(key) != value for key, value in expected_lock.items()):
+    approved_lock = _json_values(json.dumps(expected_lock).encode())
+    approved_lock["mapper"] = _json_values(payloads["mapper"])
+    lock_values = _json_values(payloads["selection_lock"])
+    if not isinstance(lock_values, dict):
+        raise ValueError("selection lock evidence must be a JSON object")  # noqa: TRY004 -- malformed evidence
+    if any(
+        key not in lock_values or not _same_values(lock_values[key], value)
+        for key, value in approved_lock.items()
+    ):
         raise ValueError(
             "saved selection lock does not match the frozen partition and artifacts"
         )
@@ -329,23 +416,25 @@ def evaluate_precheck(
     correlations, macro, parity = {}, None, None
     try:
         validate_spec(spec)
+        _check_profile_reference(spec, base)
         for name in ("selection_lock", "mapper", "predictions", "targets"):
             ref = getattr(spec, name)
             if ref is None:
                 missing.append(name)
                 continue
             try:
-                payloads[name] = _evidence_bytes(ref, base)
+                payloads[name] = ref.read(base)
             except FileNotFoundError:
                 missing.append(name)
                 continue
-            evidence[name] = ref.sha256
+            evidence[name] = ref
         if missing:
             disposition, reasons = (
                 "Inconclusive",
                 ("missing evidence: " + ", ".join(missing),),
             )
         else:
+            _check_profile_reference(spec, base, payloads)
             correlations, macro, parity = _measure(spec, payloads)
             reasons = tuple(
                 text
@@ -362,6 +451,11 @@ def evaluate_precheck(
                 if failed
             )
             disposition = "Not ready" if reasons else "Ready"
+    except FileNotFoundError as exc:
+        disposition, reasons = (
+            "Inconclusive",
+            ("missing approved evidence: " + str(exc),),
+        )
     except ImportError as exc:
         disposition, reasons = (
             "Inconclusive",
@@ -375,73 +469,139 @@ def evaluate_precheck(
         KeyError,
         TypeError,
         OSError,
+        RecursionError,
         IndexError,
         BadZipFile,
         EOFError,
     ) as exc:
         disposition, reasons = "Not ready", (str(exc) or type(exc).__name__,)
-    return StateReadoutPrecheckDecision(
+    decision = StateReadoutPrecheckDecision(
+        evaluation_id=uuid.uuid4().hex,
         spec=spec,
-        spec_digest=spec.digest,
         disposition=disposition,
         reasons=reasons,
-        evidence_digests=evidence,
+        evidence_files=evidence,
         correlations=correlations,
         macro_metric=macro,
         maximum_absolute_error=parity,
     )
+    decision._evaluated_payloads.update(payloads)
+    return decision
 
 
 def load_precheck_decision(
     path: Path,
     *,
-    expected_sha256: str,
+    expected_decision: dict,
     expected_spec: StateReadoutPrecheckSpec,
     expected_binding: StateReadoutBinding,
     evidence_base: Path,
+    archive_base: Path | None = None,
+    expected_mapper_values: dict | None = None,
 ) -> StateReadoutPrecheckDecision:
-    """Read-only admission: bytes, binding, disposition and evidence hashes only."""
-    payload = path.read_bytes()
-    if "sha256:" + hashlib.sha256(payload).hexdigest() != expected_sha256:
-        raise ValueError("saved precheck decision bytes changed")
+    """Read-only content admission, without recomputing held-out metrics."""
+    from alphacore.storage import read_bytes
+
+    from alphadiana.bio.content import compare_file_contents
+
+    payload = read_bytes(path.parent, path.name, limit=32 * 1024**2)
+    require_json_content(payload, expected_decision)
     decision = StateReadoutPrecheckDecision.model_validate_json(payload)
     if decision.spec != expected_spec or decision.spec.binding != expected_binding:
         raise ValueError("saved precheck decision binding mismatch")
     if decision.disposition != "Ready":
         raise ValueError("saved precheck decision is " + decision.disposition)
+    if decision.publication_status != "published":
+        raise ValueError(
+            "saved precheck decision must be published with evaluated evidence"
+        )
+    archive_base = archive_base if archive_base is not None else path.parent
+    payloads = {}
     for name in ("selection_lock", "mapper", "predictions", "targets"):
         ref = getattr(expected_spec, name)
         if ref is None:
             raise ValueError("saved precheck decision has missing evidence")
-        if file_digest(evidence_base / ref.path) != ref.sha256:
-            raise ValueError("saved precheck evidence changed: " + name)
+        payloads[name] = ref.read(evidence_base)
+        archive = archive_base / decision.evidence_archive[name]
+        if archive.samefile(evidence_base / ref.path) or archive.samefile(
+            evidence_base / ref.reference_path
+        ):
+            raise ValueError(
+                "evaluated evidence archive must be independent of mutable inputs"
+            )
+        try:
+            compare_file_contents(payloads[name], archive, kind=ref.format)
+        except ValueError as exc:
+            raise ValueError("evaluated evidence changed: " + name) from exc
+    if expected_mapper_values is not None:
+        from alphadiana.bio.content import same_runtime_json_values
+
+        if not same_runtime_json_values(
+            json.loads(payloads["mapper"]), expected_mapper_values
+        ):
+            raise ValueError(
+                "runtime mapper JSON content differs from evaluated evidence"
+            )
+    _check_profile_reference(expected_spec, evidence_base, payloads)
     return decision
 
 
-def save_precheck_run(decision: StateReadoutPrecheckDecision, directory: Path) -> None:
-    """Publish each attempt once; the decision is written last as the commit marker."""
-    directory.mkdir(parents=True, exist_ok=False)
+def save_precheck_run(
+    decision: StateReadoutPrecheckDecision, directory: Path
+) -> StateReadoutPrecheckDecision:
+    """Publish the exact evaluated payloads once, with decision.json last."""
+    directory.mkdir(parents=True, exist_ok=False, mode=0o700)
+    if decision.disposition == "Ready" and set(decision._evaluated_payloads) != set(
+        decision.evidence_files
+    ):
+        raise ValueError(
+            "Ready publication requires the original evaluated evidence bytes"
+        )
+    archive = {}
+    if decision._evaluated_payloads:
+        (directory / "evidence").mkdir(mode=0o700)
+    for name, payload in decision._evaluated_payloads.items():
+        ref = decision.evidence_files[name]
+        relative = f"evidence/{name}.{'npz' if ref.format == 'npz' else 'json'}"
+        path = directory / relative
+        with path.open("xb") as stream:
+            stream.write(payload)
+        path.chmod(0o400)
+        from alphadiana.bio.content import verify_written_bytes
+
+        verify_written_bytes(payload, path)
+        archive[name] = relative
+    data = decision.model_dump(mode="json")
+    data.update(publication_status="published", evidence_archive=archive)
+    published = StateReadoutPrecheckDecision.model_validate_json(
+        json.dumps(data, allow_nan=False)
+    )
     values = {
-        "config.json": decision.spec.model_dump(mode="json"),
+        "config.json": published.spec.model_dump(mode="json"),
         "metrics.json": {
-            "correlations": decision.correlations,
-            "macro_metric": decision.macro_metric,
-            "maximum_absolute_error": decision.maximum_absolute_error,
+            "correlations": published.correlations,
+            "macro_metric": published.macro_metric,
+            "maximum_absolute_error": published.maximum_absolute_error,
         },
         "run.json": {
-            "schema_version": 1,
-            "disposition": decision.disposition,
-            "spec_digest": decision.spec_digest,
-            "decision_digest": decision.digest,
-            "evidence_digests": decision.evidence_digests,
+            "schema_version": 2,
+            "evaluation_id": published.evaluation_id,
+            "disposition": published.disposition,
+            "evidence_archive": archive,
         },
-        "decision.json": decision.model_dump(mode="json"),
+        "decision.reference.json": published.model_dump(mode="json"),
+        "decision.json": published.model_dump(mode="json"),
     }
     for name, value in values.items():
         destination = directory / name
         temporary = destination.with_suffix(".tmp")
         temporary.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+        temporary.chmod(
+            0o400 if name in {"config.json", "decision.reference.json"} else 0o600
+        )
         temporary.replace(destination)
+    decision._evaluated_payloads.clear()
+    return published
 
 
 SCHEMA_MODELS = {
@@ -458,7 +618,11 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        spec = StateReadoutPrecheckSpec.model_validate_json(args.spec.read_bytes())
+        from alphacore.storage import read_bytes
+
+        raw_spec = read_bytes(args.spec.parent, args.spec.name, limit=32 * 1024**2)
+        _json_values(raw_spec)
+        spec = StateReadoutPrecheckSpec.model_validate_json(raw_spec)
     except (ValueError, OSError) as exc:
         args.out.mkdir(parents=True, exist_ok=False)
         (args.out / "run.json").write_text(
@@ -473,7 +637,7 @@ def main() -> int:
         )
         return 2
     decision = evaluate_precheck(spec, base=args.spec.resolve().parent)
-    save_precheck_run(decision, args.out)
+    decision = save_precheck_run(decision, args.out)
     print(
         json.dumps(
             {"disposition": decision.disposition, "decision_digest": decision.digest}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import uuid
 from pathlib import Path
 
 import yaml
@@ -21,10 +22,24 @@ from alphadiana.bio.score_artifact import (
 
 def write_json(path: Path, value: object) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+    payload = (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+    reference = path.with_name(path.stem + ".approved-" + uuid.uuid4().hex + ".json")
+    reference.write_bytes(payload)
+    reference.chmod(0o400)
+    path.write_bytes(payload)
     return {
         "path": str(path.resolve()),
         "sha256": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        "reference_path": str(reference.resolve()),
+    }
+
+
+def bundle_reference(binding: dict) -> dict:
+    """Express a generated file and its approval relative to their bundle."""
+    return {
+        **binding,
+        "path": Path(binding["path"]).name,
+        "reference_path": Path(binding["reference_path"]).name,
     }
 
 
@@ -175,9 +190,9 @@ def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict
             "source_revision": "constructed-celloracle-v1",
             "feature_ids": co_features,
             "control_label": "non-targeting",
-            "base_grn": {"path": "base_grn.json", "sha256": base_grn_ref["sha256"]},
-            "control": {"path": "control.json", "sha256": control_ref["sha256"]},
-            "readout": {"path": "readout.json", "sha256": readout_ref["sha256"]},
+            "base_grn": bundle_reference(base_grn_ref),
+            "control": bundle_reference(control_ref),
+            "readout": bundle_reference(readout_ref),
         },
     )
     artifact_by_mode = {"gears": captured_gears_ref, "artifact": captured_ref}

@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import math
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -134,7 +135,9 @@ class _JSONStream:
                 if end < len(self.buffer) and self.buffer[end] not in " \t\r\n,:]}":
                     # raw_decode accepts the numeric prefix of "1.2e" or "1.".
                     # Refill before accepting it as a complete scalar token.
-                    raise json.JSONDecodeError("incomplete KG JSON token", self.buffer, end)
+                    raise json.JSONDecodeError(
+                        "incomplete KG JSON token", self.buffer, end
+                    )
                 self.position = end
                 return value
             except json.JSONDecodeError:
@@ -387,8 +390,7 @@ def prepare_snapshot(
     db.execute("PRAGMA cache_size=-65536")
     edge_count = 0
     node_count = 0
-    # Only fingerprints of the 128 most recent node inputs are retained. Graph
-    # files repeat hub nodes on many edges; identical reapplication is idempotent.
+    # Keep bounded actual JSON values for recent repeated hub-node inputs.
     recent_nodes = OrderedDict()
     try:
         db.executescript("""CREATE TABLE nodes (node_id TEXT PRIMARY KEY,raw_id TEXT NOT NULL,name TEXT NOT NULL,payload TEXT NOT NULL);
@@ -399,20 +401,25 @@ def prepare_snapshot(
             for source in parsed:
                 paths = {}
                 for role, ref in source.inputs.items():
+                    if ref.reference_path is None:
+                        raise ValueError(
+                            "KG source input requires an independent reference_path"
+                        )
                     target = Path(temporary) / (
                         source.source_id + "-" + role + "".join(Path(ref.path).suffixes)
                     )
                     admit_file(
-                        base / ref.path, target, ref.sha256, limit=max_input_bytes
+                        base / ref.path,
+                        target,
+                        base / ref.reference_path,
+                        limit=max_input_bytes,
                     )
                     paths[role] = target
                 for item in _rows(source, paths):
                     if isinstance(item, KGNode):
                         value = item.model_dump(mode="json")
-                        fingerprint = hashlib.sha256(
-                            json.dumps(value, sort_keys=True, allow_nan=False).encode()
-                        ).digest()
-                        if recent_nodes.get(item.node_id) == fingerprint:
+                        node_input = json.dumps(value, sort_keys=True, allow_nan=False)
+                        if recent_nodes.get(item.node_id) == node_input:
                             recent_nodes.move_to_end(item.node_id)
                             continue
                         old = db.execute(
@@ -451,8 +458,11 @@ def prepare_snapshot(
                             "INSERT OR REPLACE INTO nodes VALUES (?,?,?,?)",
                             (item.node_id, item.raw_id, value["name"], raw),
                         )
-                        recent_nodes[item.node_id] = fingerprint
-                        recent_nodes.move_to_end(item.node_id)
+                        if len(node_input) <= 65536:
+                            recent_nodes[item.node_id] = node_input
+                            recent_nodes.move_to_end(item.node_id)
+                        else:
+                            recent_nodes.pop(item.node_id, None)
                         if len(recent_nodes) > 128:
                             recent_nodes.popitem(last=False)
                     else:
@@ -492,17 +502,25 @@ def prepare_snapshot(
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 h.update(chunk)
         digest = "sha256:" + h.hexdigest()
+        shutil.copyfile(out / "graph.sqlite3", out / "graph.reference.sqlite3")
+        (out / "graph.reference.sqlite3").chmod(0o400)
         manifest = KGSnapshotManifest(
-            database=BoundFile(path="graph.sqlite3", sha256=digest),
+            database=BoundFile(
+                path="graph.sqlite3",
+                sha256=digest,
+                reference_path="graph.reference.sqlite3",
+            ),
             sources=parsed,
             node_count=count,
             edge_count=edge_count,
         )
+        atomic_json(out / "manifest.reference.json", manifest.model_dump(mode="json"))
         atomic_json(out / "manifest.json", manifest.model_dump(mode="json"))
         payload = (out / "manifest.json").read_bytes()
         return BoundFile(
             path=str((out / "manifest.json").resolve()),
             sha256="sha256:" + hashlib.sha256(payload).hexdigest(),
+            reference_path=str((out / "manifest.reference.json").resolve()),
         )
     except BaseException:
         db.close()
