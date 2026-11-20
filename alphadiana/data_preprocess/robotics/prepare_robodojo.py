@@ -1,4 +1,4 @@
-"""Prepare the pinned 60-case RoboDojo layout panel in the shared dataset format."""
+"""Prepare pinned RoboDojo diagnostic panels or the explicit official task set."""
 
 from __future__ import annotations
 
@@ -6,12 +6,6 @@ import ast
 import json
 from pathlib import Path
 
-from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
-    PROTOCOL,
-    ROBODOJO_REVISION,
-    TASK_HORIZONS,
-)
-from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import native_panel
 from alphadiana.data_preprocess.core import (
     BuildRequest,
     ExistingPolicy,
@@ -22,6 +16,12 @@ from alphadiana.data_preprocess.core import (
     task_uid,
 )
 from alphadiana.data_preprocess.io import default_root
+from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
+    PROTOCOL,
+    ROBODOJO_REVISION,
+    TASK_HORIZONS,
+)
+from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import native_panel
 
 
 def prepare(
@@ -35,8 +35,10 @@ def prepare(
     if_exists=ExistingPolicy.REUSE,
     memory=False,
     extra_episode_steps=0,
+    official_full=False,
 ):
     from .protocols import robodojo_memory as memory_panel
+    from .protocols import robodojo_official as official
 
     if type(extra_episode_steps) is not int or extra_episode_steps < 0:
         raise ValueError("extra_episode_steps must be a nonnegative integer")
@@ -44,12 +46,29 @@ def prepare(
         raise ValueError(
             "extra_episode_steps is not supported by the memory comparison"
         )
-    horizons = memory_panel.TASK_HORIZONS if memory else TASK_HORIZONS
-    protocol = memory_panel.PROTOCOL if memory else PROTOCOL
+    if official_full and (memory or extra_episode_steps):
+        raise ValueError(
+            "Official RoboDojo cannot select memory or extra_episode_steps"
+        )
+    horizons = (
+        official.TASK_HORIZONS
+        if official_full
+        else memory_panel.TASK_HORIZONS
+        if memory
+        else TASK_HORIZONS
+    )
+    protocol = (
+        official.PROTOCOL
+        if official_full
+        else memory_panel.PROTOCOL
+        if memory
+        else PROTOCOL
+    )
     panel = native_panel(
         native_checkout=native_checkout,
         eval_seed=eval_seed,
         memory=memory,
+        official_full=official_full,
     )
     for name in {case["runtime_task"] for case in panel["cases"]}:
         path = Path(native_checkout) / "task/RoboDojo/tasks" / f"{name}.py"
@@ -65,7 +84,8 @@ def prepare(
         ]
         if limits != [horizons[name.removesuffix("_random")]]:
             raise ValueError(f"Native task horizon changed: {name}")
-    data_source = f"robodojo://panel60/group/{eval_seed}/{panel['panel_sha256']}"
+    selection = "official" if official_full else "panel60"
+    data_source = f"robodojo://{selection}/group/{eval_seed}/{panel['panel_sha256']}"
     extension = {}
     if extra_episode_steps:
         data_source += f"/extra-steps/{extra_episode_steps}"

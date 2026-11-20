@@ -364,11 +364,15 @@ class TokenCaptureEndpoint:
         if server is None:
             return
         self.server = None
-        if self.thread.is_alive():
-            server.shutdown()
-        server.server_close()
-        self.thread.join(timeout=5)
-        self.client.close()
+        try:
+            if self.thread.is_alive():
+                server.shutdown()
+                self.thread.join(timeout=5)
+        finally:
+            try:
+                server.server_close()
+            finally:
+                self.client.close()
 
     stop = close
 

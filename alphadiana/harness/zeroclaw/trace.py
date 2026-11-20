@@ -75,6 +75,7 @@ def normalize_trace(
                 step["arguments"] = content
             if not is_call and isinstance(row.get("success"), bool):
                 step["success"] = row["success"]
+                step["is_error"] = not row["success"]
         elif kind != "llm_request":
             unknown[kind] += 1
         if step is None:

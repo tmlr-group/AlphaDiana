@@ -164,7 +164,7 @@ flowchart LR
     D --> M["analysis/measurements: batch tables and figures"]
 ```
 
-`workflows/observations.py` holds `EvaluationMetric`, `MetricResult`, the built-in
+`alphadiana.measurement.observations` holds `EvaluationMetric`, `MetricResult`, the built-in
 `AnswerLengthMetric`, and isolated observation execution. Plugins receive copies
 of the task, response, and score after scoring. Unserializable observations and
 plugin failures are recorded separately, so the primary result remains saveable.

@@ -22,6 +22,8 @@ __all__ = [
     "remove_container",
     "tree_digest",
     "validate_config",
+    "validate_pi_runtime_settings",
+    "validate_pi_final_response_retries",
     "validate_process_settings",
 ]
 
@@ -31,6 +33,20 @@ def validate_config(config: dict, *, harness: str = "pi") -> None:
     from alphadiana.harness._native.invocation import validate_config
 
     validate_config(config, harness=harness)
+
+
+def validate_pi_runtime_settings(value: dict, config: dict) -> None:
+    """Validate the explicit dynamic Pi request policy without starting a runtime."""
+    from alphadiana.harness._native.deploy.bridge import validate_pi_runtime_settings
+
+    validate_pi_runtime_settings(value, config)
+
+
+def validate_pi_final_response_retries(config: dict, harness: str = "pi") -> None:
+    """Validate bounded empty-answer recovery without starting a runtime."""
+    from alphadiana.harness._native.deploy.bridge import validate_pi_final_response_retries
+
+    validate_pi_final_response_retries(config, harness)
 
 
 def validate_process_settings(config: dict, executable_key: str) -> None:

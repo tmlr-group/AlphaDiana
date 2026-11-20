@@ -1,5 +1,8 @@
 # Issue 626 execution evidence
 
+> **Historical issue 626 progress record.** See the [current documentation index](../README.md) for package and
+> runtime guidance.
+
 This chronological log covers AlphaDiana's part of the four-repository refactor.
 Initial commands used an isolated Python 3.12 environment; later entries identify
 the separate Python/platform profiles and shared heavy/light check slots. Full logs,

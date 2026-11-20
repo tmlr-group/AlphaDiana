@@ -6,6 +6,7 @@ from pathlib import Path
 
 from alphadiana.bio.score_artifact import SCHEMA_MODELS
 from alphadiana.bio.manifest import BioManifest
+from alphadiana.bio.knowledge_graph import SCHEMA_MODELS as KG_SCHEMA_MODELS
 
 
 def snapshots():
@@ -14,6 +15,7 @@ def snapshots():
     roots = {
         Path(alphadiana.bio.__file__).with_name("json"): {
             **SCHEMA_MODELS,
+            **KG_SCHEMA_MODELS,
             "bio_evaluation_manifest": BioManifest,
         }
     }

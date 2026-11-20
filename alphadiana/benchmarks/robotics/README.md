@@ -1,8 +1,8 @@
 # Native robotics task catalogs
 
-`benchmark.py` registers `liberopro` and `robocasa`. Loading a catalog uses
-only the standard library: it downloads no assets and imports no simulator or
-policy package. Configuration and execution are described in
+`benchmark.py` registers `libero`, `liberopro`, `robocasa` and `robodojo`.
+Registration imports no simulator or policy. Catalog loading uses prepared
+resources and the existing CPU-only protocol helpers. Configuration and execution are described in
 [docs/benchmarks/robotics.md](../../../docs/benchmarks/robotics.md).
 
 `robodojo.py` registers `robodojo`: it loads a frozen prepared native panel,
@@ -18,6 +18,23 @@ catalog task name is not a policy prompt: the worker reads the LIBERO-Pro
 instruction from the task's BDDL file and the RoboCasa instruction from the
 reset observation.
 
+LIBERO uses the existing 130-task prepared snapshot. RoboDojo uses the same
+Panel60 and Memory60 case generators as preparation, preserving variant, layout
+group, slot, reset seed and policy seed. Both select Apollo's native parallel
+execution through `direct_vla` and `apollo_config`. RoboDojo records retain
+native partial scores and the actual layout selected after native skips.
+
+The explicit `panel="official"` selection covers all 42 RoboDojo tasks and 2,100
+rollout slots per layout group. Generalization tasks use 25 standard and 25
+randomized slots; the other tasks use 50 standard slots. Prepare the corresponding
+dataset with `prepare_robodojo.prepare(..., official_full=True,
+dataset_name="robodojo_official")` and use Apollo's `robodojo/official_v1.yaml`
+profile through the same native harness entry and `native_episode` scorer.
+Layout group `seed=0` is separate from the model's training-seed checkpoint.
+The official report averages the five dimension means and excludes native
+support-arm instability from the denominator; report runtime errors and missing
+episodes separately. Panel60 and Memory60 remain diagnostic selections.
+
 ## Sources and licensing
 
 The two JSONL catalogs were originally copied from AlphaApollo `main`, retrieved
@@ -26,12 +43,13 @@ on 2026-10-22. Their canonical producer and packaged authority now live under
 revision/digest sidecars. `benchmark.py` reads those resources without importing
 preparation or simulator code. The two files in this directory remain generated,
 byte-identical compatibility views for existing resource readers; they are not
-independently editable task definitions. Historical source links:
+independently editable task definitions. Current catalog and runtime references
+are listed below.
 
-- [LIBERO-Pro catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
-- [RoboCasa365 target50 catalog](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
-- [LIBERO suite horizons](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/common/execution/robotics/backends/libero/runtime.py)
-- [AlphaApollo upstream provenance](https://github.com/tmlr-group/AlphaApollo/blob/main/alphaapollo/data_preprocess/robotics/UPSTREAM.md)
+- [LIBERO-Pro catalog](../../data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
+- [RoboCasa365 target50 catalog](../../data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
+- [AlphaApollo LIBERO backend](https://github.com/tmlr-group/AlphaApollo/blob/402fc3d9c667d226b730bf82551bfeb9ca1eace0/alphaapollo/domains/robotics/runtime/backends/libero/runtime.py)
+- [Upstream provenance](../../data_preprocess/robotics/UPSTREAM.md)
 
 Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
 tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
@@ -67,3 +85,5 @@ derived task metadata, not demonstrations, initial states, model weights, or
 simulator assets. The separately provisioned [LIBERO-Pro](https://github.com/Zxy-MLlab/LIBERO-PRO)
 and [RoboCasa](https://github.com/robocasa/robocasa) code and assets retain their
 own upstream terms; the catalog license does not grant rights to those assets.
+
+Native parallel execution is described in [Direct VLA through Apollo](../../../docs/migrations/direct-vla-native-harness.md).

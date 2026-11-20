@@ -1,7 +1,7 @@
 # Native harness runtime API
 
-AlphaDiana 0.1.1 exposes `alphadiana.harness.native` for consumers that configure
-or supervise Diana's Pi and DeepSeek harnesses. Consumers check
+AlphaDiana exposes `alphadiana.harness.native` for consumers that configure
+or supervise its Pi and DeepSeek harnesses. Consumers check
 `NATIVE_HARNESS_API_VERSION == 1` before calling this port. Importing it performs
 no runtime discovery, process startup or optional dependency import.
 
@@ -13,7 +13,7 @@ leases, exception propagation or scoring protocols.
 | Operation | Existing contract |
 | --- | --- |
 | `validate_config(config, *, harness="pi")` | Validate the existing native harness fields, immutable image selection, candidate identity and harness-specific options. Process mode retains its platform and path checks. This does not start a container or process. |
-| `validate_process_settings(config, executable_key)` | Validate one installed native executable and its owned private process root. Requires the `native-process` extra. Unsupported Darwin process mode remains an error. |
+| `validate_process_settings(config, executable_key)` | Validate one installed native executable and its owned private process root. Requires the `native-process` extra. Darwin requires a successful kernel-label ownership capability probe; unavailable or nested sandbox ownership remains an error. |
 | `relative_file(value)` | Validate and normalize the existing relative POSIX candidate file path. Absolute paths, dot traversal and backslashes remain errors. |
 | `tree_digest(root)` | Hash sorted relative paths, executable modes and content using the existing candidate format. Symlinks and special files remain errors. The caller owns the source tree and its lifetime. |
 | `remove_container(runtime, container)` | Stop/remove one container already owned by the caller, retaining the existing bounded retries, timeouts and `PodmanError` failures. The function does not infer ownership from the name. |
@@ -33,7 +33,7 @@ part of this public contract. The package version identifies availability of
 the port, while the approved artifact digest identifies the exact executable
 implementation. Use the same release combination and checksum manifest for
 installation and private-worker verification. The [independent package
-installation profiles](../../README.md#1-install) explain the base API,
+installation profiles](../getting-started/installation.md#install-the-package) explain the base API,
 optional first-party adapters and shared combination procedure.
 
 `tests/unit/harness/test_native_api.py` covers import independence, real candidate

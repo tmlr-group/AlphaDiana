@@ -1,5 +1,8 @@
 # Linux acceptance progress — 2026-11-05
 
+> **Historical server acceptance.** This checkpoint applies to its recorded environment and artifacts. See
+> [validation records](../validation/README.md) for other profiles.
+
 This checkpoint records the approved original-FP8 inference scope. BF16 conversion
 and all SFT/GRPO training are deferred by the owner and have not passed. The six
 refactor/server issues remain open; final integration and actual-main checks are

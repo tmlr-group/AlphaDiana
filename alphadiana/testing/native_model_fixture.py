@@ -77,6 +77,8 @@ def model_server(
                 }
                 if shell_command is not None:
                     arguments[field] = shell_command
+                if "description" in properties:
+                    arguments["description"] = "Execute the deterministic native fixture"
                 if any(
                     "CANDIDATE_GOOD" in str(m.get("content", ""))
                     for m in messages

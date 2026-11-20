@@ -46,3 +46,44 @@ def test_explicit_null_temperature_omits_sampling_controls(monkeypatch):
     assert "max_tokens" not in observed
     assert "logprobs" not in observed
     assert observed["max_completion_tokens"] == 131072
+
+
+def test_null_request_timeout_disables_sdk_and_inherited_stream_deadline():
+    agent = DirectLLMAgent()
+    agent.setup({
+        "model": "cpu-fixture", "api_base": "https://cpu-fixture.invalid/v1",
+        "api_key": "fixture", "request_timeout": None,
+    })
+    try:
+        assert agent._request_timeout is None
+        assert agent._stream_total_timeout is None
+        assert agent._client.timeout is None
+    finally:
+        agent.teardown()
+
+
+def test_omitted_timeouts_keep_existing_defaults():
+    agent = DirectLLMAgent()
+    agent.setup({
+        "model": "cpu-fixture", "api_base": "https://cpu-fixture.invalid/v1",
+        "api_key": "fixture",
+    })
+    try:
+        assert agent._request_timeout == 600
+        assert agent._stream_total_timeout == 600
+    finally:
+        agent.teardown()
+
+
+def test_128k_profile_disables_both_client_deadlines(monkeypatch):
+    from pathlib import Path
+    import yaml
+
+    path = Path(__file__).resolve().parents[3] / "configs/flashinfer_bench/qwen38_no_thinking_128k.yaml"
+    config = yaml.safe_load(path.read_text())["agent"]["config"]
+    monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: None)
+    agent = DirectLLMAgent()
+    agent.setup(config)
+    assert agent._request_timeout is agent._stream_total_timeout is None
+    assert agent._max_tokens == 131072
+    assert agent._extra_body["chat_template_kwargs"]["enable_thinking"] is False

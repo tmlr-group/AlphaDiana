@@ -16,6 +16,43 @@ from alphadiana.harness._native.invocation import cleanup_execution
 IMAGE = os.environ.get("ALPHADIANA_LIFECYCLE_IMAGE")
 
 
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_terminal_runtime_removes_owned_container_after_bootstrap_failure(
+    tmp_path, monkeypatch, cleanup_fails
+):
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.harness.environments.terminal_bench2 import TerminalBench2ContainerMixin
+
+    owner = TerminalBench2ContainerMixin()
+    owner._setup_container_config({"logs_base_dir": str(tmp_path / "logs")})
+    task = BenchmarkTask("bootstrap", "fixture", "1", {})
+    removed = []
+    workdirs = []
+    monkeypatch.setattr(owner, "_resolve_docker_image", lambda task: "fixture-image")
+    monkeypatch.setattr(owner, "_start_container", lambda *_args: "owned-container")
+
+    def stop_container(*args):
+        removed.append(args)
+        if cleanup_fails:
+            raise RuntimeError("container removal failed")
+
+    monkeypatch.setattr(owner, "_stop_container", stop_container)
+
+    def fail_bootstrap(workdir, _container_id, _task):
+        workdirs.append(workdir)
+        (workdir / "partial").touch()
+        raise OSError("bootstrap failed")
+
+    monkeypatch.setattr(owner, "_bootstrap_workspace_files", fail_bootstrap)
+    with pytest.raises(OSError, match="bootstrap failed"):
+        owner._prepare_runtime(task)
+
+    assert removed == [("owned-container", task.task_id)]
+    assert len(workdirs) == 1 and not workdirs[0].exists()
+    retained = list((tmp_path / "logs").rglob("partial"))
+    assert len(retained) == int(cleanup_fails)
+
+
 @pytest.mark.skipif(
     not IMAGE, reason="Set ALPHADIANA_LIFECYCLE_IMAGE to an installed image ID"
 )

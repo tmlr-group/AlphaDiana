@@ -9,6 +9,58 @@ from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.registry import register_benchmark
 
 
+def _check_saved_bio_inputs(config, tasks, contexts):
+    """Compare cached public definitions and evaluator references by value."""
+    from alphacore.storage import read_bytes
+
+    from alphadiana.bio.content import compare_contents, require_json_content
+    from alphadiana.results.status import is_valid_completed_record
+    from alphadiana.results.store import ResultStore
+
+    current = {task.task_id: (task, context) for task, context in zip(tasks, contexts)}
+    store = ResultStore(config.output_dir, config.run_id)
+    for record in store.load():
+        if not is_valid_completed_record(record, scorer_name=config.scorer_name):
+            continue
+        try:
+            task, context = current[record["task_id"]]
+            previous_problem = json.loads(record["problem"])
+            current_problem = json.loads(task.problem)
+            require_json_content(
+                json.dumps(current_problem["task"]).encode(), previous_problem["task"]
+            )
+            require_json_content(
+                json.dumps(current_problem.get("expected_method")).encode(),
+                previous_problem.get("expected_method"),
+            )
+            if context.entry.evaluator.kind == "constructed_fixture":
+                approved_labels = Path(
+                    record["score_metadata"]["fixture_label_reference"]
+                )
+                if approved_labels.samefile(
+                    context.base / context.entry.evaluator.labels.path
+                ):
+                    raise ValueError(
+                        "cached fixture needs an independent scored-label reference"
+                    )
+                compare_contents(
+                    context.entry.evaluator.labels.read(context.base),
+                    read_bytes(
+                        approved_labels.parent, approved_labels.name, limit=32 * 1024**2
+                    ),
+                    kind="json",
+                )
+            compare_contents(
+                context.entry.model_dump_json().encode(),
+                record["task_metadata"]["bio_manifest_task_json"].encode(),
+                kind="json",
+            )
+        except (KeyError, ValueError, TypeError, OSError, StopIteration):
+            raise ValueError(
+                "cached Bio task or evaluator inputs changed or lack their original values; use a new run_id"
+            ) from None
+
+
 def _task_problem(entry):
     from alphadiana.bio.score_artifact import CandidateScores
 
@@ -67,33 +119,8 @@ class PerturbHDBenchmark(Benchmark):
             errors.append("PerturbHD requires its perturbhd scorer")
         try:
             tasks = cls().load_tasks(config.benchmark_config)
-            previous = Path(config.output_dir) / config.run_id / "run_manifest.json"
-            if previous.is_file():
-                saved = json.loads(previous.read_text())
-                current_sha = config.benchmark_config["manifest"]["sha256"]
-                recorded = saved.get("task_metadata_by_id", {})
-                if saved.get("benchmark_name") != "perturbhd" or any(
-                    value.get("bio_manifest", {}).get("sha256") != current_sha
-                    for value in recorded.values()
-                ):
-                    errors.append(
-                        "PerturbHD manifest changed; use a new run_id instead of reusing cached scores"
-                    )
-                if (
-                    saved.get("agent_name") != config.agent_name
-                    or saved.get("agent_version") != config.agent_version
-                ):
-                    errors.append("Bio agent name or version changed; use a new run_id")
-                if config.agent_name == "pi":
-                    from alphadiana.harness.pi.agent import PiAgent
-
-                    if saved.get("agent_name") != "pi" or saved.get(
-                        "agent_identity"
-                    ) != PiAgent.configuration_identity(config.agent_config):
-                        errors.append(
-                            "Pi model or tool configuration changed; use a new run_id"
-                        )
             contexts = [task_context(t) for t in tasks]
+            _check_saved_bio_inputs(config, tasks, contexts)
             tool_session = config.agent_config.get("tool_session")
             if (
                 config.agent_name == "pi"
@@ -111,7 +138,16 @@ class PerturbHDBenchmark(Benchmark):
                         errors.append(
                             "Pi Bio tasks must explicitly grant a nonempty subset of the operator's MCP tools"
                         )
-            if any(c.entry.evaluator.kind == "protected" for c in contexts) and (
+            protected = any(c.entry.evaluator.kind == "protected" for c in contexts)
+            if (
+                protected
+                and config.agent_name == "direct_bio"
+                and config.agent_config.get("mode") == "celloracle"
+            ):
+                errors.append(
+                    "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
+                )
+            if protected and (
                 config.num_samples != 1 or config.task_retries != 0 or config.redo_all
             ):
                 errors.append(
@@ -122,17 +158,27 @@ class PerturbHDBenchmark(Benchmark):
         return errors
 
     def load_tasks(self, config):
-        from alphadiana.bio.score_artifact import BoundFile
         from alphadiana.bio.manifest import load_contexts
+        from alphadiana.bio.score_artifact import BoundFile
 
         if set(config) != {"manifest"}:
-            raise ValueError("PerturbHD benchmark requires one hash-bound manifest")
+            raise ValueError("PerturbHD benchmark requires one content-bound manifest")
         try:
             binding = BoundFile.model_validate_json(json.dumps(config["manifest"]))
         except (ValueError, TypeError):
             raise ValueError("invalid bound Bio manifest reference") from None
         path = (Path.cwd() / binding.path).resolve()
-        binding = binding.model_copy(update={"path": str(path)})
+        reference = (
+            (Path.cwd() / binding.reference_path).resolve()
+            if binding.reference_path is not None
+            else None
+        )
+        binding = binding.model_copy(
+            update={
+                "path": str(path),
+                "reference_path": str(reference) if reference is not None else None,
+            }
+        )
         return [
             BenchmarkTask(
                 task_id=c.entry.public.unit_id,
@@ -141,6 +187,7 @@ class PerturbHDBenchmark(Benchmark):
                 metadata={
                     "category": c.entry.public.cell_context,
                     "bio_manifest": binding.model_dump(mode="json"),
+                    "bio_manifest_task_json": c.entry.model_dump_json(),
                     **(
                         {"mcp_tool_grants": list(c.entry.mcp_tool_grants)}
                         if c.entry.mcp_tool_grants

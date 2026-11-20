@@ -52,7 +52,8 @@ def test_real_apollo_three_task_scoring_replay_and_public_input(tmp_path, monkey
     assert "site-packages" in alphaapollo.__file__, "Use the frozen Apollo wheel, not a source override"
     original = runtime._FakeBackend.generate_batch
     calls = []
-    answers = iter(["204", "205", "no final answer"])
+    unicode_answer = "no\u0085final\u2028answer\u2029here"
+    answers = iter(["204", "205", unicode_answer])
 
     def generate(backend, requests):
         calls.extend(requests)
@@ -76,6 +77,9 @@ def test_real_apollo_three_task_scoring_replay_and_public_input(tmp_path, monkey
             assert response.metadata["tool_calls"] == 0
             assert response.metadata["apollo_status"] == "completed"
             envelope = response.response_json
+            if number == 2:
+                assert response.answer == unicode_answer
+                assert response.trajectory[0]["content"] == unicode_answer
             assert envelope["workflow"]["steps"][0]["role"] == "solver"
             assert envelope["workflow"]["trajectory_refs"] == [envelope["trajectories"][0]["task_id"]]
             assert envelope["trajectories"][0]["turns"][0]["generation_response"]["usage"] == {}

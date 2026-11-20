@@ -239,6 +239,7 @@ class ExperimentConfig:
     strict_isolation: bool = False
     metadata: dict = field(default_factory=dict)
     metrics: list[dict] = field(default_factory=list)
+    ale_feedback: dict | None = None
 
     def __post_init__(self):
         if not self.run_id:
@@ -253,6 +254,12 @@ class ExperimentConfig:
     ) -> ExperimentConfig:
         with open(path) as f:
             data = yaml.safe_load(f)
+        return cls.from_mapping(data, overrides=overrides)
+
+    @classmethod
+    def from_mapping(cls, data: dict, overrides: dict | None = None) -> ExperimentConfig:
+        """Resolve Python and YAML composition through the same configuration path."""
+        data = copy.deepcopy(data)
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -295,4 +302,5 @@ class ExperimentConfig:
             strict_isolation=data.get("strict_isolation", False),
             metadata=data.get("metadata", {}),
             metrics=data.get("metrics", []),
+            ale_feedback=data.get("ale_feedback"),
         )

@@ -191,3 +191,42 @@ def test_concurrent_work_drains_before_committed_failure_surfaces(
         ("one", "valid_scored"),
         ("two", "valid_scored"),
     ]
+
+
+def test_runner_rejects_duplicate_task_ids_before_dispatch(tmp_path, subject, monkeypatch):
+    def tasks(_self, _config):
+        return [BenchmarkTask("same", "Return two", "2"), BenchmarkTask("same", "Return one", "1")]
+
+    monkeypatch.setattr(BenchmarkRegistry.get("committed_fixture"), "load_tasks", tasks)
+    runner = Runner(configuration(tmp_path))
+    try:
+        runner.setup()
+        with pytest.raises(ValueError, match="Duplicate benchmark task ID: 'same'"):
+            runner.run()
+    finally:
+        runner.teardown()
+    assert not subject
+    assert not (tmp_path / "committed.jsonl").exists()
+    assert not (tmp_path / "committed" / "run_manifest.json").exists()
+
+
+def test_runner_refuses_linked_admission_directory_before_dispatch(tmp_path, subject):
+    from alphadiana.results.attempts import UncertainAttemptError
+
+    output = tmp_path / "results"
+    separate = tmp_path / "fixture"
+    separate.mkdir()
+    run = output / "committed"
+    run.mkdir(parents=True)
+    (run / "attempt_admissions").symlink_to(separate, target_is_directory=True)
+
+    runner = Runner(configuration(output))
+    try:
+        with pytest.raises(UncertainAttemptError, match="attempt history is unreadable or invalid"):
+            runner.setup()
+    finally:
+        runner.teardown()
+
+    assert not subject
+    assert not list(separate.iterdir())
+    assert not (run / "run_manifest.json").exists()

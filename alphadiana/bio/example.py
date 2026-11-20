@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import uuid
 from pathlib import Path
 
 import yaml
 
+from alphadiana.bio.celloracle_artifact import fit_celloracle_readout
 from alphadiana.bio.score_artifact import (
     BioMethod,
     BioPublicTask,
@@ -20,14 +22,28 @@ from alphadiana.bio.score_artifact import (
 
 def write_json(path: Path, value: object) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
+    payload = (json.dumps(value, indent=2, allow_nan=False) + "\n").encode()
+    reference = path.with_name(path.stem + ".approved-" + uuid.uuid4().hex + ".json")
+    reference.write_bytes(payload)
+    reference.chmod(0o400)
+    path.write_bytes(payload)
     return {
         "path": str(path.resolve()),
         "sha256": "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        "reference_path": str(reference.resolve()),
     }
 
 
-def create_fixture(root: Path) -> dict:
+def bundle_reference(binding: dict) -> dict:
+    """Express a generated file and its approval relative to their bundle."""
+    return {
+        **binding,
+        "path": Path(binding["path"]).name,
+        "reference_path": Path(binding["reference_path"]).name,
+    }
+
+
+def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict:
     """Construct development inputs; these are not real K562 or protected TEST data."""
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -50,7 +66,7 @@ def create_fixture(root: Path) -> dict:
             for g, v in (("TRAIN_A", 0.2), ("TRAIN_B", -0.4))
             for t in targets
         ),
-        unsupported_candidate_ids=(candidates[-1],),
+        unsupported_candidate_ids=() if full_candidate_coverage else (candidates[-1],),
     )
     positives = {targets[0]: set(candidates[:2]), targets[1]: set(candidates[2:4])}
     labels = {
@@ -106,8 +122,89 @@ def create_fixture(root: Path) -> dict:
     captured_ref = write_json(
         root / "captured-state.json", captured.model_dump(mode="json")
     )
+    gears_method = BioMethod(
+        kind="gears",
+        name="constructed_saved_GEARS",
+        source_revision="constructed-gears-v1",
+        checkpoint_sha256=sha,
+        feature_axis_digest=sha,
+        control_digest=sha,
+        control_label="non-targeting",
+    )
+    captured_gears = CandidateScores(
+        task_digest=public.digest,
+        candidate_ids=candidates,
+        target_ids=targets,
+        method=gears_method,
+        scores=tuple(
+            CandidateScore(
+                pert=c, pheno=t, hit_score=0.9 if c in positives[t] else -0.9
+            )
+            for c, t in public.evaluation_index
+        ),
+    )
+    captured_gears_ref = write_json(
+        root / "captured-gears.json", captured_gears.model_dump(mode="json")
+    )
+    co_root = root / "celloracle"
+    regulators = [*candidates, "TRAIN_A", "TRAIN_B"]
+    co_features = [*regulators, "READOUT_A", "READOUT_B"]
+    regulators_by_target = {"READOUT_A": regulators, "READOUT_B": regulators}
+    cells = [
+        [1.0 + 0.1 * ((i + row) % 5) for i in range(len(co_features))]
+        for row in range(6)
+    ]
+    base_grn_ref = write_json(
+        co_root / "base_grn.json",
+        {
+            "schema_version": 1,
+            "source_revision": "constructed-celloracle-grn-v1",
+            "regulators_by_target": regulators_by_target,
+        },
+    )
+    control_ref = write_json(
+        co_root / "control.json",
+        {
+            "schema_version": 1,
+            "cell_context": "k562",
+            "control_label": "non-targeting",
+            "feature_ids": co_features,
+            "cells": cells,
+        },
+    )
+    readout = fit_celloracle_readout(
+        public,
+        feature_ids=co_features,
+        control_cells=cells,
+        regulators_by_target=regulators_by_target,
+    )
+    readout_ref = write_json(co_root / "readout.json", readout.model_dump(mode="json"))
+    celloracle_ref = write_json(
+        co_root / "spec.json",
+        {
+            "schema_version": 1,
+            "unit_id": public.unit_id,
+            "task_package_digest": public.task_package_digest,
+            "split_digest": public.split_digest,
+            "cell_context": "k562",
+            "source_revision": "constructed-celloracle-v1",
+            "feature_ids": co_features,
+            "control_label": "non-targeting",
+            "base_grn": bundle_reference(base_grn_ref),
+            "control": bundle_reference(control_ref),
+            "readout": bundle_reference(readout_ref),
+        },
+    )
+    artifact_by_mode = {"gears": captured_gears_ref, "artifact": captured_ref}
+    if full_candidate_coverage:
+        artifact_by_mode["celloracle"] = celloracle_ref
     recipes = {}
-    for mode in ("train_mean", "artifact"):
+    for mode in ("train_mean", *artifact_by_mode):
+        artifact_map = (
+            {"artifacts": {public.unit_id: artifact_by_mode[mode]}}
+            if mode in artifact_by_mode
+            else {}
+        )
         config = {
             "run_id": "bio-" + mode,
             "output_dir": str(root / "results"),
@@ -120,11 +217,7 @@ def create_fixture(root: Path) -> dict:
                 "version": "v1",
                 "config": {
                     "mode": mode,
-                    **(
-                        {"artifacts": {public.unit_id: captured_ref}}
-                        if mode == "artifact"
-                        else {}
-                    ),
+                    **artifact_map,
                 },
             },
             "benchmark": {"name": "perturbhd", "config": {"manifest": manifest_ref}},
@@ -141,6 +234,8 @@ def create_fixture(root: Path) -> dict:
         "public": public,
         "manifest": manifest_ref,
         "captured": captured_ref,
+        "captured_gears": captured_gears_ref,
+        "celloracle": celloracle_ref,
         "recipes": recipes,
     }
 
@@ -148,12 +243,17 @@ def create_fixture(root: Path) -> dict:
 def run_fixture(root: Path):
     import alphadiana as ad
 
-    fixture = create_fixture(root)
+    fixture = create_fixture(root, full_candidate_coverage=True)
+    artifact_by_mode = {
+        "artifact": fixture["captured"],
+        "gears": fixture["captured_gears"],
+        "celloracle": fixture["celloracle"],
+    }
     results = {}
-    for mode in ("train_mean", "artifact"):
+    for mode in ("train_mean", "gears", "artifact", "celloracle"):
         options = {"mode": mode}
-        if mode == "artifact":
-            options["artifacts"] = {fixture["public"].unit_id: fixture["captured"]}
+        if mode in artifact_by_mode:
+            options["artifacts"] = {fixture["public"].unit_id: artifact_by_mode[mode]}
         artifacts = ad.runner(
             output_dir=str(fixture["root"] / "results"),
             run_id="bio-" + mode,
@@ -178,7 +278,12 @@ def main():
     if args.prepare_only:
         print(
             json.dumps(
-                {k: str(v) for k, v in create_fixture(args.output)["recipes"].items()}
+                {
+                    name: str(path)
+                    for name, path in create_fixture(
+                        args.output, full_candidate_coverage=True
+                    )["recipes"].items()
+                }
             )
         )
     else:

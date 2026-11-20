@@ -1,0 +1,30 @@
+# Template, not evidence of a GPU run. Review docs/benchmarks/flashinfer-bench.md.
+run_id: flashinfer-direct-smoke10
+agent:
+  name: direct_llm
+  version: "1.0"
+  config:
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    system_prompt: Implement the requested GPU kernel. Return only one complete Python source file.
+    temperature: 0.0
+    max_tokens: 4096
+    request_timeout: 600
+    max_retries: 0
+    capture_logprobs: false
+data:
+  name: flashinfer_bench
+  config:
+    dataset_root: ${FIB_DATASET_PATH}
+    manifest_path: ${FIB_MANIFEST_PATH}
+    language: triton
+    stage: smoke10
+scorer:
+  name: flashinfer_bench
+  config:
+    allow_execution: false  # Explicit opt-in only in an approved isolated GPU environment.
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+output_dir: ./results

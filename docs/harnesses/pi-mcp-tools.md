@@ -66,28 +66,53 @@ bind each service to public artifacts and the scheduled task; a tool-name grant
 does not authorize private evaluator data. A session ID alone is not an artifact
 or scientific-input identity check.
 
-Optional `files` bindings seal small provider configuration files:
+The provider loads its configuration and validates actual data contents: task
+membership, ordered axes, shapes, finite values and applicable numerical checks.
+For task-specific JSON configuration, supply an independently approved expected
+configuration file, prepared from the task composition before execution:
 
 ```python
-import hashlib
-
-path = Path("/srv/bio/task-provider.json")
 tool_session["files"] = [{
-    "path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    "path": "/srv/bio/task-provider.json",
+    "expected_path": "/srv/bio/approved-task-provider.json",
 }]
 ```
 
-These regular files are checked before startup, before each forwarded call and
-after shutdown (32 MiB per file). They are not mounted into Pi. This does not
-hash model weights or large scientific datasets; the provider owns those
-bindings. The service executable and arguments receive a declaration identity,
-not a claim that all imported provider code was hashed.
+The owner reads the expected JSON once before starting the provider and compares
+the actual configuration values before startup, before forwarding a call or
+returning a cached replay, and after shutdown. Whitespace and object-key order are
+immaterial; changed effects, candidate lists or bindings fail the session.
+Each file is limited to 32 MiB. Both paths must identify absolute regular files
+without symlink components and must refer to different files. Keep the expected
+file operator-owned, outside public attachments; do not derive it by reopening
+the configuration being checked. Only paths enter job configurations, logs and
+saved plans. Parsed expected values remain private to the host session and are
+cleared at shutdown. These checks complement scientific validation in the provider.
+File decimals are compared exactly without binary floating-point rounding;
+integer/fractional representations and signed zero remain distinct. Numerically
+equal fractional spellings such as `0.9` and `0.90` are equivalent. Non-JSON
+constants and duplicate object keys are rejected. Requests beyond the global
+attempt limit return the budget error before inspecting bound files; shutdown
+still checks the configuration.
+
+These references do not freeze file contents across workflow runs. Runner refuses
+to reuse saved results for sessions with file bindings, including campaign runs;
+single runs need a new `run_id` even for an unchanged expected file. For a
+campaign, create a new plan with a new `campaign_id` to generate new variant run
+IDs; campaign manifests do not accept `run_id`, and reloading a frozen plan keeps
+its original IDs. This prevents a partial
+restart from mixing samples after both files are updated in place. Pi sessions
+without file bindings retain their existing resume behavior.
+
+The old `sha256` binding shape is rejected. Existing JSON configurations migrate
+to `expected_path`; non-JSON bindings require a JSON configuration migration or
+provider-owned content validation. Arbitrary byte-file guards are no longer supported.
 
 ## Execution and receipts
 
 Both the supported Linux `runtime=process` profile and rootless Podman use the
 same service and task endpoint. Process ownership remains Linux-only; this
-change does not relax the macOS capability gate. In Podman, the endpoint is
+change does not bypass the macOS native ownership capability probe. In Podman, the endpoint is
 reached through `host.containers.internal` over the existing native network.
 Each solve gets an ephemeral bearer credential. Default Pi tools and inherited
 extensions are disabled; only the task's selected functions are active.
@@ -97,13 +122,24 @@ content reach Pi directly; other MCP blocks are represented as JSON text, with
 the complete result retained in the receipt. Known credential values are
 redacted. Persistence also applies Diana's sensitive-field policy; explicit
 `catalog_redacted` and `result_redacted` flags distinguish that projection from
-the original catalog/result digests. A sensitive-looking schema property name
+the forwarded catalog/result values. A sensitive-looking schema property name
 does not change the schema sent to Pi.
 
 The final `AgentResponse.metadata.mcp_tool_session` has schema
-`alphadiana.mcp-tool-session.v1` and records task/session identity, selected
-catalog and its digest, extension digest, file bindings, registration
-acknowledgement, calls, results and shutdown status. Counts distinguish client
+`alphadiana.mcp-tool-session.v2` and records task/session identity, the selected
+catalog, registration acknowledgement, calls, results and shutdown status.
+Registration compares the active names and the definitions exposed by Pi's
+`getAllTools()` registry with the provider catalog, including descriptions and
+parameter schemas. It does not inspect a model provider's internal schema rewrite.
+Schema numbers must retain their effective JavaScript numeric values;
+request replay compares the complete tool name and arguments received by the
+host. Object-key order is immaterial; booleans differ from numbers. Direct Python
+calls first normalize arguments to the JSON tree sent over MCP, converting tuples
+to arrays. They preserve integer/float representation and signed zero, which replay checks
+distinguish. Pi's JSON serialization normalizes integral numbers and signed zero
+before they reach the host; replay compares those transmitted values.
+Redundant catalog, result, extension and declaration
+fingerprints are absent. Historical v1 receipts remain ordinary saved metadata. Counts distinguish client
 attempts, forwarded MCP calls, successful/tool-error results and replayed calls.
 `actual_calls` counts forwarded MCP RPCs; provider-owned scientific receipts
 remain inside their native results and determine scientific resource usage.
@@ -119,6 +155,9 @@ remain inside their native results and determine scientific resource usage.
   cleanup follows the task deadline and may add shutdown time.
 - `max_request_bytes` and `max_result_bytes` default to 1 MiB. Oversized results
   fail explicitly; they are not silently truncated into apparently valid data.
+  The request limit also applies to the actual registration body. An oversized
+  acknowledgement fails registration; `registration_request_bytes` records its
+  declared HTTP body length without reading beyond the configured limit.
 - Ordinary MCP `isError` results are visible as Pi tool errors and may be
   followed by further authorized calls. Missing tools/registration, changed
   inputs, broken service transport or failed cleanup raise an error with a

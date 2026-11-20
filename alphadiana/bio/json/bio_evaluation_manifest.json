@@ -44,7 +44,7 @@
         "precheck_decision": {
           "anyOf": [
             {
-              "$ref": "#/$defs/BoundFile"
+              "$ref": "#/$defs/ContentReference"
             },
             {
               "type": "null"
@@ -55,7 +55,7 @@
         "precheck_spec": {
           "anyOf": [
             {
-              "$ref": "#/$defs/BoundFile"
+              "$ref": "#/$defs/ContentReference"
             },
             {
               "type": "null"
@@ -142,10 +142,27 @@
           "default": null,
           "title": "Feature Axis Digest"
         },
+        "feature_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Ids"
+        },
         "kind": {
           "enum": [
             "baseline",
             "state",
+            "gears",
             "agent"
           ],
           "title": "Kind",
@@ -168,6 +185,19 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "precheck_decision_json": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Decision Json"
         },
         "precheck_digest": {
           "anyOf": [
@@ -342,6 +372,19 @@
           "title": "Path",
           "type": "string"
         },
+        "reference_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Path"
+        },
         "sha256": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Sha256",
@@ -353,6 +396,36 @@
         "sha256"
       ],
       "title": "BoundFile",
+      "type": "object"
+    },
+    "ContentReference": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "json",
+          "enum": [
+            "json",
+            "npz"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reference_path"
+      ],
+      "title": "ContentReference",
       "type": "object"
     },
     "FixtureEvaluator": {

@@ -1,4 +1,4 @@
-"""Hash-bound Bio manifests with public task projection and opaque answer IDs."""
+"""Content-bound Bio manifests with public task projection and opaque answer IDs."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from alphadiana.bio.score_artifact import (
     Name,
     Strict,
 )
+from alphadiana.data_preprocess.bio.state_readout_precheck import EvidenceFile
 
 
 class FixtureEvaluator(Strict):
@@ -34,13 +35,20 @@ class ProtectedEvaluator(Strict):
 class BioManifestTask(Strict):
     public: BioPublicTask
     evaluator: FixtureEvaluator | ProtectedEvaluator = Field(discriminator="kind")
-    precheck_spec: BoundFile | None = None
-    precheck_decision: BoundFile | None = None
+    precheck_spec: EvidenceFile | None = None
+    precheck_decision: EvidenceFile | None = None
     mcp_tool_grants: tuple[Name, ...] = ()
     agent_method: BioMethod | None = None
 
     @model_validator(mode="after")
     def unique_grants(self):
+        if any(
+            ref is not None and ref.format != "json"
+            for ref in (self.precheck_spec, self.precheck_decision)
+        ):
+            raise ValueError(
+                "Bio precheck specification and decision require JSON format"
+            )
         if len(set(self.mcp_tool_grants)) != len(self.mcp_tool_grants):
             raise ValueError("Bio task MCP grants must be unique")
         if (self.agent_method is not None and self.agent_method.kind != "agent") or (
@@ -138,6 +146,16 @@ def task_context(task: BenchmarkTask) -> BioContext:
     contexts = load_contexts(binding, Path("/"))
     for context in contexts:
         if context.entry.public.unit_id == task.task_id:
+            from alphadiana.bio.content import compare_contents
+
+            original = task.metadata.get("bio_manifest_task_json")
+            if not isinstance(original, str):
+                raise ValueError(
+                    "Bio task lacks its admitted entry values; reload the task"
+                )
+            compare_contents(
+                context.entry.model_dump_json().encode(), original.encode(), kind="json"
+            )
             if task.ground_truth != "bio-answer:" + context.entry.public.digest:
                 raise ValueError("opaque Bio answer binding changed")
             return context
