@@ -86,14 +86,21 @@ def validate_official_exclusion(task, response) -> dict:
     native outcome must carry the exclusion with the same authority fields a
     scored RoboDojo episode would, or the record stays a runtime error.
     """
-    from alphadiana.data_preprocess.robotics.protocols import robodojo_official
+    from alphadiana.data_preprocess.robotics.protocols import (
+        robodojo_fast5x50,
+        robodojo_official,
+    )
 
     result = response.response_json
     episode = task.metadata.get("robotics", {})
     _validate_identity(episode, result)
     if episode.get("benchmark") != "robodojo":
         raise ValueError("An official exclusion is a RoboDojo outcome")
-    if episode.get("protocol") != robodojo_official.PROTOCOL:
+    # The Fast official-loop diagnostic scores official streams by the same rule.
+    if episode.get("protocol") not in (
+        robodojo_official.PROTOCOL,
+        robodojo_fast5x50.PROTOCOL,
+    ):
         raise ValueError("An official exclusion needs the official RoboDojo panel")
     if (
         result.get("completed") is True
@@ -184,6 +191,14 @@ def _validate_case_layout(episode, result):
         or actual["reset_seed"] != actual["layout_id"]
     ):
         raise ValueError("Native RoboDojo selected layout is invalid")
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+
+    # A Fast case names one exact scene; a native replacement layout is not it.
+    if (
+        episode.get("protocol") == robodojo_fast10.PROTOCOL
+        and actual["layout_id"] != expected["layout_id"]
+    ):
+        raise ValueError("Native RoboDojo replaced the Fast case's frozen layout")
 
 
 def _excluded_score(result) -> ScoreResult:
