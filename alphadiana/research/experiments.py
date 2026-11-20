@@ -20,9 +20,9 @@ from alphadiana.results.paths import (
     require_active_run,
 )
 from alphadiana.results.statistics import RunStatistics
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
-from alphadiana.review.workspace import ReviewWorkspace
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
+from alphadiana.results.review.workspace import ReviewWorkspace
 
 
 class ExperimentWorkspace(StudioWorkspace):
@@ -375,7 +375,7 @@ class ExperimentWorkspace(StudioWorkspace):
             or maximum_regression < 0
         ):
             raise ValueError("gate coverage/regression thresholds must be bounded")
-        from alphadiana.review.evidence import rows
+        from alphadiana.results.review.evidence import rows
 
         stats, manifests, provenance, references, variants = [], [], [], [], []
         for run in [baseline, candidate]:

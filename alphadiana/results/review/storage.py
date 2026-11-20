@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from alphadiana.results.paths import checked_result_file
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 SCHEMA_VERSION = 2
 MAX_CONTENT_BYTES = 8 * 1024 * 1024

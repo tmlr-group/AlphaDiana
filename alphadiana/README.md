@@ -10,6 +10,7 @@
 | `scorer/` | Score semantics and answer normalization |
 | `measurement/` | Observations, request/evidence measurement and metric registry |
 | `results/` | Persistence, artifacts, readers, probability primitives and statistics |
+| `results/review/` | Saved review state, cases, and the SQLite transactions shared with research |
 | `analysis/` | Saved-evidence analysis and reports |
 | `harness/environments/` | Evaluation-specific session, sandbox and subject container policy |
 | `harness/native_program/` | Candidate-only evaluation process policy and evidence transport |

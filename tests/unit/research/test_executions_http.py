@@ -8,7 +8,7 @@ import pytest
 
 from alphadiana.research.executions import NativeExecutions
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.review import ReviewConflict
+from alphadiana.results.review import ReviewConflict
 
 
 def prepared(tmp_path, url, count=1, *, request_id="prepare", settings=None):

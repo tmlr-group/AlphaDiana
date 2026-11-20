@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from alphacore.storage import read_bytes
 
 from alphadiana.results.artifacts import WORKFLOW_SIDECARS, Artifacts
-from alphadiana.review.evidence import SOURCE_LIMIT, ReviewConflict, rows
+from alphadiana.results.review.evidence import SOURCE_LIMIT, ReviewConflict, rows
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,7 @@ from alphadiana.research.governance import GovernanceWorkspace
 from alphadiana.research.media import MediaWorkspace
 from alphadiana.research.payloads import PayloadReader
 from alphadiana.research.pricing import PriceWorkspace, estimate_request
-from alphadiana.review.evidence import ReviewConflict, rows
+from alphadiana.results.review.evidence import ReviewConflict, rows
 
 
 def fixture(tmp_path):
@@ -394,7 +394,7 @@ def test_price_report_reads_actual_canonical_capture_with_retry_cache_and_missin
 
 
 def test_inspection_summary_preserves_source_and_marks_partial_payload(tmp_path):
-    from alphadiana.review.workspace import ReviewWorkspace
+    from alphadiana.results.review.workspace import ReviewWorkspace
 
     ref, _, _ = fixture(tmp_path)
     summary = ReviewWorkspace(tmp_path).inspect_summary(source=ref)

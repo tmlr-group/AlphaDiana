@@ -8,10 +8,10 @@ from uuid import uuid4
 
 from alphacore.access import Principal
 
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
-from alphadiana.review.anchors import validate_anchor
-from alphadiana.review.evidence import ReviewConflict, public_record, resolve
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
+from alphadiana.results.review.anchors import validate_anchor
+from alphadiana.results.review.evidence import ReviewConflict, public_record, resolve
 
 
 class Discussions(WorkspaceStore):

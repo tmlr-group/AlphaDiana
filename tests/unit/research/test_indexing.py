@@ -5,8 +5,8 @@ import json
 import pytest
 
 from alphadiana.research.indexing import ObservationIndex
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 def records(count, start=0):

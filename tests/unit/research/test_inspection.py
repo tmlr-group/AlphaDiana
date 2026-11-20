@@ -9,8 +9,8 @@ from alphacore.access import ROLE_SCOPES, AccessDenied, Principal
 
 from alphadiana.research import evidence as scoped_evidence
 from alphadiana.research.service import ResearchService
-from alphadiana.review.contracts import digest
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.contracts import digest
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 def saved(root, *, files=None):

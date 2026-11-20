@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from alphadiana.review import ReviewConflict, ReviewWorkspace
+from alphadiana.results.review import ReviewConflict, ReviewWorkspace
 
 SENTINEL = "PRIVATE_REFERENCE_SENTINEL"
 
@@ -569,7 +569,7 @@ def test_retained_scorer_settings_cannot_be_silently_overridden(workspace):
 def test_queue_reads_each_source_run_once_and_retains_requested_order(
     workspace, monkeypatch
 ):
-    from alphadiana.review import evidence
+    from alphadiana.results.review import evidence
 
     store, _source = workspace
     path = store.root / "run.jsonl"
@@ -601,7 +601,7 @@ def test_queue_reads_each_source_run_once_and_retains_requested_order(
 
 
 def test_queue_snapshot_size_limit_fails_before_persistence(workspace, monkeypatch):
-    from alphadiana.review import workspace as module
+    from alphadiana.results.review import workspace as module
 
     store, source = workspace
     rubric = store.put_rubric(definition=definition(), request_id="rubric")

@@ -10,7 +10,7 @@ from alphadiana.evaluation_service.service import DashboardService
 from alphadiana.research.executions import NativeExecutions
 from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.research.studio import StudioWorkspace
-from alphadiana.review import ReviewConflict, ReviewWorkspace
+from alphadiana.results.review import ReviewConflict, ReviewWorkspace
 
 
 def asset(template, references=None):

@@ -15,7 +15,7 @@ from alphacore.generation import (
     SamplingOptions,
 )
 
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 
 class GenerationControl:

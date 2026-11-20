@@ -8,7 +8,7 @@ import pytest
 from alphadiana.evaluation_service.service import DashboardService
 from alphadiana.research.experiments import ExperimentWorkspace
 from alphadiana.research.governance import GovernanceWorkspace
-from alphadiana.review import ReviewConflict, ReviewWorkspace
+from alphadiana.results.review import ReviewConflict, ReviewWorkspace
 
 
 def setup_experiment(tmp_path, url, count=1):

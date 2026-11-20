@@ -8,8 +8,8 @@ from collections import Counter
 
 from alphadiana.measurement.calibration import CalibrationManifest
 from alphadiana.measurement.contracts import JudgmentRequest
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
 
 
 class ScoreAnalysis(WorkspaceStore):

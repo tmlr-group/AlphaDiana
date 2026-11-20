@@ -9,7 +9,7 @@ from collections import Counter
 
 from alphadiana.analysis.measurements import Measurement, measured_usage
 from alphadiana.results.statistics import RunStatistics
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.evidence import ReviewConflict
 
 _RUNTIME_FIELDS = {
     "harness",

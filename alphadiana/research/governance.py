@@ -13,10 +13,10 @@ from pathlib import Path
 from alphacore.sqlite_snapshot import coordinated_sqlite_snapshot
 from alphacore.storage import FileLease, atomic_json, read_bytes
 
-from alphadiana.research.storage import WorkspaceStore
+from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.paths import checked_result_file, relative_result_path
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict, public_record, rows
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict, public_record, rows
 
 BUNDLE_LIMIT = 64 * 1024 * 1024
 

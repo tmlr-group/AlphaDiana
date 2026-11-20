@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from alphadiana.research.assistant import frozen_messages
 from alphadiana.research.generation import generate
 from alphadiana.research.investigation import READ_OPERATIONS
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 
 def tool_profile(operations):

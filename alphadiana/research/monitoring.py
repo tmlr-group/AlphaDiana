@@ -10,10 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 from alphadiana.analysis.measurements import measured_usage
 from alphadiana.research.evidence import workspace_artifacts
-from alphadiana.research.storage import WorkspaceStore
+from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.statistics import RunStatistics
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict, rows
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict, rows
 
 _QUERY_KEYS = {
     "population",

@@ -15,7 +15,7 @@ from alphadiana.measurement.calibration import (
 from alphadiana.research.evaluators import EvaluatorWorkspace
 from alphadiana.research.executions import NativeExecutions
 from alphadiana.results.store import ResultStore
-from alphadiana.review import ReviewWorkspace
+from alphadiana.results.review import ReviewWorkspace
 from alphadiana.scorer.base import ScoreResult
 
 
@@ -656,7 +656,7 @@ def test_retention_blocks_live_rules_and_rechecks_new_activation_at_commit(
     setup_rule, monkeypatch
 ):
     from alphadiana.research.governance import GovernanceWorkspace
-    from alphadiana.review.evidence import ReviewConflict
+    from alphadiana.results.review.evidence import ReviewConflict
 
     workspace, definition, rule, _ = setup_rule
     save_rule(workspace, definition, rule)

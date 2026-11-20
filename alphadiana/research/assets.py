@@ -14,9 +14,9 @@ from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from uuid import uuid4
 
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 _VARIABLE = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_]*|>[A-Za-z_][A-Za-z0-9_]*)\s*}}")
 _PROMPT_CONFIG = {

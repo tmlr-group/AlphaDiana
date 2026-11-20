@@ -10,9 +10,9 @@ from alphacore.storage import FileLease, LeaseBusyError
 
 from alphadiana.research.evaluators import EvaluatorWorkspace, fail_pending_evaluations
 from alphadiana.research.generation import budget
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 class EvaluationLifecycle(WorkspaceStore):

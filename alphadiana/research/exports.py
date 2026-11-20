@@ -11,9 +11,9 @@ from uuid import uuid4
 from alphacore.storage import FileLease, LeaseBusyError, atomic_json, read_bytes
 
 from alphadiana.research.governance import GovernanceWorkspace
-from alphadiana.research.storage import WorkspaceStore
-from alphadiana.review import contracts
-from alphadiana.review.evidence import ReviewConflict
+from alphadiana.results.review.storage import WorkspaceStore
+from alphadiana.results.review import contracts
+from alphadiana.results.review.evidence import ReviewConflict
 
 
 class ExportJobs(WorkspaceStore):

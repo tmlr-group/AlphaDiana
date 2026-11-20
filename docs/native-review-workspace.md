@@ -68,6 +68,9 @@ finally:
     runner.teardown()
 ```
 
+The public import loads the implementation in `alphadiana/results/review/`.
+Its `storage.py` owns the SQLite lifecycle shared with research.
+
 A frozen dataset uses one scorer and configuration. Source-specific environment
 restoration is not reconstructed by this text/input-case benchmark. Keep
 benchmark-specific environment protocols under their existing owners.

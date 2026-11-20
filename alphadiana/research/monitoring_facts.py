@@ -2,7 +2,7 @@
 
 import json
 
-from alphadiana.review import contracts
+from alphadiana.results.review import contracts
 
 
 def assessment_facts(store, query, check):
