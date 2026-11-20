@@ -34,6 +34,7 @@ def agent_answer(fixture, mode="artifact"):
         "artifact": fixture["captured"],
         "gears": fixture["captured_gears"],
         "celloracle": fixture["celloracle"],
+        "gwas_prior": fixture["gwas_prior"],
     }
     artifacts_cfg = (
         {"artifacts": {fixture["public"].unit_id: artifact_by_mode[mode]}}
@@ -49,7 +50,9 @@ def agent_answer(fixture, mode="artifact"):
     return agent.solve(PerturbHDBenchmark().public_task(task(fixture)))
 
 
-@pytest.mark.parametrize("mode", ["train_mean", "gears", "artifact", "celloracle"])
+@pytest.mark.parametrize(
+    "mode", ["train_mean", "gears", "artifact", "celloracle", "gwas_prior"]
+)
 def test_same_task_and_native_metric_for_both_methods(fixture, mode):
     scorer = PerturbHDScorer()
     scorer.setup({"allow_constructed_fixtures": True})
@@ -95,7 +98,7 @@ def test_python_api_persists_reopens_rescores_and_reports_without_labels(
     assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in caplog.text
 
 
-@pytest.mark.parametrize("mode", ["train_mean", "artifact", "celloracle"])
+@pytest.mark.parametrize("mode", ["train_mean", "artifact", "celloracle", "gwas_prior"])
 def test_real_cli_runs_and_prints_recall_without_accuracy(fixture, mode):
     from alphacore_cli.evaluation.commands import main
 
@@ -327,3 +330,80 @@ def test_private_label_snapshot_preserves_the_exact_scored_bytes(fixture):
     score = scorer.score(task(fixture), agent_answer(fixture))
     assert Path(score.metadata["fixture_label_reference"]).read_bytes() == raw
     assert "unused_numeric_metadata" not in json.dumps(score.metadata)
+
+
+def test_gwas_prior_uses_only_explicit_trait_evidence(fixture):
+    evidence_digest = fixture["gwas_prior"]["sha256"]
+    fixture["gwas_prior"]["sha256"] = "sha256:" + "0" * 64
+    artifact = CandidateScores.model_validate_json(
+        agent_answer(fixture, "gwas_prior").answer
+    )
+    target, unmapped = fixture["public"].target_ids
+    scores = {(row.pert, row.pheno): row.hit_score for row in artifact.scores}
+    assert artifact.method.kind == "gwas_prior"
+    assert artifact.method.evidence_sha256 == evidence_digest
+    assert artifact.method.covered_candidates_by_target == {target: 2, unmapped: 0}
+    assert scores["GENE04", target] == 0.8
+    assert scores["GENE00", target] == 0.0
+    assert scores["GENE19", target] < scores["GENE00", target]
+    assert len({scores[c, unmapped] for c in artifact.candidate_ids}) == 1
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        ({"task_digest": "sha256:" + "0" * 64}, "task digest"),
+        ({"synthetic": False}, "invalid synthetic GWAS prior"),
+        ({"synthetic": 1}, "invalid synthetic GWAS prior"),
+        ({"trait_by_target": {"UNKNOWN": "SYNTHETIC_TRAIT_A"}}, "outside the task"),
+    ],
+)
+def test_gwas_prior_rejects_invalid_evidence(fixture, edit, message):
+    ref = fixture["gwas_prior"]
+    raw = json.loads(Path(ref["path"]).read_text())
+    fixture["gwas_prior"] = write_json(Path(ref["path"]), {**raw, **edit})
+    with pytest.raises(ValueError, match=message):
+        agent_answer(fixture, "gwas_prior")
+
+
+@pytest.mark.parametrize(
+    "damage", ["overcount", "undercount", "missing_target", "outside_range"]
+)
+def test_saved_gwas_prior_must_match_scores(fixture, damage):
+    response = agent_answer(fixture, "gwas_prior")
+    raw = json.loads(response.answer)
+    target, unmapped = fixture["public"].target_ids
+    coverage = raw["method"]["covered_candidates_by_target"]
+    if damage == "overcount":
+        coverage[target] = 999
+    elif damage == "undercount":
+        coverage[target] = 1
+    elif damage == "missing_target":
+        del coverage[unmapped]
+    else:
+        raw["scores"][0]["hit_score"] = -0.5
+    response.answer = json.dumps(raw)
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+    with pytest.raises(ValueError, match="GWAS prior"):
+        scorer.score(task(fixture), response)
+
+
+def test_gwas_prior_cannot_reuse_saved_scores(fixture):
+    agent = DirectBioAgent()
+    agent.setup(
+        {
+            "mode": "gwas_prior",
+            "artifacts": {fixture["public"].unit_id: fixture["gwas_prior"]},
+        }
+    )
+    agent.validate_resume({}, has_results=False)
+    with pytest.raises(ValueError, match="new run_id"):
+        agent.validate_resume({}, has_results=True)
+
+
+def test_gwas_method_requires_explicit_boolean(fixture):
+    raw = json.loads(agent_answer(fixture, "gwas_prior").answer)
+    raw["method"]["synthetic"] = 1
+    with pytest.raises(ValueError, match="synthetic must be the JSON boolean true"):
+        CandidateScores.model_validate_json(json.dumps(raw))

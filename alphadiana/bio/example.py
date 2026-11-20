@@ -146,6 +146,29 @@ def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict
     captured_gears_ref = write_json(
         root / "captured-gears.json", captured_gears.model_dump(mode="json")
     )
+    # This prior is invented independently of the evaluator's hit labels.
+    gwas_prior_ref = write_json(
+        root / "gwas-prior.json",
+        {
+            "synthetic": True,
+            "task_digest": public.digest,
+            "source_revision": "constructed-gwas-l2g-v1",
+            "trait_by_target": {targets[0]: "SYNTHETIC_TRAIT_A"},
+            "evidence": [
+                {
+                    "locus_id": locus,
+                    "trait_id": "SYNTHETIC_TRAIT_A",
+                    "candidate_id": candidate,
+                    "score": score,
+                }
+                for locus, candidate, score in (
+                    ("SYNTHETIC_LOCUS_1", "GENE04", 0.8),
+                    ("SYNTHETIC_LOCUS_2", "GENE04", 0.3),
+                    ("SYNTHETIC_LOCUS_2", "GENE00", 0.0),
+                )
+            ],
+        },
+    )
     co_root = root / "celloracle"
     regulators = [*candidates, "TRAIN_A", "TRAIN_B"]
     co_features = [*regulators, "READOUT_A", "READOUT_B"]
@@ -195,7 +218,11 @@ def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict
             "readout": bundle_reference(readout_ref),
         },
     )
-    artifact_by_mode = {"gears": captured_gears_ref, "artifact": captured_ref}
+    artifact_by_mode = {
+        "gears": captured_gears_ref,
+        "artifact": captured_ref,
+        "gwas_prior": gwas_prior_ref,
+    }
     if full_candidate_coverage:
         artifact_by_mode["celloracle"] = celloracle_ref
     recipes = {}
@@ -236,6 +263,7 @@ def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict
         "captured": captured_ref,
         "captured_gears": captured_gears_ref,
         "celloracle": celloracle_ref,
+        "gwas_prior": gwas_prior_ref,
         "recipes": recipes,
     }
 
@@ -248,9 +276,10 @@ def run_fixture(root: Path):
         "artifact": fixture["captured"],
         "gears": fixture["captured_gears"],
         "celloracle": fixture["celloracle"],
+        "gwas_prior": fixture["gwas_prior"],
     }
     results = {}
-    for mode in ("train_mean", "gears", "artifact", "celloracle"):
+    for mode in ("train_mean", *artifact_by_mode):
         options = {"mode": mode}
         if mode in artifact_by_mode:
             options["artifacts"] = {fixture["public"].unit_id: artifact_by_mode[mode]}

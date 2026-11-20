@@ -73,7 +73,7 @@ class DirectBioAgent(Agent):
         return self._captured_artifacts
 
     def validate_resume(self, manifest, *, has_results):
-        if has_results and self.mode in {"apollo_run", "gears"}:
+        if has_results and self.mode in {"apollo_run", "gears", "gwas_prior"}:
             raise ValueError(
                 "saved Bio content references require a new run_id before reusing saved scores"
             )
@@ -90,20 +90,18 @@ class DirectBioAgent(Agent):
             "artifact",
             "apollo_run",
             "celloracle",
+            "gwas_prior",
         } or set(config) - {
             "mode",
             "artifacts",
         }:
             raise ValueError(
-                "direct_bio requires mode train_mean, gears, artifact, apollo_run or celloracle"
+                "direct_bio requires mode train_mean, gears, artifact, apollo_run, celloracle or gwas_prior"
             )
         raw = config.get("artifacts", {})
         if (
             not isinstance(raw, dict)
-            or (
-                self.mode in {"gears", "artifact", "apollo_run", "celloracle"}
-                and not raw
-            )
+            or (self.mode != "train_mean" and not raw)
             or (self.mode == "train_mean" and raw)
         ):
             raise ValueError(
@@ -146,6 +144,13 @@ class DirectBioAgent(Agent):
             if ref is None:
                 raise ValueError("no locked Apollo run for this Bio task")
             scores = import_apollo_run(public, ref, Path.cwd())
+        elif self.mode == "gwas_prior":
+            from alphadiana.bio.gwas_prior import gwas_prior_scores
+
+            ref = self.artifacts.get(task.task_id)
+            if ref is None:
+                raise ValueError("no bound synthetic GWAS prior for this Bio task")
+            scores = gwas_prior_scores(public, ref, Path.cwd())
         elif self.mode == "celloracle":
             from alphadiana.bio.celloracle_artifact import celloracle_scores
 
@@ -163,6 +168,8 @@ class DirectBioAgent(Agent):
                 raise ValueError(
                     "direct_bio mode 'artifact' does not accept 'celloracle'; use its dedicated mode"
                 )
+            if scores.method.kind == "gwas_prior":
+                raise ValueError("saved GWAS prior evidence requires mode gwas_prior")
         scores.submission(public)
         text = scores.model_dump_json()
         return AgentResponse(
@@ -177,6 +184,7 @@ class DirectBioAgent(Agent):
                     "train_mean": "offline_train_mean",
                     "gears": "offline_gears",
                     "celloracle": "offline_celloracle",
+                    "gwas_prior": "offline_gwas_prior",
                 }.get(self.mode, "offline_saved_artifact"),
             },
         )
