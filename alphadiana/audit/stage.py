@@ -76,6 +76,7 @@ class _AuditRun:
         self.versions = []
         self.files = {}
         self.current = None
+        self.reserve = 0
         self.id = uuid.uuid4().hex
 
     def remaining(self, reserve=0):
@@ -108,6 +109,7 @@ class _AuditRun:
                     "max_repair_rounds",
                     "max_probe_repairs",
                     "probe_sessions",
+                    "reaudit_reserve_calls",
                 )
             },
             "usage": {
@@ -175,12 +177,14 @@ class _AuditRun:
         ].encode()
         return public
 
-    def solve(self, phase, problem, attachments, outputs, *, repair=False):
+    def solve(self, phase, problem, attachments, outputs, *, repair=False, reserve=0):
         left = self.remaining()
-        available = self.config.max_model_calls - self.calls
-        if available < 1:
+        # A truncated session cannot finish its outputs and only spends budget,
+        # so a session starts only with a full allocation beyond the reserve.
+        available = self.config.max_model_calls - self.calls - reserve
+        if available < self.config.calls_per_session:
             raise AuditBudgetExhausted("budget_exhausted")
-        allocated = min(available, self.config.calls_per_session)
+        allocated = self.config.calls_per_session
         cfg = copy.deepcopy(
             self.stage.solver_config if repair else self.config.agent_config
         )
@@ -307,16 +311,21 @@ class _AuditRun:
 
     def audit(self):
         # One passing probe covers only its own requirement. A version earns
-        # no_finding only after every independent probe direction passes.
+        # no_finding only after probe_sessions independent directions pass. A
+        # direction that spends its test-side repairs without any verdict covers
+        # nothing, so it is reissued while the bounded direction count allows.
+        # An unresolved candidate failure is a verdict and keeps its slot.
         covered = []
-        unresolved = False
-        for _ in range(self.config.probe_sessions):
-            status, claimed, probe = self.probe_direction(covered)
+        unresolved = 0
+        for direction in range(2 * self.config.probe_sessions):
+            if len(covered) + unresolved == self.config.probe_sessions:
+                break
+            status, claimed, probe = self.probe_direction(covered, direction)
             if status == "confirmed":
                 return claimed, probe
             if status == "passed":
                 covered.append({n: claimed[n] for n in ("requirement", "scope")})
-            unresolved = unresolved or status == "unresolved"
+            unresolved += status == "unresolved"
         if unresolved:
             return AuditDecision("inconclusive", "unresolved_findings"), None
         if len(covered) == self.config.probe_sessions:
@@ -331,7 +340,7 @@ class _AuditRun:
             ), None
         return AuditDecision("inconclusive", "probe_attempts_exhausted"), None
 
-    def probe_direction(self, covered):
+    def probe_direction(self, covered, direction):
         """Run one fresh probe direction and its bounded test-side repairs."""
         feedback = {}
         previous = {}
@@ -362,7 +371,11 @@ class _AuditRun:
                 "Write outputs at workspace root. Finish after exporting the two files."
             )
             result = self.solve(
-                "probe", problem, attachments, ["probe.cc", "finding.json"]
+                "probe",
+                problem,
+                attachments,
+                ["probe.cc", "finding.json"],
+                reserve=self.reserve,
             )
             previous = {
                 "previous_" + n: c for n, c in result.workspace_file_contents.items()
@@ -395,7 +408,7 @@ class _AuditRun:
             self.current["attempts"].append(
                 {
                     "probe_digest": _digest(probe),
-                    "direction": len(covered),
+                    "direction": direction,
                     "claimed": claimed,
                     **feedback,
                 }
@@ -477,6 +490,13 @@ class _AuditRun:
         self.new_version()
         try:
             for round_index in range(self.config.max_repair_rounds + 1):
+                # While a repair round remains, probing leaves the reserve for
+                # the mutant, repair and fresh audit a confirmation would need.
+                self.reserve = (
+                    self.config.reaudit_reserve_calls
+                    if round_index < self.config.max_repair_rounds
+                    else 0
+                )
                 decision, probe = self.audit()
                 self.checkpoint(decision)
                 if (

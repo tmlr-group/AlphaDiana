@@ -47,13 +47,15 @@ scorer:
 audit:
   enabled: true
   # Each probe session uses about 10 provider requests; v0 and a repaired v1
-  # each need probe_sessions passing directions before no_finding.
-  max_model_calls: 120
+  # each need probe_sessions passing directions before no_finding. v0 probing
+  # leaves reaudit_reserve_calls for the mutant, repair and v1 audit.
+  max_model_calls: 200
   calls_per_session: 24
   probe_timeout_sec: 30
-  total_time_sec: 3600
+  total_time_sec: 5400
   max_probe_repairs: 2
   probe_sessions: 3
+  reaudit_reserve_calls: 80
   max_repair_rounds: 1
   agent_config:
     image: ${AUDIT_AGENT_IMAGE}
