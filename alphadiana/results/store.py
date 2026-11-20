@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from alphacore.hashing import file_sha256
+
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
@@ -567,7 +569,7 @@ class ResultStore:
                 target = self._artifact_path(relative)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.exists():
-                    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                    if file_sha256(target) != digest:
                         raise ValueError(f"Persisted task attachment changed: {name}")
                 else:
                     target.write_bytes(content)

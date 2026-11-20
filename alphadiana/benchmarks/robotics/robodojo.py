@@ -1,4 +1,4 @@
-"""Fresh layout-zero RoboDojo tasks from a frozen prepared native panel.
+"""Prepared RoboDojo admission and explicit native task-stream catalogs.
 
 Preparation owns source/layout manifests; Apollo owns native execution. Loading
 this module imports neither a simulator nor the optional preparation packages.
@@ -17,6 +17,7 @@ from alphadiana.benchmarks.registry import register_benchmark
 def expected_robodojo_episode(raw: dict) -> dict:
     """Validate the fresh-episode contract and project only execution inputs."""
     from alphacore.environments.robotics.schemas import RobotTask
+
     from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
         PROTOCOL,
         validate_robodojo_task,
@@ -109,17 +110,28 @@ def expected_robodojo_episode(raw: dict) -> dict:
 
 @register_benchmark("robodojo")
 class RoboDojoBenchmark(Benchmark):
-    """One fresh layout-zero case per selected task in one prepared group.
+    """Keep prepared layout-zero defaults and accept explicit native stream selection.
 
     Config: dataset_name (robodojo_panel60), dataset_version (v1), root (the
     preparation output root), task_indices (0..9, defaults to all ten).
     A separate prepared dataset selects each native evaluation group 0/1/2.
+    ``panel``, ``task_names``, ``episodes`` or ``seed`` select the native
+    Panel60/Memory60 or explicit ``panel="official"`` stream catalog. That route
+    explicitly uses native_episode;
+    the existing prepared route keeps its paired Apollo scorer default.
     """
 
     name = "robodojo"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
+        if not isinstance(config, dict):
+            raise ValueError("benchmark.config must be a mapping")
+        if set(config) & {"panel", "task_names", "episodes", "seed"}:
+            from alphadiana.benchmarks.robotics.benchmark import robodojo_panel_tasks
+
+            return robodojo_panel_tasks(config)
         from alphacore.environments.robotics.schemas import RobotTask
+
         from alphadiana.data_preprocess import read_prepared
         from alphadiana.data_preprocess.io import (
             dataset_dir,
@@ -133,14 +145,12 @@ class RoboDojoBenchmark(Benchmark):
             validate_robodojo_task,
         )
         from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import (
-            SCHEMA,
             REVISION,
+            SCHEMA,
             canonical_sha256,
             case_specs,
         )
 
-        if not isinstance(config, dict):
-            raise ValueError("benchmark.config must be a mapping")
         unknown = set(config) - {
             "dataset_name",
             "dataset_version",

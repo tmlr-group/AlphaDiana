@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -135,12 +137,39 @@ class NativePodmanAgent(Agent):
     def solve(self, task, sandbox=None) -> AgentResponse:
         return self._solve(task, sandbox)
 
-    def _solve(self, task, sandbox=None, *, tool_session=None, started=None) -> AgentResponse:
+    def _solve(
+        self,
+        task,
+        sandbox=None,
+        *,
+        tool_session=None,
+        started=None,
+        retained_workspace: Path | None = None,
+    ) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
                 "This agent owns Podman isolation; an additional sandbox is unsupported"
             )
         validate_config(self.config, harness=self.name, check_candidate=False)
+        local = self.config.get("runtime") == "process"
+        if retained_workspace is not None:
+            if (
+                local
+                or self.config.get("training") is not None
+                or self.config.get("tool_session") is not None
+                or tool_session is not None
+            ):
+                raise ValueError("Retained workspaces require standalone Podman evaluation")
+            info = retained_workspace.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o700
+            ):
+                raise ValueError("Retained workspace must be an owned directory with mode 0700")
+            retained_workspace = retained_workspace.resolve(strict=True)
+            if ":" in str(retained_workspace):
+                raise ValueError("Retained workspace path cannot contain a volume separator")
         name = f"diana-{self.name.replace('_', '-')}-{uuid.uuid4().hex}"
         launched = time.monotonic()
         started = launched if started is None else started
@@ -152,7 +181,6 @@ class NativePodmanAgent(Agent):
         )
         capture = None
         capture_endpoint = None
-        local = self.config.get("runtime") == "process"
         model_network = None
         runtime_metadata = (
             {
@@ -164,6 +192,8 @@ class NativePodmanAgent(Agent):
             if local
             else {"runtime": "podman", "image": self.config["image"], "podman_network": model_network}
         )
+        if retained_workspace is not None:
+            runtime_metadata["workspace_scope"] = "task"
         if local and sys.platform == "darwin":
             runtime_metadata["process_ownership"] = "macos-seatbelt-label-v1"
         if self.name == "deepseek_harness":
@@ -347,6 +377,13 @@ class NativePodmanAgent(Agent):
                     log_path = log_root / "native.log"
                     log_path.touch(mode=0o600, exist_ok=False)
                     volumes = [f"{public}:/input:ro"]
+                    work_options = ["--tmpfs=/work:rw,mode=1777"]
+                    container_user = "1000:1000"
+                    if retained_workspace is not None:
+                        volumes.append(f"{retained_workspace}:/work:rw")
+                        # Keep the owner identity on the bind mount, including on Podman 3.
+                        work_options = ["--userns=keep-id"]
+                        container_user = f"{os.geteuid()}:{os.getegid()}"
                     if "candidate_root" in self.config:
                         volumes.append(
                             f"{Path(self.config['candidate_root']).resolve()}:/candidate:ro"
@@ -357,7 +394,7 @@ class NativePodmanAgent(Agent):
                         name=name,
                         remove=False,
                         command=["/opt/runtime/bin/python", "/opt/bridge.py"],
-                        user="1000:1000",
+                        user=container_user,
                         workdir="/work",
                         network=model_network,
                         volumes=volumes,
@@ -373,7 +410,7 @@ class NativePodmanAgent(Agent):
                             "--stop-timeout=0",
                             "--cap-drop=ALL",
                             "--security-opt=no-new-privileges",
-                            "--tmpfs=/work:rw,mode=1777",
+                            *work_options,
                             "--tmpfs=/tmp:rw,mode=1777",
                             "--label",
                             f"alphadiana.execution={self.execution_id}",
@@ -412,6 +449,7 @@ class NativePodmanAgent(Agent):
                     or (
                         not response["answer"].strip()
                         and response.get("finish_reason") != "length"
+                        and retained_workspace is None
                     )
                 ):
                     raise ValueError("Missing final assistant response")

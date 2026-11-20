@@ -69,6 +69,8 @@ def provider_config(tmp_path):
 
     path = tmp_path / "process.txt"
     path.write_text("A\tPPI\tB\n")
+    reference = tmp_path / "approved-process.txt"
+    reference.write_text("A\tPPI\tB\n")
     ref = prepare_snapshot(
         [
             {
@@ -82,6 +84,7 @@ def provider_config(tmp_path):
                 "inputs": {
                     "process": {
                         "path": str(path),
+                        "reference_path": str(reference),
                         "sha256": "sha256:"
                         + hashlib.sha256(path.read_bytes()).hexdigest(),
                     }

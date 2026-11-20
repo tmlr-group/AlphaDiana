@@ -1,4 +1,4 @@
-"""LIBERO-Pro and RoboCasa365 task catalogs; no simulator or policy is imported."""
+"""Native robotics task catalogs, independent of simulator and model runtimes."""
 
 from __future__ import annotations
 
@@ -7,8 +7,11 @@ import json
 from importlib.resources import files
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.benchmarks.robotics._catalogs import PREPARED_CATALOGS, catalog_bytes
 from alphadiana.benchmarks.registry import BenchmarkRegistry
+from alphadiana.benchmarks.robotics._catalogs import CATALOGS, catalog_bytes
+from alphadiana.benchmarks.robotics.robodojo import (
+    RoboDojoBenchmark as RoboDojoBenchmark,
+)
 
 LIBEROPRO_HORIZONS = {
     "libero_goal": 300,
@@ -24,6 +27,7 @@ LIBEROPRO_SUITES = tuple(
 ROBOCASA_TASK_GROUPS = ("atomic_seen", "composite_seen", "composite_unseen")
 # Each LIBERO-Pro task ships 50 initial states, one per official episode.
 LIBEROPRO_EPISODES_PER_TASK = 50
+LIBERO_HORIZONS = {**LIBEROPRO_HORIZONS, "libero_90": 400}
 
 
 def robocasa_catalog(source_revision: str | None = None) -> tuple[str, list[dict]]:
@@ -50,7 +54,11 @@ def robocasa_catalog(source_revision: str | None = None) -> tuple[str, list[dict
 
 
 def _stream_settings(
-    config: dict, selection_fields: set[str], max_episodes: int | None = None
+    config: dict,
+    selection_fields: set[str],
+    max_episodes: int | None = None,
+    *,
+    default_seed: int = 7,
 ) -> tuple[int, int]:
     """Reject unknown fields and return the simulator seed and episodes per task."""
     if not isinstance(config, dict):
@@ -58,7 +66,7 @@ def _stream_settings(
     unknown = set(config) - selection_fields - {"seed", "episodes"}
     if unknown:
         raise ValueError(f"Unsupported benchmark.config fields: {sorted(unknown)}")
-    seed = config.get("seed", 7)
+    seed = config.get("seed", default_seed)
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ValueError("benchmark.config.seed must be an integer in [0, 2**32)")
     episodes = config.get("episodes", 1)
@@ -116,7 +124,7 @@ def _selection(
 def _catalog(name: str) -> list[dict]:
     text = (
         catalog_bytes(name).decode("utf-8")
-        if name in PREPARED_CATALOGS
+        if name in CATALOGS
         else files(__package__).joinpath(name).read_text(encoding="utf-8")
     )
     return [json.loads(line) for line in text.splitlines()]
@@ -195,6 +203,127 @@ class LiberoProBenchmark(Benchmark):
 
     def default_scorer(self) -> str:
         return "native_episode"
+
+
+class LiberoBenchmark(Benchmark):
+    """The 130 tasks in the five pinned LIBERO suites, in catalog order."""
+
+    name = "libero"
+
+    def load_tasks(self, config: dict) -> list[BenchmarkTask]:
+        seed, episodes = _stream_settings(config, {"suites", "task_indices"}, 50)
+        catalog = _catalog("libero_task_catalog.jsonl")
+        suites = _selection(
+            config, "suites", tuple(dict.fromkeys(row["suite"] for row in catalog))
+        )
+        selected = {}
+        for suite in suites:
+            indices = tuple(
+                row["task_index"] for row in catalog if row["suite"] == suite
+            )
+            selected[suite] = _selection(config, "task_indices", indices)
+        tasks = []
+        for row in catalog:
+            suite = row["suite"]
+            if suite not in selected or row["task_index"] not in selected[suite]:
+                continue
+            stream = {
+                "benchmark": self.name,
+                **row,
+                "seed": seed,
+                "horizon": LIBERO_HORIZONS[suite],
+            }
+            stream_id = f"libero-{suite}-task-{row['task_index']:03d}-seed-{seed}"
+            tasks += _episode_tasks(
+                stream,
+                stream_id,
+                f"Execute LIBERO task {row['task_name']} in suite {suite}.",
+                suite,
+                episodes,
+            )
+        return tasks
+
+    def default_scorer(self) -> str:
+        return "native_episode"
+
+
+def robodojo_panel_tasks(config: dict) -> list[BenchmarkTask]:
+    """Expand an explicit native diagnostic panel or the official 42-task stream."""
+    from alphadiana.data_preprocess.robotics.protocols import (
+        robodojo_memory,
+        robodojo_official,
+    )
+    from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
+        PROTOCOL,
+        TASK_HORIZONS,
+    )
+    from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import (
+        REVISION,
+        case_specs,
+    )
+
+    if not isinstance(config, dict):
+        raise ValueError("benchmark.config must be a mapping")
+    panel = config.get("panel", "panel60")
+    if panel not in ("panel60", "memory60", "official"):
+        raise ValueError("benchmark.config.panel must be panel60, memory60 or official")
+    memory = panel == "memory60"
+    official = panel == "official"
+    count = 50 if official else 15 if memory else 6
+    settings = {"episodes": count, **config}
+    seed, episodes = _stream_settings(
+        settings,
+        {"panel", "task_names"},
+        count,
+        default_seed=0,
+    )
+    # These shared generators own variant, layout, reset and policy-seed rules.
+    cases = list(
+        robodojo_official.case_specs(seed)
+        if official
+        else robodojo_memory.case_specs(seed)
+        if memory
+        else case_specs(seed)
+    )
+    horizons = (
+        robodojo_official.TASK_HORIZONS
+        if official
+        else robodojo_memory.TASK_HORIZONS
+        if memory
+        else TASK_HORIZONS
+    )
+    names = _selection(config, "task_names", tuple(horizons))
+    tasks = []
+    for case in cases:
+        name, index = case["task"], case["rollout_index"]
+        if name not in names or index >= episodes:
+            continue
+        stream = dict(
+            benchmark="robodojo",
+            suite="robodojo",
+            task_name=name,
+            task_index=case["replica_id"],
+            horizon=horizons[name],
+            seed=seed,
+            protocol=robodojo_official.PROTOCOL
+            if official
+            else robodojo_memory.PROTOCOL
+            if memory
+            else PROTOCOL,
+            harness_revision=REVISION,
+            case=case,
+            episode_count=episodes,
+            episode_index=index,
+        )
+        tasks.append(
+            BenchmarkTask(
+                task_id=f"robodojo-{panel}-{case['case_id']}-episode-{index:03d}",
+                problem=f"Execute RoboDojo task {name} with layout group {seed}.",
+                ground_truth=True,
+                metadata={"category": panel, "robotics": stream},
+            )
+        )
+    return tasks
 
 
 class RoboCasaBenchmark(Benchmark):
@@ -287,3 +416,4 @@ class RoboCasaBenchmark(Benchmark):
 
 BenchmarkRegistry.register("liberopro", LiberoProBenchmark)
 BenchmarkRegistry.register("robocasa", RoboCasaBenchmark)
+BenchmarkRegistry.register("libero", LiberoBenchmark)

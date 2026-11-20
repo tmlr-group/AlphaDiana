@@ -4,6 +4,79 @@ from alphadiana.harness._native.invocation import NativePodmanAgent
 from alphadiana.harness.registry import AgentRegistry
 
 
+def _public_configuration_values(public):
+    import json
+    import re
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    from alphadiana.results.store import _looks_sensitive_key
+
+    server = public.get("tool_session", {}).get("server", {})
+    for name in server.get("env", {}):
+        if _looks_sensitive_key(name, environment=True):
+            server["env"][name] = "<redacted>"
+    arguments, hide_next = [], False
+    for value in server.get("args", []):
+        flag = value.split("=", 1)[0]
+        if hide_next:
+            arguments.append("<redacted>")
+            hide_next = False
+        elif flag.startswith("-") and _looks_sensitive_key(
+            flag.lstrip("-").replace("-", "_"), environment=True
+        ):
+            arguments.append(flag + "=<redacted>" if "=" in value else flag)
+            hide_next = "=" not in value
+        else:
+            arguments.append(value)
+    if "args" in server:
+        server["args"] = arguments
+
+    def public_urls(value):
+        if isinstance(value, dict):
+            return {key: public_urls(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [public_urls(item) for item in value]
+        if isinstance(value, str) and "://" in value:
+            pattern = r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+"
+            matches = list(re.finditer(pattern, value))
+            if not matches:
+                return value
+            if len(matches) != 1 or matches[0].span() != (0, len(value)):
+                return re.sub(pattern, lambda match: public_urls(match.group()), value)
+            try:
+                url = urlsplit(value)
+            except ValueError:
+                return (
+                    "<redacted malformed URL>"
+                    if "@" in value or "?" in value
+                    else value
+                )
+            host = (
+                "<redacted>@" + url.netloc.rsplit("@", 1)[1]
+                if "@" in url.netloc
+                else url.netloc
+            )
+            query = urlencode(
+                [
+                    (
+                        key,
+                        "<redacted>"
+                        if key.lower() == "key"
+                        or _looks_sensitive_key(key, environment=True)
+                        else public_urls(item),
+                    )
+                    for key, item in parse_qsl(url.query, keep_blank_values=True)
+                ]
+            )
+            return urlunsplit((url.scheme, host, url.path, query, url.fragment))
+        return value
+
+    return {
+        "schema": "alphadiana.pi-settings.v2",
+        "settings": json.loads(json.dumps(public_urls(public), allow_nan=False)),
+    }
+
+
 class PiAgent(NativePodmanAgent):
     supports_training_capture = True
     name = "pi"
@@ -11,9 +84,6 @@ class PiAgent(NativePodmanAgent):
     @staticmethod
     def configuration_identity(config, *, environment_credentials=False):
         """Bind model/tool settings with the selected credential policy."""
-        import hashlib
-        import json
-
         from alphadiana.harness._native.evidence import redact_payload
         from alphadiana.results.store import (
             _looks_sensitive_key,
@@ -41,14 +111,7 @@ class PiAgent(NativePodmanAgent):
                 if _looks_sensitive_key(name) or name.lower() == "token"
             )
             public = redact_payload(settings, credentials=credentials)
-        return (
-            "sha256:"
-            + hashlib.sha256(
-                json.dumps(
-                    public, sort_keys=True, separators=(",", ":"), allow_nan=False
-                ).encode()
-            ).hexdigest()
-        )
+        return _public_configuration_values(public)
 
     def execution_identity(self):
         return self.configuration_identity(self.config)
@@ -77,7 +140,6 @@ class PiAgent(NativePodmanAgent):
 
         from alphadiana.harness._native.evidence import redact_payload
         from alphadiana.harness.base import AgentResponse
-
         from alphadiana.harness.pi.tool_session import TaskToolSession
 
         started = time.monotonic()

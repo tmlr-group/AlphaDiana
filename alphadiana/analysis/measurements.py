@@ -12,8 +12,9 @@ import math
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Protocol
+
+from alphacore.hashing import file_sha256
 
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.logprobs import _compute_entropy, _compute_entropy_stats
@@ -209,12 +210,13 @@ def exclusive_service_usage(source: Artifacts, record: dict) -> MeasuredUsage | 
                    and row.get("sample_index", 0) == record.get("sample_index", 0)]
         if len(matches) != 1:
             raise ValueError("Rescored service ledger has no unique original execution")
-        while source.rescore_source() is not None:
-            source = source.rescore_source()
+        while (parent := source.rescore_source()) is not None:
+            source = parent
     path = source.sidecar(".workflow-usage.json")
     if path is None:
         return None
-    ledger = json.loads(path.read_text(encoding="utf-8"))
+    ledger_bytes = path.read_bytes()
+    ledger = json.loads(ledger_bytes.decode("utf-8"))
     execution = (record.get("metadata") or {}).get("execution_id")
     if (
         ledger.get("schema_version") != 1
@@ -240,7 +242,7 @@ def exclusive_service_usage(source: Artifacts, record: dict) -> MeasuredUsage | 
             **counts,
             "source": "exclusive_service_counters",
             "path": str(path),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "sha256": hashlib.sha256(ledger_bytes).hexdigest(),
             "complete": True,
             "attribution": "attempt only; individual request usage unavailable",
         },
@@ -673,7 +675,7 @@ class EntropyAnalysis:
                 counts["sources"].append(
                     {
                         "path": str(source.provenance_path(path)),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "sha256": file_sha256(path),
                     }
                 )
                 observed_count, observed_sum = 0, 0.0
@@ -840,7 +842,7 @@ class RequestEntropy:
                 counts["sources"].append(
                     {
                         "path": str(source.provenance_path(path)),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "sha256": file_sha256(path),
                     }
                 )
                 with path.open() as stream:

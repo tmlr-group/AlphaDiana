@@ -8,6 +8,7 @@ from alphacore.environments.robotics.schemas import (
     RobotActionComponent,
     RobotActionLayout,
 )
+
 from alphadiana.data_preprocess.robotics.sources import VERSIONS
 
 ROBODOJO_REVISION = VERSIONS["robodojo"]
@@ -62,10 +63,13 @@ ACTION_LAYOUT = RobotActionLayout(
 def validate_robodojo_task(task):
     """Check every prepared case before acquiring an expensive worker."""
     from . import robodojo_memory as memory_panel
+    from . import robodojo_official as official
 
     extra_steps = task.backend_metadata.get("extra_episode_steps", 0)
     if type(extra_steps) is not int or extra_steps < 0:
         raise ValueError("RoboDojo extra_episode_steps must be a nonnegative integer")
+    if task.backend_metadata.get("protocol") == official.PROTOCOL:
+        return official.validate_task(task)
     if task.backend_metadata.get("protocol") == memory_panel.PROTOCOL:
         if extra_steps:
             raise ValueError(

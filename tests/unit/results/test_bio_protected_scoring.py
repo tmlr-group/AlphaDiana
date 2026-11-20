@@ -21,7 +21,7 @@ from alphadiana.scorer.bio import (
 
 @pytest.fixture
 def context(tmp_path, monkeypatch):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     task = PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
     entry = BioManifestTask(
         public=fixture["public"],
@@ -38,14 +38,15 @@ def context(tmp_path, monkeypatch):
 
 def response(fixture, task, mode):
     agent = DirectBioAgent()
+    artifacts = {}
+    if mode == "artifact":
+        artifacts = {"artifacts": {task.task_id: fixture["captured"]}}
+    elif mode == "gears":
+        artifacts = {"artifacts": {task.task_id: fixture["captured_gears"]}}
     agent.setup(
         {
             "mode": mode,
-            **(
-                {"artifacts": {task.task_id: fixture["captured"]}}
-                if mode == "artifact"
-                else {}
-            ),
+            **artifacts,
         }
     )
     return agent.solve(PerturbHDBenchmark().public_task(task))
@@ -141,9 +142,68 @@ def test_protected_backend_failure_still_consumes_claim_and_hides_diagnostics(
     assert evaluator.ledger.consumed(evaluator.scope)
 
 
+def test_celloracle_never_calls_protected_evaluator_and_fails_config(
+    context, monkeypatch
+):
+    fixture, task, _ = context
+    agent = DirectBioAgent()
+    agent.setup(
+        {
+            "mode": "celloracle",
+            "artifacts": {task.task_id: fixture["celloracle"]},
+        }
+    )
+    result = agent.solve(PerturbHDBenchmark().public_task(task))
+    scorer = PerturbHDScorer()
+    scorer.setup({"allow_constructed_fixtures": True})
+
+    def unexpected_evaluator(*args):
+        pytest.fail("CellOracle without precheck must not open the protected evaluator")
+
+    monkeypatch.setattr(scorer, "_protected_evaluator", unexpected_evaluator)
+    with pytest.raises(ValueError, match="CellOracle requires a constructed"):
+        scorer.score(task, result)
+
+    monkeypatch.setattr(PerturbHDBenchmark, "load_tasks", lambda *args: [task])
+    config = SimpleNamespace(
+        scorer_name="perturbhd",
+        benchmark_config={"manifest": fixture["manifest"]},
+        agent_name="direct_bio",
+        agent_config={"mode": "celloracle"},
+        output_dir=fixture["root"],
+        run_id="protected",
+        num_samples=1,
+        task_retries=0,
+        redo_all=False,
+    )
+    assert any(
+        "CellOracle requires a constructed" in error
+        for error in PerturbHDBenchmark.validate_experiment_config(config)
+    )
+
+
+def test_saved_gears_cannot_consume_protected_test_once_claim(context, monkeypatch):
+    fixture, task, _ = context
+    calls = []
+    evaluator = FinalEvaluationBundle(
+        lambda r: calls.append(r),
+        TestOnceLedger(fixture["root"] / "ledger"),
+        "constructed-gears-scope",
+        fixture["public"].evaluation_index,
+    )
+    monkeypatch.setattr(
+        PerturbHDScorer, "_protected_evaluator", staticmethod(lambda context: evaluator)
+    )
+    scorer = PerturbHDScorer()
+    scorer.setup({})
+    with pytest.raises(
+        ValueError, match="protected GEARS scores require a qualified readout precheck"
+    ):
+        scorer.score(task, response(fixture, task, "gears"))
+    assert not evaluator.ledger.consumed(evaluator.scope) and calls == []
+
+
 def test_synthetic_gwas_prior_never_calls_protected_evaluator(context, monkeypatch):
-    # Durable: synthetic scores may not open or consume the TEST ledger.
-    # Reviewed 2026-11-18.
     fixture, task, _ = context
     agent = DirectBioAgent()
     agent.setup(
@@ -165,8 +225,6 @@ def test_synthetic_gwas_prior_never_calls_protected_evaluator(context, monkeypat
 
 
 def test_synthetic_gwas_prior_config_rejects_protected_run(context, monkeypatch):
-    # Durable: fail configuration before dispatching a known synthetic method.
-    # Reviewed 2026-11-18.
     fixture, task, _ = context
     monkeypatch.setattr(PerturbHDBenchmark, "load_tasks", lambda *args: [task])
     config = SimpleNamespace(
