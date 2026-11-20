@@ -98,6 +98,11 @@ distinguishable at this boundary.
 
 Supported harness timeouts can be valid scored-zero samples. DirectLLM, OpenCode, OpenClaw, and ZeroClaw attach harness-specific timeout metadata and return `finish_reason: timeout`; the score is zero and the checkpoint treats the sample as complete.
 
+For new rows, `score_status_source: recorded` means the result store classified
+the current outcome. Diagnostic retry logs never turn a recorded failure into a
+score. A native harness protocol or infrastructure exception remains unscored
+even if earlier provider requests timed out.
+
 Old error rows with explicit timeout evidence are normalized on load to `score=0`, `correct=false`, `finish_reason=timeout`, and `valid_scored`. The normalizer deliberately excludes provider/control-plane failures, context overflow, heartbeat/session taint, and other non-timeout evidence.
 
 ### TerminalBench 2

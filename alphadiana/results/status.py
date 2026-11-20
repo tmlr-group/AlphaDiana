@@ -10,6 +10,7 @@ from alphadiana.results.score_contract import (
 )
 
 VALID_SCORE_STATUS = "valid_scored"
+_RECORDED_SCORE_STATUS_SOURCE = "recorded"
 
 INVALID_SCORE_STATUSES = {
     "unscored",
@@ -169,6 +170,8 @@ def _native_failure_status(metadata: dict[str, Any]) -> str | None:
 
 def is_legacy_timeout_zero_record(record: dict[str, Any]) -> bool:
     """Return whether an old error record should now count as timeout score 0."""
+    if record.get("score_status_source") == _RECORDED_SCORE_STATUS_SOURCE:
+        return False
     if _as_dict(record.get("metadata")).get("request_audit_status") == "invalid":
         return False
     if continuous_contract(record) is not None:
@@ -203,6 +206,10 @@ def is_legacy_timeout_zero_record(record: dict[str, Any]) -> bool:
         return False
 
     error_type = str(error.get("error_type", "") or "").strip().lower()
+    # Native execution reports solver deadline exhaustion as an outcome, not
+    # as a harness exception. A retry in its evidence cannot establish a score.
+    if error_type.startswith("native_harness_"):
+        return False
     failure_reason = str(metadata.get("failure_reason", "") or "").strip().lower()
     if error_type in {
         "provider_error",
@@ -437,6 +444,12 @@ def infer_score_status(record: dict[str, Any]) -> str:
     if record.get("score") is None or record.get("correct") is None:
         return "unscored"
     return VALID_SCORE_STATUS
+
+
+def record_score_status(record: dict[str, Any]) -> None:
+    """Persist the current outcome without treating diagnostic logs as a score."""
+    record["score_status_source"] = _RECORDED_SCORE_STATUS_SOURCE
+    record["score_status"] = infer_score_status(record)
 
 
 def is_valid_completed_record(
