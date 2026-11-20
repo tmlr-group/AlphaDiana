@@ -1,4 +1,4 @@
-"""Deterministic CellOracle GRN ridge regression and knockout propagation over public Bio tasks."""
+"""A constructed fixture for ridge GRN fitting and mean knockout propagation."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
+from .content import ContentReference
 from .score_artifact import (
     BioPublicTask,
     BoundFile,
@@ -115,11 +116,19 @@ class CellOracleTaskSpec(Strict):
         return self
 
 
-def _locked_file(root: Path, binding: BoundFile) -> bytes:
-    path = root / binding.path
-    if not path.resolve().is_relative_to(root.resolve()):
+def _approved_file(
+    root: Path, binding: BoundFile, *, format: Literal["json", "npz"] = "json"
+) -> bytes:
+    if binding.reference_path is None:
+        raise ValueError("CellOracle inputs require an independent approved reference")
+    if any(
+        Path(path).is_absolute() or not (root / path).resolve().is_relative_to(root)
+        for path in (binding.path, binding.reference_path)
+    ):
         raise ValueError("CellOracle artifact reference escapes its specification root")
-    return BoundFile(path=str(path), sha256=binding.sha256).read(Path("/"))
+    return ContentReference(
+        path=binding.path, reference_path=binding.reference_path, format=format
+    ).read(root, max_bytes=32 * 1024**2)
 
 
 def _load_control_array(
@@ -417,7 +426,7 @@ def fit_celloracle_readout(
 def celloracle_scores(
     public: BioPublicTask, binding: BoundFile, base: Path
 ) -> CandidateScores:
-    """Execute or replay one hash-bound CellOracle specification on a public Bio task."""
+    """Run the hash-bound mean-propagation approximation for a constructed fixture."""
     from alphadiana.data_preprocess.bio.target_scoring import score_arrays
 
     if public.unsupported_candidate_ids:
@@ -443,14 +452,14 @@ def celloracle_scores(
 
     try:
         base_grn = CellOracleBaseGRN.model_validate_json(
-            _locked_file(root, spec.base_grn)
+            _approved_file(root, spec.base_grn)
         )
     except ValidationError:
         raise ValueError("invalid CellOracle Base GRN artifact") from None
 
     try:
         readout = CellOracleReadout.model_validate_json(
-            _locked_file(root, spec.readout)
+            _approved_file(root, spec.readout)
         )
     except ValidationError:
         raise ValueError("invalid CellOracle readout artifact") from None
@@ -469,7 +478,11 @@ def celloracle_scores(
         )
 
     control_cells = _load_control_array(
-        _locked_file(root, spec.control),
+        _approved_file(
+            root,
+            spec.control,
+            format="npz" if spec.control.path.endswith(".npz") else "json",
+        ),
         path=spec.control.path,
         expected_context=spec.cell_context,
         expected_label=spec.control_label,
@@ -530,7 +543,6 @@ def celloracle_scores(
         candidate_ids=public.candidate_ids,
         target_ids=public.target_ids,
         method=CellOracleMethod(
-            name="celloracle_grn_ridge",
             source_revision=spec.source_revision,
             base_grn_sha256=spec.base_grn.sha256,
             readout_sha256=spec.readout.sha256,

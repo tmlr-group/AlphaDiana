@@ -18,6 +18,15 @@ from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
 
 
+def scored_fixture_reference(fixture):
+    """Capture known private fixture values separately from result records."""
+    from uuid import uuid4
+
+    path = fixture["root"] / "private" / (uuid4().hex + ".json")
+    path.write_bytes((fixture["root"] / "private/labels.json").read_bytes())
+    return str(path)
+
+
 def answer(fixture):
     public = fixture["public"]
     return CandidateScores(
@@ -395,8 +404,8 @@ def test_real_runner_apollo_tools_scores_and_report(tmp_path, invalid_answer):
                 run_fixture(fixture, config)
         else:
             artifacts = run_fixture(fixture, config)
-    from alphadiana.results.artifacts import Artifacts
     from alphadiana.analysis.export import ReportGenerator
+    from alphadiana.results.artifacts import Artifacts
 
     artifacts = Artifacts(fixture["root"] / "results/bio-pi-flow.jsonl")
     row = artifacts.records()[0]
@@ -468,11 +477,23 @@ def test_cached_bio_scores_require_the_original_task_identity(tmp_path, manifest
     )
     agent = DirectBioAgent()
     agent.setup(config.agent_config)
+    original_task = PerturbHDBenchmark().load_tasks(config.benchmark_config)[0]
     results = output / "saved.jsonl"
     results.write_text(
         json.dumps(
-            {"task_id": task_id, "scorer_name": "perturbhd", "score": 1.0, "correct": True}
-        ) + "\n",
+            {
+                "task_id": task_id,
+                "problem": original_task.problem,
+                "task_metadata": original_task.metadata,
+                "scorer_name": "perturbhd",
+                "score_metadata": {
+                    "fixture_label_reference": scored_fixture_reference(fixture)
+                },
+                "score": 1.0,
+                "correct": True,
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     previous = output / "saved" / "run_manifest.json"
@@ -501,11 +522,139 @@ def test_cached_bio_scores_require_the_original_task_identity(tmp_path, manifest
         if manifest_state == "matched":
             assert errors == []
             runner.setup()
-            assert runner.result_store.completed_task_ids(scorer_name="perturbhd") == {task_id}
+            assert runner.result_store.completed_task_ids(scorer_name="perturbhd") == {
+                task_id
+            }
         else:
-            assert any("cached scores lack original task identity" in item for item in errors)
-            with pytest.raises(ValueError, match="cached scores lack original task identity"):
+            assert any(
+                "cached scores lack original task identity" in item for item in errors
+            )
+            with pytest.raises(
+                ValueError, match="cached scores lack original task identity"
+            ):
                 runner.setup()
     finally:
         runner.teardown()
     assert (previous.read_bytes() if previous.exists() else None) == before
+
+
+def test_relative_manifest_paths_remain_bound_after_task_loading(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from alphadiana.bio.manifest import task_context
+
+    fixture = create_fixture(tmp_path / "fixture")
+    monkeypatch.chdir(fixture["root"])
+    binding = {
+        **fixture["manifest"],
+        **{
+            key: Path(fixture["manifest"][key]).name
+            for key in ("path", "reference_path")
+        },
+    }
+    task = PerturbHDBenchmark().load_tasks({"manifest": binding})[0]
+    monkeypatch.chdir(tmp_path)
+    assert task_context(task).entry.public == fixture["public"]
+    assert all(
+        Path(task.metadata["bio_manifest"][key]).is_absolute()
+        for key in ("path", "reference_path")
+    )
+
+
+@pytest.mark.parametrize(
+    "change", ["train_examples", "evaluator", "evaluator_inplace", "labels"]
+)
+def test_resume_rejects_newly_approved_content_with_unchanged_release_id(
+    tmp_path, change
+):
+    from alphadiana.bio.example import write_json
+    from alphadiana.harness.base import AgentResponse
+    from alphadiana.results.store import ResultStore
+    from alphadiana.scorer.base import ScoreResult
+
+    fixture = create_fixture(tmp_path / "fixture", grants=())
+    benchmark = PerturbHDBenchmark()
+    task = benchmark.load_tasks({"manifest": fixture["manifest"]})[0]
+    output = tmp_path / "results"
+    store = ResultStore(output, "resume")
+    store.append(
+        task,
+        AgentResponse(answer="constructed answer"),
+        ScoreResult(
+            True,
+            1.0,
+            None,
+            None,
+            metadata={"fixture_label_reference": scored_fixture_reference(fixture)},
+        ),
+    )
+    # Use the stored framework record, including its original public definition.
+    records = store.load()
+    records[0]["scorer_name"] = "perturbhd"
+    from pathlib import Path
+
+    Path(store.path).write_text(json.dumps(records[0]) + "\n")
+    config = SimpleNamespace(
+        scorer_name="perturbhd",
+        agent_name="direct_bio",
+        agent_config={"mode": "train_mean"},
+        benchmark_config={"manifest": fixture["manifest"]},
+        output_dir=output,
+        run_id="resume",
+        num_samples=1,
+        task_retries=0,
+        redo_all=False,
+    )
+    assert benchmark.validate_experiment_config(config) == []
+    path = fixture["root"] / "manifest.json"
+    raw = json.loads(path.read_text())
+    if change == "train_examples":
+        raw["tasks"][0]["public"]["train_examples"][0]["mean_diff"] += 1
+    elif change == "labels":
+        binding = raw["tasks"][0]["evaluator"]["labels"]
+        path = fixture["root"] / binding["path"]
+        labels = json.loads(path.read_bytes())
+        labels["rows"][0]["hit"] = not labels["rows"][0]["hit"]
+        for key in ("path", "reference_path"):
+            label_path = fixture["root"] / binding[key]
+            label_path.chmod(0o600)
+            label_path.write_text(json.dumps(labels))
+        path = fixture["root"] / "manifest.json"
+    else:
+        old = raw["tasks"][0]["evaluator"]["labels"]
+        new_reference = old["reference_path"] + ".new"
+        Path(new_reference).write_bytes(Path(old["path"]).read_bytes())
+        raw["tasks"][0]["evaluator"]["labels"] = {
+            **old,
+            "reference_path": new_reference,
+        }
+    if change == "evaluator_inplace":
+        for key in ("path", "reference_path"):
+            manifest_path = Path(fixture["manifest"][key])
+            manifest_path.chmod(0o600)
+            manifest_path.write_text(json.dumps(raw))
+        revised = dict(fixture["manifest"])
+    else:
+        revised = write_json(path, raw)
+    revised["sha256"] = fixture["manifest"]["sha256"]
+    config.benchmark_config = {"manifest": revised}
+    assert any(
+        "cached Bio task or evaluator inputs changed" in e
+        for e in benchmark.validate_experiment_config(config)
+    )
+
+
+def test_loaded_task_refuses_replaced_manifest_before_public_projection(tmp_path):
+    fixture = create_fixture(tmp_path / "fixture")
+    benchmark = PerturbHDBenchmark()
+    task = benchmark.load_tasks({"manifest": fixture["manifest"]})[0]
+    raw = json.loads((fixture["root"] / "manifest.json").read_bytes())
+    raw["tasks"][0]["mcp_tool_grants"] = ["artifact_get"]
+    for key in ("path", "reference_path"):
+        from pathlib import Path
+
+        path = Path(fixture["manifest"][key])
+        path.chmod(0o600)
+        path.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="changed JSON evidence"):
+        benchmark.public_task(task)

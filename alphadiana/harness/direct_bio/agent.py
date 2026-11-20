@@ -33,20 +33,56 @@ class DirectBioAgent(Agent):
         return []
 
     def execution_identity(self):
-        from alphadiana.bio.score_artifact import canonical_digest
+        identity = {
+            "schema": "alphadiana.direct-bio-settings.v2",
+            "mode": self.mode,
+            "artifacts": [
+                {"task_id": key, "reference": ref.model_dump(mode="json")}
+                for key, ref in sorted(self.artifacts.items())
+            ],
+        }
+        if self.mode == "artifact":
+            inputs = []
+            for key, scores in sorted(self._captured_artifact_values().items()):
+                content = (
+                    json.dumps(
+                        scores.model_dump(mode="json"),
+                        sort_keys=True,
+                        allow_nan=False,
+                        separators=(",", ":"),
+                    )
+                    if scores is not None
+                    else None
+                )
+                inputs.append({"task_id": key, "content": content})
+            identity["inputs"] = inputs
+        return identity
 
-        return canonical_digest(
-            {
-                "mode": self.mode,
-                "artifacts": {
-                    k: v.model_dump(mode="json") for k, v in self.artifacts.items()
-                },
-            }
-        )
+    def _captured_artifact_values(self):
+        """Identity and solve share the same admitted objects for this setup."""
+        from alphadiana.bio.score_artifact import CandidateScores
+
+        if self._captured_artifacts is None:
+            self._captured_artifacts = {}
+            for key, ref in self.artifacts.items():
+                try:
+                    value = CandidateScores.model_validate_json(ref.read(Path.cwd()))
+                except (ValueError, TypeError, OSError):
+                    value = None
+                self._captured_artifacts[key] = value
+        return self._captured_artifacts
+
+    def validate_resume(self, manifest, *, has_results):
+        if has_results and self.mode in {"apollo_run", "gears"}:
+            raise ValueError(
+                "saved Bio content references require a new run_id before reusing saved scores"
+            )
 
     def setup(self, config):
         from alphadiana.bio.score_artifact import BoundFile
+        from alphadiana.data_preprocess.bio.state_readout_precheck import EvidenceFile
 
+        self._captured_artifacts = None
         self.mode = config.get("mode", "train_mean")
         if self.mode not in {
             "train_mean",
@@ -74,16 +110,18 @@ class DirectBioAgent(Agent):
                 "saved-score modes require nonempty task-bound artifact references"
             )
         try:
+            reader = EvidenceFile if self.mode == "apollo_run" else BoundFile
             self.artifacts = {
-                k: BoundFile.model_validate_json(json.dumps(v)) for k, v in raw.items()
+                k: reader.model_validate_json(json.dumps(v)) for k, v in raw.items()
             }
         except (ValueError, TypeError):
-            raise ValueError("invalid saved-artifact binding configuration") from None
+            raise ValueError(
+                "saved-artifact bindings require an approved reference_path for content admission"
+            ) from None
 
     def solve(self, task, sandbox=None):
         from alphadiana.bio.score_artifact import (
             BioPublicTask,
-            CandidateScores,
             train_mean_scores,
         )
 
@@ -116,13 +154,11 @@ class DirectBioAgent(Agent):
                 raise ValueError("no bound CellOracle specification for this Bio task")
             scores = celloracle_scores(public, ref, Path.cwd())
         else:
-            ref = self.artifacts.get(task.task_id)
-            if ref is None:
+            if task.task_id not in self.artifacts:
                 raise ValueError("no saved score artifact for this Bio task")
-            try:
-                scores = CandidateScores.model_validate_json(ref.read(Path.cwd()))
-            except ValueError:
-                raise ValueError("invalid saved candidate-score artifact") from None
+            scores = self._captured_artifact_values()[task.task_id]
+            if scores is None:
+                raise ValueError("invalid saved candidate-score artifact")
             if scores.method.kind == "celloracle":
                 raise ValueError(
                     "direct_bio mode 'artifact' does not accept 'celloracle'; use its dedicated mode"
@@ -133,7 +169,9 @@ class DirectBioAgent(Agent):
             answer=text,
             raw_output=text,
             metadata={
-                "method": scores.method.model_dump(mode="json"),
+                "method": scores.method.model_dump(
+                    mode="json", exclude={"precheck_decision_json"}
+                ),
                 "task_digest": public.digest,
                 "execution_mode": {
                     "train_mean": "offline_train_mean",
