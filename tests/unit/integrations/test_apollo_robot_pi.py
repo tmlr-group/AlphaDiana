@@ -225,6 +225,13 @@ def test_pi_sees_only_the_public_instruction_and_generic_tools(tmp_path, harness
     assert pi_config["tool_session"]["native_tools"] == list(robot_pi.MODES[mode])
     assert pi_config["tool_session"]["image_history_messages"] == 4
     assert pi_config["input_modalities"] == ["text", "image"]
+    # In a Podman container the host gateway is host.containers.internal.
+    expected_base = (
+        "http://host.containers.internal:19400/v1"
+        if mode == "pi-coding"
+        else "http://127.0.0.1:19400/v1"
+    )
+    assert pi_config["api_base"] == expected_base
     assert pi_config["transient_retry"] == {
         "max_retries": 3,
         "base_delay_s": 5,
@@ -633,3 +640,75 @@ def test_settings_that_differ_from_shared_setting_need_a_label(tmp_path):
         "label": "high-effort ceiling",
         "settings": {"reasoning": "high"},
     }
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("http://127.0.0.1:19400/v1", "http://host.containers.internal:19400/v1"),
+        ("http://localhost:14080/v1", "http://host.containers.internal:14080/v1"),
+        ("https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1"),
+    ],
+)
+def test_container_api_base_reaches_the_host_gateway(url, expected):
+    assert robot_pi.container_api_base(url) == expected
+
+
+def test_native_stderr_is_persisted_redacted_in_record_and_receipt(tmp_path, harness):
+    failure = RuntimeError("Native harness failed during execution [PodmanError]")
+    failure.native_stderr = "Error: model request failed with key sk-test-secret-value"
+    failure.runtime_metadata = {
+        "podman_create_argv": ["podman", "create", "--read-only"],
+        "podman_network": "slirp4netns:allow_host_loopback=true",
+    }
+    harness.pi_failure = failure
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path, "pi-coding"))
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as caught:
+        agent.solve(_task(tmp_path))
+    assert "native stderr tail: Error: model request failed" in str(caught.value)
+    assert "sk-test-secret-value" not in str(caught.value)
+    pi = caught.value.partial_response.metadata["pi"]
+    assert "model request failed" in pi["native_stderr"]
+    assert "sk-test-secret-value" not in json.dumps(pi)
+    assert pi["podman_create_argv"] == ["podman", "create", "--read-only"]
+
+
+def test_dry_run_prints_the_served_pi_coding_podman_commands(tmp_path, monkeypatch):
+    import yaml
+    from alphacore.execution.container_runtime import podman_cli
+
+    monkeypatch.setattr(
+        podman_cli.PodmanCLI,
+        "host_loopback_network",
+        lambda self, timeout=None: "slirp4netns:allow_host_loopback=true",
+    )
+    settings = _settings(tmp_path, "pi-coding")
+    experiment = tmp_path / "experiment.yaml"
+    experiment.write_text(
+        yaml.safe_dump(
+            {
+                "run_id": "dry",
+                "agent": {
+                    "name": "apollo_robot_pi",
+                    "version": "v",
+                    "config": settings,
+                },
+                "benchmark": {"name": "robodojo", "config": {}},
+                "scorer": {"name": "apollo_robotics_episode"},
+            }
+        )
+    )
+    printed = robot_pi.podman_dry_run(str(experiment))
+    create = printed["create"]
+    assert create.startswith("podman create --name diana-pi-DRYRUN")
+    for flag in (
+        "--network slirp4netns:allow_host_loopback=true",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--pull=never",
+        "/opt/runtime/bin/python /opt/bridge.py",
+    ):
+        assert flag in create
+    assert printed["api_base"] == "http://host.containers.internal:19400/v1"
+    assert "served_relay" in printed["mcp_relay"]

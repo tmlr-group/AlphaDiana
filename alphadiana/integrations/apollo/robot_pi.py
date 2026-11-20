@@ -87,6 +87,23 @@ _SHARED_KEYS = frozenset(
 )
 
 
+def container_api_base(url: str) -> str:
+    """The model endpoint as a Podman task container reaches it.
+
+    Inside the container 127.0.0.1 is the container itself. Diana runs Pi on
+    slirp4netns with allow_host_loopback (Podman < 6) or pasta, where
+    host.containers.internal is the host's loopback, so a host-local gateway
+    such as the model-gateway at 127.0.0.1:19400 stays reachable.
+    """
+    from urllib.parse import urlsplit, urlunsplit
+
+    parts = urlsplit(url)
+    if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        return url
+    netloc = "host.containers.internal" + (f":{parts.port}" if parts.port else "")
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
 def shared_pi_settings(config: dict) -> tuple[dict, dict]:
     """Pi model settings that follow shared_setting, and their provenance."""
     pi = config["pi"]
@@ -343,11 +360,14 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         # One Pi per task: concurrent episodes never share mutable Pi settings.
         agent = PiAgent()
         shared, _ = shared_pi_settings(self.config)
+        pi = copy.deepcopy(self.config["pi"])
+        if pi.get("runtime") != "process" and "api_base" in pi:
+            pi["api_base"] = container_api_base(pi["api_base"])
         agent.setup(
             {
                 "input_modalities": list(IMAGE_INPUT),
                 "transient_retry": dict(TRANSIENT_RETRY),
-                **copy.deepcopy(self.config["pi"]),
+                **pi,
                 **shared,
                 "tool_session": tool_session_settings(self.config, served),
                 "timeout": timeout,
@@ -575,13 +595,23 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             response.trajectory = redact_payload(
                 partial.trajectory, credentials=credentials
             )
+            runtime = getattr(exc, "runtime_metadata", None) or {}
+            stderr = getattr(exc, "native_stderr", None)
             response.metadata["pi"] = redact_payload(
                 {
                     "finish_reason": partial.finish_reason,
                     "mcp_tool_session": session.receipt(),
+                    # What Podman/Pi printed (tail, credentials redacted) and
+                    # the exact container argv, to reproduce the failure.
+                    "native_stderr": stderr,
+                    "podman_create_argv": runtime.get("podman_create_argv"),
+                    "podman_network": runtime.get("podman_network"),
                 },
                 credentials=credentials,
             )
+            if isinstance(stderr, str) and stderr.strip():
+                tail = redact_payload(stderr.strip()[-600:], credentials=credentials)
+                raise RuntimeError(f"{exc}; native stderr tail: {tail}") from exc
             raise
         pi_response.metadata["mcp_tool_session"] = session.receipt()
         pi_response.wall_time_sec = time.monotonic() - started
@@ -616,6 +646,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             "transient_retries": (pi_response.response_json or {}).get(
                 "transient_retries", []
             ),
+            "podman_create_argv": pi_response.metadata.get("podman_create_argv"),
             # Per request: prompt tokens and the output budget actually sent.
             "runtime_budgets": (pi_response.response_json or {}).get(
                 "runtime_budgets", []
@@ -627,3 +658,78 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             "mcp_tool_session": pi_response.metadata.get("mcp_tool_session"),
         }
         return pi_response
+
+
+def podman_dry_run(experiment_path: str) -> dict:
+    """The container the served pi-coding path would create, without running it."""
+    import shlex
+    import tempfile
+
+    from alphadiana.harness._native.invocation import podman_create_argv
+    from alphadiana.harness.pi.agent import PiAgent
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
+
+    config = ExperimentConfig.from_yaml(experiment_path).agent_config
+    validate_robot_pi_config(config)
+    if config["pi"].get("runtime") == "process":
+        raise ValueError("this experiment runs Pi as a host process, not in Podman")
+    agent = object.__new__(ApolloRobotPiAgent)
+    agent.config = copy.deepcopy(config)
+    served = Path(tempfile.gettempdir()) / "served"
+    shared, _ = shared_pi_settings(agent.config)
+    pi_config = {
+        "input_modalities": list(IMAGE_INPUT),
+        "transient_retry": dict(TRANSIENT_RETRY),
+        **copy.deepcopy(config["pi"]),
+        **shared,
+        "api_base": container_api_base(config["pi"].get("api_base", "")),
+        "tool_session": tool_session_settings(agent.config, served),
+    }
+    pi = object.__new__(PiAgent)
+    pi.config = pi_config
+    pi.execution_id = "0" * 32
+    try:
+        from alphacore.execution.container_runtime.podman_cli import PodmanCLI
+
+        network = PodmanCLI().host_loopback_network(timeout=30)
+    except Exception as exc:  # noqa: BLE001 - a dry run also works without Podman
+        network = f"slirp4netns:allow_host_loopback=true  # podman info failed: {exc}"
+    root = Path(tempfile.gettempdir()) / "diana-harness-DRYRUN"
+    spec = pi.container_spec(
+        name="diana-pi-DRYRUN",
+        container_user="1000:1000",
+        model_network=network,
+        volumes=[f"{root / 'public'}:/input:ro"],
+        work_options=["--tmpfs=/work:rw,mode=1777"],
+        log_path=root / "runtime-logs" / "native.log",
+    )
+    create = podman_create_argv(spec)
+    return {
+        "create": shlex.join(create),
+        "start": "podman start --attach --interactive diana-pi-DRYRUN < request.json",
+        "api_base": pi_config["api_base"],
+        "mcp_endpoint": "http://host.containers.internal:<task port>",
+        "mcp_relay": shlex.join(
+            [
+                pi_config["tool_session"]["server"]["command"],
+                *pi_config["tool_session"]["server"]["args"],
+            ]
+        ),
+    }
+
+
+def main(argv=None) -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="python -m alphadiana.integrations.apollo.robot_pi",
+        description="Print the Podman commands of a served pi-coding baseline.",
+    )
+    parser.add_argument("--dry-run-podman", required=True, metavar="EXPERIMENT_YAML")
+    args = parser.parse_args(argv)
+    for key, value in podman_dry_run(args.dry_run_podman).items():
+        print(f"{key}: {value}")
+
+
+if __name__ == "__main__":
+    main()
