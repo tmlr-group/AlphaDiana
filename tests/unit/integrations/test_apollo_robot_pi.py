@@ -65,6 +65,13 @@ def _settings(tmp_path, mode="llm-tools"):
     }
 
 
+def _publish(directory, text):
+    """Write the endpoint atomically, as Apollo's served session does."""
+    temporary = directory / ".endpoint.tmp"
+    temporary.write_text(text)
+    os.replace(temporary, directory / served.ENDPOINT_FILE)
+
+
 def _task(tmp_path):
     return BenchmarkTask(
         task_id="robodojo-task",
@@ -115,7 +122,8 @@ def harness(tmp_path, monkeypatch):
         request = json.loads(Path(argv[-1]).read_text())
         directory = Path(env[served.SERVED_AGENT_DIR_ENV])
         state.workers.append({"env": env, "request": request})
-        (directory / served.ENDPOINT_FILE).write_text(
+        _publish(
+            directory,
             json.dumps(
                 {
                     "schema": served.SERVED_SCHEMA,
@@ -127,7 +135,7 @@ def harness(tmp_path, monkeypatch):
                     "initial_images": 3,
                     "deadline_unix": time.time() + 6000,
                 }
-            )
+            ),
         )
         deadline = time.monotonic() + 10
         while not (directory / served.DONE_FILE).exists():
@@ -163,7 +171,26 @@ def harness(tmp_path, monkeypatch):
             answer="I stacked them.",
             finish_reason="stop",
             trajectory=[{"t": 1}],
-            response_json={"model_input": model_input},
+            response_json={
+                "model_input": model_input,
+                # Like the bridge: the retry policy Pi ran with and its retries.
+                "retry_policy": getattr(state, "bridge_retry", None)
+                if hasattr(state, "bridge_retry")
+                else {
+                    "maxRetries": self.config["transient_retry"]["max_retries"],
+                    "baseDelayMs": self.config["transient_retry"]["base_delay_s"]
+                    * 1000,
+                },
+                "transient_retries": [
+                    {
+                        "type": "auto_retry_start",
+                        "attempt": 1,
+                        "delayMs": 5000,
+                        "errorMessage": "502 Bad Gateway",
+                    },
+                    {"type": "auto_retry_end", "success": True, "attempt": 1},
+                ],
+            },
         )
 
     monkeypatch.setattr(adapter, "run_native", run_native)
@@ -198,6 +225,14 @@ def test_pi_sees_only_the_public_instruction_and_generic_tools(tmp_path, harness
     assert pi_config["tool_session"]["native_tools"] == list(robot_pi.MODES[mode])
     assert pi_config["tool_session"]["image_history_messages"] == 4
     assert pi_config["input_modalities"] == ["text", "image"]
+    assert pi_config["transient_retry"] == {
+        "max_retries": 3,
+        "base_delay_s": 5,
+        "max_delay_s": 30,
+    }
+    retries = response.metadata["pi"]["transient_retries"]
+    assert [r["type"] for r in retries] == ["auto_retry_start", "auto_retry_end"]
+    assert retries[0]["errorMessage"] == "502 Bad Gateway"
     # The served Environment's clock bounds Pi, not Diana's process bound.
     assert 6000 < pi_config["timeout"] <= 6061
     assert harness.report["termination_reason"] == "final"
@@ -454,7 +489,8 @@ def test_termination_with_pi_running_stops_worker_and_pi(
         argv, *, cwd, env, log, timeout, on_start=None, on_terminate=None, **_
     ):
         directory = Path(env[served.SERVED_AGENT_DIR_ENV])
-        (directory / served.ENDPOINT_FILE).write_text(
+        _publish(
+            directory,
             json.dumps(
                 {
                     "schema": served.SERVED_SCHEMA,
@@ -466,7 +502,7 @@ def test_termination_with_pi_running_stops_worker_and_pi(
                     "initial_images": 3,
                     "deadline_unix": time.time() + 6000,
                 }
-            )
+            ),
         )
         seen["served"] = directory
         # A real process group stands in for the rd-sim worker.
@@ -477,10 +513,12 @@ def test_termination_with_pi_running_stops_worker_and_pi(
         if cause == "diana_timeout":
             on_terminate(worker)  # run_native's deadline step
             raise subprocess.TimeoutExpired(argv, timeout)
-        threading.Thread(
-            target=lambda: agent.terminate_inflight(wait_s=10), daemon=True
-        ).start()
-        worker.wait(10)  # the runner's SIGTERM reaches the worker group
+        # What the Runner's SIGTERM handler calls: it must not block.
+        began = time.monotonic()
+        agent.begin_termination()
+        seen["begin_s"] = time.monotonic() - began
+        seen["pi_stopped_by_begin"] = pi_stopped.wait(10)
+        worker.wait(10)  # the SIGTERM reached the worker group
         raise subprocess.CalledProcessError(worker.returncode, argv)
 
     def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None):
@@ -497,16 +535,19 @@ def test_termination_with_pi_running_stops_worker_and_pi(
     monkeypatch.setattr(adapter, "run_native", run_native)
     monkeypatch.setattr(PiAgent, "_solve", pi_solve)
     monkeypatch.setattr(robot_pi, "_stop_pi", stop_pi)
+    # No rd-sim launchers exist here; skip the host-wide process scan.
+    monkeypatch.setattr(adapter._Worker, "_launchers", lambda self: [])
     agent = robot_pi.ApolloRobotPiAgent()
+    assert agent.terminates_on_signal is True
     agent.setup(_settings(tmp_path))
-    try:
-        with pytest.raises(adapter.ApolloRoboticsExecutionError) as caught:
-            agent.solve(_task(tmp_path))
-    finally:
-        agent.teardown()
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as caught:
+        agent.solve(_task(tmp_path))
     partial = caught.value.partial_response
     assert partial.metadata["robotics_outcome"] == "infra_invalid"
-    assert partial.metadata["infra_reason"] == cause
+    assert partial.metadata["infra_reason"] == cause, repr(caught.value.__cause__)
+    if cause == "runner_terminated":
+        assert seen["begin_s"] < 1 and seen["pi_stopped_by_begin"]
+        assert caught.value.error_type == "runtime_error"
     assert seen["worker"].poll() is not None  # SIGTERM ended the worker group
     assert seen["stopped_pi"] is not None  # and the running Pi was stopped
     report = json.loads((seen["served"] / served.DONE_FILE).read_text())
@@ -523,3 +564,72 @@ def test_empty_final_reply_is_an_agent_stop_not_a_pi_failure(tmp_path, harness):
     assert response.metadata["robotics_outcome"] == "valid"
     assert response.answer is False
     assert harness.report["termination_reason"] == "final"
+
+
+def test_pi_without_the_retry_policy_is_never_scored(tmp_path, harness):
+    # A stale Pi bridge ignores transient_retry and runs Pi's 2/4/8 s default.
+    harness.bridge_retry = {"maxRetries": 3, "baseDelayMs": 2000}
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(
+        adapter.ApolloRoboticsExecutionError, match="retry policy"
+    ) as caught:
+        agent.solve(_task(tmp_path))
+    assert (
+        caught.value.partial_response.metadata["infra_reason"] == "agent_retry_policy"
+    )
+
+
+def test_vllm_endpoint_follows_shared_setting_with_remaining_context(tmp_path, harness):
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    response = agent.solve(_task(tmp_path))
+    _, pi_config, _ = harness.pi_tasks[0]
+    assert pi_config["context_window"] == 131072 and "max_tokens" not in pi_config
+    assert pi_config["runtime_settings"] == {
+        "context_window": 131072,
+        "output_budget": "remaining_context",
+        "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+        "reasoning": "medium",
+        "compaction": {
+            "enabled": True,
+            "reserve_tokens": 16384,
+            "keep_recent_tokens": 20000,
+        },
+        "transient_retries": 3,
+    }
+    settings = response.metadata["general_baseline"]["model_settings"]
+    assert settings["max_output_tokens"] == "remaining_context"
+    assert settings["context_window"] == 131072 and settings["override"] is None
+
+
+def test_api_endpoint_uses_the_provider_output_cap_and_supported_sampling(
+    tmp_path, harness
+):
+    settings = {**_settings(tmp_path), "endpoint": "api"}
+    with pytest.raises(ValueError, match="pi.max_tokens"):
+        robot_pi.validate_robot_pi_config(settings)
+    settings["pi"] = {**settings["pi"], "max_tokens": 32768}
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(settings)
+    response = agent.solve(_task(tmp_path))
+    _, pi_config, _ = harness.pi_tasks[0]
+    assert "runtime_settings" not in pi_config
+    assert pi_config["max_tokens"] == 32768 and pi_config["context_window"] == 131072
+    assert pi_config["sampling_params"] == {"temperature": 1, "top_p": 0.95}
+    recorded = response.metadata["general_baseline"]["model_settings"]
+    assert recorded["max_output_tokens"] == 32768 and recorded["endpoint"] == "api"
+
+
+def test_settings_that_differ_from_shared_setting_need_a_label(tmp_path):
+    settings = _settings(tmp_path)
+    settings["pi"] = {**settings["pi"], "reasoning": "high"}
+    with pytest.raises(ValueError, match="differ from shared_setting"):
+        robot_pi.validate_robot_pi_config(settings)
+    settings["shared_setting_override"] = "high-effort ceiling"
+    robot_pi.validate_robot_pi_config(settings)
+    _, provenance = robot_pi.shared_pi_settings(settings)
+    assert provenance["override"] == {
+        "label": "high-effort ceiling",
+        "settings": {"reasoning": "high"},
+    }

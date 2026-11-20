@@ -278,6 +278,18 @@ def pi_run(request):
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
         )
+    if "transient_retry" in config:
+        # Pi retries 429/5xx and transport errors at the agent turn: delays are
+        # base * 2^(attempt-1), capped. The SDK's own retries are disabled so
+        # this one policy is the whole budget and every retry is a Pi event.
+        retry = config["transient_retry"]
+        settings["retry"] = {
+            "enabled": True,
+            "maxRetries": retry["max_retries"],
+            "baseDelayMs": int(retry["base_delay_s"] * 1000),
+            "maxAgentDelayMs": int(retry["max_delay_s"] * 1000),
+            "provider": {"maxRetries": 0},
+        }
     training = config.get("training")
     if training is not None and training.get("enabled", True):
         # Compaction makes additional model calls and rewrites context outside
@@ -568,6 +580,12 @@ export default function(pi) {{
         "response_json": {
             "native_events": events,
             "model_input": model["input"],
+            "retry_policy": settings.get("retry"),
+            "transient_retries": [
+                event
+                for event in events
+                if event.get("type") in {"auto_retry_start", "auto_retry_end"}
+            ],
             **(
                 {
                     "runtime_budgets": [

@@ -54,6 +54,7 @@ FIELDS = frozenset(
         "tool_session",
         "disable_tools",
         "input_modalities",
+        "transient_retry",
         "macos_sandbox",
         "workspace_output_file",
         "_execution_id",
@@ -335,6 +336,27 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             raise ValueError(
                 "input_modalities is a Pi model setting: unique values from "
                 "['text', 'image'] including 'text'"
+            )
+    if "transient_retry" in config:
+        retry = config["transient_retry"]
+        number = (int, float)
+        runtime_retries = (config.get("runtime_settings") or {}).get("transient_retries")
+        if (
+            harness != "pi"
+            or not isinstance(retry, dict)
+            or set(retry) != {"max_retries", "base_delay_s", "max_delay_s"}
+            or type(retry["max_retries"]) is not int
+            or not 0 <= retry["max_retries"] <= 10
+            or type(retry["base_delay_s"]) not in number
+            or not 0 < retry["base_delay_s"] <= 60
+            or type(retry["max_delay_s"]) not in number
+            or not retry["base_delay_s"] <= retry["max_delay_s"] <= 300
+            or (runtime_retries is not None and runtime_retries != retry["max_retries"])
+        ):
+            raise ValueError(
+                "transient_retry is a Pi setting: max_retries 0-10 (equal to "
+                "runtime_settings.transient_retries when both are set), "
+                "0 < base_delay_s <= max_delay_s <= 300"
             )
     if "max_turns" in config and (
         type(config["max_turns"]) is not int or config["max_turns"] < 1
