@@ -667,6 +667,45 @@ assert.deepEqual(handlers.get('tool_result')({{details: error.details}}), {{isEr
         assert owner.receipt()["registration_request_bytes"] == 390
 
 
+@pytest.mark.skipif(not NODE, reason="Node is required to run the actual extension")
+def test_extension_keeps_listed_native_tools_and_windows_old_images(settings, tmp_path):
+    settings.update(native_tools=["bash"], image_history_messages=1)
+    with session(settings, ["echo", "fail"]) as owner:
+        client = owner.stage(tmp_path)
+        assert client["native_tools"] == ["bash"]
+        result = subprocess.run(
+            [
+                NODE,
+                "--input-type=module",
+                "-e",
+                f"""
+import assert from 'node:assert/strict';
+import register from {json.dumps(Path(client["extension_path"]).as_uri())};
+const tools = new Map(), handlers = new Map(); let active = [];
+await register({{registerTool: t => tools.set(t.name, t),
+  setActiveTools: names => active = names, getActiveTools: () => active,
+  getAllTools: () => [...tools.values()],
+  on: (name, handler) => handlers.set(name, handler)}});
+await handlers.get('session_start')();
+assert.deepEqual(active, ['echo', 'fail', 'bash']);
+const image = {{type: 'image', data: 'AAAA', mimeType: 'image/png'}};
+const out = handlers.get('context')({{messages: [
+  {{role: 'user', content: [{{type: 'text', text: 'task'}}, image]}},
+  {{role: 'assistant', content: [{{type: 'text', text: 'look'}}]}},
+  {{role: 'toolResult', content: [image]}},
+]}});
+assert.deepEqual(out.messages[0].content[1], {{type: 'text', text: '[earlier image omitted]'}});
+assert.deepEqual(out.messages[2].content[0], image);
+""",
+            ],
+            env={**os.environ, "DIANA_MCP_TOOL_SESSION": json.dumps(client)},
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize(
     "credential_name", ["API_KEY", "GITHUB_TOKEN", "provider_token"]
 )

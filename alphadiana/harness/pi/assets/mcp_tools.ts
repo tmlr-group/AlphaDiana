@@ -40,10 +40,13 @@ export default async function (pi: ExtensionAPI) {
       },
     });
   }
+  // Operator-listed Pi built-in tools stay active beside the MCP grants.
+  const native: string[] = Array.isArray(settings.native_tools) ? settings.native_tools : [];
   const activate = async () => {
-    pi.setActiveTools(names);
+    pi.setActiveTools([...names, ...native]);
     const active = pi.getActiveTools();
-    if (active.length !== names.length || names.some((name: string) => !active.includes(name))) {
+    const expected = [...names, ...native];
+    if (active.length !== expected.length || expected.some((name: string) => !active.includes(name))) {
       throw new Error("Pi active tools do not match task grants");
     }
     const definitions = pi.getAllTools();
@@ -57,5 +60,30 @@ export default async function (pi: ExtensionAPI) {
     await request("/ready", { tool_ids: names, tools });
   };
   pi.on("session_start", activate);
+  const keepImages = settings.image_history_messages;
+  if (keepImages !== undefined && keepImages !== null) {
+    if (!Number.isInteger(keepImages) || keepImages < 1) {
+      throw new Error("image_history_messages must be a positive integer");
+    }
+    // Only the newest image-bearing messages keep their pixels in the provider
+    // request; older images become a text placeholder. Pi's own log is unchanged.
+    const hasImages = (message: any) =>
+      Array.isArray(message?.content) && message.content.some((block: any) => block?.type === "image");
+    const withoutImages = (message: any) => ({
+      ...message,
+      content: message.content.map((block: any) =>
+        block?.type === "image" ? { type: "text", text: "[earlier image omitted]" } : block),
+    });
+    pi.on("context", (event: any) => {
+      let remaining = keepImages;
+      const messages = [...event.messages];
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (!hasImages(messages[index])) continue;
+        if (remaining > 0) remaining -= 1;
+        else messages[index] = withoutImages(messages[index]);
+      }
+      return { messages };
+    });
+  }
   pi.on("tool_result", (event: any) => event.details?.[ERROR] ? { isError: true } : undefined);
 }

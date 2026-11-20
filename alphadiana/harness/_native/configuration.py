@@ -174,6 +174,11 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         from alphadiana.harness.pi.tool_session import validate_tool_session
 
         validate_tool_session(config["tool_session"])
+        if config["tool_session"].get("native_tools") and config.get(
+            "runtime", "podman"
+        ) != "podman":
+            # Host-process Pi would read and run against the host filesystem.
+            raise ValueError("tool_session native_tools require the Pi Podman runtime")
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
