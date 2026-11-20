@@ -101,18 +101,23 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has four explicit modes; these are concrete methods, not a new
+`direct_bio` has five explicit modes; these are concrete methods, not a new
 algorithm registry:
 
 - `train_mean`: the deterministic public TRAIN baseline.
 - `gears`: consume a hash-bound GEARS `bio.candidate_scores.v1` JSON artifact or project a locked GEARS prediction bundle (`gears-bio-lock-v1` / `gears-perturb-registry-v1`) onto the task's ordered candidate/target index.
 - `artifact`: consume an independently approved `bio.candidate_scores.v1` JSON artifact.
 - `apollo_run`: import a content-aware Apollo `predictions.lock.json` v2 unit.
+- `celloracle`: run a deterministic ridge and mean-propagation approximation on
+  constructed PerturbHD fixtures.
 
-For either saved mode, `agent.config.artifacts` maps task/unit IDs to file
-bindings (`path`, `sha256`, `reference_path`); `apollo_run` uses
-`path`/`reference_path` content references without a file-hash guard. Paths are operator-owned; the model cannot choose
-which file to load. Relative paths resolve from the working directory.
+`agent.config.artifacts` maps task/unit IDs to file bindings. Each saved mode
+checks its primary input against a `reference_path`. The GEARS, CellOracle
+fixture and ordinary artifact bindings also carry a `sha256` field.
+The CellOracle fixture's spec references independently approved copies of
+its Base GRN, control and readout within the spec directory.
+The operator chooses these paths. Relative paths resolve from the working
+directory, or from the spec directory for nested fixture inputs.
 
 For a GEARS prediction bundle, place the NPZ beside the bundle JSON or in a
 subdirectory. Set `predictions_path` relative to that JSON and set
@@ -129,6 +134,19 @@ episodes and projects every candidate/target score. It imports no Apollo runtime
 and invokes no mapper, model or scientific precheck. It consumes the lock format
 from Apollo PR #667; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
+
+The CellOracle fixture uses a control mean. Official CellOracle propagates
+perturbations per cell and applies a floor of zero to final expression.
+The fixture emits method name `constructed_celloracle_grn_ridge` and can only be
+scored on the constructed evaluator. Official execution and real-data
+validation are tracked by [#249](https://github.com/tmlr-group/AlphaDiana/issues/249).
+
+The fixture readout records a digest of the decoded control matrix, GRN
+edges, public training examples and simulation parameters used to fit it. Replay
+rejects mismatches even if each file matches its approved reference. Regenerate
+readouts produced before the fit digest was required. The CellOracle method in
+the candidate-score schema has its own fields; existing baseline, STATE, GEARS
+and agent payloads retain their existing fields.
 
 ## Use Pi with Apollo tools
 

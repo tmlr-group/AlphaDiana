@@ -175,6 +175,22 @@ class BioMethod(Strict):
         return self
 
 
+class CellOracleMethod(Strict):
+    kind: Literal["celloracle"] = "celloracle"
+    name: Literal["constructed_celloracle_grn_ridge"] = (
+        "constructed_celloracle_grn_ridge"
+    )
+    source_revision: Name
+    base_grn_sha256: Digest
+    readout_sha256: Digest
+    feature_axis_digest: Digest
+    control_digest: Digest
+    control_label: Name
+    control_cells: int = Field(gt=0)
+    ridge_alpha: Finite = Field(gt=0)
+    propagation_steps: int = Field(ge=1, le=20)
+
+
 class CandidateScore(Strict):
     pert: Name
     pheno: Name
@@ -187,7 +203,7 @@ class CandidateScores(Strict):
     task_digest: Digest
     candidate_ids: tuple[Name, ...]
     target_ids: tuple[Name, ...]
-    method: BioMethod
+    method: BioMethod | CellOracleMethod = Field(discriminator="kind")
     scores: tuple[CandidateScore, ...]
 
     def submission(self, task: BioPublicTask):

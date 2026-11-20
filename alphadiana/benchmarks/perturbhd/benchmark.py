@@ -138,7 +138,16 @@ class PerturbHDBenchmark(Benchmark):
                         errors.append(
                             "Pi Bio tasks must explicitly grant a nonempty subset of the operator's MCP tools"
                         )
-            if any(c.entry.evaluator.kind == "protected" for c in contexts) and (
+            protected = any(c.entry.evaluator.kind == "protected" for c in contexts)
+            if (
+                protected
+                and config.agent_name == "direct_bio"
+                and config.agent_config.get("mode") == "celloracle"
+            ):
+                errors.append(
+                    "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
+                )
+            if protected and (
                 config.num_samples != 1 or config.task_retries != 0 or config.redo_all
             ):
                 errors.append(

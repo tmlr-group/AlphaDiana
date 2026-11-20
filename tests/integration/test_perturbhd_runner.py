@@ -21,7 +21,7 @@ from alphadiana.scorer.bio import evaluate_perturb_hd
 
 @pytest.fixture
 def fixture(tmp_path):
-    return create_fixture(tmp_path / "fixture")
+    return create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
 
 
 def task(fixture):
@@ -30,13 +30,16 @@ def task(fixture):
 
 def agent_answer(fixture, mode="artifact"):
     agent = DirectBioAgent()
-    artifacts_cfg = {}
-    if mode == "artifact":
-        artifacts_cfg = {"artifacts": {fixture["public"].unit_id: fixture["captured"]}}
-    elif mode == "gears":
-        artifacts_cfg = {
-            "artifacts": {fixture["public"].unit_id: fixture["captured_gears"]}
-        }
+    artifact_by_mode = {
+        "artifact": fixture["captured"],
+        "gears": fixture["captured_gears"],
+        "celloracle": fixture["celloracle"],
+    }
+    artifacts_cfg = (
+        {"artifacts": {fixture["public"].unit_id: artifact_by_mode[mode]}}
+        if mode in artifact_by_mode
+        else {}
+    )
     agent.setup(
         {
             "mode": mode,
@@ -46,7 +49,7 @@ def agent_answer(fixture, mode="artifact"):
     return agent.solve(PerturbHDBenchmark().public_task(task(fixture)))
 
 
-@pytest.mark.parametrize("mode", ["train_mean", "gears", "artifact"])
+@pytest.mark.parametrize("mode", ["train_mean", "gears", "artifact", "celloracle"])
 def test_same_task_and_native_metric_for_both_methods(fixture, mode):
     scorer = PerturbHDScorer()
     scorer.setup({"allow_constructed_fixtures": True})
@@ -92,7 +95,7 @@ def test_python_api_persists_reopens_rescores_and_reports_without_labels(
     assert "CONSTRUCTED_LABELS_MUST_STAY_PRIVATE" not in caplog.text
 
 
-@pytest.mark.parametrize("mode", ["train_mean", "artifact"])
+@pytest.mark.parametrize("mode", ["train_mean", "artifact", "celloracle"])
 def test_real_cli_runs_and_prints_recall_without_accuracy(fixture, mode):
     from alphacore_cli.evaluation.commands import main
 
