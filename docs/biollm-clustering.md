@@ -30,3 +30,5 @@ same bundle as the CLI. The output folder must be new.
 Starting from a saved embedding places the workflow after model inference.
 The original hPancreas scGPT asset and model run are tracked in
 [#261](https://github.com/tmlr-group/AlphaDiana/issues/261).
+For batch effects and historical ASW on a saved representation, see
+[BioLLM saved-embedding evaluation](biollm-batch.md).
