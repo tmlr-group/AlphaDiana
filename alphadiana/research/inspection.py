@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from alphadiana.measurement.contracts import public_solver_content
 from alphadiana.research.evidence import workspace_artifacts
-from alphadiana.results.store import _redact_for_persistence
 from alphadiana.results.review.contracts import canonical
 from alphadiana.results.review.evidence import resolve
+from alphadiana.results.store import _redact_for_persistence
 
 
 class WorkflowInspection:

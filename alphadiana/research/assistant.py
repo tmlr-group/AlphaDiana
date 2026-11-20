@@ -8,7 +8,11 @@ from uuid import uuid4
 from alphadiana.research.generation import admit, budget
 from alphadiana.research.studio import StudioWorkspace
 from alphadiana.results.review import contracts
-from alphadiana.results.review.evidence import ReviewConflict, public_record, resolve_sources
+from alphadiana.results.review.evidence import (
+    ReviewConflict,
+    public_record,
+    resolve_sources,
+)
 
 
 def frozen_messages(messages, provider, *, consumer):

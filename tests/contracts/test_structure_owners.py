@@ -2,14 +2,13 @@
 
 import ast
 import importlib
-from importlib.util import resolve_name
 import pickle
-from pathlib import Path
 import subprocess
 import sys
+from importlib.util import resolve_name
+from pathlib import Path
 
 import pytest
-
 
 REMOVED = (
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",

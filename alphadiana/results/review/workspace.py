@@ -16,7 +16,6 @@ from uuid import uuid4
 
 from alphacore.storage import read_bytes
 
-from alphadiana.results.review.storage import MAX_CONTENT_BYTES, WorkspaceStore
 from alphadiana.results.review import contracts
 from alphadiana.results.review.anchors import validate_anchor
 from alphadiana.results.review.evidence import (
@@ -26,6 +25,7 @@ from alphadiana.results.review.evidence import (
     resolve,
     resolve_sources,
 )
+from alphadiana.results.review.storage import MAX_CONTENT_BYTES, WorkspaceStore
 
 
 def _now():

@@ -19,10 +19,10 @@ from alphadiana.results.paths import (
     relative_result_path,
     require_active_run,
 )
-from alphadiana.results.statistics import RunStatistics
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.results.review.workspace import ReviewWorkspace
+from alphadiana.results.statistics import RunStatistics
 
 
 class ExperimentWorkspace(StudioWorkspace):

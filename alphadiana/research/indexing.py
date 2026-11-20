@@ -13,10 +13,14 @@ import math
 
 from alphacore.storage import read_bytes
 
-from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.paths import relative_result_path, require_active_run
 from alphadiana.results.review import contracts
-from alphadiana.results.review.evidence import SOURCE_LIMIT, ReviewConflict, public_record
+from alphadiana.results.review.evidence import (
+    SOURCE_LIMIT,
+    ReviewConflict,
+    public_record,
+)
+from alphadiana.results.review.storage import WorkspaceStore
 
 SEARCH_BYTES = 64 * 1024
 BATCH_BYTES = 4 * 1024 * 1024

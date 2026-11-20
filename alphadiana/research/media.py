@@ -10,9 +10,9 @@ from datetime import datetime, timezone
 
 from alphacore.storage import read_bytes
 
-from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import public_record, resolve
+from alphadiana.results.review.storage import WorkspaceStore
 
 LIMIT = 4 * 1024 * 1024
 

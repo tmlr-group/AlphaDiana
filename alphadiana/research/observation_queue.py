@@ -18,9 +18,9 @@ from alphadiana.research.observation_sources import (
     source_bytes,
     source_contract,
 )
-from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
+from alphadiana.results.review.storage import WorkspaceStore
 
 
 def _sha(raw):
