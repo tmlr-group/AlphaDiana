@@ -7,17 +7,21 @@ import hashlib
 import json
 from pathlib import Path
 
-from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+from alphadiana.data_preprocess.robotics.protocols import (
+    robodojo_fast5x50,
+    robodojo_fast10,
+)
 
 FAST_PROTOCOL = robodojo_fast10.PROTOCOL
 
 # Decoding is part of each protocol; Panel60 keeps its diagnostic values.
 _PANEL_DECODING = {"prediction_horizon": 50, "replan_steps": 10}
 _DECODING = {
-    FAST_PROTOCOL: {
-        "prediction_horizon": robodojo_fast10.PREDICTION_HORIZON,
-        "replan_steps": robodojo_fast10.REPLAN_STEPS,
+    module.PROTOCOL: {
+        "prediction_horizon": module.PREDICTION_HORIZON,
+        "replan_steps": module.REPLAN_STEPS,
     }
+    for module in (robodojo_fast10, robodojo_fast5x50)
 }
 
 # The Fast subset's per-episode wall clock (eval_setting.md), started by Apollo
@@ -26,6 +30,8 @@ FAST_EPISODE_TIMEOUT_S = 6000
 
 
 def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
+    if expected["protocol"] == robodojo_fast5x50.PROTOCOL and driver != "direct":
+        raise ValueError("The Fast official-loop diagnostic is a Direct VLA check only")
     case = expected["case"]
     wanted = {
         "suite": "robodojo",
@@ -72,7 +78,7 @@ def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
         actual = metadata.get(key, 0 if key == "extra_episode_steps" else None)
         if type(actual) is not type(value) or actual != value:
             raise ValueError(f"Apollo episode {key} differs from the Diana task")
-    if expected["protocol"] == FAST_PROTOCOL:
+    if expected["protocol"] in _DECODING:
         # An agent always runs under the Fast clock; a Direct harness stream may
         # leave it to the native step limit, but never sets another value.
         allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if driver == "direct" else ())
