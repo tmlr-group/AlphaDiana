@@ -18,9 +18,11 @@ adapter for native robot tasks. Pair it with `apollo_robotics_episode`, not the
 Direct VLA `native_episode` scorer or the text-only `apollo` adapter. The base
 Diana import still does not import Apollo or start a simulator.
 
-The adapter requires `python_executable`, a `config_paths` mapping from Diana
-task IDs to absolute Apollo recipe paths, and an explicit finite `timeout` in
-seconds. Use one sample, serial execution, zero task retries and `redo_all=true`.
+The adapter requires `python_executable` and a `config_paths` mapping from
+Diana task IDs to absolute Apollo recipe paths. `timeout` is Diana's per-episode
+process deadline in seconds; it defaults to 7800 for agent recipes and 3600 for
+Direct recipes. Use one sample, zero task retries and `redo_all=true`; run
+serially unless RoboDojo `gpu_slots` are configured (see below).
 The child interpreter must contain the installed compatible Apollo provider.
 Its public robotics API must expose `read_robotics_episode_plan` and
 `read_episode`; incompatible providers fail before live execution.
@@ -121,3 +123,59 @@ RoboDojo's native cameras/state, server-owned transforms, model warmup and
 continuous grippers remain unchanged. A selected-case diagnostic regression
 does not establish a full official benchmark score or promote incomplete model
 provenance. Native/model installation and GPU acceptance must run separately.
+
+### Concurrent episodes, infrastructure-invalid outcomes and reportable runs
+
+`gpu_slots` lets `apollo_robotics` and `apollo_direct_vla` run RoboDojo
+episodes concurrently. Each running episode owns one slot: a host GPU index,
+exported to Apollo's rd-sim launcher as `ROBODOJO_GPU`, and its own worker port,
+passed to Apollo as the only recipe override. Seeds, case, horizon and budgets
+are unchanged. Slots fill one GPU before the next, and starts on the same GPU
+wait `stagger_s` (default 180 s); waiting happens before the episode deadline.
+Set Runner `max_concurrent` between 1 and the number of slots. More than one
+slot requires the shared external VLA service
+(`deployment.options.lifecycle: external`).
+
+```yaml
+agent:
+  name: apollo_robotics
+  config:
+    python_executable: /path/to/provider/bin/python
+    config_paths: {TASK_UID: /path/to/case.yaml}
+    timeout: 7800            # backstop above Apollo's 6000 s episode clock
+    gpu_slots:
+      gpus: [0, 1]           # host GPU indices
+      per_gpu: 3             # ~6.5 GB per sim: 3 on 24 GB, 5 on 40 GB, ~10 on 80 GB
+      worker_port_base: 19200
+      stagger_s: 180
+    reportable: true
+    rd_setup_result: /home/USER/.local/share/rd-sim/user/verify/setup-result.json
+max_concurrent: 6
+```
+
+An episode without verified native evidence (worker crash, Diana deadline kill,
+evidence that is not VALID) is infrastructure-invalid: the record keeps its
+error, `metadata.robotics_outcome` is `infra_invalid` with an `infra_reason`
+(`worker_failed`, `diana_timeout` or `evidence_invalid`), and scoring or
+rescoring leaves it unscored (`correct` and `score` are null). `native_episode`
+rescoring treats an incomplete Direct VLA episode the same way.
+
+A replacement attempt is a new run with a new `run_id` and
+`attempt: {role: replacement, replaces_run_id: ..., reason: ...}`; an in-place
+redo of a tracked run is refused. `robotics_attempts(records)` keeps one
+primary record per task sample and lists replacements separately.
+
+`reportable: true` refuses to start unless: `RDSIM_LAUNCH_CONFIG` names a
+launch config with `num_envs` 1 and a pinned image; the host's `rd-setup`
+verdict (`rd_setup_result`, default under `~/.local/share/rd-sim/user`) is
+`usable`; every recipe, resolved by the episode interpreter, is a fresh
+one-episode RoboDojo recipe with the selected driver and, for agent recipes,
+`episode_timeout_s: 6000`; Diana's agent deadline exceeds 6000 s; and the
+Apollo, Core and Diana checkouts have no uncommitted changes (installed wheels
+record their version). The resulting provenance (code commits, recipe digests,
+model and endpoint names, rd-setup verdict and host class, launch config
+digest) and each episode's GPU slot are stored on every record.
+
+`direct_vla` with `apollo_config` runs Apollo's own batch, which assigns no GPU
+per episode and no start stagger; use `apollo_direct_vla` with `gpu_slots` for
+concurrent RoboDojo Direct VLA runs.

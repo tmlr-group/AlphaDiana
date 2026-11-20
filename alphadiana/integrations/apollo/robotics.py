@@ -24,6 +24,7 @@ from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
+from .robotics_slots import SlotPool, parse_gpu_slots
 from .robotics_worker import check_episode
 
 
@@ -178,19 +179,56 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     return readback, plan["run_manifest_digest"]
 
 
+# Diana's process deadline is only a backstop: Apollo's own 6000 s agent
+# episode clock decides budget exhaustion, and Diana adds startup/teardown room.
+DEFAULT_TIMEOUT_S = {"agent": 7800, "direct": 3600}
+_REQUIRED_OPTIONS = {"python_executable", "config_paths"}
+_OPTIONAL_OPTIONS = {"timeout", "gpu_slots", "reportable", "rd_setup_result", "attempt"}
+_ATTEMPT_ROLES = {"primary", "replacement"}
+
+
+def _validate_attempt(value) -> dict:
+    """A replacement attempt is a separate labelled run, never a silent redo."""
+    if value is None:
+        return {"role": "primary"}
+    if not isinstance(value, dict) or value.get("role") not in _ATTEMPT_ROLES:
+        raise ValueError("attempt.role must be 'primary' or 'replacement'")
+    if value["role"] == "primary":
+        if set(value) != {"role"}:
+            raise ValueError("A primary attempt takes no other attempt fields")
+        return {"role": "primary"}
+    if set(value) != {"role", "replaces_run_id", "reason"} or not all(
+        isinstance(value[key], str) and value[key]
+        for key in ("replaces_run_id", "reason")
+    ):
+        raise ValueError("A replacement attempt requires replaces_run_id and reason")
+    return dict(value)
+
+
 def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
     try:
         importlib.import_module("psutil")
     except ImportError as exc:
         raise ValueError("apollo_robotics requires alphadiana[native-process]") from exc
-    if not isinstance(config, dict) or set(config) != {
-        "python_executable",
-        "config_paths",
-        "timeout",
-    }:
+    if (
+        not isinstance(config, dict)
+        or not _REQUIRED_OPTIONS <= set(config)
+        or not set(config) <= _REQUIRED_OPTIONS | _OPTIONAL_OPTIONS
+    ):
         raise ValueError(
-            "apollo_robotics requires python_executable, config_paths and timeout"
+            "apollo_robotics requires python_executable and config_paths; optional "
+            f"{sorted(_OPTIONAL_OPTIONS)}"
         )
+    if "gpu_slots" in config:
+        parse_gpu_slots(config["gpu_slots"])
+    if type(config.get("reportable", False)) is not bool:
+        raise ValueError("reportable must be a boolean")
+    if "rd_setup_result" in config and (
+        not isinstance(config["rd_setup_result"], str)
+        or not Path(config["rd_setup_result"]).is_absolute()
+    ):
+        raise ValueError("rd_setup_result must be an absolute path")
+    _validate_attempt(config.get("attempt"))
     executable = config["python_executable"]
     if (
         not isinstance(executable, str)
@@ -199,7 +237,7 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
         or not os.access(executable, os.X_OK)
     ):
         raise ValueError("python_executable must be an absolute installed interpreter")
-    timeout = config["timeout"]
+    timeout = config.get("timeout", DEFAULT_TIMEOUT_S["agent"])
     if not (allow_unbounded and timeout is None) and (
         type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0
     ):
@@ -218,6 +256,15 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
             raise ValueError(
                 "config_paths requires task IDs and existing absolute recipe paths"
             )
+
+
+def _infra_reason(exc: BaseException, phase: str) -> str:
+    """Name why no verified native outcome exists, for infra-invalid reporting."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "diana_timeout"  # Diana killed the worker at its backstop deadline
+    if phase == "evidence":
+        return "evidence_invalid"  # the worker exited, but evidence is not VALID
+    return "worker_failed"
 
 
 class ApolloRoboticsExecutionError(RuntimeError):
@@ -260,14 +307,37 @@ class ApolloRoboticsAgent(Agent):
             errors.append(
                 "apollo_robotics process ownership is not a filesystem sandbox"
             )
+        # One sample per case, no in-run retry and no in-place redo: a
+        # replacement attempt must be a new, labelled run (see ``attempt``).
         for name, expected in (
             ("num_samples", 1),
-            ("max_concurrent", 1),
             ("task_retries", 0),
             ("redo_all", True),
         ):
             if getattr(config, name) != expected:
                 errors.append(f"apollo_robotics requires {name}={expected}")
+        options = config.agent_config if isinstance(config.agent_config, dict) else {}
+        slots = options.get("gpu_slots")
+        if slots is None:
+            if config.max_concurrent != 1:
+                errors.append(
+                    "apollo_robotics requires max_concurrent=1 unless gpu_slots "
+                    "assigns each concurrent episode its own GPU slot"
+                )
+        else:
+            if config.benchmark_name != "robodojo":
+                errors.append("apollo_robotics gpu_slots apply only to RoboDojo")
+            try:
+                count = len(parse_gpu_slots(slots)[0])
+            except ValueError:
+                count = None  # validate_config reports the detail below
+            if count is not None and not 1 <= config.max_concurrent <= count:
+                errors.append(
+                    f"apollo_robotics max_concurrent must be between 1 and the "
+                    f"{count} configured GPU slots"
+                )
+        if options.get("reportable") is True and config.benchmark_name != "robodojo":
+            errors.append("apollo_robotics reportable runs are RoboDojo-only")
         try:
             validate_config(config.agent_config, allow_unbounded=True)
         except (TypeError, ValueError, OSError) as exc:
@@ -276,7 +346,26 @@ class ApolloRoboticsAgent(Agent):
 
     def setup(self, config):
         validate_config(config, allow_unbounded=True)
-        self.config = {**config, "config_paths": dict(config["config_paths"])}
+        self.config = {
+            **config,
+            "config_paths": dict(config["config_paths"]),
+            "timeout": config.get("timeout", DEFAULT_TIMEOUT_S[self.driver]),
+        }
+        self.attempt = _validate_attempt(config.get("attempt"))
+        self.slots = None
+        if "gpu_slots" in config:
+            self.slots = SlotPool(*parse_gpu_slots(config["gpu_slots"]))
+        self.provenance = None
+        if config.get("reportable") is True:
+            from .robotics_gate import reportable_provenance
+
+            # Refuse before any episode starts; the result is attached to
+            # every record of this run.
+            self.provenance = reportable_provenance(
+                self.config,
+                driver=self.driver,
+                concurrent=self.slots is not None and len(self.slots) > 1,
+            )
 
     def solve(self, task, sandbox=None):
         if sandbox is not None or task.attachments:
@@ -307,23 +396,37 @@ class ApolloRoboticsAgent(Agent):
         }
         if self.driver != "agent":
             request["driver"] = self.driver
-        request_path = directory / "request.json"
-        request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
         response = AgentResponse(
             answer=None,
             metadata={
                 "execution_mode": self.name,
                 "apollo_execution_id": execution_id,
                 "artifact_root": str(artifact_root),
+                "robotics_attempt": dict(self.attempt),
             },
         )
+        if self.provenance is not None:
+            response.metadata["robotics_provenance"] = self.provenance
         environment = dict(os.environ)
         environment["ALPHADIANA_PROCESS_INVOCATION"] = uuid.uuid4().hex
         response.metadata["process_invocation"] = environment[
             "ALPHADIANA_PROCESS_INVOCATION"
         ]
+        slot = None
+        phase = "worker"
         started = time.monotonic()
         try:
+            if self.slots is not None:
+                # Waiting for a slot or a same-GPU start gap happens before the
+                # episode's deadline starts; only the worker run is timed.
+                slot = self.slots.acquire()
+                request["slot"] = slot.to_dict()
+                request["concurrent"] = len(self.slots) > 1
+                environment["ROBODOJO_GPU"] = str(slot.gpu)
+                response.metadata["robotics_slot"] = slot.to_dict()
+                started = time.monotonic()
+            request_path = directory / "request.json"
+            request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
             run_native(
                 [
                     self.config["python_executable"],
@@ -337,7 +440,9 @@ class ApolloRoboticsAgent(Agent):
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
             )
+            phase = "evidence"
             readback, digest = verified_episode(task, root, driver=self.driver)
+            response.metadata["robotics_outcome"] = "valid"
             response.answer = readback.projection.correct
             response.finish_reason = readback.projection.terminal_reason
             response.response_json = {
@@ -352,6 +457,11 @@ class ApolloRoboticsAgent(Agent):
             return response
         except Exception as exc:
             response.finish_reason = type(exc).__name__
+            # No verified native outcome exists, so this episode is
+            # infrastructure-invalid: unscored and outside every success rate.
+            response.answer = None
+            response.metadata["robotics_outcome"] = "infra_invalid"
+            response.metadata["infra_reason"] = _infra_reason(exc, phase)
             error_type = (
                 "timeout"
                 if isinstance(exc, subprocess.TimeoutExpired)
@@ -361,6 +471,8 @@ class ApolloRoboticsAgent(Agent):
                 str(exc), response, error_type=error_type
             ) from exc
         finally:
+            if slot is not None:
+                self.slots.release(slot)
             response.wall_time_sec = time.monotonic() - started
             try:
                 response.artifact_manifest = {
@@ -374,6 +486,51 @@ class ApolloRoboticsAgent(Agent):
                 }
             except OSError as exc:
                 response.metadata["artifact_capture_error"] = str(exc)
+
+
+def infra_invalid_score(response) -> ScoreResult:
+    """Unscored result for an episode that has no verified native outcome."""
+    return ScoreResult(
+        correct=None,
+        score=None,
+        expected=True,
+        predicted=None,
+        rationale=(
+            "Infrastructure-invalid robot episode: no verified native outcome; "
+            "unscored and outside the success rate. Its runtime error is kept."
+        ),
+        metadata={
+            "infra_invalid": True,
+            "infra_reason": response.metadata.get("infra_reason"),
+        },
+    )
+
+
+def robotics_attempts(records) -> dict:
+    """Split primary records from labelled replacements without double counting.
+
+    Records may come from several runs. Each task sample has at most one
+    primary record; a replacement must name the run it replaces and a primary
+    record of the same task sample. Primary numbers use primary records only.
+    """
+    primary, replacements = {}, []
+    for record in records:
+        metadata = record.get("metadata") or {}
+        attempt = metadata.get("robotics_attempt") or {"role": "primary"}
+        key = (record["task_id"], record.get("sample_index", 0))
+        if attempt.get("role") == "replacement":
+            if not attempt.get("replaces_run_id"):
+                raise ValueError("A replacement record must name the run it replaces")
+            replacements.append(record)
+        elif key in primary:
+            raise ValueError(f"Two primary records for task sample {key}")
+        else:
+            primary[key] = record
+    for record in replacements:
+        key = (record["task_id"], record.get("sample_index", 0))
+        if key not in primary:
+            raise ValueError(f"Replacement for {key} has no primary record")
+    return {"primary": list(primary.values()), "replacements": replacements}
 
 
 @register_scorer("apollo_robotics_episode")
@@ -421,6 +578,10 @@ class ApolloRoboticsScorer(Scorer):
         return self._score(task, response, path.parent)
 
     def rescore(self, task, response, *, artifacts):
+        if response.answer is None:
+            # The record keeps its runtime error; rescoring never turns an
+            # episode without verified evidence into a measured failure.
+            return infra_invalid_score(response)
         matches = [
             r
             for r in artifacts.records()
