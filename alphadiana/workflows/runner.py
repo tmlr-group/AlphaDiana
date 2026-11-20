@@ -26,6 +26,7 @@ from alphadiana.harness.settings import (
 from alphadiana.harness.environments.base import session_failure_reason
 from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
 from alphadiana.workflows.task_dispatcher import TaskDispatcher
+from alphadiana.workflows.termination import graceful_termination
 from alphadiana.measurement.observations import measure_observations
 from alphadiana.harness.openclaw.gateway_pool import (
     OpenClawGatewayPool,
@@ -1567,6 +1568,12 @@ class Runner:
                 return _is_recoverable_task_failure(exc)
             return True
 
+        # Agents that own external workers stop them on SIGTERM/SIGINT and
+        # still record every in-flight task; that needs a cancel event.
+        if self.cancel_event is None and getattr(
+            self.agent, "terminates_on_signal", False
+        ):
+            self.cancel_event = threading.Event()
         # Dispatch work items (task, sample_index) tuples.
         dispatcher = TaskDispatcher(
             max_concurrent=effective_max_concurrent,
@@ -1591,7 +1598,10 @@ class Runner:
                 # Apollo owns the batch workers. Diana scores and persists
                 # every episode through the existing sequential admission path.
                 dispatcher.max_concurrent = 1
-            outcomes = dispatcher.dispatch(work_items, solve_and_retain_view_failure)
+            with graceful_termination(self.agent, self.cancel_event):
+                outcomes = dispatcher.dispatch(
+                    work_items, solve_and_retain_view_failure
+                )
             dispatch_complete = len(outcomes) == len(work_items) and not (self.cancel_event and self.cancel_event.is_set())
         finally:
             if observation_enabled:

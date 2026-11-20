@@ -1272,46 +1272,148 @@ FAKE_WORKER = "\n".join(
 )
 
 
-def test_runner_sigterm_terminates_inflight_workers_and_their_rdsim(
-    episodes, monkeypatch, fast_slots, tmp_path
-):
+def test_begin_termination_signals_workers_without_blocking(episodes, fast_slots):
     tasks, settings = episodes
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup({**settings, "gpu_slots": fast_slots})
+    signalled = []
+    agent._inflight["x"] = SimpleNamespace(signal=lambda: signalled.append(1))
+    started = time.monotonic()
+    agent.begin_termination()
+    assert time.monotonic() - started < 1.0
+    assert signalled == [1] and agent.terminating
+    agent._inflight.clear()
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as refused:
+        agent.solve(tasks[0])  # no new episode after the signal
+    metadata = refused.value.partial_response.metadata
+    assert metadata["infra_reason"] == "runner_terminated"
+
+
+def test_a_terminating_run_does_not_wait_out_a_quarantine(tmp_path):
+    now, waits, reclaimed = [0.0], [], []
+    busy = [True]
+
+    def reclaim(slot):
+        reclaimed.append(slot)
+        busy[0] = False  # killing the leftover rd-sim frees the port
+
+    pool = _pool(
+        tmp_path,
+        now,
+        waits,
+        probe=lambda slot: not busy[0],
+        reclaim=reclaim,
+        poll_s=10.0,
+    )
+    slot = pool.acquire()
+    pool.cancel()
+    assert pool.release(slot) is True
+    assert reclaimed == [slot] and sum(waits) <= 1.0
+
+
+@pytest.mark.parametrize(
+    "signum,raised",
+    [(signal.SIGTERM, SystemExit), (signal.SIGINT, KeyboardInterrupt)],
+)
+def test_runner_signal_cancels_dispatch_then_redelivers(signum, raised):
+    from alphadiana.workflows.termination import graceful_termination
+
+    calls = []
+    agent = SimpleNamespace(
+        terminates_on_signal=True,
+        termination_bound_s=60,
+        begin_termination=lambda: calls.append("begin"),
+    )
+    cancel = threading.Event()
+    if signum == signal.SIGTERM:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    with pytest.raises(raised) as exit_info:
+        with graceful_termination(agent, cancel):
+            os.kill(os.getpid(), signum)
+            time.sleep(0.1)  # the handler runs here; the block still finishes
+            calls.append("drained")
+    assert cancel.is_set() and calls == ["begin", "drained"]
+    if raised is SystemExit:
+        assert exit_info.value.code == 143
+
+
+def test_agents_without_workers_keep_default_signal_handling():
+    from alphadiana.workflows.termination import graceful_termination
+
+    before = signal.getsignal(signal.SIGTERM)
+    with graceful_termination(SimpleNamespace(), threading.Event()):
+        assert signal.getsignal(signal.SIGTERM) is before
+
+
+DRIVER = "\n".join(
+    [
+        "import sys",
+        "from pathlib import Path",
+        "import alphadiana as ad",
+        "from alphadiana.benchmarks.robotics.benchmark import LiberoProBenchmark",
+        "out, fake, recipe = sys.argv[1:4]",
+        "spec = {'suites': ['libero_spatial_task'], 'task_indices': [7, 8], 'seed': 2}",
+        "tasks = LiberoProBenchmark().load_tasks(spec)",
+        "ad.runner(",
+        "    output_dir=out, run_id='sigterm-e2e', redo_all=True, task_retries=0",
+        ").compute(",
+        "    data=ad.dataset('liberopro', **spec),",
+        "    agent=ad.agent(",
+        "        'apollo_robotics',",
+        "        version='robotics-api.v1',",
+        "        python_executable=fake,",
+        "        config_paths={t.task_id: recipe for t in tasks},",
+        "        timeout=600,",
+        "    ),",
+        "    scorer=ad.scorer.create('apollo_robotics_episode'),",
+        ")",
+    ]
+)
+
+
+def test_sigterm_to_the_runner_records_the_inflight_episode_and_exits_in_bound(
+    tmp_path,
+):
+    """End to end: a real Diana Runner process receives SIGTERM mid-episode."""
     fake = tmp_path / "fake-python"
     fake.write_text(FAKE_WORKER.format(python=sys.executable, launcher=LAUNCHER))
     fake.chmod(0o755)
-    monkeypatch.setenv("FAKE_DIR", str(tmp_path))
-    agent = adapter.ApolloRoboticsAgent()
-    agent.setup({**settings, "python_executable": str(fake), "gpu_slots": fast_slots})
-    forwarded = []
-    agent._previous_handlers[signal.SIGTERM] = lambda signum, frame: forwarded.append(
-        signum
+    driver = tmp_path / "driver.py"
+    driver.write_text(DRIVER)
+    recipe = tmp_path / "recipe.yaml"
+    recipe.write_text("# constructed recipe\n")
+    out = tmp_path / "results"
+    runner = subprocess.Popen(
+        [sys.executable, str(driver), str(out), str(fake), str(recipe)],
+        env={**os.environ, "FAKE_DIR": str(tmp_path)},
+        stdout=subprocess.DEVNULL,
+        stderr=(tmp_path / "runner.log").open("w"),
     )
-    errors = []
-
-    def run():
-        try:
-            agent.solve(tasks[0])
-        except Exception as exc:  # noqa: BLE001 - inspected below
-            errors.append(exc)
-
-    thread = threading.Thread(target=run)
-    thread.start()
-    deadline = time.monotonic() + 30
-    while not (tmp_path / "launcher-ready").exists() or not agent._inflight:
-        assert time.monotonic() < deadline, "fake worker did not start"
-        time.sleep(0.05)
-    os.kill(os.getpid(), signal.SIGTERM)  # the Diana runner receives SIGTERM
-    thread.join(timeout=60)
-    assert not thread.is_alive()
-    assert forwarded == [signal.SIGTERM]  # the previous handler still runs
+    try:
+        deadline = time.monotonic() + 120
+        while not (tmp_path / "launcher-ready").exists():
+            assert runner.poll() is None, (tmp_path / "runner.log").read_text()[-3000:]
+            assert time.monotonic() < deadline, "the episode never started"
+            time.sleep(0.1)
+        signalled = time.monotonic()
+        runner.send_signal(signal.SIGTERM)
+        code = runner.wait(timeout=adapter.ApolloRoboticsAgent.termination_bound_s + 30)
+        elapsed = time.monotonic() - signalled
+    finally:
+        if runner.poll() is None:
+            runner.kill()
+    assert code == 143, (tmp_path / "runner.log").read_text()[-3000:]
+    assert elapsed < adapter.ApolloRoboticsAgent.termination_bound_s
     assert (tmp_path / "worker-terminated").exists()
-    assert (tmp_path / "launcher-terminated").exists()  # graceful, not killed
-    response = errors[0].partial_response
-    assert response.metadata["robotics_outcome"] == "infra_invalid"
-    assert response.metadata["infra_reason"] == "runner_terminated"
-    assert agent.slots.free_count == len(agent.slots)
-    assert not agent._inflight
-    with pytest.raises(adapter.ApolloRoboticsExecutionError) as refused:
-        agent.solve(tasks[1])  # no new episode after the signal
-    metadata = refused.value.partial_response.metadata
-    assert metadata["infra_reason"] == "runner_terminated"
+    assert (tmp_path / "launcher-terminated").exists()  # graceful rd-sim teardown
+    rows = [
+        json.loads(line)
+        for line in (out / "sigterm-e2e.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    assert len(rows) == 1  # the in-flight episode; the next one never started
+    record = rows[0]
+    assert record["metadata"]["robotics_outcome"] == "infra_invalid"
+    assert record["metadata"]["infra_reason"] == "runner_terminated"
+    assert record["correct"] is None and record["score"] is None
+    assert record["score_status"] == "runtime_error"

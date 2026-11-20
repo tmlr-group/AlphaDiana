@@ -386,8 +386,16 @@ class SlotPool:
             if slot.index not in self._held or slot.index in self.retired:
                 raise ValueError("Slot released twice or not from this pool")
         waited, reclaimed = 0.0, False
+        # A terminating run must exit within its bound: reclaim at once and,
+        # if the slot is still busy, retire it (its flocks end with the run).
+        limit = 0.0 if self._cancelled.is_set() else self._quarantine
         while not self._probe(slot):
-            if waited >= self._quarantine:
+            if limit == 0.0 and not reclaimed and self._reclaim is not None:
+                self._reclaim(slot)
+                reclaimed = True
+                self._settle(min(self._poll, 1.0))
+                continue
+            if waited >= limit:
                 with self._lock:
                     # Keep its locks: no run on this host may reuse it now.
                     self.retired[slot.index] = "simulator or port still busy"
