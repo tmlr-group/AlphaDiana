@@ -494,6 +494,11 @@ export default function(pi) {{
         delivery_file.unlink(missing_ok=True)
         if runtime_extension is not None:
             runtime_extension.unlink(missing_ok=True)
+    if "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr:
+        PHASE = "tokenize"
+        raise RuntimeError(
+            "Pi tokenizer preparation failed; no partial answer accepted"
+        )
     if "DIANA_RUNTIME_FAILURE " in process.stderr:
         PHASE = "execution"
         raise RuntimeError(
@@ -520,13 +525,18 @@ export default function(pi) {{
     assistants = [m for m in messages if m.get("role") == "assistant"]
     if not assistants:
         raise ValueError("Pi returned no assistant message")
+    # The SDK retains abandoned responses for retry diagnostics. Never present
+    # their partial text or unexecuted tool calls as committed conversation.
+    failed_stops = {"error", "aborted"}
     completed_assistants = [
-        message for message in assistants if message.get("stopReason") != "aborted"
+        message
+        for message in assistants
+        if message.get("stopReason") not in failed_stops
     ]
     final = (
         completed_assistants[-1] if budget and completed_assistants else assistants[-1]
     )
-    if final.get("stopReason") in {"error", "aborted"} and budget is None:
+    if final.get("stopReason") in failed_stops:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
     usage = {}
@@ -549,9 +559,8 @@ export default function(pi) {{
                 message
                 for message in messages
                 if not (
-                    budget
-                    and message.get("role") == "assistant"
-                    and message.get("stopReason") == "aborted"
+                    message.get("role") == "assistant"
+                    and message.get("stopReason") in failed_stops
                 )
             ]
         ),
@@ -577,7 +586,7 @@ export default function(pi) {{
                 "type": "reasoning",
                 "content": text_blocks(m.get("content", []), "thinking"),
             }
-            for m in (completed_assistants if budget else assistants)
+            for m in completed_assistants
             if text_blocks(m.get("content", []), "thinking")
         ],
         "token_usage": usage,

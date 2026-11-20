@@ -40,7 +40,20 @@ def _safe_json_text(value: Any, *, limit: int = 20000) -> str:
 
 def _classify_error_status(error: dict[str, Any]) -> str:
     error_type = str(error.get("error_type", "") or "").strip().lower()
-    if "provider" in error_type or "http" in error_type or "api" in error_type:
+    if (
+        "provider" in error_type
+        or "http" in error_type
+        or "api" in error_type
+        or error_type.rsplit(".", 1)[-1]
+        in {
+            "connecttimeout",
+            "connecttimeouterror",
+            "pooltimeout",
+            "readtimeout",
+            "readtimeouterror",
+            "writetimeout",
+        }
+    ):
         return "provider_error"
     if "agent" in error_type:
         return "agent_error"
@@ -167,8 +180,11 @@ def is_legacy_timeout_zero_record(record: dict[str, Any]) -> bool:
         return False
     error = _as_dict(record.get("error"))
     explicit = str(record.get("score_status", "") or "").strip()
-    if explicit in {"verifier_error", "scorer_error"} or (
-        error and _classify_error_status(error) in {"verifier_error", "scorer_error"}
+    # A typed transport or evaluator failure takes precedence over legacy
+    # text evidence, which cannot prove a solver exhausted its budget.
+    non_candidate_failures = {"provider_error", "verifier_error", "scorer_error"}
+    if explicit in non_candidate_failures or (
+        error and _classify_error_status(error) in non_candidate_failures
     ):
         return False
     if explicit == VALID_SCORE_STATUS:
@@ -382,6 +398,13 @@ def infer_score_status(record: dict[str, Any]) -> str:
         return "runtime_error"
     if error:
         return _classify_error_status(error)
+    if (
+        benchmark_name == "ale_bench"
+        and score_metadata.get("outcome") == "no_submission"
+        and record.get("score") is None
+        and record.get("correct") is False
+    ):
+        return "no_answer"
     if _terminal_bench2_verifier_scored(record, metadata):
         return VALID_SCORE_STATUS
     if (

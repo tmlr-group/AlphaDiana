@@ -154,6 +154,24 @@ For most macro configs, switching backends only requires changing the three stan
 - [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
 - [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
 
+## ALE-Bench submission evidence
+
+For single-rollout Pi on Podman, set `agent.config.workspace_output_file: solution.cpp`
+to retain only that file, and `scorer.config.submission_source: workspace` to judge
+it. Tell the solver to save `solution.cpp`. If the file is missing or blank, the
+scorer records `no_submission` with no official score; it does not fall back to
+the final answer. Use `submission_source: response` to judge the final answer
+instead. The choice is separate from `scorer.config.record_case_results`; a
+legacy recipe that omits `submission_source` still uses the workspace when
+`record_case_results` is true, and the response otherwise.
+
+Docker judge records include `score_metadata.source_sha256` of the exact UTF-8
+source passed to ALE, `submission_source`, and `submission_path` for a workspace
+submission. The displayed `predicted` response is not a source receipt. When case
+records are enabled, the planned count and `reported_case_count` are separate;
+a returned row, for example a compile-error placeholder, does not by itself
+mean that case was executed.
+
 ## Where results land
 
 Scored results are written by `ResultStore` (`alphadiana/results/store.py`): one redacted JSON record per `(task_id, sample_index)` appended to `{run_id}.jsonl`, plus per-task JSON sample lists (even when `num_samples=1`), artifacts, and logprob sidecars under `{run_id}/`. See [Scoring & Results](../architecture/scoring-and-results.md) and the per-benchmark pages for reading and reporting on a run.
