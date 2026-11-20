@@ -28,7 +28,8 @@ def optional_mcp_dependencies():
 def task_model(tool_name="echo", arguments=None):
     """Request one declared function, then return its observed tool result."""
     requests = []
-    arguments = arguments or {"text": "MCP_ROUNDTRIP_OK"}
+    if arguments is None:
+        arguments = {"text": "MCP_ROUNDTRIP_OK"}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -125,6 +126,101 @@ def tool_settings(tmp_path):
         "max_calls": 3,
         "call_timeout_s": 5,
     }
+
+
+@pytest.fixture
+def single_cell_settings(tmp_path):
+    anndata = pytest.importorskip("anndata")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("sklearn")
+    cells = anndata.AnnData(
+        obs=pd.DataFrame(
+            {
+                "perturbation": ["control", "treated"] * 3,
+                "celltype": ["a", "b", "a", "a", "b", "b"],
+                "leiden": ["0", "0", "0", "1", "1", "1"],
+            },
+            index=[f"cell-{i}" for i in range(6)],
+        ),
+        obsm={"X_emb": np.array([[0, 0], [0, 1], [1, 0], [5, 5], [5, 6], [6, 5]])},
+    )
+    path = tmp_path / "cells.h5ad"
+    cells.write_h5ad(path)
+    return cells, {
+        "server": {
+            "command": sys.executable,
+            "args": [
+                "-m", "alphadiana.bio.single_cell_mcp", str(path),
+                "--artifact-id", "public-demo", "--groupby", "perturbation",
+                "--distance-embedding", "X_emb", "--label-key", "celltype",
+            ],
+            "cwd": str(Path(__file__).parents[2]),
+        },
+        "tool_ids": ["single_cell_energy_distance", "single_cell_clustering_scores"],
+        "max_calls": 4,
+        "call_timeout_s": 5,
+    }
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_single_cell_tool_direct_parity_and_grants(single_cell_settings, index):
+    from alphadiana.analysis.cell_embedding import measure_embedding_clusters
+    from alphadiana.analysis.energy_distance import pairwise_energy_distance
+
+    cells, settings = single_cell_settings
+    tool, denied = settings["tool_ids"][index], settings["tool_ids"][1 - index]
+    groups = ["treated", "control"]
+    arguments = {"groups": groups} if index == 0 else {}
+    with TaskToolSession(settings, task_id="cells", tool_ids=[tool]) as session:
+        assert session.call("denied", denied, {})["error"] == "tool_not_granted"
+        assert session.call("path", tool, {"path": "other.h5ad"})["error"] == "invalid_arguments"
+        if index == 0:
+            assert session.call("large", tool, {"groups": ["control"] * 33})["error"] == "invalid_arguments"
+        reply = session.call("measure", tool, arguments)
+    session.raise_if_failed()
+    assert session.receipt()["actual_calls"] == 1
+    result = reply["result"]["structuredContent"]
+    assert result["artifact"] == {"artifact_id": "public-demo", "n_cells": 6}
+    if index == 0:
+        direct = pairwise_energy_distance(cells, obsm_key="X_emb", groups=groups)
+        assert result["groups"] == direct.index.tolist()
+        assert result["matrix"] == direct.to_numpy().tolist()
+    else:
+        assert result["scores"] == measure_embedding_clusters(cells, label_key="celltype")
+
+
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"), reason="Set ALPHADIANA_PI_BIN to pinned Pi"
+)
+@pytest.mark.parametrize("index", [0, 1])
+def test_real_pi_single_cell_tools_match_direct_call(tmp_path, single_cell_settings, index, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    _, settings = single_cell_settings
+    tool = settings["tool_ids"][index]
+    arguments = {"groups": ["treated", "control"]} if index == 0 else {}
+    with TaskToolSession(settings, task_id="direct", tool_ids=[tool]) as direct:
+        expected = direct.call("measure", tool, arguments)["result"]["structuredContent"]
+    with task_model(tool, arguments) as (port, requests):
+        with TaskToolSession(settings, task_id="pi", tool_ids=[tool]) as session:
+            result = bridge.pi_run(
+                {
+                    "config": {
+                        "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+                        "model": "fixture",
+                        "api_base": f"http://127.0.0.1:{port}/v1",
+                        "timeout": 30,
+                    },
+                    "problem": "Run the granted single-cell analysis.",
+                    "work_dir": str(tmp_path),
+                    "tool_session": session.stage(tmp_path),
+                }
+            )
+        session.raise_if_failed(require_ready=True)
+    assert result["finish_reason"] == "stop"
+    assert [item["function"]["name"] for item in requests[0]["tools"]] == [tool]
+    payload = session.receipt()["calls"][0]["result"]["structuredContent"]
+    assert payload == expected
 
 
 @pytest.mark.skipif(
