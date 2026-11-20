@@ -142,7 +142,7 @@ def test_protected_backend_failure_still_consumes_claim_and_hides_diagnostics(
 
 
 def test_saved_gears_cannot_consume_protected_test_once_claim(context, monkeypatch):
-    fixture, task, ctx = context
+    fixture, task, _ = context
     calls = []
     evaluator = FinalEvaluationBundle(
         lambda r: calls.append(r),

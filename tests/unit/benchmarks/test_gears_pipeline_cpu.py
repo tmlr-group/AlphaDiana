@@ -481,14 +481,16 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
         ctrl_mean=ctrl_mean,
         pred_matrix=pred_matrix,
     )
-    npz_fp = fast_artifact_fingerprint(npz_path)
+    from alphacore.hashing import file_sha256
+
+    npz_digest = f"sha256:{file_sha256(npz_path)}"
     bundle_ref = write_json(
         fixture["root"] / "gears_bundle.json",
         {
             "schema": "gears-bio-lock-v1",
             "method_name": "gears_norman_projected",
             "predictions_path": "gears_predictions.npz",
-            "predictions_fingerprint": npz_fp,
+            "predictions_sha256": npz_digest,
             "score_mode": "signed_delta",
             "control_label": "ctrl",
         },
@@ -522,7 +524,7 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
         {
             "schema": "gears-bio-lock-v1",
             "predictions_path": "../outside.npz",
-            "predictions_fingerprint": npz_fp,
+            "predictions_sha256": npz_digest,
         },
     )
     esc_agent = DirectBioAgent()
@@ -535,22 +537,50 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
     with pytest.raises(ValueError, match="escapes its bundle directory"):
         esc_agent.solve(pub_task)
 
-    orig_npz = npz_path.read_bytes()
-    try:
-        npz_path.write_bytes(orig_npz + b"tamper")
-        with pytest.raises(ValueError, match="predictions_fingerprint mismatch"):
-            proj_agent.solve(pub_task)
-    finally:
-        npz_path.write_bytes(orig_npz)
+    for link_path in ("linked.npz", "linked_directory/gears_predictions.npz"):
+        (fixture["root"] / "linked.npz").symlink_to(npz_path)
+        (fixture["root"] / "linked_directory").symlink_to(
+            fixture["root"], target_is_directory=True
+        )
+        link_ref = write_json(
+            fixture["root"] / "gears_link.json",
+            {
+                "schema": "gears-bio-lock-v1",
+                "predictions_path": link_path,
+                "predictions_sha256": npz_digest,
+            },
+        )
+        esc_agent.setup(
+            {"mode": "gears", "artifacts": {fixture["public"].unit_id: link_ref}}
+        )
+        with pytest.raises(ValueError, match="may not contain symlinks"):
+            esc_agent.solve(pub_task)
+        (fixture["root"] / "linked.npz").unlink()
+        (fixture["root"] / "linked_directory").unlink()
 
-    # 5. Malformed predictions_fingerprint must return a static error without echoing input
+    # An updated archive with the same shape and byte count needs a new lock.
+    size = npz_path.stat().st_size
+    pred_matrix[0, 0] = 3.0
+    np.savez(
+        npz_path,
+        predictor_mode=np.array("gears"),
+        gene_names=np.array(targets),
+        pert_names=np.array(candidates),
+        ctrl_mean=ctrl_mean,
+        pred_matrix=pred_matrix,
+    )
+    assert npz_path.stat().st_size == size
+    with pytest.raises(ValueError, match="predictions_sha256 mismatch"):
+        proj_agent.solve(pub_task)
+
+    # 5. Malformed predictions_sha256 must return a static error without echoing input
     canary = "PRIVATE_GEARS_FINGERPRINT_CANARY"
     bad_fp_ref = write_json(
         fixture["root"] / "gears_bad_fp.json",
         {
             "schema": "gears-bio-lock-v1",
             "predictions_path": "gears_predictions.npz",
-            "predictions_fingerprint": canary,
+            "predictions_sha256": canary,
         },
     )
     bad_fp_agent = DirectBioAgent()
@@ -560,6 +590,6 @@ def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: P
             "artifacts": {fixture["public"].unit_id: bad_fp_ref},
         }
     )
-    with pytest.raises(ValueError, match="invalid GEARS predictions_fingerprint") as err:
+    with pytest.raises(ValueError, match="invalid GEARS predictions_sha256") as err:
         bad_fp_agent.solve(pub_task)
     assert canary not in str(err.value)

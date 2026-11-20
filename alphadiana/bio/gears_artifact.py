@@ -7,6 +7,7 @@ import json
 import math
 import re
 from pathlib import Path
+from zipfile import BadZipFile
 
 from .score_artifact import (
     BioMethod,
@@ -17,44 +18,20 @@ from .score_artifact import (
     canonical_digest,
 )
 
-FAST_FINGERPRINT_SAMPLE_BYTES = 65536
-_FINGERPRINT_RE = re.compile(r"^sz[1-9][0-9]*_[0-9a-f]{32}$")
+_PREDICTIONS_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-def _fast_fingerprint_file(
-    path: Path, sample_bytes: int = FAST_FINGERPRINT_SAMPLE_BYTES
-) -> str:
-    """Compute a bounded-I/O fingerprint (file size + head/tail 64KB) without full-file hashing."""
-    size = path.stat().st_size
-    if size <= 0:
-        raise ValueError("GEARS predictions NPZ is empty")
-    h = hashlib.blake2b(digest_size=16)
-    h.update(f"size:{size}:".encode("utf-8"))
-    with path.open("rb") as f:
-        h.update(f.read(sample_bytes))
-        if size > sample_bytes * 2:
-            f.seek(size - sample_bytes)
-            h.update(f.read(sample_bytes))
-    return f"sz{size}_{h.hexdigest()}"
-
-
-def _locked_npz_path(root: Path, relative: str, payload: dict) -> Path:
+def _locked_npz_path(root: Path, relative: str) -> Path:
     raw_rel = Path(relative)
-    if raw_rel.is_absolute():
+    if raw_rel.is_absolute() or ".." in raw_rel.parts:
         raise ValueError("GEARS predictions_path escapes its bundle directory")
-    resolved_root = root.resolve()
-    pred_path = (resolved_root / raw_rel).resolve()
-    if not pred_path.is_relative_to(resolved_root):
-        raise ValueError("GEARS predictions_path escapes its bundle directory")
-    if not pred_path.is_file() or pred_path.is_symlink():
+    pred_path = root
+    for part in raw_rel.parts:
+        pred_path /= part
+        if pred_path.is_symlink():
+            raise ValueError("GEARS predictions_path may not contain symlinks")
+    if not pred_path.is_file():
         raise ValueError("bound input must be a regular file")
-
-    fp_pin = payload.get("predictions_fingerprint")
-    if not isinstance(fp_pin, str) or _FINGERPRINT_RE.fullmatch(fp_pin.strip()) is None:
-        raise ValueError("invalid GEARS predictions_fingerprint")
-
-    if _fast_fingerprint_file(pred_path) != fp_pin.strip():
-        raise ValueError("GEARS predictions_fingerprint mismatch")
     return pred_path
 
 
@@ -80,10 +57,63 @@ def load_gears_candidate_scores(
             raise ValueError("direct_bio mode 'gears' requires method.kind 'gears'")
         return scores
 
-    if payload.get("schema") not in {"gears-bio-lock-v1", "gears-perturb-registry-v1"}:
+    if payload.get("schema") not in ("gears-bio-lock-v1", "gears-perturb-registry-v1"):
         raise ValueError("unsupported GEARS direct_bio artifact schema")
 
     return _project_gears_prediction_bundle(public, payload, binding, base)
+
+
+def _load_locked_predictions(path: Path, digest: str, payload: dict):
+    import numpy as np
+
+    try:
+        with path.open("rb") as stream:
+            checksum = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                checksum.update(chunk)
+            if f"sha256:{checksum.hexdigest()}" != digest:
+                raise ValueError("GEARS predictions_sha256 mismatch")
+            # Decode from the verified handle so a path replacement cannot switch inputs.
+            stream.seek(0)
+            try:
+                archive = np.load(stream, allow_pickle=False)
+            except (ValueError, EOFError):
+                raise ValueError("invalid GEARS predictions NPZ") from None
+            if not isinstance(archive, np.lib.npyio.NpzFile):
+                raise ValueError("invalid GEARS predictions NPZ")
+            with archive:
+                return _prediction_arrays(archive, payload)
+    except (OSError, BadZipFile):
+        raise ValueError("cannot read GEARS predictions NPZ") from None
+
+
+def _prediction_arrays(archive, payload):
+    import numpy as np
+
+    try:
+        mode = (
+            str(archive["predictor_mode"].item())
+            if "predictor_mode" in archive.files
+            else "gears"
+        )
+        genes = [str(gene) for gene in archive["gene_names"].tolist()]
+        perts = [str(pert) for pert in archive["pert_names"].tolist()]
+        predictions = np.asarray(archive["pred_matrix"], dtype=np.float64)
+        control = (
+            archive["ctrl_mean"]
+            if "ctrl_mean" in archive.files
+            else payload.get("ctrl_mean")
+        )
+        control_mean = (
+            np.asarray(control, dtype=np.float64) if control is not None else None
+        )
+    except (KeyError, ValueError, TypeError, OverflowError, EOFError):
+        raise ValueError("invalid GEARS prediction arrays") from None
+    if mode != "gears":
+        raise ValueError("GEARS bundle requires predictor_mode 'gears'")
+    if control_mean is None:
+        raise ValueError("GEARS bundle requires ctrl_mean baseline vector")
+    return genes, perts, predictions, control_mean
 
 
 def _project_gears_prediction_bundle(
@@ -97,22 +127,15 @@ def _project_gears_prediction_bundle(
     if not isinstance(pred_rel, str) or not pred_rel.strip():
         raise ValueError("GEARS bundle missing predictions_path")
 
-    pred_path = _locked_npz_path(root, pred_rel, payload)
-
-    with np.load(pred_path, allow_pickle=False) as pred_npz:
-        if "predictor_mode" in pred_npz.files:
-            mode_val = str(pred_npz["predictor_mode"].item())
-            if mode_val != "gears":
-                raise ValueError("GEARS bundle requires predictor_mode 'gears'")
-        gene_names = [str(g) for g in pred_npz["gene_names"].tolist()]
-        pert_names = [str(p) for p in pred_npz["pert_names"].tolist()]
-        pred_matrix = np.asarray(pred_npz["pred_matrix"], dtype=np.float64)
-        if "ctrl_mean" in pred_npz.files:
-            ctrl_mean = np.asarray(pred_npz["ctrl_mean"], dtype=np.float64)
-        elif isinstance(payload.get("ctrl_mean"), list):
-            ctrl_mean = np.asarray(payload["ctrl_mean"], dtype=np.float64)
-        else:
-            raise ValueError("GEARS bundle requires ctrl_mean baseline vector")
+    pred_path = _locked_npz_path(root, pred_rel)
+    pred_digest = payload.get("predictions_sha256")
+    if not isinstance(pred_digest, str) or not _PREDICTIONS_DIGEST.fullmatch(
+        pred_digest
+    ):
+        raise ValueError("invalid GEARS predictions_sha256")
+    gene_names, pert_names, pred_matrix, ctrl_mean = _load_locked_predictions(
+        pred_path, pred_digest, payload
+    )
 
     if pred_matrix.shape != (len(pert_names), len(gene_names)):
         raise ValueError("GEARS pred_matrix shape mismatch")
@@ -123,6 +146,8 @@ def _project_gears_prediction_bundle(
 
     gene_to_idx = {g: idx for idx, g in enumerate(gene_names)}
     pert_to_idx = {p: idx for idx, p in enumerate(pert_names)}
+    if len(gene_to_idx) != len(gene_names) or len(pert_to_idx) != len(pert_names):
+        raise ValueError("GEARS prediction axes must have unique labels")
 
     delta_matrix = pred_matrix - ctrl_mean[None, :]
     score_mode = str(payload.get("score_mode", "signed_delta"))
@@ -130,7 +155,10 @@ def _project_gears_prediction_bundle(
         raise ValueError("GEARS score_mode must be 'signed_delta' or 'abs_delta'")
 
     unsupported = set(public.unsupported_candidate_ids)
-    unsupported_fallback = float(payload.get("unsupported_score", 0.0))
+    try:
+        unsupported_fallback = float(payload.get("unsupported_score", 0.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("GEARS unsupported_score must be finite") from None
     if not math.isfinite(unsupported_fallback):
         raise ValueError("GEARS unsupported_score must be finite")
 
@@ -149,6 +177,8 @@ def _project_gears_prediction_bundle(
             raise ValueError(
                 "supported candidate is absent from GEARS perturbation axis"
             )
+        if not math.isfinite(val):
+            raise ValueError("GEARS projected score must be finite")
         rows.append(CandidateScore(pert=cand, pheno=target, hit_score=val))
 
     ckpt_sha = payload.get("checkpoint_sha256")
@@ -159,20 +189,23 @@ def _project_gears_prediction_bundle(
     ctrl_digest = canonical_digest([round(float(x), 8) for x in ctrl_mean.tolist()])
     ctrl_label = str(payload.get("control_label", "ctrl"))
 
-    return CandidateScores(
-        task_digest=public.digest,
-        candidate_ids=public.candidate_ids,
-        target_ids=public.target_ids,
-        method=BioMethod(
-            kind="gears",
-            name=str(payload.get("method_name", "gears")),
-            source_revision=str(
-                payload.get("source_revision", "gears-bundle:" + binding.sha256)
+    try:
+        return CandidateScores(
+            task_digest=public.digest,
+            candidate_ids=public.candidate_ids,
+            target_ids=public.target_ids,
+            method=BioMethod(
+                kind="gears",
+                name=str(payload.get("method_name", "gears")),
+                source_revision=str(
+                    payload.get("source_revision", "gears-bundle:" + binding.sha256)
+                ),
+                checkpoint_sha256=ckpt_sha,
+                feature_axis_digest=feature_digest,
+                control_digest=ctrl_digest,
+                control_label=ctrl_label,
             ),
-            checkpoint_sha256=ckpt_sha,
-            feature_axis_digest=feature_digest,
-            control_digest=ctrl_digest,
-            control_label=ctrl_label,
-        ),
-        scores=tuple(rows),
-    )
+            scores=tuple(rows),
+        )
+    except ValueError:
+        raise ValueError("invalid GEARS bundle method or scores") from None
