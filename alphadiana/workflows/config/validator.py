@@ -95,7 +95,9 @@ class ConfigValidator:
         return None
 
     def validate(self, config: ExperimentConfig) -> list[str]:
-        errors: list[str] = []
+        from alphadiana.audit.config import validate_audit_run
+
+        errors: list[str] = validate_audit_run(config)
 
         if not config.agent_name:
             errors.append("agent_name is required")
