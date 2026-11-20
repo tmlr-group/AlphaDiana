@@ -1,0 +1,139 @@
+"""Write one frozen Apollo recipe per Fast case and the Diana experiment using them.
+
+A method recipe names the agent, model and tools once. Each Fast case then runs
+in its own fresh Apollo process at its exact layout: the per-case recipe selects
+that task and rollout and, for a layout after zero, restarts the native layout
+stream at that layout. Only the worker launch prefix is copied from the composed
+method recipe; credentials stay in the method recipe's own interpolations.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import yaml
+
+from alphadiana.benchmarks.robotics.robodojo import RoboDojoBenchmark
+from alphadiana.integrations.apollo.robotics_worker import FAST_EPISODE_TIMEOUT_S
+
+# Diana's process deadline must exceed Apollo's episode clock plus worker startup
+# and evidence finalization; an Apollo-owned clock expiry stays a scored failure.
+AGENT_TIMEOUT_S = 7800
+
+
+def case_recipe(method: Path, task: dict, worker_command: list[str]) -> dict:
+    case = task["case"]
+    command = list(worker_command)
+    if case["layout_id"]:
+        command += ["--resume-layout-cursor", str(case["layout_id"])]
+    return {
+        "hydra": {"searchpath": [f"file://{method.parent}"]},
+        "defaults": [method.stem, "_self_"],
+        "evaluation_profile": {"episode_timeout_s": FAST_EPISODE_TIMEOUT_S},
+        "environment": {
+            "options": {"backend": {"options": {"worker_command": command}}}
+        },
+        "execution": {
+            "run_id": f"fast10-{case['case_id']}",
+            "concurrency": 1,
+            "resume": False,
+            "coverage": {
+                "suites": ["robodojo"],
+                "tasks": [f"robodojo:{task['task_index']}:{task['task_name']}"],
+                "rollouts": [case["rollout_index"]],
+            },
+        },
+    }
+
+
+def write(
+    *,
+    method: Path,
+    root: Path,
+    dataset_name: str,
+    python_executable: Path,
+    output: Path,
+    worker_command: list[str],
+) -> Path:
+    tasks = RoboDojoBenchmark().load_tasks(
+        {"root": str(root), "dataset_name": dataset_name}
+    )
+    if any(t.metadata["robotics"]["protocol"] != "robodojo_fast10_v1" for t in tasks):
+        raise ValueError(f"{dataset_name} is not a prepared RoboDojo Fast dataset")
+    recipes = output / "recipes"
+    recipes.mkdir(parents=True, exist_ok=False)
+    paths = {}
+    for task in tasks:
+        stream = task.metadata["robotics"]
+        path = recipes / f"{stream['case']['case_id']}.yaml"
+        path.write_text(yaml.safe_dump(case_recipe(method, stream, worker_command)))
+        paths[task.task_id] = str(path)
+    experiment = {
+        "run_id": f"robodojo_fast10_{method.stem}",
+        "agent": {
+            "name": "apollo_robotics",
+            "version": "robotics-api.v1",
+            "config": {
+                "python_executable": str(python_executable),
+                "timeout": AGENT_TIMEOUT_S,
+                "config_paths": paths,
+            },
+        },
+        "benchmark": {
+            "name": "robodojo",
+            "config": {"root": str(root), "dataset_name": dataset_name},
+        },
+        "scorer": {"name": "apollo_robotics_episode"},
+        "max_concurrent": 1,
+        "num_samples": 1,
+        "task_retries": 0,
+        "redo_all": True,
+        "output_dir": "results",
+        "strict_report": True,
+    }
+    path = output / "experiment.yaml"
+    path.write_text(yaml.safe_dump(experiment, sort_keys=False))
+    # The method recipe is shared by every case recipe; record what was frozen.
+    (output / "method.json").write_text(
+        json.dumps(
+            {
+                "method_recipe": str(method),
+                "method_sha256": hashlib.sha256(method.read_bytes()).hexdigest(),
+                "worker_command": worker_command,
+            },
+            indent=2,
+        )
+    )
+    return path
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--method", required=True, type=Path)
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--dataset-name", default="robodojo_fast10")
+    parser.add_argument("--python", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    from alphaapollo.workflows.config import compose_config_mapping
+
+    method = args.method.resolve()
+    composed = compose_config_mapping(method)
+    command = composed["environment"]["options"]["backend"]["options"]["worker_command"]
+    print(
+        write(
+            method=method,
+            root=args.root.resolve(),
+            dataset_name=args.dataset_name,
+            python_executable=args.python,
+            output=args.output.resolve(),
+            worker_command=command,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

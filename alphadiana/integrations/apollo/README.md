@@ -121,3 +121,25 @@ RoboDojo's native cameras/state, server-owned transforms, model warmup and
 continuous grippers remain unchanged. A selected-case diagnostic regression
 does not establish a full official benchmark score or promote incomplete model
 provenance. Native/model installation and GPU acceptance must run separately.
+
+### RoboDojo Fast subset
+
+`robodojo_fast10_v1` freezes the ten Fast cases: layout group 1, tasks
+arrange_largest_number, classify_objects, build_tower, fold_clothes and
+cover_blocks, layouts 0 and 1, each the verbatim official case. Prepare it with
+`prepare_robodojo.prepare(native_checkout=..., eval_seed=1, fast=True,
+dataset_name="robodojo_fast10")`. Every case is one fresh episode at its exact
+layout: a native replacement layout is an error, and an agent episode must run
+under Apollo's 6000 s episode clock.
+
+- Direct VLA: `configs/robotics/robodojo_fast10_direct.yaml` (`panel: fast10`)
+  with Apollo's `robodojo_fast10_direct.yaml` recipe.
+- Apollo agent: write the ten per-case recipes and the experiment from one
+  method recipe, then run it (`case_ids` selects a subset):
+
+```bash
+python -m alphadiana.integrations.apollo.robodojo_fast10 \
+  --method /path/to/apollo/robodojo_fast10_agentic.yaml \
+  --root /path/to/prepared --python /path/to/provider/bin/python --output fast10-agent
+alphadiana run fast10-agent/experiment.yaml
+```
