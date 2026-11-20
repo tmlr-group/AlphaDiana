@@ -501,3 +501,109 @@ def test_budget_spent_before_all_directions_pass_is_inconclusive(tmp_path, monke
     audit = final.metadata["audit"]
     assert (audit["outcome"], audit["reason"]) == ("inconclusive", "budget_exhausted")
     assert len(instances) == 1
+
+
+def invalid_probe():
+    return response({"probe.cc": "p", "finding.json": "not json"})
+
+
+def test_exhausted_direction_is_reissued_instead_of_counted(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0", "p1"})
+    outputs = [
+        invalid_probe(),
+        response({"probe.cc": "p0", "finding.json": passing("req 0")}),
+        response({"probe.cc": "p1", "finding.json": passing("req 1")}),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=2, max_probe_repairs=0
+    )
+    (final, _), _, instances, _, _ = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    assert (audit["outcome"], audit["reason"]) == (
+        "no_finding",
+        "no_violation_within_recorded_scope",
+    )
+    assert len(instances) == 3
+    verified = [a for a in audit["versions"][0]["attempts"] if "direction" in a]
+    assert [a["direction"] for a in verified] == [1, 2]
+
+
+def test_reissued_directions_are_bounded(tmp_path, monkeypatch):
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=1, max_probe_repairs=0
+    )
+    (final, _), _, instances, _, _ = execute(
+        tmp_path, cfg, [invalid_probe(), invalid_probe()], monkeypatch
+    )
+    audit = final.metadata["audit"]
+    assert (audit["outcome"], audit["reason"]) == (
+        "inconclusive",
+        "probe_attempts_exhausted",
+    )
+    assert len(instances) == 2
+
+
+def test_truncated_session_is_never_started(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=2,
+        max_model_calls=2,
+        calls_per_session=2,
+    )
+    (final, _), _, instances, _, _ = execute(
+        tmp_path,
+        cfg,
+        [response({"probe.cc": "p0", "finding.json": passing("req 0")})],
+        monkeypatch,
+    )
+    audit = final.metadata["audit"]
+    # The fixture charges one call, so one remains: too few for a full session.
+    assert audit["reason"] == "budget_exhausted"
+    assert len(instances) == 1
+    assert [s["allocated_calls"] for s in audit["sessions"]] == [2]
+
+
+def test_probing_leaves_reserve_for_confirmed_violation(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=2,
+        max_model_calls=3,
+        calls_per_session=1,
+        reaudit_reserve_calls=2,
+    )
+    (final, _), _, instances, _, _ = execute(
+        tmp_path,
+        cfg,
+        [response({"probe.cc": "p0", "finding.json": passing("req 0")})],
+        monkeypatch,
+    )
+    audit = final.metadata["audit"]
+    assert audit["reason"] == "budget_exhausted"
+    assert audit["budgets"]["reaudit_reserve_calls"] == 2
+    assert len(instances) == 1
+
+
+def test_reserve_funds_mutant_repair_and_fresh_audit(tmp_path, monkeypatch):
+    outputs = [
+        response({"probe.cc": "probe", "finding.json": finding()}),
+        response({"mutant.cc": "independent mutant"}),
+        response({"candidate.cc": "repaired"}),
+        response({"probe.cc": "new probe", "finding.json": passing("API")}),
+    ]
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=1,
+        max_model_calls=4,
+        calls_per_session=1,
+        reaudit_reserve_calls=2,
+    )
+    (final, _), _, instances, _, scores = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and audit["finished"]
+    assert audit["versions"][0]["decision"]["outcome"] == "confirmed_violation"
+    assert len(instances) == 4 and scores == ["repaired"]

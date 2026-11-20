@@ -101,7 +101,8 @@ def test_incomplete_audit_fails_strict_report_but_keeps_original_score(
 
     register_builtin_components()
     invalid = response({"probe.cc": "probe", "finding.json": "not json"})
-    install_agent(monkeypatch, [response({"candidate.cc": "repaired"})] + [invalid] * 3)
+    # Two directions (the reissue bound for probe_sessions=1) of three attempts.
+    install_agent(monkeypatch, [response({"candidate.cc": "repaired"})] + [invalid] * 6)
     monkeypatch.setattr(
         KvstoreScorer, "setup", lambda self, cfg: setattr(self, "verifier", Verifier())
     )

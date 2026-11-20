@@ -18,6 +18,7 @@ class AuditConfig:
     max_repair_rounds: int = 1
     max_probe_repairs: int = 2
     probe_sessions: int = 3
+    reaudit_reserve_calls: int = 0
 
     def __post_init__(self):
         if type(self.enabled) is not bool:
@@ -32,10 +33,16 @@ class AuditConfig:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"audit.{name} must be a positive integer")
-        for name in ("max_repair_rounds", "max_probe_repairs"):
+        for name in ("max_repair_rounds", "max_probe_repairs", "reaudit_reserve_calls"):
             value = getattr(self, name)
             if type(value) is not int or value < 0:
                 raise ValueError(f"audit.{name} must be a nonnegative integer")
+        if self.calls_per_session > self.max_model_calls:
+            raise ValueError("audit.calls_per_session cannot exceed max_model_calls")
+        if self.reaudit_reserve_calls + self.calls_per_session > self.max_model_calls:
+            raise ValueError(
+                "audit.reaudit_reserve_calls must leave one full probe session"
+            )
         if self.agent_name != "pi":
             raise ValueError(
                 "audit currently requires the Pi runtime request-budget contract"
