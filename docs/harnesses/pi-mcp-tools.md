@@ -180,3 +180,47 @@ with TaskToolSession(tool_session, task_id=task.task_id,
 session.raise_if_failed()
 receipt = session.receipt()
 ```
+
+## Single-cell tools on an approved H5AD
+
+Install `alphadiana[bio,mcp-tools]`. The Diana single-cell provider runs in the
+same task-owned MCP session. Bind a public, operator-approved H5AD and its
+artifact ID. Use `--groupby` to enable `single_cell_energy_distance`,
+`--label-key` to enable `single_cell_clustering_scores`, or both when the file
+contains both sets of columns.
+
+```python
+tool_session = {
+    "server": {
+        "command": "/srv/diana/bin/python",
+        "args": [
+            "-m", "alphadiana.bio.single_cell_mcp", "/srv/bio/public-cells.h5ad",
+            "--artifact-id", "public-cells-v1", "--groupby", "perturbation",
+            "--label-key", "celltype",
+        ],
+    },
+    "tool_ids": ["single_cell_energy_distance", "single_cell_clustering_scores"],
+    "max_calls": 4,
+}
+```
+
+Grant only the tool IDs needed by each task through `mcp_tool_grants`. The
+caller supplies an optional ordered `groups` list for energy distance and an
+empty object for scoring. Results include the approved artifact ID and the
+columns used. Use the same ID in the task's public artifact catalog. The H5AD
+is opened read-only, and tool arguments have no file paths or column selectors.
+
+- Energy distance uses `obsm["X_pca"]` by default and returns the ordered group
+  labels and full square matrix. `--distance-embedding` sets the operator's
+  representation. Callers can select up to 32 groups of up to 128 characters
+  each. Omit `groups` to use the observed order if there are at most 32 groups.
+- Clustering scores use the saved `obs["leiden"]` and `obsm["X_emb"]` by default.
+  `--cluster-key` and `--cluster-embedding` select other saved assignments and
+  representations. The tool returns only the six BioLLM scores. The standalone
+  [clustering workflow](../biollm-clustering.md) creates the assignments and UMAP.
+
+Each input may contain up to 4,096 uniquely identified cells and 512 components
+in each selected representation. The Pi session still enforces its request,
+result and deadline limits. Use the existing Python and CLI analysis interfaces
+for larger inputs and the full pertpy and BioLLM reports, including the
+[batch-evaluation workflow](../biollm-batch.md).
