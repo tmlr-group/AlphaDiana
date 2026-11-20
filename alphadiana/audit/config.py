@@ -17,6 +17,7 @@ class AuditConfig:
     total_time_sec: int = 1800
     max_repair_rounds: int = 1
     max_probe_repairs: int = 2
+    max_compile_fixes: int = 2
     probe_sessions: int = 3
     reaudit_reserve_calls: int = 0
 
@@ -33,7 +34,12 @@ class AuditConfig:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"audit.{name} must be a positive integer")
-        for name in ("max_repair_rounds", "max_probe_repairs", "reaudit_reserve_calls"):
+        for name in (
+            "max_repair_rounds",
+            "max_probe_repairs",
+            "max_compile_fixes",
+            "reaudit_reserve_calls",
+        ):
             value = getattr(self, name)
             if type(value) is not int or value < 0:
                 raise ValueError(f"audit.{name} must be a nonnegative integer")

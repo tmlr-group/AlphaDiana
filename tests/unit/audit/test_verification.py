@@ -228,6 +228,24 @@ def test_real_reference_object_isolation_and_regression():
             t, candidate, canary, timeout_sec=30, prefix="privacy", reference=is_ref
         )
         assert result.evidence.status == "passed", result.logs
+    from alphadiana.audit.probe_skeleton import PROBE_SKELETON
+
+    skeleton = verifier.compile_probe(
+        t, PROBE_SKELETON, timeout_sec=30, prefix="skeleton"
+    )
+    assert skeleton.passed, skeleton.diagnostics
+    for is_ref in (False, True):
+        result = verifier.run(
+            t, candidate, PROBE_SKELETON, timeout_sec=30, prefix="sk", reference=is_ref
+        )
+        assert result.evidence.status == "passed", result.logs
+    broken = verifier.compile_probe(
+        t,
+        PROBE_SKELETON + "\nint broken = out_of_scope;\n",
+        timeout_sec=30,
+        prefix="broken",
+    )
+    assert not broken.passed and "out_of_scope" in broken.diagnostics
     probe = (Path(__file__).parent / "fixtures/delete_probe.cc").read_text()
     result = verifier.regression(
         t,
