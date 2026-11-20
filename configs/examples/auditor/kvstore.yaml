@@ -46,11 +46,14 @@ scorer:
     cgroup_limits: true
 audit:
   enabled: true
-  max_model_calls: 48
+  # Each probe session uses about 10 provider requests; v0 and a repaired v1
+  # each need probe_sessions passing directions before no_finding.
+  max_model_calls: 120
   calls_per_session: 24
   probe_timeout_sec: 30
-  total_time_sec: 2400
+  total_time_sec: 3600
   max_probe_repairs: 2
+  probe_sessions: 3
   max_repair_rounds: 1
   agent_config:
     image: ${AUDIT_AGENT_IMAGE}

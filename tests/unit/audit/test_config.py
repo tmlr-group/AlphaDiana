@@ -29,6 +29,7 @@ def test_omitted_audit_is_disabled():
         {"enabled": "false"},
         {"enabled": True, "max_model_calls": 0},
         {"enabled": True, "probe_timeout_sec": -1},
+        {"enabled": True, "probe_sessions": 0},
         {"enabled": True, "max_repair_rounds": True},
         {"enabled": True, "total_time_sec": float("nan")},
         {"enabled": True, "unknown": 1},

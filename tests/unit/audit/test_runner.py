@@ -32,7 +32,7 @@ def config(tmp_path, enabled):
                 }
             ]
         },
-        audit=AuditConfig(enabled=enabled, agent_config=CONFIG),
+        audit=AuditConfig(enabled=enabled, agent_config=CONFIG, probe_sessions=1),
     )
 
 

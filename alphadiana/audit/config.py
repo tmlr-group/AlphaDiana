@@ -17,6 +17,7 @@ class AuditConfig:
     total_time_sec: int = 1800
     max_repair_rounds: int = 1
     max_probe_repairs: int = 2
+    probe_sessions: int = 3
 
     def __post_init__(self):
         if type(self.enabled) is not bool:
@@ -26,6 +27,7 @@ class AuditConfig:
             "calls_per_session",
             "probe_timeout_sec",
             "total_time_sec",
+            "probe_sessions",
         ):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:

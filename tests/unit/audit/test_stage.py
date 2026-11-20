@@ -188,7 +188,11 @@ def test_repair_rescores_new_digest_and_runs_fresh_audit(tmp_path, monkeypatch):
         ),
     ]
     cfg = AuditConfig(
-        enabled=True, agent_config=CONFIG, max_model_calls=8, calls_per_session=2
+        enabled=True,
+        agent_config=CONFIG,
+        max_model_calls=8,
+        calls_per_session=2,
+        probe_sessions=1,
     )
     (final, score), store, instances, inputs, scores = execute(
         tmp_path, cfg, outputs, monkeypatch
@@ -318,7 +322,9 @@ def test_later_passing_probe_cannot_erase_unresolved_violation(tmp_path, monkeyp
         )
 
     monkeypatch.setattr(Verifier, "run", run)
-    cfg = AuditConfig(enabled=True, agent_config=CONFIG, max_probe_repairs=1)
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, max_probe_repairs=1, probe_sessions=1
+    )
     (final, _), _, _, _, _ = execute(tmp_path, cfg, outputs, monkeypatch)
     assert final.metadata["audit"]["outcome"] == "inconclusive"
     assert final.metadata["audit"]["reason"] == "unresolved_findings"
@@ -412,3 +418,86 @@ def test_interrupted_session_marks_reserved_calls_as_unknown(tmp_path, monkeypat
     assert audit["finished"] is False
     assert audit["usage"]["model_calls_charged"] == 2
     assert audit["usage"]["exact_call_usage_available"] is False
+
+
+def passing(requirement):
+    return json.dumps(
+        {
+            "requirement": requirement,
+            "expected": "correct",
+            "scope": "sequential API",
+            "status": "no_finding",
+        }
+    )
+
+
+def treat_as_repaired(monkeypatch, probes):
+    # The named probes pass on the defective candidate; any other probe fails it.
+    old_run = Verifier.run
+
+    def run(self, t, candidate, probe, **kwargs):
+        subject = "repaired" if probe in probes else candidate
+        return old_run(self, t, subject, probe, **kwargs)
+
+    monkeypatch.setattr(Verifier, "run", run)
+
+
+def test_no_finding_needs_every_independent_probe_direction(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0", "p1", "p2"})
+    outputs = [
+        response({"probe.cc": f"p{i}", "finding.json": passing(f"req {i}")})
+        for i in range(3)
+    ]
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, probe_sessions=3)
+    (final, _), _, instances, inputs, scores = execute(
+        tmp_path, cfg, outputs, monkeypatch
+    )
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and audit["finished"]
+    assert audit["budgets"]["probe_sessions"] == 3
+    assert len(instances) == 3 and not scores
+    assert "covered.json" not in inputs[0].attachments
+    assert json.loads(inputs[2].attachments["covered.json"]) == [
+        {"requirement": "req 0", "scope": "sequential API"},
+        {"requirement": "req 1", "scope": "sequential API"},
+    ]
+    # Every direction is a fresh session, never a repair of the passing probe.
+    assert all("previous_probe.cc" not in t.attachments for t in inputs)
+    assert [a["direction"] for a in audit["versions"][0]["attempts"]] == [0, 1, 2]
+    assert len({a["probe_digest"] for a in audit["versions"][0]["attempts"]}) == 3
+
+
+def test_later_direction_can_confirm_violation_missed_by_first(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    outputs = [
+        response({"probe.cc": "p0", "finding.json": passing("monotonic recovery")}),
+        response({"probe.cc": "delete probe", "finding.json": finding()}),
+        response({"mutant.cc": "independent mutant"}),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=2, max_repair_rounds=0
+    )
+    (final, _), _, _, inputs, _ = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "confirmed_violation"
+    assert b"monotonic recovery" in inputs[1].attachments["covered.json"]
+
+
+def test_budget_spent_before_all_directions_pass_is_inconclusive(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        probe_sessions=3,
+        max_model_calls=1,
+        calls_per_session=1,
+    )
+    (final, _), _, instances, _, _ = execute(
+        tmp_path,
+        cfg,
+        [response({"probe.cc": "p0", "finding.json": passing("req 0")})],
+        monkeypatch,
+    )
+    audit = final.metadata["audit"]
+    assert (audit["outcome"], audit["reason"]) == ("inconclusive", "budget_exhausted")
+    assert len(instances) == 1
