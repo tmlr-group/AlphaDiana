@@ -129,6 +129,8 @@ class PiAgent(NativePodmanAgent):
             )
 
     def solve(self, task, sandbox=None):
+        if "workspace_output_file" in self.config:
+            return self._solve_with_output(task, sandbox)
         if "tool_session" not in self.config:
             return super().solve(task, sandbox)
         if sandbox is not None:
@@ -174,6 +176,34 @@ class PiAgent(NativePodmanAgent):
                 credentials=session.credentials + (self.config.get("api_key"),),
             )
         )
+
+    def _solve_with_output(self, task, sandbox):
+        from dataclasses import replace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from alphacore.storage import read_bytes
+
+        name = self.config["workspace_output_file"]
+        with TemporaryDirectory(prefix="diana-pi-output-") as directory:
+            workspace = Path(directory).resolve(strict=True)
+            response = self._solve(task, sandbox, retained_workspace=workspace)
+            # This host-owned field attests the selected capture, not that a
+            # file exists. Consumers can distinguish a miss from wrong wiring.
+            response = replace(
+                response, metadata={**response.metadata, "workspace_output_file": name}
+            )
+            if response.finish_reason == "timeout":
+                return response
+            try:
+                content = read_bytes(workspace, name, limit=512 * 1024).decode("utf-8")
+            except FileNotFoundError:
+                return response
+            except (OSError, ValueError) as exc:
+                raise ValueError(
+                    "Pi workspace output is not a bounded regular UTF-8 file"
+                ) from exc
+            return replace(response, workspace_file_contents={name: content})
 
 
 AgentRegistry.register("pi", PiAgent)

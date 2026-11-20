@@ -47,6 +47,17 @@ and provider retries are disabled; agent-level transient retries are bounded by
 `transient_retries` and the enclosing task deadline. There is no episode rerun.
 Configuration/context preparation failures abort the session and cannot publish
 partial text as a valid answer.
+Before each generation or compaction request, `/tokenize` uses the same
+`transient_retries` setting as its own retry limit; tokenizer attempts do not
+consume assistant turns. Only transient connection failures and HTTP
+408/429/500/502/503/504 are retried. Cancellation stops a pending tokenizer
+request or its retry wait. A server `Retry-After` above 60 seconds stops that
+request instead of retrying early. `runtime_budgets[].tokenize_attempts` records
+the number of tokenizer attempts for a successfully prepared request.
+After a transient generation failure, Pi retries the incomplete model turn
+without repeating a tool that already ran. Failed stream text and unexecuted
+tool calls stay in raw native events, not the completed dialogue supplied to
+evaluators or optimizers.
 
 Fixed `max_tokens`, numeric `thinking_budget`, a numeric thinking-budget mapping,
 and enabled native training capture conflict with this mode and are rejected.

@@ -1,13 +1,17 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.statistics import RunStatistics
 from alphadiana.results.store import ResultStore
 from alphadiana.results.status import (
     infer_score_status,
     is_legacy_timeout_zero_record,
     is_valid_completed_record,
+    normalize_legacy_timeout_zero_record,
 )
 from alphadiana.analysis.export import ReportGenerator
 from alphadiana.benchmarks.base import BenchmarkTask
@@ -190,6 +194,62 @@ def test_typed_evaluator_timeout_is_not_a_candidate_timeout(status):
     }
     assert not is_legacy_timeout_zero_record(record)
     assert infer_score_status(record) == status
+
+
+@pytest.mark.parametrize("error_type", ["APITimeoutError", "ReadTimeout", "httpx.ReadTimeout"])
+def test_provider_timeout_stays_unscored_on_write_resume_and_report(tmp_path, error_type):
+    store = ResultStore(str(tmp_path), "provider-timeout")
+    error = {"error_type": error_type, "error": "The request timed out after 30s"}
+    store.append_error(_task("t"), error=error)
+    path = Path(store.path)
+    saved = path.read_bytes()
+    raw = json.loads(saved)
+    loaded = store.load()[0]
+    reopened = Artifacts(path).records()[0]
+
+    for row in (raw, loaded, reopened):
+        assert row["score_status"] == "provider_error"
+        assert row["score"] is None and row["correct"] is None
+        assert row["error"] == error
+        assert not is_valid_completed_record(row)
+    assert store.completed_sample_ids() == set()
+    statistics = RunStatistics.from_records([raw])
+    assert statistics.valid == statistics.metric_results == []
+    assert path.read_bytes() == saved
+
+
+@pytest.mark.parametrize("error_type", ["APITimeoutError", "ReadTimeout", "RuntimeError"])
+def test_explicit_provider_timeout_not_normalized_when_reopening_legacy_rows(error_type):
+    row = {
+        "score_status": "provider_error",
+        "score": None,
+        "correct": None,
+        "error": {"error_type": error_type, "error": "request timed out"},
+    }
+    assert normalize_legacy_timeout_zero_record(row) == row
+    assert infer_score_status(row) == "provider_error"
+
+
+def test_measured_native_budget_timeout_remains_a_completed_zero(tmp_path):
+    store = ResultStore(str(tmp_path), "solver-deadline")
+    response = AgentResponse(
+        answer=None,
+        finish_reason="timeout",
+        metadata={"native_harness_timeout_scored_zero": True},
+    )
+    store.append(_task("t"), response, ScoreResult(False, 0.0, "g", None))
+    row = store.load()[0]
+    assert row["score_status"] == "valid_scored"
+    assert row["score"] == 0.0 and row["correct"] is False
+    assert store.completed_sample_ids() == {("t", 0)}
+
+
+def test_untyped_legacy_solver_timeout_keeps_existing_read_compatibility():
+    row = {"error": {"error_type": "AgentTimeoutError", "error": "timed out after 30s"}}
+    normalized = normalize_legacy_timeout_zero_record(row)
+    assert normalized["score"] == 0.0
+    assert normalized["score_metadata"]["legacy_timeout_scored_zero"] is True
+    assert "score" not in row
 
 
 def test_empty_exception_message_still_invalidates_score():
