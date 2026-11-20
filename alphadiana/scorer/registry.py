@@ -42,6 +42,7 @@ def load_builtin_scorers() -> None:
     import alphadiana.benchmarks.evox.scorer  # noqa: F401
     import alphadiana.benchmarks.swe_bench.scorer  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.scorer  # noqa: F401
+    import alphadiana.benchmarks.skysynth_kvstore.scorer  # noqa: F401
     import alphadiana.scorer.exact_match  # noqa: F401
     import alphadiana.scorer.llm_judge  # noqa: F401
     import alphadiana.scorer.math_verify_scorer  # noqa: F401
