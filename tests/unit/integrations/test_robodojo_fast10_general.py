@@ -13,6 +13,7 @@ from alphadiana.data_preprocess.robotics import prepare_robodojo
 from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10 as fast10
 from alphadiana.data_preprocess.robotics.protocols import robodojo_panel as panels
 from alphadiana.integrations.apollo import robodojo_fast10_general as general
+from alphadiana.harness.pi.version import pinned_pi_version
 from alphadiana.integrations.apollo import robot_pi
 from alphadiana.integrations.apollo import robotics as adapter
 from alphadiana.integrations.apollo import robotics_worker as worker
@@ -21,6 +22,12 @@ from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
 
 apollo = pytest.importorskip("alphaapollo")
+# The reporting gate accepts only workers started through Apollo's rd-sim launcher.
+LAUNCHER = [
+    "python3",
+    "-m",
+    "alphaapollo.domains.robotics.runtime.backends.robodojo.rdsim_launch",
+]
 METHOD = (
     Path(apollo.__file__).resolve().parents[1]
     / "examples/robotics/configs/runs/robodojo_general_served.yaml"
@@ -55,7 +62,7 @@ def fast(tmp_path, monkeypatch):
         fast=True,
     )
     pi_bin = tmp_path / "pi"
-    pi_bin.write_text("#!/bin/sh\n")
+    pi_bin.write_text(f"#!/bin/sh\necho {pinned_pi_version()}\n")
     pi_bin.chmod(0o755)
     (tmp_path / "pi-root").mkdir(mode=0o700)
     for name, value in {
@@ -83,7 +90,7 @@ def _write(build, tmp_path, **options):
         dataset_name="robodojo_fast10",
         python_executable=Path(sys.executable),
         output=tmp_path / "out",
-        worker_command=["launcher"],
+        worker_command=LAUNCHER,
         **options,
     )
 
@@ -159,6 +166,6 @@ def test_case_selection_limits_the_run(fast):
             dataset_name="robodojo_fast10",
             python_executable=Path(sys.executable),
             output=tmp_path / "other",
-            worker_command=["launcher"],
+            worker_command=LAUNCHER,
             case_ids=("build_tower__standard__g0__l0",),
         )

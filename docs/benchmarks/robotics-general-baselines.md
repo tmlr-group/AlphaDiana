@@ -60,6 +60,33 @@ Both modes share the robot tool schemas, `DEFAULT_SYSTEM_PROMPT`,
 messages keep their pixels in each model request. Tool receipts store result
 digests instead of images.
 
+### Turns without a tool call
+
+If the model ends a turn without a tool call (for example, reasoning only) while
+the episode is still running, the Pi extension sends one neutral follow-up:
+"The robot episode is still running. Continue acting with the robot tools, and
+call finish when the task is done or you cannot make further progress." It does
+this at most `tool_session.continue_nudges` times in a row (default 5). A tool
+call resets the count. Every nudge is recorded in the tool-session receipt
+(`continue_nudges`), and the record keeps the count in `metadata.pi`. After the
+limit, or once the episode has ended, Pi may stop. Apollo then closes the episode
+as an agent stop, which is a scored failure.
+
+Apollo's own agent methods treat such turns the same way: a native-runtime
+text-only turn uses one turn of the budget and the loop continues; an external
+Pi gets a public lifecycle follow-up; the Codex app server gets up to 3
+"episode unfinished, continue" continuations.
+
+### Pi version
+
+Both modes run Diana's pinned Pi, the version in
+`alphadiana/harness/_native/deploy/package-lock.json`. The `pi-coding` image is
+built from that lock. In `llm-tools` mode, `pi_bin --version` must report the
+same version, or setup fails. Install it with
+`npm ci --ignore-scripts --omit=dev` from a copy of `package.json` and
+`package-lock.json`, or copy `/opt/pi` out of the image. Each record carries
+`metadata.general_baseline.pi` (runtime, version, and the image for Podman).
+
 ## Writing a Fast campaign
 
 ```bash

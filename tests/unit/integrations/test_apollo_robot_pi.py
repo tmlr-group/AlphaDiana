@@ -19,6 +19,7 @@ import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.pi import tool_session as tool_session_module
+from alphadiana.harness.pi.version import pinned_pi_version
 from alphadiana.integrations.apollo import robot_pi
 from alphadiana.integrations.apollo import robotics as adapter
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
@@ -33,7 +34,7 @@ def _settings(tmp_path, mode="llm-tools"):
     recipe = tmp_path / "case.yaml"
     recipe.write_text("# constructed recipe\n")
     pi_bin = tmp_path / "pi"
-    pi_bin.write_text("#!/bin/sh\n")
+    pi_bin.write_text(f"#!/bin/sh\necho {pinned_pi_version()}\n")
     pi_bin.chmod(0o755)
     pi = {
         "model": "qwen3.8-27b-fp8",
@@ -110,7 +111,7 @@ def harness(tmp_path, monkeypatch):
     )
     _Session.created = []
 
-    def run_native(argv, *, cwd, env, log, timeout):
+    def run_native(argv, *, cwd, env, log, timeout, **_):
         request = json.loads(Path(argv[-1]).read_text())
         directory = Path(env[served.SERVED_AGENT_DIR_ENV])
         state.workers.append({"env": env, "request": request})
@@ -255,7 +256,7 @@ def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness)
     assert partial.answer is None
     assert partial.metadata["robotics_outcome"] == "infra_invalid"
     assert partial.metadata["infra_reason"] == "agent_failed"
-    assert adapter.infra_invalid_score(partial).score is None
+    assert adapter.unscored_score(partial).score is None
 
 
 @pytest.mark.parametrize(
@@ -330,7 +331,13 @@ def test_validator_pairs_the_baseline_with_verified_apollo_evidence(tmp_path):
     )
 
 
-def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(tmp_path, harness):
+def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(
+    tmp_path, harness, monkeypatch
+):
+    from alphadiana.integrations.apollo import robotics_slots
+
+    # This host may already use the fixture's worker ports; the probe is not under test.
+    monkeypatch.setattr(robotics_slots, "port_free", lambda port: True)
     settings = {
         **_settings(tmp_path),
         "gpu_slots": {
@@ -338,6 +345,9 @@ def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(tmp_path, har
             "per_gpu": 2,
             "worker_port_base": 19200,
             "stagger_s": 0,
+            # A private ledger: the host-wide default would pace this test by
+            # earlier starts, exactly as it paces real simulators.
+            "ledger_dir": str(tmp_path / "slots"),
         },
     }
     config = ExperimentConfig(
@@ -379,3 +389,51 @@ def test_text_only_model_entry_is_never_scored(tmp_path, harness):
     partial = caught.value.partial_response
     assert partial.metadata["infra_reason"] == "agent_model_text_only"
     assert harness.report["termination_reason"] == "external_error"
+
+
+def test_early_protocol_stop_is_a_valid_failure_in_the_success_rate(tmp_path, harness):
+    # Apollo scored the agent's early stop from the native state (native_stopped):
+    # the projection is VALID with correct=False, as the fixture's readback says.
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    response = agent.solve(_task(tmp_path))
+    assert response.metadata["robotics_outcome"] == "valid"
+    assert response.metadata["pi"]["continue_nudges"] == 0
+    scored = adapter.ApolloRoboticsScorer().score(_task(tmp_path), response)
+    assert scored.correct is False and scored.score == 0
+    record = {
+        "task_id": "robodojo-task",
+        "correct": scored.correct,
+        "metadata": response.metadata,
+    }
+    summary = adapter.robotics_summary([record])["primary"]
+    assert summary["valid"] == 1 and summary["successes"] == 0
+    assert summary["success_rate"] == 0.0
+
+
+def test_process_pi_must_be_the_pinned_version(tmp_path, harness):
+    settings = _settings(tmp_path)
+    Path(settings["pi"]["pi_bin"]).write_text("#!/bin/sh\necho 0.85.1\n")
+    with pytest.raises(ValueError, match=f"Diana pins Pi {pinned_pi_version()}"):
+        robot_pi.ApolloRobotPiAgent().setup(settings)
+    Path(settings["pi"]["pi_bin"]).write_text(
+        f"#!/bin/sh\necho {pinned_pi_version()}\n"
+    )
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(settings)
+    response = agent.solve(_task(tmp_path))
+    assert response.metadata["general_baseline"]["pi"] == {
+        "runtime": "process",
+        "version": pinned_pi_version(),
+    }
+
+
+def test_pinned_pi_version_is_the_image_lock():
+    import json
+
+    lock = (
+        Path(robot_pi.__file__).parents[2] / "harness/_native/deploy/package-lock.json"
+    )
+    packages = json.loads(lock.read_text())["packages"]
+    agent = packages["node_modules/@earendil-works/pi-coding-agent"]
+    assert pinned_pi_version() == agent["version"]
