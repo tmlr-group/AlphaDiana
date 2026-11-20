@@ -1,0 +1,414 @@
+"""Audit must produce a durable, isolated v0 -> feedback -> v1 -> reaudit chain."""
+
+import hashlib
+import json
+from pathlib import Path
+from typing import ClassVar
+
+from alphadiana.audit.config import AuditConfig
+from alphadiana.audit.evidence import ExecutionEvidence, RegressionEvidence
+from alphadiana.audit.kvstore import RegressionRun
+from alphadiana.audit.kvstore import TestRun as Run
+from alphadiana.harness.base import Agent, AgentResponse
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.results.store import ResultStore
+from alphadiana.scorer.base import ScoreResult
+from tests.unit.audit.test_verification import task
+
+CONFIG = {
+    "image": "sha256:" + "a" * 64,
+    "model": "fixture",
+    "api_base": "http://example.invalid/v1",
+    "timeout": 60,
+}
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+class Verifier:
+    provenance: ClassVar[dict] = {
+        "image": "sha256:" + "a" * 64,
+        "upstream_revision": "b" * 40,
+    }
+    upstream_files: ClassVar[dict] = {
+        "skydiscover/synthesize/workflow/agents/2-synthesis-loop/auditor.md": "upstream role"
+    }
+
+    def check_environment(self, task):
+        return {}
+
+    def run(
+        self, t, candidate, probe, *, timeout_sec, prefix, reference=False, test=None
+    ):
+        status = "passed" if reference or candidate == "repaired" else "test_failed"
+        if probe == "bad probe":
+            status = "execution_failed"
+        source = "reference" if reference else candidate
+        log = prefix + "/execution.json"
+        return Run(
+            ExecutionEvidence(
+                digest(source), "c" * 64, status, 0 if status == "passed" else 1, log
+            ),
+            {
+                log: json.dumps(
+                    {
+                        "argv": ["trusted", "test"],
+                        "stderr": "actual assertion failure",
+                        "exit_code": 0 if status == "passed" else 1,
+                    }
+                )
+            },
+        )
+
+    def regression(self, t, candidate, probe, mutant, *, timeout_sec, prefix):
+        ref = self.run(
+            t,
+            candidate,
+            probe,
+            timeout_sec=timeout_sec,
+            prefix=prefix + "/ref",
+            reference=True,
+        )
+        cand = self.run(
+            t, candidate, probe, timeout_sec=timeout_sec, prefix=prefix + "/cand"
+        )
+        mut = self.run(
+            t, mutant, probe, timeout_sec=timeout_sec, prefix=prefix + "/mut"
+        )
+        return RegressionRun(
+            RegressionEvidence(
+                "c" * 64,
+                ref.evidence,
+                cand.evidence,
+                (mut.evidence,),
+                0,
+                prefix + "/validator.json",
+            ),
+            {
+                **ref.logs,
+                **cand.logs,
+                **mut.logs,
+                prefix + "/validator.json": '{"exit_code":0}',
+            },
+        )
+
+
+def response(files):
+    return AgentResponse(
+        "done",
+        workspace_file_contents=files,
+        finish_reason="stop",
+        response_json={"model_call_budget": {"started_calls": 1, "exhausted": False}},
+        token_usage={"prompt_tokens": 10, "completion_tokens": 5},
+    )
+
+
+def install_agent(monkeypatch, outputs):
+    instances = []
+    inputs = []
+
+    class FakeAgent(Agent):
+        def __init__(self):
+            self.closed = False
+            instances.append(self)
+
+        def setup(self, cfg):
+            self.config = cfg
+
+        def solve(self, t, sandbox=None):
+            inputs.append(t)
+            item = outputs.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        def teardown(self):
+            self.closed = True
+
+    monkeypatch.setitem(AgentRegistry._registry, "pi", FakeAgent)
+    return instances, inputs
+
+
+def execute(tmp_path, config, outputs, monkeypatch):
+    from alphadiana.audit.stage import AuditStage
+
+    instances, inputs = install_agent(monkeypatch, outputs)
+    store = ResultStore(str(tmp_path), "run")
+    scores = []
+
+    def score(r, *, deadline):
+        scores.append(r.workspace_file_contents["candidate.cc"])
+        return ScoreResult(True, 1.0, "initial", "passed")
+
+    stage = AuditStage(
+        config, verifier=Verifier(), solver_name="pi", solver_config=CONFIG
+    )
+    initial = response({"candidate.cc": "defective"})
+    result = stage.run(
+        task(),
+        initial,
+        ScoreResult(True, 1.0, "initial", "passed"),
+        evaluate=score,
+        store=store,
+        sample_index=0,
+    )
+    return result, store, instances, inputs, scores
+
+
+def finding():
+    return json.dumps(
+        {
+            "requirement": "Delete removes key",
+            "expected": "absent",
+            "scope": "sequential API",
+            "status": "suspected_violation",
+        }
+    )
+
+
+def test_repair_rescores_new_digest_and_runs_fresh_audit(tmp_path, monkeypatch):
+    outputs = [
+        response({"probe.cc": "probe", "finding.json": finding()}),
+        response({"mutant.cc": "independent mutant"}),
+        response({"candidate.cc": "repaired"}),
+        response(
+            {
+                "probe.cc": "new probe",
+                "finding.json": json.dumps(
+                    {
+                        "requirement": "API",
+                        "expected": "correct",
+                        "scope": "sequential API",
+                        "status": "no_finding",
+                    }
+                ),
+            }
+        ),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, max_model_calls=8, calls_per_session=2
+    )
+    (final, score), store, instances, inputs, scores = execute(
+        tmp_path, cfg, outputs, monkeypatch
+    )
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and audit["finished"]
+    assert [v["candidate_digest"] for v in audit["versions"]] == [
+        digest("defective"),
+        digest("repaired"),
+    ]
+    assert (
+        audit["versions"][1]["parent_candidate_id"]
+        == audit["versions"][0]["candidate_id"]
+    )
+    assert audit["versions"][0]["decision"]["outcome"] == "confirmed_violation"
+    assert scores == ["repaired"] and score.score == 1.0
+    assert len(instances) == 4 and all(i.closed for i in instances)
+    assert all(t.problem.startswith("Inputs are under attachments/.") for t in inputs)
+    assert all("at most 2 provider requests" in t.problem for t in inputs)
+    assert "return exit code 1" in inputs[0].problem
+    assert all(
+        t.ground_truth is None and "kvstore_inputs" not in t.metadata for t in inputs
+    )
+    assert all(
+        "evaluator/reference_kvstore.cc" not in t.attachments
+        and b"reference" not in t.attachments.values()
+        for t in inputs
+    )
+    assert b"actual assertion failure" in b"\n".join(inputs[2].attachments.values())
+    records = [json.loads(line) for line in Path(store.path).read_text().splitlines()]
+    assert len(records) >= 2
+    assert records[-1]["metadata"]["audit"]["versions"][0][
+        "candidate_digest"
+    ] == digest("defective")
+    assert store.load()[0]["metadata"]["candidate_digest"] == digest("repaired")
+    assert any("candidate.cc" in k for k in final.workspace_file_contents)
+
+
+def test_budget_exhaustion_keeps_probe_and_never_repairs_without_confirmation(
+    tmp_path, monkeypatch
+):
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, max_model_calls=1, calls_per_session=1
+    )
+    (final, _), _, instances, _, scores = execute(
+        tmp_path,
+        cfg,
+        [response({"probe.cc": "bad probe", "finding.json": finding()})],
+        monkeypatch,
+    )
+    assert final.metadata["audit"]["outcome"] == "inconclusive"
+    assert final.metadata["audit"]["reason"] == "budget_exhausted"
+    assert len(instances) == 1 and not scores
+    assert "bad probe" in final.workspace_file_contents.values()
+
+
+def test_environment_failure_cannot_become_no_finding(tmp_path, monkeypatch):
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG)
+    (final, _), _, instances, _, _ = execute(
+        tmp_path, cfg, [RuntimeError("environment unavailable")], monkeypatch
+    )
+    assert final.metadata["audit"]["outcome"] == "invalid_run"
+    assert all(i.closed for i in instances)
+    assert final.workspace_file_contents["candidate.cc"] == "defective"
+
+
+def test_reference_failure_is_feedback_not_confirmed_violation(tmp_path, monkeypatch):
+    cfg = AuditConfig(
+        enabled=True,
+        agent_config=CONFIG,
+        max_probe_repairs=1,
+        max_model_calls=2,
+        calls_per_session=1,
+    )
+    (final, _), _, _, inputs, scores = execute(
+        tmp_path,
+        cfg,
+        [
+            response({"probe.cc": "bad probe", "finding.json": finding()}),
+            response({"probe.cc": "bad probe", "finding.json": finding()}),
+        ],
+        monkeypatch,
+    )
+    assert final.metadata["audit"]["outcome"] != "confirmed_violation"
+    assert len(inputs) == 2 and not scores
+    assert "feedback.json" in inputs[1].attachments
+
+
+def test_later_passing_probe_cannot_erase_unresolved_violation(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    old = Verifier.regression
+
+    def rejected(*args, **kwargs):
+        result = old(*args, **kwargs)
+        return RegressionRun(
+            replace(result.evidence, validator_exit_code=2), result.logs
+        )
+
+    monkeypatch.setattr(Verifier, "regression", rejected)
+    outputs = [
+        response({"probe.cc": "probe", "finding.json": finding()}),
+        response({"mutant.cc": "mutant"}),
+        response(
+            {
+                "probe.cc": "passing probe",
+                "finding.json": json.dumps(
+                    {
+                        "requirement": "API",
+                        "expected": "correct",
+                        "scope": "API",
+                        "status": "no_finding",
+                    }
+                ),
+            }
+        ),
+    ]
+    old_run = Verifier.run
+
+    def run(self, t, candidate, probe, **kwargs):
+        return old_run(
+            self,
+            t,
+            "repaired" if probe == "passing probe" else candidate,
+            probe,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(Verifier, "run", run)
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, max_probe_repairs=1)
+    (final, _), _, _, _, _ = execute(tmp_path, cfg, outputs, monkeypatch)
+    assert final.metadata["audit"]["outcome"] == "inconclusive"
+    assert final.metadata["audit"]["reason"] == "unresolved_findings"
+
+
+def test_failed_repair_rescore_keeps_new_version_and_partial_receipts(
+    tmp_path, monkeypatch
+):
+    from alphadiana.audit.kvstore import VerificationError
+    from alphadiana.audit.stage import AuditStage
+
+    install_agent(
+        monkeypatch,
+        [
+            response({"probe.cc": "probe", "finding.json": finding()}),
+            response({"mutant.cc": "mutant"}),
+            response({"candidate.cc": "repaired"}),
+        ],
+    )
+    store = ResultStore(str(tmp_path), "run")
+
+    def score(r, **kwargs):
+        r.workspace_file_contents["initial/0/execution.json"] = "first passed"
+        raise VerificationError(
+            "second unavailable", {"initial/1/execution.json": "second failed"}
+        )
+
+    stage = AuditStage(
+        AuditConfig(enabled=True, agent_config=CONFIG),
+        verifier=Verifier(),
+        solver_name="pi",
+        solver_config=CONFIG,
+    )
+    try:
+        stage.run(
+            task(),
+            response({"candidate.cc": "defective"}),
+            ScoreResult(True, 1.0, "initial", "passed"),
+            evaluate=score,
+            store=store,
+            sample_index=0,
+        )
+    except RuntimeError:
+        pass
+    latest = store.load()[0]
+    audit = latest["metadata"]["audit"]
+    assert len(audit["versions"]) == 2
+    assert audit["versions"][1]["original_score"] is None
+    assert latest["score"] is None
+    assert latest["metadata"]["candidate_digest"] == digest("repaired")
+    records = list((tmp_path / "run").rglob("execution.json"))
+    contents = [p.read_text() for p in records]
+    assert "first passed" in contents and "second failed" in contents
+
+
+def test_interrupted_session_marks_reserved_calls_as_unknown(tmp_path, monkeypatch):
+    import pytest
+
+    from alphadiana.audit.stage import AuditStage
+
+    class InterruptedAgent(Agent):
+        def setup(self, config):
+            pass
+
+        def solve(self, t, sandbox=None):
+            raise KeyboardInterrupt()
+
+        def teardown(self):
+            pass
+
+    monkeypatch.setitem(AgentRegistry._registry, "pi", InterruptedAgent)
+    store = ResultStore(str(tmp_path), "interrupted")
+    stage = AuditStage(
+        AuditConfig(
+            enabled=True, agent_config=CONFIG, max_model_calls=2, calls_per_session=2
+        ),
+        verifier=Verifier(),
+        solver_name="pi",
+        solver_config=CONFIG,
+    )
+    with pytest.raises(KeyboardInterrupt):
+        stage.run(
+            task(),
+            response({"candidate.cc": "defective"}),
+            ScoreResult(True, 1.0, "initial", "passed"),
+            evaluate=lambda r, **kwargs: None,
+            store=store,
+            sample_index=0,
+        )
+    audit = store.load()[0]["metadata"]["audit"]
+    assert audit["finished"] is False
+    assert audit["usage"]["model_calls_charged"] == 2
+    assert audit["usage"]["exact_call_usage_available"] is False
