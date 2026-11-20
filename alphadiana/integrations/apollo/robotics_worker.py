@@ -121,6 +121,40 @@ def check_episode(expected: dict, episode: dict) -> None:
             raise ValueError("Apollo RoboCasa requires task_environment seeding")
 
 
+def slot_overrides(slot: dict | None) -> list[str]:
+    """A slot moves only the worker port; no scientific input changes."""
+    if slot is None:
+        return []
+    port = slot["worker_port"]
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid slot worker port")
+    return [f"environment.options.backend.options.port={port}"]
+
+
+def _policy_lifecycle(config) -> str | None:
+    if config.deployment is None:
+        return None
+    return dict(config.deployment.options or {}).get("lifecycle", "managed")
+
+
+def _backend(config) -> tuple[str | None, dict]:
+    # Apollo keeps the nested backend resource as a frozen JSON mapping.
+    backend = config.environment.options.get("backend") or {}
+    return backend.get("type"), dict(backend.get("options") or {})
+
+
+def _check_slot(config, slot: dict, concurrent: bool) -> None:
+    kind, options = _backend(config)
+    if kind != "robodojo":
+        raise ValueError("GPU slots apply only to the RoboDojo backend")
+    if options.get("port") != slot["worker_port"]:
+        raise ValueError("Apollo did not bind the slot's worker port")
+    if concurrent and _policy_lifecycle(config) != "external":
+        raise ValueError(
+            "Concurrent RoboDojo episodes require the shared external VLA service"
+        )
+
+
 def execute(request: dict) -> None:
     # Optional provider imports belong to execution, never Diana's base import.
     from alphaapollo.workflows.data import load_prepared_inputs
@@ -134,7 +168,12 @@ def execute(request: dict) -> None:
     path = Path(request["config_path"])
     if hashlib.sha256(path.read_bytes()).hexdigest() != request["config_sha256"]:
         raise ValueError("Apollo configuration changed after Diana dispatch")
-    config = load_configured_robotics(path)
+    slot = request.get("slot")
+    if slot is None:
+        config = load_configured_robotics(path)
+    else:
+        config = load_configured_robotics(path, overrides=slot_overrides(slot))
+        _check_slot(config, slot, request.get("concurrent") is True)
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")
@@ -158,10 +197,100 @@ def execute(request: dict) -> None:
     )
 
 
+def code_identity(names=("alphaapollo", "alphacore")) -> dict:
+    """Commit and cleanliness of each package's checkout, or its wheel version."""
+    import importlib
+    import importlib.metadata
+    import subprocess
+
+    def git(directory, *args):
+        done = subprocess.run(
+            ["git", "-C", str(directory), *args], capture_output=True, text=True
+        )
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    identities = {}
+    for name in names:
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            identities[name] = None
+            continue
+        directory = Path(module.__file__).resolve().parent
+        entry = {"path": str(directory)}
+        commit = git(directory, "rev-parse", "HEAD")
+        if commit is not None:
+            status = git(directory, "status", "--porcelain", "--untracked-files=no")
+            entry.update(commit=commit, dirty=status is None or bool(status))
+        else:
+            try:
+                entry["version"] = importlib.metadata.version(name)
+            except importlib.metadata.PackageNotFoundError:
+                pass
+        identities[name] = entry
+    return identities
+
+
+# Provenance never copies credentials resolved into a composed recipe.
+_RUNTIME_FIELDS = ("model", "base_url", "api_base", "endpoint", "provider")
+
+
+def _runtime_identity(options) -> dict:
+    """Model and endpoint names, from the runtime and its nested backend."""
+    options = dict(options or {})
+    backend = dict(dict(options.get("backend") or {}).get("options") or {})
+    return {
+        key: value
+        for source in (backend, options)
+        for key, value in source.items()
+        if key in _RUNTIME_FIELDS and isinstance(value, str)
+    }
+
+
+def recipe_summary(path: str) -> dict:
+    """Facts a reportable run checks, as Apollo resolves the recipe."""
+    from alphaapollo.workflows.config import compose_config_mapping
+    from alphaapollo.workflows.robotics import load_configured_robotics
+
+    config = load_configured_robotics(path)
+    composed = json.dumps(
+        compose_config_mapping(path), sort_keys=True, default=str
+    ).encode()
+    profile = config.evaluation_profile
+    return {
+        "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+        "composed_sha256": hashlib.sha256(composed).hexdigest(),
+        "benchmark": None if profile is None else profile.benchmark,
+        "episode_timeout_s": None if profile is None else profile.episode_timeout_s,
+        "backend": _backend(config)[0],
+        "driver": None if config.driver is None else config.driver.type,
+        "execution_concurrency": config.execution.concurrency,
+        "resume": config.execution.resume,
+        "policy_lifecycle": _policy_lifecycle(config),
+        "runtimes": {
+            name: {"type": resource.type} | _runtime_identity(resource.options)
+            for name, resource in config.runtimes.items()
+        },
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--request", required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--request", type=Path)
+    mode.add_argument("--check", help="JSON list of recipe paths to summarize")
     args = parser.parse_args()
+    if args.check is not None:
+        paths = json.loads(args.check)
+        print(
+            json.dumps(
+                {
+                    "recipes": {path: recipe_summary(path) for path in paths},
+                    "code": code_identity(),
+                }
+            )
+        )
+        return
     execute(json.loads(args.request.read_text(encoding="utf-8")))
 
 

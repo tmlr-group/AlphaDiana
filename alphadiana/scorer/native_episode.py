@@ -212,11 +212,12 @@ class NativeEpisodeScorer(Scorer):
     name = "native_episode"
 
     def rescore(self, task, response, *, artifacts) -> ScoreResult:
-        """Give no credit to an episode that never completed.
+        """Keep an episode that never completed unscored.
 
-        Its record keeps the runtime error, so it stays unscored; only a
-        record that claims an outcome is validated again. A verified official
-        exclusion keeps its own distinct unscored outcome.
+        Its record keeps the runtime error. An incomplete episode is
+        infrastructure-invalid, not a measured failure, so it never becomes
+        ``correct=False``; only a record that claims an outcome is validated
+        again. A verified official exclusion keeps its own unscored outcome.
         """
         if response.answer is None and (
             response.finish_reason == OFFICIAL_EXCLUSION_REASON
@@ -224,11 +225,15 @@ class NativeEpisodeScorer(Scorer):
             return self.score(task, response)
         if response.answer is None:
             return ScoreResult(
-                correct=False,
-                score=0.0,
+                correct=None,
+                score=None,
                 expected=True,
                 predicted=None,
-                rationale="Native episode did not complete; its runtime error is kept.",
+                rationale=(
+                    "Native episode did not complete: infrastructure-invalid and "
+                    "unscored; its runtime error is kept."
+                ),
+                metadata={"infra_invalid": True},
             )
         return self.score(task, response)
 
