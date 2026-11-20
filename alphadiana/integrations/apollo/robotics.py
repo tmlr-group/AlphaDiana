@@ -28,7 +28,6 @@ from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
 from .robotics_slots import (
-    QUARANTINE_S,
     SlotPool,
     SlotsCancelled,
     parse_gpu_slots,
@@ -536,7 +535,6 @@ class ApolloRoboticsAgent(Agent):
         self.terminating = False
         self._inflight: dict[str, _Worker] = {}
         self._inflight_lock = threading.Lock()
-        self._install_signal_handlers()
         self.provenance = None
         if config.get("reportable") is True:
             from .robotics_gate import reportable_provenance
@@ -550,29 +548,19 @@ class ApolloRoboticsAgent(Agent):
             )
             self.provenance = {**self.provenance, "slot_policy": self.slot_policy}
 
-    def _install_signal_handlers(self) -> None:
-        """Terminate in-flight workers on SIGTERM/SIGINT (main thread only)."""
-        if getattr(self, "_previous_handlers", None) is not None:
-            return
-        if threading.current_thread() is not threading.main_thread():
-            self._previous_handlers = None
-            return
-        self._previous_handlers = {
-            signum: signal.signal(signum, self._on_signal)
-            for signum in (signal.SIGTERM, signal.SIGINT)
-        }
+    # The Runner traps SIGTERM/SIGINT while this agent dispatches (see
+    # alphadiana.workflows.termination): it stops new work, calls
+    # begin_termination, records every in-flight episode and exits within
+    # termination_bound_s.
+    terminates_on_signal = True
+    termination_bound_s = TERMINATE_GRACE_S + 30
 
-    def _restore_signal_handlers(self) -> None:
-        previous = getattr(self, "_previous_handlers", None) or {}
-        for signum, handler in previous.items():
-            signal.signal(signum, handler)
-        self._previous_handlers = None
+    def begin_termination(self) -> None:
+        """Start no new episode and SIGTERM every in-flight worker; never block.
 
-    def terminate_inflight(self, *, wait_s: float) -> None:
-        """Stop new episodes, SIGTERM running workers, wait for their cleanup.
-
-        Each worker thread then runs the normal path: grace, kill, an
-        infra-invalid record (``runner_terminated``) and slot quarantine.
+        Each worker thread then runs its normal path: the grace period, the
+        kill, an infra-invalid ``runner_terminated`` record and the slot
+        release, without waiting out a slot quarantine.
         """
         self.terminating = True
         if self.slots is not None:
@@ -581,28 +569,6 @@ class ApolloRoboticsAgent(Agent):
             workers = list(self._inflight.values())
         for worker in workers:
             worker.signal()
-        deadline = time.monotonic() + wait_s
-        while time.monotonic() < deadline:
-            with self._inflight_lock:
-                if not self._inflight:
-                    return
-            time.sleep(0.2)
-
-    def _on_signal(self, signum, frame) -> None:
-        if not self.terminating:
-            self.terminate_inflight(wait_s=TERMINATE_GRACE_S + QUARANTINE_S + 30)
-        previous = (self._previous_handlers or {}).get(signum, signal.SIG_DFL)
-        self._restore_signal_handlers()
-        if callable(previous):
-            previous(signum, frame)
-        elif previous == signal.SIG_DFL:
-            if signum == signal.SIGINT:
-                raise KeyboardInterrupt
-            signal.raise_signal(signum)
-
-    def teardown(self) -> None:
-        self._restore_signal_handlers()
-        super().teardown()
 
     def _protocol_error(self, message: str, response: AgentResponse):
         """Stop the run: every later episode is refused without starting."""
@@ -764,11 +730,12 @@ class ApolloRoboticsAgent(Agent):
                 response.metadata["evidence_at_kill"] = _evidence_at_kill(
                     task, root, self.driver
                 )
-            error_type = (
-                "timeout"
-                if isinstance(exc, subprocess.TimeoutExpired)
-                else "agent_error"
-            )
+            if response.metadata["infra_reason"] == "runner_terminated":
+                error_type = "runtime_error"  # the run stopped, not the agent
+            elif isinstance(exc, subprocess.TimeoutExpired):
+                error_type = "timeout"
+            else:
+                error_type = "agent_error"
             raise ApolloRoboticsExecutionError(
                 str(exc), response, error_type=error_type
             ) from exc
