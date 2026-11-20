@@ -57,6 +57,9 @@ _SESSION_DEFAULTS = {
     "max_result_bytes": 16 * 1024 * 1024,
     "image_history_messages": 4,
     "receipt_results": "digest",
+    # A turn without a tool call before the episode ends gets a neutral
+    # continue message, up to this many times in a row (see tool_session).
+    "continue_nudges": 5,
 }
 _OWN_OPTIONS = frozenset({"mode", "pi", "tool_session", "endpoint_timeout"})
 # Pi may read the served terminal reply briefly after the episode clock ends.
@@ -157,7 +160,20 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         return super().validate_experiment_config(proxy)
 
     def setup(self, config):
+        from alphadiana.harness.pi.version import pinned_pi_version, require_pinned_pi
+
         validate_robot_pi_config(config)
+        pi = config["pi"]
+        # Both modes run Diana's pinned Pi: the image is built from it, and a
+        # host-process Pi must report exactly that version before any episode.
+        process = pi.get("runtime") == "process"
+        self.pi_identity = {
+            "runtime": "process" if process else "podman",
+            "version": require_pinned_pi(pi["pi_bin"])
+            if process
+            else pinned_pi_version(),
+            **({} if process else {"image": pi.get("image")}),
+        }
         super().setup(apollo_options(config))
         self.config.update(
             {key: copy.deepcopy(config[key]) for key in _OWN_OPTIONS & set(config)}
@@ -198,6 +214,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         response.metadata["general_baseline"] = {
             "mode": self.config["mode"],
             "model": model,
+            "pi": dict(self.pi_identity),
         }
         worker: dict = {}
 
@@ -355,7 +372,9 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         response.trajectory = pi_response.trajectory
         response.reasoning_trajectory = pi_response.reasoning_trajectory
         response.raw_output = pi_response.raw_output
+        receipt = pi_response.metadata.get("mcp_tool_session") or {}
         response.metadata["pi"] = {
+            "continue_nudges": len(receipt.get("continue_nudges", [])),
             "finish_reason": pi_response.finish_reason,
             "wall_time_sec": pi_response.wall_time_sec,
             "token_usage": pi_response.token_usage,

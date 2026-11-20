@@ -79,6 +79,7 @@ def validate_tool_session(config):
         "native_tools",
         "image_history_messages",
         "receipt_results",
+        "continue_nudges",
     }:
         raise ValueError("invalid Pi tool_session settings")
     native = config.get("native_tools", [])
@@ -95,6 +96,9 @@ def validate_tool_session(config):
         raise ValueError("image_history_messages must be a positive integer")
     if config.get("receipt_results", "full") not in {"full", "digest"}:
         raise ValueError("receipt_results must be 'full' or 'digest'")
+    nudges = config.get("continue_nudges", 0)
+    if type(nudges) is not int or not 0 <= nudges <= 20:
+        raise ValueError("continue_nudges must be an integer from 0 to 20")
     server = config.get("server")
     if not isinstance(server, dict) or set(server) - {"command", "args", "env", "cwd"}:
         raise ValueError("tool_session requires one operator-owned stdio server")
@@ -441,6 +445,31 @@ class TaskToolSession:
             ),
         }
 
+    def record_nudge(self, request):
+        """Record one continue nudge Pi sent after a turn without a tool call."""
+        limit = self.config.get("continue_nudges", 0)
+        with self._lock:
+            nudges = self._receipt.setdefault("continue_nudges", [])
+            if (
+                set(request) != {"consecutive", "after_calls"}
+                or type(request["consecutive"]) is not int
+                or not 1 <= request["consecutive"] <= limit
+                or type(request["after_calls"]) is not int
+                or request["after_calls"] < 0
+                or len(nudges) >= self.config.get("max_calls", 50)
+            ):
+                return 400, {"error": "invalid_nudge"}
+            nudges.append(
+                {
+                    "index": len(nudges) + 1,
+                    "consecutive": request["consecutive"],
+                    "after_calls": request["after_calls"],
+                    "actual_calls": self._receipt["actual_calls"],
+                    "at": time.time(),
+                }
+            )
+            return 200, {"ok": True}
+
     def call(self, call_id, name, arguments):
         with self._lock:
             if self._closing or self._failure:
@@ -669,6 +698,8 @@ class TaskToolSession:
                         return self.reply(400, {"error": "tool_registration_mismatch"})
                     owner._receipt["client_ready"] = True
                     return self.reply(200, {"ok": True})
+                if self.path == "/nudge":
+                    return self.reply(*owner.record_nudge(request))
                 if self.path != "/call":
                     return self.reply(404, {"error": "not_found"})
                 return self.reply(
@@ -707,6 +738,7 @@ class TaskToolSession:
             "timeout_ms": max(1, int(self.config.get("call_timeout_s", 30) * 1000)),
             "native_tools": list(self.config.get("native_tools", [])),
             "image_history_messages": self.config.get("image_history_messages"),
+            "continue_nudges": self.config.get("continue_nudges", 0),
         }
 
     def close(self):

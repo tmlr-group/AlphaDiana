@@ -890,7 +890,7 @@ def test_identity_checks_raise_identity_errors(monkeypatch):
         adapter, "expected_episode", lambda task: {"benchmark": "robodojo"}
     )
 
-    def differs(expected, episode):
+    def differs(expected, episode, driver="agent"):
         raise ValueError("Apollo episode case differs from the Diana task")
 
     monkeypatch.setattr(adapter, "check_episode", differs)
