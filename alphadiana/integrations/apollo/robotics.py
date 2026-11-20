@@ -143,7 +143,7 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     manifest, plan = read_robotics_episode_plan(root)
     expected = expected_episode(task)
     if (
-        driver not in {"agent", "direct"}
+        driver not in {"agent", "direct", "replay"}
         or manifest["method"].get("driver") != driver
         or manifest["backend"].get("type")
         != {"liberopro": "libero", "robocasa": "robocasa", "robodojo": "robodojo"}[
@@ -450,3 +450,23 @@ class ApolloDirectVLAAgent(ApolloRoboticsAgent):
 class ApolloDirectVLAScorer(ApolloRoboticsScorer):
     name = "apollo_direct_vla_episode"
     driver = "direct"
+
+
+@register_agent("apollo_robotics_replay")
+class ApolloRoboticsReplayAgent(ApolloRoboticsAgent):
+    """Model-free replay of one recorded RoboDojo trace, for path-equivalence checks.
+
+    Diagnostic only: it shows this entry leaves scene, steps and verdict unchanged,
+    and its score is not a method result.
+    """
+
+    name = "apollo_robotics_replay"
+    driver = "replay"
+    paired_scorer = "apollo_robotics_replay_episode"
+    benchmarks = {"robodojo"}
+
+
+@register_scorer("apollo_robotics_replay_episode")
+class ApolloRoboticsReplayScorer(ApolloRoboticsScorer):
+    name = "apollo_robotics_replay_episode"
+    driver = "replay"

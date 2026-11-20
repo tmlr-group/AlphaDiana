@@ -114,6 +114,12 @@ result = ad.runner(redo_all=True, task_retries=0, max_concurrent=1).compute(
 )
 ```
 
+`apollo_robotics_replay` / `apollo_robotics_replay_episode` run Apollo's
+model-free `replay` driver (recipe `examples/robotics/configs/runs/robodojo_replay.yaml`)
+to check that this entry leaves a recorded trace's scene, steps and native verdict
+unchanged; compare its worker records with Apollo's `replay_compare` tool. It is a
+diagnostic, not a method result.
+
 Supply one frozen recipe per selected task UID. Direct accepts `timeout=None`
 for a protocol with no episode wall-clock cap; its inference/startup budgets
 remain in the Apollo recipe. Agent recipes retain the finite deadline contract.

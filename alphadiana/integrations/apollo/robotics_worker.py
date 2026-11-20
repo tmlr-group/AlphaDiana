@@ -138,7 +138,7 @@ def execute(request: dict) -> None:
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")
-    if driver not in {"agent", "direct"} or config.driver.type != driver:
+    if driver not in {"agent", "direct", "replay"} or config.driver.type != driver:
         raise ValueError(
             f"Apollo robotics adapter requires the selected {driver} driver"
         )
