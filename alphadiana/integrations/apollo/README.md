@@ -137,10 +137,14 @@ under Apollo's 6000 s episode clock.
 - Direct VLA: `configs/robotics/robodojo_fast10_direct.yaml` (`panel: fast10`)
   with Apollo's `robodojo_fast10_direct.yaml` recipe. Fast decoding is
   pre-registered as predict 50, execute 10.
-- Diagnostic only: `configs/robotics/robodojo_fast10_direct_officialloop.yaml`
-  runs the same cases under the official Pi0.5 client loop (execute all 50) for
-  the paired check against the official evaluator. Its records carry
-  `fast10_diagnostic_only`; it is never the Fast control.
+- Diagnostic only: `robodojo_fast5x50_officialloop_v1` is the five Fast tasks'
+  complete official group-1 streams (rollouts 0..49 with random variants, 250
+  cases), decoded by the official Pi0.5 client loop (execute all 50). It is the
+  Direct VLA gate's per-task check against `rd-sim eval <task> native 1`, runs
+  only through `apollo_direct_vla`, and is never the Fast control. Prepare it
+  with `official_loop=True` and write its experiment with
+  `--agent apollo_direct_vla` and Apollo's
+  `robodojo_fast5x50_direct_officialloop.yaml` method recipe.
 - Apollo agent: write the ten per-case recipes and the experiment from one
   method recipe, then run it (`case_ids` selects a subset):
 
