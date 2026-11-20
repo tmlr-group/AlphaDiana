@@ -223,3 +223,44 @@ def test_installed_pi_compacts_with_native_summary_budget(tmp_path, monkeypatch)
     budgets = {r.get("max_tokens", r.get("max_completion_tokens")) for r in summaries}
     assert budgets and all(0 < budget <= 32000 for budget in budgets), budgets
     assert result["answer"] == "0" and result["finish_reason"] == "stop"
+
+
+@pytest.mark.parametrize(
+    "modalities, expected",
+    [(None, ["text"]), (["text", "image"], ["text", "image"])],
+)
+def test_model_entry_declares_the_configured_input_modalities(
+    tmp_path, monkeypatch, modalities, expected
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def native(*args, **kwargs):
+        home = tmp_path / ".pi" / "agent"
+        model = json.loads((home / "models.json").read_text())["providers"]["diana"]["models"][0]
+        assert model["input"] == expected
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    settings = config(**({} if modalities is None else {"input_modalities": modalities}))
+    validate_config(settings)
+    result = bridge.pi_run({"config": settings, "problem": "fixture"})
+    # The entry actually used is reported, so callers can refuse a text-only run.
+    assert result["response_json"]["model_input"] == expected
+
+
+@pytest.mark.parametrize("modalities", [["image"], ["text", "text"], ["text", "audio"], "text"])
+def test_invalid_input_modalities_fail_before_launch(modalities):
+    with pytest.raises(ValueError, match="input_modalities"):
+        validate_config(config(input_modalities=modalities))

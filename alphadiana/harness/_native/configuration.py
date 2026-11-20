@@ -53,6 +53,7 @@ FIELDS = frozenset(
         "training",
         "tool_session",
         "disable_tools",
+        "input_modalities",
         "macos_sandbox",
         "workspace_output_file",
         "_execution_id",
@@ -322,6 +323,19 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             raise ValueError("bash_timeout must be a positive integer below timeout")
         if runtime != "podman":
             raise ValueError("bash_timeout requires the Pi Podman image")
+    if "input_modalities" in config:
+        modalities = config["input_modalities"]
+        if (
+            harness != "pi"
+            or not isinstance(modalities, list)
+            or len(set(modalities)) != len(modalities)
+            or not set(modalities) <= {"text", "image"}
+            or "text" not in modalities
+        ):
+            raise ValueError(
+                "input_modalities is a Pi model setting: unique values from "
+                "['text', 'image'] including 'text'"
+            )
     if "max_turns" in config and (
         type(config["max_turns"]) is not int or config["max_turns"] < 1
     ):

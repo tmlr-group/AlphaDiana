@@ -104,6 +104,7 @@ def test_one_recipe_set_and_one_experiment_per_mode(fast):
         assert raw["max_concurrent"] == 6
         assert config["pi"]["system_prompt"] == robot_pi.DEFAULT_SYSTEM_PROMPT
         assert config["pi"]["reasoning"] == "medium"
+        assert config["pi"]["input_modalities"] == ["text", "image"]
         assert ("image" in config["pi"]) == (mode == "pi-coding")
         paths = paths or config["config_paths"]
         assert config["config_paths"] == paths  # both modes share the ten recipes
