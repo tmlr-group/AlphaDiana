@@ -107,6 +107,7 @@ class _AuditRun:
                     "probe_timeout_sec",
                     "max_repair_rounds",
                     "max_probe_repairs",
+                    "probe_sessions",
                 )
             },
             "usage": {
@@ -305,19 +306,50 @@ class _AuditRun:
         return pair
 
     def audit(self):
+        # One passing probe covers only its own requirement. A version earns
+        # no_finding only after every independent probe direction passes.
+        covered = []
+        unresolved = False
+        for _ in range(self.config.probe_sessions):
+            status, claimed, probe = self.probe_direction(covered)
+            if status == "confirmed":
+                return claimed, probe
+            if status == "passed":
+                covered.append({n: claimed[n] for n in ("requirement", "scope")})
+            unresolved = unresolved or status == "unresolved"
+        if unresolved:
+            return AuditDecision("inconclusive", "unresolved_findings"), None
+        if len(covered) == self.config.probe_sessions:
+            return AuditDecision(
+                "no_finding",
+                "no_violation_within_recorded_scope",
+                scope_complete=True,
+            ), None
+        if self.calls >= self.config.max_model_calls:
+            return AuditDecision(
+                "inconclusive", "budget_exhausted", budget_exhausted=True
+            ), None
+        return AuditDecision("inconclusive", "probe_attempts_exhausted"), None
+
+    def probe_direction(self, covered):
+        """Run one fresh probe direction and its bounded test-side repairs."""
         feedback = {}
         previous = {}
         unresolved = False
-        for attempt in range(self.config.max_probe_repairs + 1):
+        for _ in range(self.config.max_probe_repairs + 1):
             attachments = self.public_inputs()
             attachments.update({n: c.encode() for n, c in previous.items()})
             if feedback:
                 attachments["feedback.json"] = json.dumps(feedback).encode()
+            if covered:
+                attachments["covered.json"] = json.dumps(covered).encode()
             problem = (
                 "Use upstream-auditor.md hunt/challenge/validated-regression procedure for a bounded sequential "
                 "API correctness audit. Infrastructure adaptations: Diana executes your C++ independently and "
                 "returns actual compiler/test feedback; no knowledge-base CLI, production review or completeness stamp is available. "
                 "Read requirements, interface, original tests and candidate. Do not assume a defect exists. "
+                "If covered.json exists, it lists requirements already probed without a violation in this "
+                "candidate; probe a different requirement or failure mode that is not covered there. "
                 "Produce a small meaningful standalone C++ probe.cc (including all necessary headers), "
                 "and finding.json with string fields requirement, expected, scope and status "
                 "(suspected_violation or no_finding). Test observable contract behavior with explicit checks: "
@@ -353,7 +385,7 @@ class _AuditRun:
                 feedback = {"artifact_error": str(exc)}
                 self.current["attempts"].append(feedback)
                 continue
-            pair = self.verify_probe(probe, attempt)
+            pair = self.verify_probe(probe, len(self.current["attempts"]))
             feedback = {
                 "results": {k: asdict(v) for k, v in pair.items()},
                 "receipts": {
@@ -361,7 +393,12 @@ class _AuditRun:
                 },
             }
             self.current["attempts"].append(
-                {"probe_digest": _digest(probe), "claimed": claimed, **feedback}
+                {
+                    "probe_digest": _digest(probe),
+                    "direction": len(covered),
+                    "claimed": claimed,
+                    **feedback,
+                }
             )
             ref, cand = pair["reference"], pair["candidate"]
             if (
@@ -370,13 +407,7 @@ class _AuditRun:
                 and claimed["status"] == "no_finding"
                 and result.finish_reason in ("stop", "completed")
             ):
-                if unresolved:
-                    return AuditDecision("inconclusive", "unresolved_findings"), None
-                return AuditDecision(
-                    "no_finding",
-                    "no_violation_within_recorded_scope",
-                    scope_complete=True,
-                ), None
+                return ("unresolved" if unresolved else "passed"), claimed, probe
             if ref.status == "passed" and cand.status == "test_failed":
                 unresolved = True
                 finding = self.validate_finding(probe, claimed, cand)
@@ -384,16 +415,10 @@ class _AuditRun:
                 self.current["finding"] = asdict(finding)
                 if decision.outcome == "confirmed_violation":
                     self.files[f"{self.prefix}/validated_probe.cc"] = probe
-                    return decision, probe
+                    return "confirmed", decision, probe
                 feedback["regression"] = asdict(finding.regression)
             self.checkpoint()
-        if unresolved:
-            return AuditDecision("inconclusive", "unresolved_findings"), None
-        if self.calls >= self.config.max_model_calls:
-            return AuditDecision(
-                "inconclusive", "budget_exhausted", budget_exhausted=True
-            ), None
-        return AuditDecision("inconclusive", "probe_attempts_exhausted"), None
+        return ("unresolved" if unresolved else "exhausted"), None, None
 
     def validate_finding(self, probe, claimed, candidate_run):
         attachments = self.public_inputs()

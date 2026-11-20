@@ -110,7 +110,8 @@ audit:
   calls_per_session: integer       # default 8; allocated from remaining total
   probe_timeout_sec: integer       # default 30
   total_time_sec: integer          # default 1800; includes repair re-evaluation
-  max_probe_repairs: integer       # default 2
+  max_probe_repairs: integer       # default 2; test-side fixes within one probe direction
+  probe_sessions: integer          # default 3; independent passing directions needed for no_finding
   max_repair_rounds: integer       # default 1; repaired candidates always receive new scores
 
 # data: (required) Dataset/benchmark configuration (legacy alias: benchmark).
