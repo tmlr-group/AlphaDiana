@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -38,8 +39,53 @@ def _read_json(path: Path, what: str) -> tuple[dict, str]:
     return value, hashlib.sha256(data).hexdigest()
 
 
-def check_setup_result(path) -> dict:
-    """The host's last rd-setup verdict must be ``usable``."""
+def query_gpus() -> dict[int, dict]:
+    """Model and driver of every GPU on this host, as rd-setup records them."""
+    try:
+        done = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=index,name,driver_version",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"nvidia-smi is unavailable: {exc}") from exc
+    if done.returncode != 0:
+        raise ValueError(f"nvidia-smi failed: {done.stderr.strip()[-300:]}")
+    gpus = {}
+    for line in done.stdout.splitlines():
+        if line.strip():
+            index, name, driver = (part.strip() for part in line.split(",", 2))
+            gpus[int(index)] = {"name": name, "driver": driver}
+    return gpus
+
+
+def host_fingerprint() -> dict:
+    """The host fields rd-setup's fingerprint records (it records no hostname)."""
+    cpu, mem_gib = "", None
+    if os.path.exists("/proc/cpuinfo"):
+        for line in Path("/proc/cpuinfo").read_text(errors="replace").splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    if os.path.exists("/proc/meminfo"):
+        found = re.search(r"MemTotal:\s+(\d+) kB", Path("/proc/meminfo").read_text())
+        if found:
+            mem_gib = round(int(found.group(1)) / 1024 / 1024, 1)
+    return {
+        "kernel": platform.release(),
+        "cpu_model": cpu,
+        "cpu_count": os.cpu_count(),
+        "mem_gib": mem_gib,
+    }
+
+
+def check_setup_result(path, *, image_sha256: str, gpus: list[int]) -> dict:
+    """The verdict must be ``usable`` and describe this host, GPUs and image."""
     path = Path(path)
     if not path.is_absolute():
         raise ValueError("rd_setup_result must be an absolute path")
@@ -49,6 +95,34 @@ def check_setup_result(path) -> dict:
             f"rd-setup verdict is {result.get('verdict')!r}, not 'usable'; "
             "rerun rd-setup on this host before a reportable run"
         )
+    verified_image = (result.get("selftest") or {}).get("image_sha256")
+    if verified_image != image_sha256:
+        raise ValueError(
+            "rd-setup verified a different rd-sim image than the launch config pins"
+        )
+    fingerprint, _ = _read_json(
+        Path(str(result.get("run_dir"))) / "fingerprint.json", "rd-setup fingerprint"
+    )
+    recorded = fingerprint.get("host") or {}
+    here = host_fingerprint()
+    if any(recorded.get(key) != value for key, value in here.items()):
+        raise ValueError(
+            "The rd-setup verdict was recorded on another host "
+            f"({ {k: recorded.get(k) for k in here} } != {here}); run rd-setup here"
+        )
+    present = query_gpus()
+    for gpu in gpus:
+        found = present.get(gpu)
+        if found is None:
+            raise ValueError(f"GPU {gpu} is not present on this host")
+        if (found["name"], found["driver"]) != (
+            result.get("gpu_model"),
+            result.get("driver"),
+        ):
+            raise ValueError(
+                f"GPU {gpu} is {found['name']} / {found['driver']}, but rd-setup "
+                f"verified {result.get('gpu_model')} / {result.get('driver')}"
+            )
     return {
         "path": str(path),
         "sha256": digest,
@@ -92,10 +166,24 @@ def check_rdsim_launch(environ) -> dict:
     }
 
 
+def observation_mode(observation: dict) -> str:
+    depth = "rgb-d" if observation.get("enable_depth") else "rgb"
+    return depth + ("+calibration" if observation.get("enable_calibration") else "")
+
+
 def check_recipe_summary(summary: dict, *, driver: str, concurrent: bool) -> None:
     """Validate one recipe as Apollo resolved it in the episode interpreter."""
     if summary.get("benchmark") != "robodojo" or summary.get("backend") != "robodojo":
         raise ValueError("A reportable run requires a RoboDojo recipe and backend")
+    observation = summary.get("observation") or {}
+    if any(
+        type(observation.get(key)) is not bool
+        for key in ("enable_depth", "enable_calibration")
+    ):
+        raise ValueError(
+            "Recipe must declare backend enable_depth and enable_calibration "
+            "(main results: RGB + calibration, no depth)"
+        )
     if summary.get("rdsim_launcher") is not True:
         raise ValueError(
             "Recipe worker_command must start the worker through rdsim_launch.py"
@@ -153,6 +241,19 @@ def recipe_check(python_executable: str, config_paths: dict) -> dict:
     return json.loads(completed.stdout)
 
 
+def _run_gpus(config: dict, environ, launch_path: str) -> list[int]:
+    """Slot GPUs, or the single GPU the launcher will use without slots."""
+    slots = config.get("gpu_slots")
+    if slots:
+        return list(slots["gpus"])
+    value = environ.get("ROBODOJO_GPU")
+    if value is None or not str(value).strip():
+        value = json.loads(Path(launch_path).read_text()).get("gpu")
+    if value is None or not str(value).strip().isdigit():
+        raise ValueError("Set ROBODOJO_GPU, the launch config gpu, or gpu_slots")
+    return [int(value)]
+
+
 def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dict:
     """Run every gate check; return the run-level provenance or raise."""
     from .robotics_worker import code_identity
@@ -166,15 +267,22 @@ def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dic
             f"{MIN_AGENT_DEADLINE_S} s: the {AGENT_EPISODE_CLOCK_S} s Apollo episode "
             "clock plus worker start-up and teardown"
         )
-    setup = check_setup_result(config.get("rd_setup_result") or default_setup_result())
     launch = check_rdsim_launch(os.environ)
+    setup = check_setup_result(
+        config.get("rd_setup_result") or default_setup_result(),
+        image_sha256=launch["image_sha256"],
+        gpus=_run_gpus(config, os.environ, launch["path"]),
+    )
     checked = recipe_check(config["python_executable"], config["config_paths"])
     for path, summary in checked["recipes"].items():
         try:
             check_recipe_summary(summary, driver=driver, concurrent=concurrent)
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
-    code = check_code({**checked["code"], **code_identity(("alphadiana",))})
+    # The episode interpreter's alphadiana (imported by Apollo's adapter) and
+    # the runner's own are separate identities; both must be clean.
+    runner = code_identity(("alphadiana",))["alphadiana"]
+    code = check_code({**checked["code"], "alphadiana_runner": runner})
     return {
         "reportable": True,
         "hostname": socket.gethostname(),
@@ -185,8 +293,15 @@ def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dic
         "recipes": {
             path: {
                 key: summary.get(key)
-                for key in ("sha256", "composed_sha256", "runtimes", "policy_lifecycle")
+                for key in (
+                    "sha256",
+                    "composed_sha256",
+                    "runtimes",
+                    "policy_lifecycle",
+                    "observation",
+                )
             }
+            | {"observation_mode": observation_mode(summary["observation"])}
             for path, summary in checked["recipes"].items()
         },
     }
