@@ -1,6 +1,6 @@
 # AlphaDiana 结构清理与迁移验证方案
 
-**待评审方案** · 实验基线为 AlphaDiana-dev `main` 的 `e4ff4dca`。以这个提交建立独立的本地方案分支。本文中的新文件、检查和命令属于实施设计。现有入口标明了源码依据。
+The experiment uses AlphaDiana-dev `main` at `e4ff4dca`. Run the [implementation checks](validation.md#structure-migrations) and review the [current preferences](structure.md) from the experiment branch.
 
 ## 1. 第一轮要回答的问题
 
