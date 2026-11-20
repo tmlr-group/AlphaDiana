@@ -110,7 +110,7 @@ def test_capabilities_do_not_import_runtime_workflow_composition():
                 names = ([node.module or ""] if isinstance(node, ast.ImportFrom) else
                          [item.name for item in node.names] if isinstance(node, ast.Import) else [])
                 for name in names:
-                    assert not name.startswith(("alphadiana.workflows", "alphadiana.evaluation_service")), (path, name)
+                    assert not name.startswith(("alphadiana.workflows", "alphadiana.services", "alphadiana.evaluation_service")), (path, name)
 
 
 def test_concrete_rescore_never_loads_workflow_or_subject_composition(tmp_path):
@@ -118,7 +118,7 @@ def test_concrete_rescore_never_loads_workflow_or_subject_composition(tmp_path):
 from pathlib import Path
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith(('alphadiana.workflows', 'alphadiana.evaluation_service',
+        if fullname.startswith(('alphadiana.workflows', 'alphadiana.services', 'alphadiana.evaluation_service',
                                 'alphadiana.harness.direct_llm', 'alphadiana.harness.environments')):
             raise AssertionError('Unexpected composition import: ' + fullname)
 sys.meta_path.insert(0, Guard())

@@ -151,7 +151,7 @@ Use `alpha-workspace --help` for the installed credential-reference options.
 `alpha-workspace ... mcp` serves official MCP over stdio. Its default tool profile
 is read-only; broader explicit scopes still cannot exceed server credentials.
 No client import starts the engine or model runtime. Product agent guidance is in
-[`research/skills/research-workspace/SKILL.md`](../alphadiana/research/skills/research-workspace/SKILL.md).
+[`services/research/skills/research-workspace/SKILL.md`](../alphadiana/services/research/skills/research-workspace/SKILL.md).
 
 For CI, `alpha-workspace ... gate --input gate.json` consumes saved evidence and
 the exact policy/baseline. Canonical decisions include their machine exit code:

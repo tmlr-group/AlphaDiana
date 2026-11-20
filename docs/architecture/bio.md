@@ -17,7 +17,7 @@ isolated environment. The example creates synthetic inputs and evaluates them
 without a model, GPU, network request or real protected TEST labels:
 
 ```sh
-python -m alphadiana.bio.example --output /new/constructed-bio-run
+python -m alphadiana.workflows.bio_example --output /new/constructed-bio-run
 ```
 
 It runs public TRAIN-mean and constructed saved-STATE methods through the same
@@ -30,7 +30,7 @@ fixtures, not K562 performance measurements or a scientific Ready decision.
 For the real CLI path, prepare a new directory and run one generated recipe:
 
 ```sh
-python -m alphadiana.bio.example --prepare-only --output /new/bio-cli-inputs
+python -m alphadiana.workflows.bio_example --prepare-only --output /new/bio-cli-inputs
 alpha-eval run /new/bio-cli-inputs/train_mean.yaml
 alpha-eval run /new/bio-cli-inputs/artifact.yaml
 alpha-eval report /new/bio-cli-inputs/results
@@ -87,11 +87,11 @@ unchanged by these optional transport declarations.
 and target axes, method identity and one finite score per ordered pair. The scorer
 refuses missing/repeated/reordered rows, foreign task IDs, nonfinite scores or
 undeclared method capabilities. Large expression matrices remain upstream assets.
-These contracts are packaged as JSON Schemas in `alphadiana/bio/json`:
+These contracts are packaged as JSON Schemas in `alphadiana/benchmarks/bio/json`:
 
 ```sh
-python -m alphadiana.bio.schema_export
-python -m alphadiana.bio.schema_export --write  # owner development only
+python -m alphadiana.benchmarks.bio.schema_export
+python -m alphadiana.benchmarks.bio.schema_export --write  # owner development only
 ```
 
 The baseline computes a mean per target using public TRAIN examples and applies

@@ -194,7 +194,7 @@ tool_session = {
     "server": {
         "command": "/srv/diana/bin/python",
         "args": [
-            "-m", "alphadiana.bio.single_cell_mcp", "/srv/bio/public-cells.h5ad",
+            "-m", "alphadiana.harness.pi.single_cell_mcp", "/srv/bio/public-cells.h5ad",
             "--artifact-id", "public-cells-v1", "--groupby", "perturbation",
             "--label-key", "celltype",
         ],

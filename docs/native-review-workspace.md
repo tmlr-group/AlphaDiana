@@ -46,7 +46,7 @@ scorer configuration. Its public task projection removes the answer and private
 metadata before calling the subject. Configure the chosen agent normally:
 
 ```python
-from alphadiana.review import ReviewWorkspace
+from alphadiana.results.review import ReviewWorkspace
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.runner import Runner
 

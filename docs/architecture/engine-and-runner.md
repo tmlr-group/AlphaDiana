@@ -16,8 +16,8 @@ policy lives under `harness/environments`; generic container and workspace
 mechanisms delegate to Core. Candidate-only Python evaluation uses
 `harness/native_program`. Official verifier/replay consumers use these explicit
 evaluation contracts without importing concrete agent adapters.
-The service owns admission and directory lifetime separately through
-`evaluation_service`; cancellation records a request and drains active work
+The [evaluation service](../../alphadiana/services/evaluation/) owns admission
+and directory lifetime. Cancellation records a request and drains active work
 before releasing ownership. It does not infer remote-effect termination.
 
 Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `workflows/setup/components.py` so its registration call executes. See [Registries](./registries.md).

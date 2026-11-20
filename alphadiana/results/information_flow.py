@@ -590,7 +590,7 @@ def build_information_flow(
     trace = evidence.get("saved_provider_trace")
     if (isinstance(trace, dict) and trace.get("domain") == "bio"
             and not any(g.startswith("projection_failed:") for g in diagnostics)):
-        from alphadiana.bio.observations import inspect_bio_trace
+        from alphadiana.results.bio.observations import inspect_bio_trace
 
         try:
             graph["inspection"] = inspect_bio_trace(trace, record.get("predicted") or {})

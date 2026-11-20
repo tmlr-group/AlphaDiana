@@ -22,19 +22,19 @@ from pydantic import (
     model_validator,
 )
 
-from alphadiana.bio.content import (
+from alphadiana.benchmarks.bio.content import (
     ContentReference as EvidenceFile,
 )
-from alphadiana.bio.content import (
+from alphadiana.benchmarks.bio.content import (
     read_json_values as _json_values,
 )
-from alphadiana.bio.content import (
+from alphadiana.benchmarks.bio.content import (
     require_json_content,
 )
-from alphadiana.bio.content import (
+from alphadiana.benchmarks.bio.content import (
     same_json_values as _same_values,
 )
-from alphadiana.bio.score_artifact import canonical_digest
+from alphadiana.benchmarks.bio.score_artifact import canonical_digest
 
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
@@ -250,7 +250,7 @@ def _check_profile_reference(
 ) -> None:
     from alphacore.storage import read_bytes
 
-    from alphadiana.bio.content import compare_contents
+    from alphadiana.benchmarks.bio.content import compare_contents
 
     if spec.profile == "custom":
         return
@@ -502,7 +502,7 @@ def load_precheck_decision(
     """Read-only content admission, without recomputing held-out metrics."""
     from alphacore.storage import read_bytes
 
-    from alphadiana.bio.content import compare_file_contents
+    from alphadiana.benchmarks.bio.content import compare_file_contents
 
     payload = read_bytes(path.parent, path.name, limit=32 * 1024**2)
     require_json_content(payload, expected_decision)
@@ -534,7 +534,7 @@ def load_precheck_decision(
         except ValueError as exc:
             raise ValueError("evaluated evidence changed: " + name) from exc
     if expected_mapper_values is not None:
-        from alphadiana.bio.content import same_runtime_json_values
+        from alphadiana.benchmarks.bio.content import same_runtime_json_values
 
         if not same_runtime_json_values(
             json.loads(payloads["mapper"]), expected_mapper_values
@@ -567,7 +567,7 @@ def save_precheck_run(
         with path.open("xb") as stream:
             stream.write(payload)
         path.chmod(0o400)
-        from alphadiana.bio.content import verify_written_bytes
+        from alphadiana.benchmarks.bio.content import verify_written_bytes
 
         verify_written_bytes(payload, path)
         archive[name] = relative

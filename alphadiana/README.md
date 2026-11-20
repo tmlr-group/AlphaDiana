@@ -4,7 +4,9 @@
 | --- | --- |
 | `api.py`, `command_api.py` | Supported Python composition and command boundary |
 | `workflows/`, `workflows/setup/` | Execution, campaign/config orchestration and explicit built-in composition |
-| `evaluation_service/` | Job, sandbox and service lifecycle |
+| `services/evaluation/` | Evaluation job and sandbox lifecycle, analysis workers and dashboard provider |
+| `services/research/` | Research workspace operations and workspace help |
+| `results/review/` | Source-linked review, immutable cases and shared workspace storage |
 | `benchmarks/`, `data_preprocess/` | Evaluation contracts versus dataset construction |
 | `harness/`, `integrations/apollo/` | Agents, native runtime/capture evidence and optional Apollo adapter |
 | `scorer/` | Score semantics and answer normalization |
@@ -19,6 +21,19 @@ built-ins explicitly. The public `ad.*` factories and installed provider protoco
 remain unchanged; optional Apollo is never needed merely to import Diana.
 
 ## Path migration
+
+Bio task, score and knowledge-graph contracts live in `benchmarks/bio/`.
+Saved Bio evidence readers live in `results/bio/`. Direct baselines live in
+`harness/direct_bio/`, the single-cell MCP server in `harness/pi/`, and the
+Apollo score importer in `integrations/apollo/`.
+
+Evaluation implementation imports move from `alphadiana.evaluation_service`
+to `alphadiana.services.evaluation` with the same module names. Use the
+owner paths for new code. The published Core GUI provider
+(`alphadiana.evaluation_service.api`), Core GUI launcher workspace operations
+(`alphadiana.research.governance`), public review types and documented Bio
+entry points still resolve through compatibility modules. The dashboard
+model lookup also accepts pickles that name `alphadiana.evaluation_service.models`.
 
 Version 0.2 removes legacy forwarding namespaces. Use canonical modules directly;
 CLI and GUI presentation belong to the separately installed Core applications.

@@ -60,7 +60,7 @@ class DirectBioAgent(Agent):
 
     def _captured_artifact_values(self):
         """Identity and solve share the same admitted objects for this setup."""
-        from alphadiana.bio.score_artifact import CandidateScores
+        from alphadiana.benchmarks.bio.score_artifact import CandidateScores
 
         if self._captured_artifacts is None:
             self._captured_artifacts = {}
@@ -79,7 +79,7 @@ class DirectBioAgent(Agent):
             )
 
     def setup(self, config):
-        from alphadiana.bio.score_artifact import BoundFile
+        from alphadiana.benchmarks.bio.score_artifact import BoundFile
         from alphadiana.data_preprocess.bio.state_readout_precheck import EvidenceFile
 
         self._captured_artifacts = None
@@ -118,7 +118,7 @@ class DirectBioAgent(Agent):
             ) from None
 
     def solve(self, task, sandbox=None):
-        from alphadiana.bio.score_artifact import (
+        from alphadiana.benchmarks.bio.score_artifact import (
             BioPublicTask,
             train_mean_scores,
         )
@@ -131,28 +131,32 @@ class DirectBioAgent(Agent):
         if self.mode == "train_mean":
             scores = train_mean_scores(public)
         elif self.mode == "gears":
-            from alphadiana.bio.gears_artifact import load_gears_candidate_scores
+            from alphadiana.harness.direct_bio.gears_artifact import (
+                load_gears_candidate_scores,
+            )
 
             ref = self.artifacts.get(task.task_id)
             if ref is None:
                 raise ValueError("no saved GEARS artifact for this Bio task")
             scores = load_gears_candidate_scores(public, ref, Path.cwd())
         elif self.mode == "apollo_run":
-            from alphadiana.bio.apollo_artifact import import_apollo_run
+            from alphadiana.integrations.apollo.bio_artifact import import_apollo_run
 
             ref = self.artifacts.get(task.task_id)
             if ref is None:
                 raise ValueError("no locked Apollo run for this Bio task")
             scores = import_apollo_run(public, ref, Path.cwd())
         elif self.mode == "gwas_prior":
-            from alphadiana.bio.gwas_prior import gwas_prior_scores
+            from alphadiana.harness.direct_bio.gwas_prior import gwas_prior_scores
 
             ref = self.artifacts.get(task.task_id)
             if ref is None:
                 raise ValueError("no bound synthetic GWAS prior for this Bio task")
             scores = gwas_prior_scores(public, ref, Path.cwd())
         elif self.mode == "celloracle":
-            from alphadiana.bio.celloracle_artifact import celloracle_scores
+            from alphadiana.harness.direct_bio.celloracle_artifact import (
+                celloracle_scores,
+            )
 
             ref = self.artifacts.get(task.task_id)
             if ref is None:

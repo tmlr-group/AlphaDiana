@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from alphadiana.evaluation_service.analysis_jobs import _signal_owned_group
+from alphadiana.services.evaluation.analysis_jobs import _signal_owned_group
 
 
 @pytest.mark.parametrize("group_state", ["gone", "denied", "live"])

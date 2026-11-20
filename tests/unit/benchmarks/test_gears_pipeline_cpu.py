@@ -424,11 +424,11 @@ def test_config_validator_gears(tmp_path: Path):
 
 
 def test_perturbhd_direct_bio_gears_comparison_and_bundle_projection(tmp_path: Path):
+    from alphadiana.benchmarks.bio.score_artifact import CandidateScores
     from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
     from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-    from alphadiana.bio.example import create_fixture, write_json
-    from alphadiana.bio.score_artifact import CandidateScores
     from alphadiana.harness.direct_bio.agent import DirectBioAgent
+    from alphadiana.workflows.bio_example import create_fixture, write_json
 
     fixture = create_fixture(tmp_path / "perturbhd_fx")
     phd_bm = PerturbHDBenchmark()

@@ -151,7 +151,7 @@ def single_cell_settings(tmp_path):
         "server": {
             "command": sys.executable,
             "args": [
-                "-m", "alphadiana.bio.single_cell_mcp", str(path),
+                "-m", "alphadiana.harness.pi.single_cell_mcp", str(path),
                 "--artifact-id", "public-demo", "--groupby", "perturbation",
                 "--distance-embedding", "X_emb", "--label-key", "celltype",
             ],
@@ -164,11 +164,15 @@ def single_cell_settings(tmp_path):
 
 
 @pytest.mark.parametrize("index", [0, 1])
-def test_single_cell_tool_direct_parity_and_grants(single_cell_settings, index):
+@pytest.mark.parametrize(
+    "server_module", ["alphadiana.harness.pi.single_cell_mcp", "alphadiana.bio.single_cell_mcp"]
+)
+def test_single_cell_tool_direct_parity_and_grants(single_cell_settings, index, server_module):
     from alphadiana.analysis.cell_embedding import measure_embedding_clusters
     from alphadiana.analysis.energy_distance import pairwise_energy_distance
 
     cells, settings = single_cell_settings
+    settings["server"]["args"][1] = server_module
     tool, denied = settings["tool_ids"][index], settings["tool_ids"][1 - index]
     groups = ["treated", "control"]
     arguments = {"groups": groups} if index == 0 else {}
