@@ -169,3 +169,12 @@ def test_case_selection_limits_the_run(fast):
             worker_command=LAUNCHER,
             case_ids=("build_tower__standard__g0__l0",),
         )
+
+
+def test_api_endpoint_experiments_carry_the_provider_output_cap(fast):
+    build, tmp_path = fast
+    experiments = _write(build, tmp_path, endpoint="api", max_output_tokens=32768)
+    for path in experiments.values():
+        config = yaml.safe_load(path.read_text())["agent"]["config"]
+        assert config["endpoint"] == "api" and config["pi"]["max_tokens"] == 32768
+        assert ConfigValidator().validate(ExperimentConfig.from_yaml(str(path))) == []

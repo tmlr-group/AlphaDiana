@@ -22,7 +22,7 @@ import yaml
 from alphadiana.benchmarks.robotics.robodojo import RoboDojoBenchmark
 
 from .robodojo_fast10 import AGENT_TIMEOUT_S, case_recipe
-from .robot_pi import DEFAULT_SYSTEM_PROMPT, IMAGE_INPUT, MODES
+from .robot_pi import DEFAULT_SYSTEM_PROMPT, IMAGE_INPUT, MODES, TRANSIENT_RETRY
 
 PI_RUNTIME = {
     "llm-tools": {
@@ -40,6 +40,7 @@ PI_MODEL = {
     "reasoning": "medium",
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "input_modalities": list(IMAGE_INPUT),
+    "transient_retry": dict(TRANSIENT_RETRY),
 }
 
 
@@ -56,6 +57,8 @@ def write(
     rd_setup_result: str | None = None,
     modes: tuple[str, ...] = tuple(MODES),
     case_ids: tuple[str, ...] | None = None,
+    endpoint: str = "vllm",
+    max_output_tokens: int | None = None,
 ) -> dict[str, Path]:
     if not modes or set(modes) - set(MODES):
         raise ValueError(f"modes must be among {sorted(MODES)}")
@@ -89,7 +92,14 @@ def write(
             "timeout": AGENT_TIMEOUT_S,
             "config_paths": paths,
             "mode": mode,
-            "pi": {**PI_RUNTIME[mode], **PI_MODEL},
+            # shared_setting: vllm endpoints budget output from the remaining
+            # context; api endpoints use the provider's largest output cap.
+            "endpoint": endpoint,
+            "pi": {
+                **PI_RUNTIME[mode],
+                **PI_MODEL,
+                **({"max_tokens": max_output_tokens} if endpoint == "api" else {}),
+            },
         }
         if gpu_slots is not None:
             config["gpu_slots"] = gpu_slots
@@ -161,6 +171,17 @@ def main(argv=None) -> None:
     parser.add_argument(
         "--case-ids", help="comma-separated Fast case IDs (default: all ten)"
     )
+    parser.add_argument(
+        "--endpoint",
+        choices=("vllm", "api"),
+        default="vllm",
+        help="vllm: Qwen gateways with /tokenize; api: hosted providers (GPT, DeepSeek)",
+    )
+    parser.add_argument(
+        "--max-output-tokens",
+        type=int,
+        help="api endpoints: the largest output the provider accepts",
+    )
     args = parser.parse_args(argv)
     from alphaapollo.workflows.config import compose_config_mapping
 
@@ -182,6 +203,8 @@ def main(argv=None) -> None:
             part.strip() for part in (args.case_ids or "").split(",") if part.strip()
         )
         or None,
+        endpoint=args.endpoint,
+        max_output_tokens=args.max_output_tokens,
     )
     for path in experiments.values():
         print(path)

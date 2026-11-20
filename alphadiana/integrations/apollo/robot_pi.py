@@ -49,6 +49,105 @@ DEFAULT_SYSTEM_PROMPT = (
 _RELAY = "alphaapollo.reasoning.agents.external.bridge.served_relay"
 # Pi's model entry must accept the camera images the robot tools return.
 IMAGE_INPUT = ["text", "image"]
+# A transient 429/5xx or dropped connection must not end a baseline episode:
+# Pi retries the turn after 5, 10 and 20 s (each delay capped at 30 s). The
+# served episode's clock still bounds everything; Pi is stopped with it.
+TRANSIENT_RETRY = {"max_retries": 3, "base_delay_s": 5, "max_delay_s": 30}
+
+# AlphaApollo docs/domains/shared_setting.md, the protocol for every method and
+# baseline: 131,072-token client context, output budget from the remaining
+# context, compaction 16384/20000, reasoning medium, temperature 1, top_p 0.95,
+# generation seed 0.
+SHARED_SETTING = {
+    "context_window": 131072,
+    "reasoning": "medium",
+    "compaction": {
+        "enabled": True,
+        "reserve_tokens": 16384,
+        "keep_recent_tokens": 20000,
+    },
+    "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+}
+# vllm: an endpoint with vLLM's /tokenize (the Qwen gateways). Each request's
+# output budget is the context left after its tokenized prompt.
+# api: a hosted OpenAI-compatible provider without /tokenize. Its output cap is
+# the explicit pi.max_tokens (the largest the provider accepts), and only the
+# sampling fields the provider supports are sent.
+ENDPOINTS = ("vllm", "api")
+_SHARED_KEYS = frozenset(
+    {
+        "context_window",
+        "max_tokens",
+        "runtime_settings",
+        "reasoning",
+        "sampling_params",
+        "thinking_budget",
+        "presence_penalty",
+    }
+)
+
+
+def shared_pi_settings(config: dict) -> tuple[dict, dict]:
+    """Pi model settings that follow shared_setting, and their provenance."""
+    pi = config["pi"]
+    endpoint = config.get("endpoint", "vllm")
+    shared = SHARED_SETTING
+    compaction = shared["compaction"]
+    if endpoint == "vllm":
+        settings = {
+            "context_window": shared["context_window"],
+            "reasoning": shared["reasoning"],
+            "runtime_settings": {
+                "context_window": shared["context_window"],
+                "output_budget": "remaining_context",
+                "sampling": dict(shared["sampling"]),
+                "reasoning": shared["reasoning"],
+                "compaction": dict(compaction),
+                "transient_retries": TRANSIENT_RETRY["max_retries"],
+            },
+        }
+        max_output, sampling = "remaining_context", dict(shared["sampling"])
+    else:
+        sampling = {
+            key: shared["sampling"][key]
+            for key in config.get("api_sampling", ("temperature", "top_p"))
+        }
+        settings = {
+            "context_window": shared["context_window"],
+            "reasoning": shared["reasoning"],
+            "max_tokens": pi["max_tokens"],
+            "sampling_params": dict(sampling),
+        }
+        max_output = pi["max_tokens"]
+    provenance = {
+        "protocol": "alphaapollo/docs/domains/shared_setting.md",
+        "endpoint": endpoint,
+        "context_window": shared["context_window"],
+        "max_output_tokens": max_output,
+        # Bridge default for a 131,072 window: reserve 16384, keep 20000.
+        "compaction": dict(compaction),
+        "reasoning": shared["reasoning"],
+        "sampling": sampling,
+        "override": None,
+    }
+    label = config.get("shared_setting_override")
+    differing = {
+        key: pi[key]
+        for key in _SHARED_KEYS & set(pi)
+        if not (endpoint == "api" and key == "max_tokens")
+        and pi[key] != settings.get(key)
+    }
+    if differing:
+        if not label:
+            raise ValueError(
+                f"pi settings {sorted(differing)} differ from shared_setting; set "
+                "shared_setting_override to a label to run them deliberately"
+            )
+        settings.update(differing)
+        provenance["override"] = {"label": label, "settings": differing}
+    return settings, provenance
+
+
 _SESSION_DEFAULTS = {
     "max_calls": 2000,
     "call_timeout_s": 900,
@@ -61,7 +160,17 @@ _SESSION_DEFAULTS = {
     # continue message, up to this many times in a row (see tool_session).
     "continue_nudges": 5,
 }
-_OWN_OPTIONS = frozenset({"mode", "pi", "tool_session", "endpoint_timeout"})
+_OWN_OPTIONS = frozenset(
+    {
+        "mode",
+        "pi",
+        "tool_session",
+        "endpoint_timeout",
+        "endpoint",
+        "api_sampling",
+        "shared_setting_override",
+    }
+)
 # Pi may read the served terminal reply briefly after the episode clock ends.
 _PI_GRACE_S = 60
 
@@ -95,6 +204,27 @@ def validate_robot_pi_config(config: dict) -> None:
             "the general robot baselines send camera images; pi.input_modalities "
             "must include 'image' (default ['text', 'image'])"
         )
+    endpoint = config.get("endpoint", "vllm")
+    if endpoint not in ENDPOINTS:
+        raise ValueError(f"endpoint must be one of {list(ENDPOINTS)}")
+    if endpoint == "api" and (
+        type(pi.get("max_tokens")) is not int or pi["max_tokens"] < 8192
+    ):
+        raise ValueError(
+            "an api endpoint needs pi.max_tokens: the largest output the provider "
+            "accepts (at least 8192), since it has no /tokenize for the remaining context"
+        )
+    api_sampling = config.get("api_sampling", ("temperature", "top_p"))
+    if not set(api_sampling) <= set(SHARED_SETTING["sampling"]):
+        raise ValueError(
+            "api_sampling names shared sampling fields the provider supports"
+        )
+    if "shared_setting_override" in config and (
+        not isinstance(config["shared_setting_override"], str)
+        or not config["shared_setting_override"].strip()
+    ):
+        raise ValueError("shared_setting_override must be a non-empty label")
+    shared_pi_settings(config)
     overrides = config.get("tool_session", {})
     if not isinstance(overrides, dict) or set(overrides) - set(_SESSION_DEFAULTS):
         raise ValueError(
@@ -190,21 +320,35 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             **({} if process else {"image": pi.get("image")}),
         }
         super().setup(apollo_options(config))
+        # Every running Pi, so begin_termination can stop it with its worker.
+        self._running_pis: dict[int, object] = {}
+        self._running_lock = threading.Lock()
         self.config.update(
             {key: copy.deepcopy(config[key]) for key in _OWN_OPTIONS & set(config)}
         )
         # Validate Pi and its tool session once with a placeholder directory.
         self._pi_agent(Path("/served"), timeout=6000 + _PI_GRACE_S)
 
+    def begin_termination(self) -> None:
+        """SIGTERM every in-flight worker and stop every running Pi; never block."""
+        super().begin_termination()
+        with self._running_lock:
+            running = list(self._running_pis.values())
+        for pi in running:
+            threading.Thread(target=_stop_pi, args=(pi,), daemon=True).start()
+
     def _pi_agent(self, served: Path, *, timeout: float):
         from alphadiana.harness.pi.agent import PiAgent
 
         # One Pi per task: concurrent episodes never share mutable Pi settings.
         agent = PiAgent()
+        shared, _ = shared_pi_settings(self.config)
         agent.setup(
             {
                 "input_modalities": list(IMAGE_INPUT),
+                "transient_retry": dict(TRANSIENT_RETRY),
                 **copy.deepcopy(self.config["pi"]),
+                **shared,
                 "tool_session": tool_session_settings(self.config, served),
                 "timeout": timeout,
             }
@@ -239,6 +383,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             "mode": self.config["mode"],
             "model": model,
             "pi": dict(self.pi_identity),
+            "model_settings": shared_pi_settings(self.config)[1],
         }
         worker: dict = {}
         # The running Pi of this episode, so the worker's end can stop it too.
@@ -298,6 +443,8 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         finally:
             with lock:
                 agent["done"] = True
+            with self._running_lock:
+                self._running_pis.pop(id(agent["pi"]), None)
         if report is not None and not (served / DONE_FILE).exists():
             report.update(
                 schema=SERVED_SCHEMA,
@@ -381,9 +528,11 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         remaining = max(1.0, endpoint["deadline_unix"] - time.time()) + _PI_GRACE_S
         pi = self._pi_agent(served, timeout=remaining)
         with lock:
-            if not worker.is_alive():
+            if not worker.is_alive() or self.terminating:
                 raise _WorkerStopped()  # the episode ended before Pi could start
             agent["pi"] = pi
+        with self._running_lock:
+            self._running_pis[id(pi)] = pi
         session = TaskToolSession(
             pi.config["tool_session"],
             task_id=task_id,
@@ -405,10 +554,17 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
                     # Pi ended on an empty reply (for example after finish, or
                     # after the continue nudges). That is an agent stop; the
                     # served episode's native evidence decides the outcome.
+                    retry = pi.config["transient_retry"]
                     pi_response = AgentResponse(
                         answer="",
                         finish_reason="stop",
-                        response_json={"model_input": pi.config["input_modalities"]},
+                        response_json={
+                            "model_input": pi.config["input_modalities"],
+                            "retry_policy": {
+                                "maxRetries": retry["max_retries"],
+                                "baseDelayMs": int(retry["base_delay_s"] * 1000),
+                            },
+                        },
                         metadata={"final_response_missing": True},
                     )
             session.raise_if_failed(require_ready=True)
@@ -438,6 +594,16 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
                 "rebuild the Pi image from this Diana revision",
                 "agent_model_text_only",
             )
+        expected_retry = pi.config["transient_retry"]
+        policy = (pi_response.response_json or {}).get("retry_policy") or {}
+        if policy.get("maxRetries") != expected_retry["max_retries"] or policy.get(
+            "baseDelayMs"
+        ) != int(expected_retry["base_delay_s"] * 1000):
+            raise _ServedEpisodeError(
+                f"Pi ran with retry policy {policy!r}, not the configured "
+                "transient_retry; rebuild the Pi image from this Diana revision",
+                "agent_retry_policy",
+            )
         pi_response = AgentResponse(
             **redact_payload(asdict(pi_response), credentials=credentials)
         )
@@ -446,6 +612,14 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         response.raw_output = pi_response.raw_output
         receipt = pi_response.metadata.get("mcp_tool_session") or {}
         response.metadata["pi"] = {
+            # Every transient-error retry Pi made, with its delay and error.
+            "transient_retries": (pi_response.response_json or {}).get(
+                "transient_retries", []
+            ),
+            # Per request: prompt tokens and the output budget actually sent.
+            "runtime_budgets": (pi_response.response_json or {}).get(
+                "runtime_budgets", []
+            ),
             "continue_nudges": len(receipt.get("continue_nudges", [])),
             "finish_reason": pi_response.finish_reason,
             "wall_time_sec": pi_response.wall_time_sec,

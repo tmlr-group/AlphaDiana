@@ -264,3 +264,98 @@ def test_model_entry_declares_the_configured_input_modalities(
 def test_invalid_input_modalities_fail_before_launch(modalities):
     with pytest.raises(ValueError, match="input_modalities"):
         validate_config(config(input_modalities=modalities))
+
+
+def test_transient_retry_sets_pis_turn_retry_and_reports_each_retry(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def native(*args, **kwargs):
+        settings = json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text())
+        # 5, 10, 20 s, each capped at 30 s; no hidden SDK-level retries.
+        assert settings["retry"] == {
+            "enabled": True,
+            "maxRetries": 3,
+            "baseDelayMs": 5000,
+            "maxAgentDelayMs": 30000,
+            "provider": {"maxRetries": 0},
+        }
+        events = [
+            {"type": "auto_retry_start", "attempt": 1, "maxAttempts": 3, "delayMs": 5000,
+             "errorMessage": "502 Bad Gateway"},
+            {"type": "auto_retry_end", "success": True, "attempt": 1},
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "ok"}],
+                    "stopReason": "stop",
+                },
+            },
+        ]
+        return SimpleNamespace(stderr="", stdout="\n".join(json.dumps(e) for e in events))
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    settings = config(transient_retry={"max_retries": 3, "base_delay_s": 5, "max_delay_s": 30})
+    validate_config(settings)
+    result = bridge.pi_run({"config": settings, "problem": "fixture"})
+    retries = result["response_json"]["transient_retries"]
+    assert [r["type"] for r in retries] == ["auto_retry_start", "auto_retry_end"]
+    assert result["response_json"]["retry_policy"]["baseDelayMs"] == 5000
+
+
+@pytest.mark.parametrize(
+    "retry",
+    [
+        {"max_retries": 3, "base_delay_s": 5},
+        {"max_retries": 11, "base_delay_s": 5, "max_delay_s": 30},
+        {"max_retries": 3, "base_delay_s": 0, "max_delay_s": 30},
+        {"max_retries": 3, "base_delay_s": 40, "max_delay_s": 30},
+    ],
+)
+def test_invalid_transient_retry_fails_before_launch(retry):
+    with pytest.raises(ValueError, match="transient_retry"):
+        validate_config(config(transient_retry=retry))
+
+
+def test_transient_retry_overrides_the_runtime_retry_delays(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    seen = {}
+
+    def native(*args, **kwargs):
+        seen.update(json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text()))
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    monkeypatch.setattr(bridge, "_pi_sdk_root", lambda executable: tmp_path)
+    settings = config(
+        context_window=131072,
+        reasoning="medium",
+        transient_retry={"max_retries": 3, "base_delay_s": 5, "max_delay_s": 30},
+        runtime_settings={
+            "context_window": 131072,
+            "output_budget": "remaining_context",
+            "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+            "reasoning": "medium",
+            "compaction": {"enabled": True, "reserve_tokens": 16384, "keep_recent_tokens": 20000},
+            "transient_retries": 3,
+        },
+    )
+    settings.pop("max_tokens")
+    validate_config(settings)
+    bridge.pi_run({"config": settings, "problem": "fixture"})
+    assert seen["retry"]["baseDelayMs"] == 5000 and seen["retry"]["maxRetries"] == 3
+    assert seen["compaction"] == {"enabled": True, "reserveTokens": 16384, "keepRecentTokens": 20000}
+    with pytest.raises(ValueError, match="transient_retry"):
+        validate_config({**settings, "transient_retry": {**settings["transient_retry"], "max_retries": 2}})
