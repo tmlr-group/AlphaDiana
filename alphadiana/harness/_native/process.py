@@ -47,11 +47,16 @@ def run_native(
     lease_dir: Path | None = None,
     sandbox_profile: str | None = None,
     terminate_grace_s: float = 10,
+    on_start=None,
+    on_terminate=None,
 ) -> subprocess.CompletedProcess[str] | None:
     """Execute a native command; optionally exchange a JSON request/response.
 
     ``terminate_grace_s`` is how long the leader may run after SIGTERM before
     the group is killed (Linux; macOS keeps its own settle bound).
+    ``on_start(process)`` sees the started leader; ``on_terminate(process)``
+    replaces the SIGTERM-and-grace step, before the group and marked
+    descendants are killed as usual.
     """
     if sys.platform == "darwin":
         from .macos_process import run_native as run_macos
@@ -83,6 +88,8 @@ def run_native(
         lease = None
         result = None
         try:
+            if on_start is not None:
+                on_start(process)
             if lease_dir is not None:
                 lease = lease_dir / f"{process.pid}.json"
                 try:
@@ -105,11 +112,14 @@ def run_native(
             # Preserve the existing command lifecycle, including descendants
             # that outlive their leader or ignore SIGTERM.
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=terminate_grace_s)
+                if on_terminate is not None:
+                    on_terminate(process)
+                else:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=terminate_grace_s)
             except subprocess.TimeoutExpired:
                 pass
             finally:
