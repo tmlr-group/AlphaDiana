@@ -8,15 +8,16 @@ import json
 import re
 from pathlib import Path
 
-from alphadiana.data_preprocess.robotics.sources import git_output
-
 from alphacore.environments.robotics.sources import VERSIONS
 
-REVISION = VERSIONS["vla-evaluation-harness"]
+from alphadiana.data_preprocess.robotics.sources import git_output
+
+from . import robodojo_official as official
 from .robodojo_contracts import GENERALIZATION_TASKS, ROBODOJO_REVISION, TASK_HORIZONS
 from .robodojo_memory import PROTOCOL as MEMORY_PROTOCOL
 from .robodojo_memory import case_specs as memory_cases
 
+REVISION = VERSIONS["vla-evaluation-harness"]
 SCHEMA = "apollo.robodojo.native_harness.v1"
 
 
@@ -97,33 +98,65 @@ def case_identity(panel, case):
     )
 
 
-def _candidate(source, task, seed, index, path):
+def _candidate(source, task, seed, index, path, records):
     trajectories = []
     if task == "imitate_sorting_sequence":
-        trajectories = [source / "Assets/Traj/RoboDojo" / task / str(seed) / f"{index}.pkl"]
+        trajectories = [
+            source / "Assets/Traj/RoboDojo" / task / str(seed) / f"{index}.pkl"
+        ]
     elif task == "make_kong":
-        trajectories = [source / "Assets/Traj/RoboDojo/make_kong" / f"{i}.pkl" for i in range(4)]
+        trajectories = [
+            source / "Assets/Traj/RoboDojo/make_kong" / f"{i}.pkl" for i in range(4)
+        ]
+    elif task == "play_tic_tac_toe":
+        trajectories = [
+            source / "Assets/Traj/RoboDojo/play_tic_tac_toe" / f"{i}_{j}.pkl"
+            for i in range(4)
+            for j in range(9)
+        ]
+    # Static competition trajectories are shared by every layout. Rehash once
+    # per manifest verification, never once per candidate or across invocations.
+    for p in trajectories:
+        if p not in records:
+            records[p] = file_record(source, p)
     return dict(
         layout_id=index,
         layout=file_record(source, path),
-        native_support_trajectories=[file_record(source, p) for p in trajectories],
+        native_support_trajectories=[records[p] for p in trajectories],
     )
 
 
-def native_panel(*, native_checkout, eval_seed, panel=None, memory=False):
+def native_panel(
+    *, native_checkout, eval_seed, panel=None, memory=False, official_full=False
+):
     """Build or verify a panel; old session manifests fail closed."""
     source = Path(native_checkout).resolve()
     if git_output(source, "rev-parse", "HEAD") != ROBODOJO_REVISION:
         raise ValueError(f"RoboDojo requires source revision {ROBODOJO_REVISION}")
     if panel is not None:
         if panel.get("schema") != SCHEMA:
-            raise ValueError("Regenerate the RoboDojo dataset for the native harness worker")
+            raise ValueError(
+                "Regenerate the RoboDojo dataset for the native harness worker"
+            )
         memory = panel["panel_id"] == MEMORY_PROTOCOL
-    specs = list(memory_cases(eval_seed) if memory else case_specs(eval_seed))
+        official_full = panel["panel_id"] == official.PROTOCOL
+    if memory and official_full:
+        raise ValueError("Select one RoboDojo panel protocol")
+    specs = list(
+        official.case_specs(eval_seed)
+        if official_full
+        else memory_cases(eval_seed)
+        if memory
+        else case_specs(eval_seed)
+    )
     candidates = {}
+    records = {}
     for task in sorted({c["runtime_task"] for c in specs}):
         files = layout_files(source, task, eval_seed)
-        candidates[task] = [_candidate(source, task, eval_seed, i, p) for i, p in enumerate(files)]
+        candidates[task] = [
+            _candidate(source, task, eval_seed, i, p, records)
+            for i, p in enumerate(files)
+        ]
     cases = []
     for case in specs:
         rows = candidates[case["runtime_task"]]
@@ -139,7 +172,11 @@ def native_panel(*, native_checkout, eval_seed, panel=None, memory=False):
     )
     measured = dict(
         schema=SCHEMA,
-        panel_id=MEMORY_PROTOCOL if memory else "apollo_robodojo_panel60_v2",
+        panel_id=official.PROTOCOL
+        if official_full
+        else MEMORY_PROTOCOL
+        if memory
+        else "apollo_robodojo_panel60_v2",
         eval_seed=eval_seed,
         native_source_commit=ROBODOJO_REVISION,
         harness_revision=REVISION,
@@ -150,5 +187,7 @@ def native_panel(*, native_checkout, eval_seed, panel=None, memory=False):
     )
     measured["panel_sha256"] = canonical_sha256(measured)
     if panel is not None and panel != measured:
-        raise ValueError("RoboDojo frozen panel/source/assets changed; regenerate explicitly")
+        raise ValueError(
+            "RoboDojo frozen panel/source/assets changed; regenerate explicitly"
+        )
     return measured

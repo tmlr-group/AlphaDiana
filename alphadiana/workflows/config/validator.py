@@ -85,7 +85,9 @@ class ConfigValidator:
     }
 
     @staticmethod
-    def _validate_int_field(errors: list[str], field_name: str, value: object) -> int | None:
+    def _validate_int_field(
+        errors: list[str], field_name: str, value: object
+    ) -> int | None:
         if isinstance(value, bool):
             errors.append(f"{field_name} must be an integer, got boolean")
             return None
@@ -130,16 +132,22 @@ class ConfigValidator:
                 else:
                     metric_name = str(metric["name"]).strip()
                     if metric_name in metric_names:
-                        errors.append(f"metrics[{index}].name duplicates '{metric_name}'")
+                        errors.append(
+                            f"metrics[{index}].name duplicates '{metric_name}'"
+                        )
                     metric_names.add(metric_name)
                 if "config" in metric and not isinstance(metric["config"], dict):
                     errors.append(f"metrics[{index}].config must be a mapping")
-        max_concurrent = self._validate_int_field(errors, "max_concurrent", config.max_concurrent)
+        max_concurrent = self._validate_int_field(
+            errors, "max_concurrent", config.max_concurrent
+        )
         if max_concurrent is not None:
             if max_concurrent < 1:
                 errors.append("max_concurrent must be >= 1")
             if max_concurrent > 64:
-                errors.append("max_concurrent should be <= 64 to avoid resource exhaustion")
+                errors.append(
+                    "max_concurrent should be <= 64 to avoid resource exhaustion"
+                )
         from alphadiana.benchmarks.registry import BenchmarkRegistry
         from alphadiana.workflows.setup.components import load_builtin_benchmarks
 
@@ -152,35 +160,41 @@ class ConfigValidator:
             validate = getattr(benchmark_cls, "validate_experiment_config", None)
             if callable(validate):
                 errors.extend(validate(config))
-        if config.benchmark_name == "imo_answerbench" and config.scorer_name != "imo_verify":
+        if (
+            config.benchmark_name == "imo_answerbench"
+            and config.scorer_name != "imo_verify"
+        ):
             errors.append(
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "
                 f"got '{config.scorer_name}'"
             )
-        if config.benchmark_name in {"liberopro", "robocasa"}:
-            apollo_robotics = config.agent_name == "apollo_robotics"
-            expected_scorer = "apollo_robotics_episode" if apollo_robotics else "native_episode"
+        if config.benchmark_name in {"libero", "liberopro", "robocasa", "robodojo"}:
+            paired = {"direct_vla": "native_episode"}
+            if config.benchmark_name in {"liberopro", "robocasa", "robodojo"}:
+                paired["apollo_robotics"] = "apollo_robotics_episode"
+            if config.benchmark_name == "robodojo":
+                paired["apollo_direct_vla"] = "apollo_direct_vla_episode"
+            expected_scorer = (
+                paired.get(config.agent_name)
+                if isinstance(config.agent_name, str)
+                else None
+            )
+            if expected_scorer is None:
+                errors.append(
+                    f"benchmark '{config.benchmark_name}' must use agent 'direct_vla' "
+                    f"or a supported paired Apollo adapter {sorted(set(paired) - {'direct_vla'})}; "
+                    f"got '{config.agent_name}'"
+                )
+                expected_scorer = "native_episode"
             if config.scorer_name != expected_scorer:
                 errors.append(
                     f"benchmark '{config.benchmark_name}' must use scorer '{expected_scorer}'; "
                     f"got '{config.scorer_name}'"
                 )
-            if config.agent_name != "direct_vla" and not apollo_robotics:
-                errors.append(
-                    f"benchmark '{config.benchmark_name}' must use agent 'direct_vla'; "
-                    "LIBERO-Pro and RoboCasa also support the paired 'apollo_robotics' adapter/scorer; "
-                    f"got '{config.agent_name}'"
-                )
-        if config.benchmark_name == "robodojo":
-            paired = {
-                "apollo_robotics": "apollo_robotics_episode",
-                "apollo_direct_vla": "apollo_direct_vla_episode",
-            }
-            if config.agent_name not in paired:
-                errors.append("RoboDojo requires apollo_robotics or planner-free apollo_direct_vla")
-            elif config.scorer_name != paired[config.agent_name]:
-                errors.append(f"RoboDojo requires scorer '{paired[config.agent_name]}' for this agent")
-        if config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS and not config.sandbox_name:
+        if (
+            config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS
+            and not config.sandbox_name
+        ):
             errors.append(
                 f"benchmark '{config.benchmark_name}' requires a sandbox "
                 "(set sandbox_name to 'rock', 'local', or 'podman')"
@@ -188,12 +202,15 @@ class ConfigValidator:
 
         if config.agent_name in {"pi", "deepseek_harness"}:
             from alphadiana.harness._native.invocation import validate_config
+
             try:
                 validate_config(config.agent_config, harness=config.agent_name)
             except (ValueError, TypeError, OSError) as exc:
                 errors.append(str(exc))
             if config.sandbox_name:
-                errors.append("Native harnesses own Podman isolation; omit sandbox.name")
+                errors.append(
+                    "Native harnesses own Podman isolation; omit sandbox.name"
+                )
 
         if config.agent_name in self.API_AGENTS:
             runtime = str(config.agent_config.get("runtime", "")).strip()
@@ -203,7 +220,11 @@ class ConfigValidator:
                 and config.agent_config.get("openclaw_config_path")
             )
             has_zeroclaw_auto_deploy = bool(config.agent_config.get("rock_image"))
-            runtime_backend = str(config.agent_config.get("runtime_backend", "") or "").strip().lower()
+            runtime_backend = (
+                str(config.agent_config.get("runtime_backend", "") or "")
+                .strip()
+                .lower()
+            )
             has_podman_agent_runtime = runtime_backend == "podman"
 
             if config.agent_name == "openclaw" and runtime == "swebench_container":
@@ -235,7 +256,11 @@ class ConfigValidator:
                         "(auto-deploy mode)"
                     )
             elif config.agent_name == "zeroclaw":
-                if not has_api_base and not has_zeroclaw_auto_deploy and not has_podman_agent_runtime:
+                if (
+                    not has_api_base
+                    and not has_zeroclaw_auto_deploy
+                    and not has_podman_agent_runtime
+                ):
                     errors.append(
                         "agent 'zeroclaw' requires 'api_base' in agent_config or "
                         "'rock_image' for ROCK auto-deploy mode"
@@ -247,10 +272,14 @@ class ConfigValidator:
             if config.agent_name == "direct_llm" and not self._has_nonempty_value(
                 config.agent_config.get("model")
             ):
-                errors.append("agent 'direct_llm' requires non-empty 'model' in agent_config")
+                errors.append(
+                    "agent 'direct_llm' requires non-empty 'model' in agent_config"
+                )
         if config.agent_name == "opencode":
             controller_mode = (
-                str(config.agent_config.get("controller_mode", "host") or "host").strip().lower()
+                str(config.agent_config.get("controller_mode", "host") or "host")
+                .strip()
+                .lower()
             )
             if controller_mode not in self.OPENCODE_CONTROLLER_MODES:
                 supported = ", ".join(sorted(self.OPENCODE_CONTROLLER_MODES))
@@ -267,7 +296,9 @@ class ConfigValidator:
 
         if config.agent_name == "terminal_bench2_opencode":
             controller_mode = (
-                str(config.agent_config.get("controller_mode", "host") or "host").strip().lower()
+                str(config.agent_config.get("controller_mode", "host") or "host")
+                .strip()
+                .lower()
             )
             if controller_mode == "docker":
                 self._validate_controller_image(
@@ -278,7 +309,8 @@ class ConfigValidator:
 
         if (
             config.agent_name == "swebench_docker"
-            and str(config.agent_config.get("agent_type", "direct_llm")).strip() == "direct_llm"
+            and str(config.agent_config.get("agent_type", "direct_llm")).strip()
+            == "direct_llm"
         ):
             missing = [
                 key
@@ -292,14 +324,21 @@ class ConfigValidator:
                 )
 
         if config.agent_name == "swebench_docker":
-            agent_type = str(config.agent_config.get("agent_type", "direct_llm")).strip() or "direct_llm"
+            agent_type = (
+                str(config.agent_config.get("agent_type", "direct_llm")).strip()
+                or "direct_llm"
+            )
             if agent_type in {"openclaw", "opencode", "zeroclaw"}:
                 nested_env = config.agent_config.get("env", {})
                 if not isinstance(nested_env, dict):
                     nested_env = {}
                 missing = [
                     key
-                    for key in ("OPENAI_MODEL_NAME", "OPENAI_BASE_URL", "OPENAI_API_KEY")
+                    for key in (
+                        "OPENAI_MODEL_NAME",
+                        "OPENAI_BASE_URL",
+                        "OPENAI_API_KEY",
+                    )
                     if not self._has_nonempty_value(nested_env.get(key))
                 ]
                 if missing:
@@ -320,14 +359,20 @@ class ConfigValidator:
                 "or OPENAI_BASE_URL env defaults"
             )
 
-        num_samples = self._validate_int_field(errors, "num_samples", getattr(config, "num_samples", 1))
+        num_samples = self._validate_int_field(
+            errors, "num_samples", getattr(config, "num_samples", 1)
+        )
         if config.benchmark_name == "math_optimization":
             if config.scorer_name != "math_optimization":
                 errors.append("math_optimization requires its raw-metric scorer")
             if config.agent_name not in {
-                "terminal_bench2_opencode", "terminal_bench2_openclaw", "terminal_bench2_zeroclaw"
+                "terminal_bench2_opencode",
+                "terminal_bench2_openclaw",
+                "terminal_bench2_zeroclaw",
             }:
-                errors.append("math_optimization requires a supported TB2 container agent")
+                errors.append(
+                    "math_optimization requires a supported TB2 container agent"
+                )
             if not self._has_nonempty_value(config.benchmark_config.get("tasks_dir")):
                 errors.append("math_optimization requires an exported tasks_dir")
         if config.benchmark_name == "terminal_bench2":
@@ -344,7 +389,9 @@ class ConfigValidator:
 
         if num_samples is not None and num_samples < 1:
             errors.append("num_samples must be >= 1")
-        task_retries = self._validate_int_field(errors, "task_retries", getattr(config, "task_retries", 0))
+        task_retries = self._validate_int_field(
+            errors, "task_retries", getattr(config, "task_retries", 0)
+        )
         if task_retries is not None and task_retries < 0:
             errors.append("task_retries must be >= 0")
 
@@ -375,7 +422,9 @@ class ConfigValidator:
         if config.sandbox_name == "podman":
             for key in sorted(config.sandbox_config):
                 key_text = str(key)
-                if key_text in self.PODMAN_ROCK_SANDBOX_FIELDS or key_text.startswith("rock_"):
+                if key_text in self.PODMAN_ROCK_SANDBOX_FIELDS or key_text.startswith(
+                    "rock_"
+                ):
                     warnings.append(
                         "sandbox.name=podman ignores ROCK-specific sandbox.config."
                         f"{key_text}; remove it or use sandbox.name=rock"
@@ -457,10 +506,14 @@ class ConfigValidator:
             return
         tasks_dir = Path(tasks_dir_raw).expanduser()
         if not tasks_dir.exists():
-            errors.append(f"benchmark 'terminal_bench2' tasks_dir does not exist: {tasks_dir_raw}")
+            errors.append(
+                f"benchmark 'terminal_bench2' tasks_dir does not exist: {tasks_dir_raw}"
+            )
             return
         if not tasks_dir.is_dir():
-            errors.append(f"benchmark 'terminal_bench2' tasks_dir must be a directory: {tasks_dir_raw}")
+            errors.append(
+                f"benchmark 'terminal_bench2' tasks_dir must be a directory: {tasks_dir_raw}"
+            )
 
     @staticmethod
     def _validate_controller_image(
@@ -471,7 +524,9 @@ class ConfigValidator:
     ) -> None:
         raw = str(image or "").strip()
         if not raw:
-            errors.append(f"agent '{agent_name}' controller_mode=docker requires controller_image")
+            errors.append(
+                f"agent '{agent_name}' controller_mode=docker requires controller_image"
+            )
             return
         try:
             result = subprocess.run(
