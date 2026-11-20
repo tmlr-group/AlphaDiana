@@ -21,7 +21,7 @@ from alphadiana.scorer.bio import (
 
 @pytest.fixture
 def context(tmp_path, monkeypatch):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     task = PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
     entry = BioManifestTask(
         public=fixture["public"],
@@ -196,6 +196,8 @@ def test_saved_gears_cannot_consume_protected_test_once_claim(context, monkeypat
     )
     scorer = PerturbHDScorer()
     scorer.setup({})
-    with pytest.raises(ValueError, match="protected GEARS scores require a qualified readout precheck"):
+    with pytest.raises(
+        ValueError, match="protected GEARS scores require a qualified readout precheck"
+    ):
         scorer.score(task, response(fixture, task, "gears"))
     assert not evaluator.ledger.consumed(evaluator.scope) and calls == []

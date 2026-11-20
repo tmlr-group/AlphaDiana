@@ -249,7 +249,6 @@ def simulate_celloracle_shifts(
     feature_ids: Sequence[str],
     perturbation_ids: Sequence[str],
     *,
-    unsupported_ids: Sequence[str] = (),
     propagation_steps: int = 3,
 ) -> Any:
     """Propagate in-silico TF knockout perturbations through the fitted GRN."""
@@ -275,11 +274,8 @@ def simulate_celloracle_shifts(
         raise ValueError("invalid CellOracle control_mean or coef_matrix")
 
     index_by_gene = {gene: idx for idx, gene in enumerate(features)}
-    unsupported = frozenset(unsupported_ids)
     shifts = np.zeros((len(perturbation_ids), size), dtype=float)
     for row_idx, pert in enumerate(perturbation_ids):
-        if pert in unsupported:
-            continue
         gene_idx = index_by_gene.get(pert)
         if gene_idx is None:
             raise ValueError(
@@ -424,6 +420,11 @@ def celloracle_scores(
     """Execute or replay one hash-bound CellOracle specification on a public Bio task."""
     from alphadiana.data_preprocess.bio.target_scoring import score_arrays
 
+    if public.unsupported_candidate_ids:
+        raise ValueError(
+            "CellOracle cannot score a task with unsupported candidates on its frozen axis"
+        )
+
     root = (base / binding.path).resolve().parent
     try:
         spec = CellOracleTaskSpec.model_validate_json(binding.read(base))
@@ -499,13 +500,8 @@ def celloracle_scores(
         raise ValueError(
             "CellOracle readout train_candidate_ids do not match the active training TFs"
         )
-    required_candidates = set(public.candidate_ids) - set(
-        public.unsupported_candidate_ids
-    )
-    if not required_candidates <= active_regulators:
-        raise ValueError(
-            "CellOracle Base GRN does not cover all supported candidate TFs; declare non-TF candidates in unsupported_candidate_ids"
-        )
+    if not set(public.candidate_ids) <= active_regulators:
+        raise ValueError("CellOracle Base GRN does not cover the frozen candidate axis")
 
     control_mean = control_cells.mean(axis=0)
     shifts = simulate_celloracle_shifts(
@@ -513,7 +509,6 @@ def celloracle_scores(
         coef_matrix,
         spec.feature_ids,
         public.candidate_ids,
-        unsupported_ids=public.unsupported_candidate_ids,
         propagation_steps=spec.propagation_steps,
     )
     predicted_means = control_mean + shifts

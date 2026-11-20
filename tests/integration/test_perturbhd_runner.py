@@ -21,7 +21,7 @@ from alphadiana.scorer.bio import evaluate_perturb_hd
 
 @pytest.fixture
 def fixture(tmp_path):
-    return create_fixture(tmp_path / "fixture")
+    return create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
 
 
 def task(fixture):

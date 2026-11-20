@@ -22,7 +22,6 @@ from alphadiana.bio.score_artifact import (
     CandidateScores,
     CellOracleMethod,
     canonical_digest,
-    train_mean_scores,
 )
 from alphadiana.harness.direct_bio.agent import DirectBioAgent
 
@@ -59,15 +58,13 @@ def test_grn_ridge_and_multistep_propagation_match_closed_form():
         mean,
         coef,
         features,
-        ("TF1", "TARGET"),
-        unsupported_ids=("TARGET",),
+        ("TF1",),
         propagation_steps=1,
     )
     # Step 1 from TF1 knockout (delta_TF1 = -5.0): TF2 shift = -5.0 * b12, TARGET shift = 0.0
     np.testing.assert_allclose(
         shifts_1[0], [-5.0, -5.0 * expected_b12, 0.0], rtol=0, atol=1e-12
     )
-    np.testing.assert_allclose(shifts_1[1], [0.0, 0.0, 0.0], rtol=0, atol=1e-12)
 
     shifts_2 = simulate_celloracle_shifts(
         mean,
@@ -93,47 +90,15 @@ def test_self_edges_and_inactive_grn_are_rejected():
         fit_celloracle_grn(cells, ("A", "B"), {"OUTSIDE": ("A",)}, ridge_alpha=1.0)
 
 
-def test_train_only_readout_fitting_maps_unsupported_candidates_to_train_mean(tmp_path):
+def test_unsupported_candidates_cannot_receive_fallback_scores(tmp_path):
     fixture = create_fixture(tmp_path / "fixture")
-    public = fixture["public"]
-    co_root = fixture["root"] / "celloracle"
-    spec = json.loads((co_root / "spec.json").read_text())
-    grn = json.loads((co_root / "base_grn.json").read_text())
-    control = json.loads((co_root / "control.json").read_text())
 
-    readout = fit_celloracle_readout(
-        public,
-        feature_ids=spec["feature_ids"],
-        control_cells=control["cells"],
-        regulators_by_target=grn["regulators_by_target"],
-        ridge_alpha=10.0,
-        propagation_steps=3,
-        readout_alpha=1.0,
-    )
-    assert readout.train_candidate_ids == ("TRAIN_A", "TRAIN_B")
-    readout_ref = write_json(co_root / "readout.json", readout.model_dump(mode="json"))
-    spec["readout"]["sha256"] = readout_ref["sha256"]
-    spec_ref = bound(write_json(co_root / "spec.json", spec))
-
-    scores = celloracle_scores(public, spec_ref, Path("/"))
-    baseline = train_mean_scores(public)
-    unsupported = public.unsupported_candidate_ids[0]
-    for target in public.target_ids:
-        co_score = next(
-            r.hit_score
-            for r in scores.scores
-            if r.pert == unsupported and r.pheno == target
-        )
-        base_score = next(
-            r.hit_score
-            for r in baseline.scores
-            if r.pert == unsupported and r.pheno == target
-        )
-        assert co_score == pytest.approx(base_score)
+    with pytest.raises(ValueError, match="unsupported candidates on its frozen axis"):
+        celloracle_scores(fixture["public"], bound(fixture["celloracle"]), Path("/"))
 
 
 def test_npz_control_matrix_and_direct_bio_agent_round_trip(tmp_path):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     public = fixture["public"]
     co_root = fixture["root"] / "celloracle"
     spec = json.loads((co_root / "spec.json").read_text())
@@ -174,7 +139,7 @@ def test_npz_control_matrix_and_direct_bio_agent_round_trip(tmp_path):
     "damage", ["base_grn", "control", "readout", "escape", "missing_tf"]
 )
 def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     public = fixture["public"]
     co_root = fixture["root"] / "celloracle"
     spec = json.loads((co_root / "spec.json").read_text())
@@ -216,7 +181,9 @@ def test_tampered_or_incomplete_celloracle_inputs_fail_closed(tmp_path, damage):
         )
         spec["readout"]["sha256"] = readout_ref["sha256"]
         ref = bound(write_json(co_root / "spec.json", spec))
-        with pytest.raises(ValueError, match="unsupported_candidate_ids"):
+        with pytest.raises(
+            ValueError, match="does not cover the frozen candidate axis"
+        ):
             celloracle_scores(public, ref, Path("/"))
 
 
@@ -268,7 +235,7 @@ def test_packaged_bio_schemas_match_updated_celloracle_models():
 def test_legacy_bio_v1_method_wire_shape(tmp_path, mode):
     # Durable: strict v1 readers reject new keys even when their values are null.
     # Reviewed 2026-11-18 against the pre-CellOracle v1 schema.
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     options = {"mode": mode}
     if mode == "artifact":
         options["artifacts"] = {fixture["public"].unit_id: fixture["captured"]}
@@ -300,7 +267,7 @@ def test_legacy_bio_v1_method_wire_shape(tmp_path, mode):
 def test_readout_rejects_different_hash_valid_fit_inputs(tmp_path, changed):
     # Durable: independently valid files must still belong to one fit.
     # Reviewed 2026-11-18.
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     root = fixture["root"] / "celloracle"
     spec = json.loads((root / "spec.json").read_text())
     if changed == "control":
@@ -319,7 +286,7 @@ def test_readout_rejects_different_hash_valid_fit_inputs(tmp_path, changed):
 
 
 def test_readout_rejects_modified_train_examples_or_subset_train_tfs(tmp_path):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     public = fixture["public"]
     root = fixture["root"] / "celloracle"
     ref = bound(fixture["celloracle"])
@@ -354,7 +321,7 @@ def test_readout_rejects_modified_train_examples_or_subset_train_tfs(tmp_path):
 
 
 def test_saved_artifact_mode_and_scorer_reject_unverified_celloracle_payload(tmp_path):
-    fixture = create_fixture(tmp_path / "fixture")
+    fixture = create_fixture(tmp_path / "fixture", full_candidate_coverage=True)
     public = fixture["public"]
     task = PerturbHDBenchmark().load_tasks({"manifest": fixture["manifest"]})[0]
     scores = celloracle_scores(public, bound(fixture["celloracle"]), Path("/"))

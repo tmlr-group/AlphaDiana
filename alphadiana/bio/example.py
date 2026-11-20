@@ -28,7 +28,7 @@ def write_json(path: Path, value: object) -> dict:
     }
 
 
-def create_fixture(root: Path) -> dict:
+def create_fixture(root: Path, *, full_candidate_coverage: bool = False) -> dict:
     """Construct development inputs; these are not real K562 or protected TEST data."""
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -51,7 +51,7 @@ def create_fixture(root: Path) -> dict:
             for g, v in (("TRAIN_A", 0.2), ("TRAIN_B", -0.4))
             for t in targets
         ),
-        unsupported_candidate_ids=(candidates[-1],),
+        unsupported_candidate_ids=() if full_candidate_coverage else (candidates[-1],),
     )
     positives = {targets[0]: set(candidates[:2]), targets[1]: set(candidates[2:4])}
     labels = {
@@ -132,8 +132,8 @@ def create_fixture(root: Path) -> dict:
         root / "captured-gears.json", captured_gears.model_dump(mode="json")
     )
     co_root = root / "celloracle"
-    co_features = [*candidates[:-1], "TRAIN_A", "TRAIN_B", "READOUT_A", "READOUT_B"]
-    regulators = [*candidates[:-1], "TRAIN_A", "TRAIN_B"]
+    regulators = [*candidates, "TRAIN_A", "TRAIN_B"]
+    co_features = [*regulators, "READOUT_A", "READOUT_B"]
     regulators_by_target = {"READOUT_A": regulators, "READOUT_B": regulators}
     cells = [
         [1.0 + 0.1 * ((i + row) % 5) for i in range(len(co_features))]
@@ -180,13 +180,11 @@ def create_fixture(root: Path) -> dict:
             "readout": {"path": "readout.json", "sha256": readout_ref["sha256"]},
         },
     )
-    artifact_by_mode = {
-        "artifact": captured_ref,
-        "gears": captured_gears_ref,
-        "celloracle": celloracle_ref,
-    }
+    artifact_by_mode = {"gears": captured_gears_ref, "artifact": captured_ref}
+    if full_candidate_coverage:
+        artifact_by_mode["celloracle"] = celloracle_ref
     recipes = {}
-    for mode in ("train_mean", "gears", "artifact", "celloracle"):
+    for mode in ("train_mean", *artifact_by_mode):
         artifact_map = (
             {"artifacts": {public.unit_id: artifact_by_mode[mode]}}
             if mode in artifact_by_mode
@@ -230,7 +228,7 @@ def create_fixture(root: Path) -> dict:
 def run_fixture(root: Path):
     import alphadiana as ad
 
-    fixture = create_fixture(root)
+    fixture = create_fixture(root, full_candidate_coverage=True)
     artifact_by_mode = {
         "artifact": fixture["captured"],
         "gears": fixture["captured_gears"],
@@ -265,7 +263,12 @@ def main():
     if args.prepare_only:
         print(
             json.dumps(
-                {k: str(v) for k, v in create_fixture(args.output)["recipes"].items()}
+                {
+                    name: str(path)
+                    for name, path in create_fixture(
+                        args.output, full_candidate_coverage=True
+                    )["recipes"].items()
+                }
             )
         )
     else:
