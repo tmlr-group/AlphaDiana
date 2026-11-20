@@ -96,7 +96,7 @@ measurements depend on what the selected runtime actually captured.
 
 | Document | Scope |
 | --- | --- |
-| [AlphaDiana 0.2 migration](migrations/0.2-canonical-layout.md), [issue 139 layout](migrations/issue-139-final-layout.md) | Canonical modules and mappings for removed or relocated imports. |
+| [AlphaDiana 0.2 migration](migrations/0.2-canonical-layout.md), [issue 139 layout](migrations/issue-139-final-layout.md) | Historical import mappings. See the [package map](../alphadiana/README.md#path-migration) for current paths. |
 | [Dashboard ownership and migration](dashboard-migration.md) | Provider and presentation responsibilities after the split. |
 | [Refactor records](refactor/README.md) | Historical issue scope, staged ownership moves and Linux/A800 qualification. |
 | [Validation receipts](validation/README.md), [configuration validation](configuration/release-validation.md), [macOS FP8](macos-fp8-validation.md) | Observed workloads, versions, environments and limits. |

@@ -35,8 +35,7 @@ owner paths for new code. The published Core GUI provider
 entry points still resolve through compatibility modules. The dashboard
 model lookup also accepts pickles that name `alphadiana.evaluation_service.models`.
 
-Version 0.2 removes legacy forwarding namespaces. Use canonical modules directly;
-CLI and GUI presentation belong to the separately installed Core applications.
-Historical Python pickles require their original approved environment. JSON wire
-schemas and supported public capture/native API versions are unchanged. See the
-[breaking migration](../docs/migrations/0.2-canonical-layout.md).
+The [0.2 migration](../docs/migrations/0.2-canonical-layout.md) records the
+earlier namespace removals. Use the original approved environment to open
+pickles that reference those removed modules. The separately installed Core
+applications own CLI and GUI presentation.
