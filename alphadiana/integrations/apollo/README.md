@@ -133,7 +133,12 @@ layout: a native replacement layout is an error, and an agent episode must run
 under Apollo's 6000 s episode clock.
 
 - Direct VLA: `configs/robotics/robodojo_fast10_direct.yaml` (`panel: fast10`)
-  with Apollo's `robodojo_fast10_direct.yaml` recipe.
+  with Apollo's `robodojo_fast10_direct.yaml` recipe. Fast decoding is
+  pre-registered as predict 50, execute 10.
+- Diagnostic only: `configs/robotics/robodojo_fast10_direct_officialloop.yaml`
+  runs the same cases under the official Pi0.5 client loop (execute all 50) for
+  the paired check against the official evaluator. Its records carry
+  `fast10_diagnostic_only`; it is never the Fast control.
 - Apollo agent: write the ten per-case recipes and the experiment from one
   method recipe, then run it (`case_ids` selects a subset):
 

@@ -57,6 +57,10 @@ def task_for(case, protocol=fast10.PROTOCOL):
     )
 
 
+def test_fast_decoding_is_the_preregistered_50_10():
+    assert (fast10.PREDICTION_HORIZON, fast10.REPLAN_STEPS) == (50, 10)
+
+
 def test_case_list_is_frozen_official_cases():
     cases = list(fast10.case_specs())
     assert [c["case_id"] for c in cases] == CASE_IDS
@@ -177,7 +181,7 @@ def test_panel_without_t10_is_refused(prepared):
         RoboDojoBenchmark().load_tasks(config)
 
 
-def _apollo_plan(build, case, *, timeout, cursor):
+def _apollo_plan(build, case, *, timeout, cursor, replan=10):
     """Plan one case with Apollo's public planner and the packaged Fast profile."""
     from alphaapollo.domains.robotics.planning.profile import (
         RobotEvaluationProfile,
@@ -188,7 +192,9 @@ def _apollo_plan(build, case, *, timeout, cursor):
     from alphaapollo.workflows.robotics import build_robotics_episode_plan
 
     profile = RobotEvaluationProfile(
-        profile_id="robodojo_fast10_v1",
+        profile_id="robodojo_fast10_v1"
+        if replan == 10
+        else "robodojo_fast10_officialloop_v1",
         authority_revision="constructed",
         benchmark="robodojo",
         benchmark_revision=panels.ROBODOJO_REVISION,
@@ -201,7 +207,7 @@ def _apollo_plan(build, case, *, timeout, cursor):
         settling_action=(0.0,) * 14,
         settling_steps=0,
         prediction_horizon=50,
-        replan_steps=10,
+        replan_steps=replan,
         invalid_episode_retries=0,
         initial_state_selection="rollout_index",
         success_metric="backend_task_success",
@@ -259,6 +265,12 @@ def test_apollo_plan_pairs_with_each_case_and_clock(prepared, layout):
     worker.check_episode(expected, untimed, "direct")
     with pytest.raises(ValueError, match="episode_timeout_s"):
         worker.check_episode(expected, untimed, "agent")
+    # The official client's whole-chunk loop is not the Fast protocol.
+    official_loop = _apollo_plan(
+        build, expected["case"], timeout=6000, cursor=layout, replan=50
+    )
+    with pytest.raises(ValueError, match="replan_steps"):
+        worker.check_episode(expected, official_loop, "direct")
     episode["initial_state_index"] = 1 - layout
     with pytest.raises(ValueError, match="initial_state_index"):
         worker.check_episode(expected, episode, "agent")

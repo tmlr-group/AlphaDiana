@@ -7,9 +7,18 @@ import hashlib
 import json
 from pathlib import Path
 
-from alphadiana.data_preprocess.robotics.protocols.robodojo_fast10 import (
-    PROTOCOL as FAST_PROTOCOL,
-)
+from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+
+FAST_PROTOCOL = robodojo_fast10.PROTOCOL
+
+# Decoding is part of each protocol; Panel60 keeps its diagnostic values.
+_PANEL_DECODING = {"prediction_horizon": 50, "replan_steps": 10}
+_DECODING = {
+    FAST_PROTOCOL: {
+        "prediction_horizon": robodojo_fast10.PREDICTION_HORIZON,
+        "replan_steps": robodojo_fast10.REPLAN_STEPS,
+    }
+}
 
 # The Fast subset's per-episode wall clock (eval_setting.md), started by Apollo
 # before environment initialization.
@@ -28,8 +37,7 @@ def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
         "rollout_index": case["rollout_index"],
         "policy_horizon": expected["horizon"],
         "settling_steps": 0,
-        "prediction_horizon": 50,
-        "replan_steps": 10,
+        **_DECODING.get(expected["protocol"], _PANEL_DECODING),
         "simulator_seed_scope": "episode",
     }
     for key, value in wanted.items():
