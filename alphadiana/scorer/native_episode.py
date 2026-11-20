@@ -184,6 +184,14 @@ def _validate_case_layout(episode, result):
         or actual["reset_seed"] != actual["layout_id"]
     ):
         raise ValueError("Native RoboDojo selected layout is invalid")
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+
+    # A Fast case names one exact scene; a native replacement layout is not it.
+    if (
+        episode.get("protocol") == robodojo_fast10.PROTOCOL
+        and actual["layout_id"] != expected["layout_id"]
+    ):
+        raise ValueError("Native RoboDojo replaced the Fast case's frozen layout")
 
 
 def _excluded_score(result) -> ScoreResult:

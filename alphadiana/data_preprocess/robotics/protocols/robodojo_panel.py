@@ -12,6 +12,7 @@ from alphacore.environments.robotics.sources import VERSIONS
 
 from alphadiana.data_preprocess.robotics.sources import git_output
 
+from . import robodojo_fast10 as fast10
 from . import robodojo_official as official
 from .robodojo_contracts import GENERALIZATION_TASKS, ROBODOJO_REVISION, TASK_HORIZONS
 from .robodojo_memory import PROTOCOL as MEMORY_PROTOCOL
@@ -127,7 +128,13 @@ def _candidate(source, task, seed, index, path, records):
 
 
 def native_panel(
-    *, native_checkout, eval_seed, panel=None, memory=False, official_full=False
+    *,
+    native_checkout,
+    eval_seed,
+    panel=None,
+    memory=False,
+    official_full=False,
+    fast=False,
 ):
     """Build or verify a panel; old session manifests fail closed."""
     source = Path(native_checkout).resolve()
@@ -140,11 +147,14 @@ def native_panel(
             )
         memory = panel["panel_id"] == MEMORY_PROTOCOL
         official_full = panel["panel_id"] == official.PROTOCOL
-    if memory and official_full:
+        fast = panel["panel_id"] == fast10.PROTOCOL
+    if memory + official_full + fast > 1:
         raise ValueError("Select one RoboDojo panel protocol")
     specs = list(
         official.case_specs(eval_seed)
         if official_full
+        else fast10.case_specs(eval_seed)
+        if fast
         else memory_cases(eval_seed)
         if memory
         else case_specs(eval_seed)
@@ -174,6 +184,8 @@ def native_panel(
         schema=SCHEMA,
         panel_id=official.PROTOCOL
         if official_full
+        else fast10.PROTOCOL
+        if fast
         else MEMORY_PROTOCOL
         if memory
         else "apollo_robodojo_panel60_v2",

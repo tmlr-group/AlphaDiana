@@ -18,6 +18,7 @@ def expected_robodojo_episode(raw: dict) -> dict:
     """Validate the fresh-episode contract and project only execution inputs."""
     from alphacore.environments.robotics.schemas import RobotTask
 
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
     from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
         PROTOCOL,
         validate_robodojo_task,
@@ -31,8 +32,11 @@ def expected_robodojo_episode(raw: dict) -> dict:
         backend_metadata=raw,
     )
     validate_robodojo_task(task)
-    if raw.get("protocol") != PROTOCOL:
-        raise ValueError("Diana RoboDojo requires the standard prepared native panel")
+    fast = raw.get("protocol") == robodojo_fast10.PROTOCOL
+    if raw.get("protocol") != PROTOCOL and not fast:
+        raise ValueError(
+            "Diana RoboDojo requires the standard prepared panel or the Fast subset"
+        )
     for key, expected in (("episode_index", 0), ("episode_count", 1)):
         if type(raw.get(key)) is not int or raw[key] != expected:
             raise ValueError("Diana RoboDojo requires one fresh episode per task")
@@ -72,7 +76,11 @@ def expected_robodojo_episode(raw: dict) -> dict:
     ):
         if type(case[key]) is not int:
             raise ValueError(f"Invalid RoboDojo case {key}")
-    if case["rollout_index"] != 0 or case["layout_id"] != 0:
+    if fast:
+        # Each Fast case is its own fresh episode at its exact frozen layout.
+        if case["rollout_index"] != case["layout_id"]:
+            raise ValueError("Fast RoboDojo case must select its own layout slot")
+    elif case["rollout_index"] != 0 or case["layout_id"] != 0:
         raise ValueError("Diana RoboDojo requires a fresh layout-zero task stream")
     support = case["native_support_trajectories"]
     if not isinstance(support, list):
@@ -115,6 +123,8 @@ class RoboDojoBenchmark(Benchmark):
     Config: dataset_name (robodojo_panel60), dataset_version (v1), root (the
     preparation output root), task_indices (0..9, defaults to all ten).
     A separate prepared dataset selects each native evaluation group 0/1/2.
+    A prepared Fast dataset (robodojo_fast10_v1) yields each of its ten cases as
+    one fresh episode at its exact layout; ``case_ids`` optionally selects some.
     ``panel``, ``task_names``, ``episodes`` or ``seed`` select the native
     Panel60/Memory60 or explicit ``panel="official"`` stream catalog. That route
     explicitly uses native_episode;
@@ -138,6 +148,7 @@ class RoboDojoBenchmark(Benchmark):
             open_dataset,
             read_manifest,
         )
+        from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
         from alphadiana.data_preprocess.robotics.protocols.robodojo_contracts import (
             PROTOCOL,
             ROBODOJO_REVISION,
@@ -156,6 +167,7 @@ class RoboDojoBenchmark(Benchmark):
             "dataset_version",
             "root",
             "task_indices",
+            "case_ids",
         }
         if unknown:
             raise ValueError(
@@ -193,7 +205,7 @@ class RoboDojoBenchmark(Benchmark):
         if (
             not isinstance(panel, dict)
             or panel.get("schema") != SCHEMA
-            or panel.get("panel_id") != PROTOCOL
+            or panel.get("panel_id") not in (PROTOCOL, robodojo_fast10.PROTOCOL)
             or panel.get("native_source_commit") != ROBODOJO_REVISION
             or panel.get("harness_revision") != REVISION
             or panel.get("panel_sha256")
@@ -202,10 +214,28 @@ class RoboDojoBenchmark(Benchmark):
             raise ValueError(
                 "RoboDojo native panel identity differs from its frozen content"
             )
-        specs = list(case_specs(panel.get("eval_seed")))
+        # Fast runs every case as one fresh episode; Panel60 keeps its
+        # layout-zero task streams.
+        fast = panel["panel_id"] == robodojo_fast10.PROTOCOL
+        if fast and "task_indices" in config:
+            raise ValueError("Select Fast cases by case_ids, not task_indices")
+        selected = config.get("case_ids")
+        if selected is not None and (
+            not fast
+            or not isinstance(selected, list)
+            or not selected
+            or len(set(selected)) != len(selected)
+            or not set(selected) <= {c["case_id"] for c in robodojo_fast10.case_specs()}
+        ):
+            raise ValueError("case_ids must be distinct Fast case IDs")
+        specs = list(
+            robodojo_fast10.case_specs(panel.get("eval_seed"))
+            if fast
+            else case_specs(panel.get("eval_seed"))
+        )
         cases = panel.get("cases")
         if not isinstance(cases, list) or len(cases) != len(specs):
-            raise ValueError("RoboDojo native panel must contain all 60 prepared cases")
+            raise ValueError("RoboDojo native panel must contain all prepared cases")
         for case, spec in zip(cases, specs):
             if not isinstance(case, dict) or any(
                 type(case.get(k)) is not type(v) or case[k] != v
@@ -214,8 +244,8 @@ class RoboDojoBenchmark(Benchmark):
                 raise ValueError("RoboDojo native panel case differs from its catalog")
         by_id = {c["case_id"]: c for c in cases}
         rows = read_prepared(name, version, root, split="test")
-        if len(rows) != 60 or len({r.task_uid for r in rows}) != 60:
-            raise ValueError("RoboDojo requires all 60 distinct prepared rows")
+        if len(rows) != len(specs) or len({r.task_uid for r in rows}) != len(specs):
+            raise ValueError("RoboDojo requires all distinct prepared rows")
         seen, tasks = set(), []
         for row in rows:
             payload = row.env_payload
@@ -246,7 +276,7 @@ class RoboDojoBenchmark(Benchmark):
                     backend_metadata=payload,
                 )
             )
-            if case["rollout_index"] != 0:
+            if case["rollout_index"] != 0 and not fast:
                 continue
             stream = {
                 **payload,
@@ -255,7 +285,11 @@ class RoboDojoBenchmark(Benchmark):
                 "episode_count": 1,
             }
             expected_robodojo_episode(stream)
-            if payload["task_index"] in indices:
+            if fast:
+                keep = selected is None or case["case_id"] in selected
+            else:
+                keep = payload["task_index"] in indices
+            if keep:
                 tasks.append(
                     BenchmarkTask(
                         task_id=row.task_uid,
@@ -264,10 +298,9 @@ class RoboDojoBenchmark(Benchmark):
                         metadata={"category": "robodojo", "robotics": stream},
                     )
                 )
-        if len(tasks) != len(indices):
-            raise ValueError(
-                "RoboDojo prepared dataset is missing selected layout-zero tasks"
-            )
+        wanted = len(selected or specs) if fast else len(indices)
+        if len(tasks) != wanted:
+            raise ValueError("RoboDojo prepared dataset is missing selected tasks")
         return tasks
 
     def default_scorer(self) -> str:
