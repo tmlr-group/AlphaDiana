@@ -1,8 +1,8 @@
 # Native robotics task catalogs
 
-`benchmark.py` registers `liberopro` and `robocasa`. Loading a catalog uses
-only the standard library: it downloads no assets and imports no simulator or
-policy package. Configuration and execution are described in
+`benchmark.py` registers `libero`, `liberopro`, `robocasa` and `robodojo`.
+Registration imports no simulator or policy. Catalog loading uses prepared
+resources and the existing CPU-only protocol helpers. Configuration and execution are described in
 [docs/benchmarks/robotics.md](../../../docs/benchmarks/robotics.md).
 
 `robodojo.py` registers `robodojo`: it loads a frozen prepared native panel,
@@ -17,6 +17,23 @@ A task's episodes form one task stream that a single worker runs in order. A
 catalog task name is not a policy prompt: the worker reads the LIBERO-Pro
 instruction from the task's BDDL file and the RoboCasa instruction from the
 reset observation.
+
+LIBERO uses the existing 130-task prepared snapshot. RoboDojo uses the same
+Panel60 and Memory60 case generators as preparation, preserving variant, layout
+group, slot, reset seed and policy seed. Both select Apollo's native parallel
+execution through `direct_vla` and `apollo_config`. RoboDojo records retain
+native partial scores and the actual layout selected after native skips.
+
+The explicit `panel="official"` selection covers all 42 RoboDojo tasks and 2,100
+rollout slots per layout group. Generalization tasks use 25 standard and 25
+randomized slots; the other tasks use 50 standard slots. Prepare the corresponding
+dataset with `prepare_robodojo.prepare(..., official_full=True,
+dataset_name="robodojo_official")` and use Apollo's `robodojo/official_v1.yaml`
+profile through the same native harness entry and `native_episode` scorer.
+Layout group `seed=0` is separate from the model's training-seed checkpoint.
+The official report averages the five dimension means and excludes native
+support-arm instability from the denominator; report runtime errors and missing
+episodes separately. Panel60 and Memory60 remain diagnostic selections.
 
 ## Sources and licensing
 
@@ -68,3 +85,5 @@ derived task metadata, not demonstrations, initial states, model weights, or
 simulator assets. The separately provisioned [LIBERO-Pro](https://github.com/Zxy-MLlab/LIBERO-PRO)
 and [RoboCasa](https://github.com/robocasa/robocasa) code and assets retain their
 own upstream terms; the catalog license does not grant rights to those assets.
+
+Native parallel execution is described in [Direct VLA through Apollo](../../../docs/migrations/direct-vla-native-harness.md).
