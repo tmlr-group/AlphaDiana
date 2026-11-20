@@ -14,7 +14,7 @@ removed those entries. Use `alpha-evaluation-dashboard` with the
 `alphacore-gui[evaluation]` package from the approved combination.
 AlphaDiana retains the domain models and worker entry points.
 [Current dashboard setup](dashboard.md#install) ·
-[Canonical layout](migrations/0.2-canonical-layout.md)
+[Original 0.2 cutover](migrations/0.2-canonical-layout.md)
 
 On 2026-11-04 (Asia/Hong_Kong), Python 3.13.18 on the task Mac passed 37 combined
 service, HTTP, compatibility, worker/export and shutdown cases. The existing
