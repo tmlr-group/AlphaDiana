@@ -47,6 +47,7 @@ from alphadiana.harness._native.delivery import decode_native_response
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
+from alphadiana.harness._native.evidence import redact_payload
 from alphadiana.harness._native.process import (
     run_bridge,
 )
@@ -79,6 +80,31 @@ def cleanup_execution(execution_id: str, runtime: PodmanCLI | None = None) -> No
     cli = runtime or PodmanCLI()
     for container in cli.list_ids(labels={"alphadiana.execution": execution_id}):
         remove_container(cli, container)
+
+
+def podman_create_argv(spec: dict) -> list[str]:
+    """The ``podman create`` argv that ``PodmanCLI.create(**spec)`` runs."""
+    from alphacore.execution.container_runtime import podman_cli
+
+    options = podman_cli.PodmanCLI._container_options(
+        name=spec["name"],
+        env=spec["env"],
+        workdir=spec["workdir"],
+        user=spec["user"],
+        entrypoint=None,
+        volumes=spec["volumes"],
+        ports=None,
+        network=spec["network"],
+        remove=spec["remove"],
+        extra_args=spec["extra_args"],
+    )
+    return [
+        "podman",
+        "create",
+        *options,
+        podman_cli.normalize_podman_image_ref(spec["image"]),
+        *spec["command"],
+    ]
 
 
 class _TaskBudgetExpired(TimeoutError):
@@ -389,34 +415,18 @@ class NativePodmanAgent(Agent):
                             f"{Path(self.config['candidate_root']).resolve()}:/candidate:ro"
                         )
                     self._containers.add(name)
-                    self.runtime.create(
-                        self.config["image"],
+                    spec = self.container_spec(
                         name=name,
-                        remove=False,
-                        command=["/opt/runtime/bin/python", "/opt/bridge.py"],
-                        user=container_user,
-                        workdir="/work",
-                        network=model_network,
+                        container_user=container_user,
+                        model_network=model_network,
                         volumes=volumes,
-                        env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
-                        extra_args=[
-                            "--pull=never",
-                            "--http-proxy=false",
-                            "--interactive",
-                            "--log-driver=k8s-file",
-                            "--log-opt",
-                            f"path={log_path}",
-                            "--read-only",
-                            "--stop-timeout=0",
-                            "--cap-drop=ALL",
-                            "--security-opt=no-new-privileges",
-                            *work_options,
-                            "--tmpfs=/tmp:rw,mode=1777",
-                            "--label",
-                            f"alphadiana.execution={self.execution_id}",
-                        ],
-                        timeout=30,
+                        work_options=work_options,
+                        log_path=log_path,
                     )
+                    # The exact argv, so a failed run can be reproduced by hand.
+                    runtime_metadata["podman_create_argv"] = podman_create_argv(spec)
+                    options = {key: value for key, value in spec.items() if key != "image"}
+                    self.runtime.create(spec["image"], **options, timeout=30)
                     remaining = (
                         None
                         if timeout is None
@@ -513,8 +523,10 @@ class NativePodmanAgent(Agent):
                 # error so failed solvers never contribute valid evidence.
                 stage = "protocol"
                 budget_error = None
+                native_stderr = None
                 if isinstance(exc, (PodmanError, subprocess.CalledProcessError)):
                     failure = exc.result if isinstance(exc, PodmanError) else exc
+                    native_stderr = failure.stderr
                     stage = "timeout" if failure.returncode == 124 else "container"
                     try:
                         diagnostic = json.loads(failure.stderr.strip().splitlines()[-1])
@@ -560,6 +572,18 @@ class NativePodmanAgent(Agent):
                 if isinstance(exc, json.JSONDecodeError):
                     error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
+                if isinstance(native_stderr, str) and native_stderr:
+                    # Only for callers that persist it deliberately: the tail,
+                    # with every credential this task knows redacted.
+                    error.native_stderr = redact_payload(
+                        native_stderr[-4000:],
+                        credentials=(
+                            self.config.get("api_key"),
+                            getattr(capture_endpoint, "key", None),
+                            *(tool_session.credentials if tool_session is not None else ()),
+                        ),
+                    )
+                error.runtime_metadata = dict(runtime_metadata)
                 if response is not None:
                     error.partial_response = _partial_response(
                         response,
@@ -598,6 +622,38 @@ class NativePodmanAgent(Agent):
                 "usage_status": "unavailable",
             },
             sandbox_metadata={"isolation_mode": isolation},
+        )
+
+    def container_spec(
+        self, *, name, container_user, model_network, volumes, work_options, log_path
+    ) -> dict:
+        """The ``PodmanCLI.create`` arguments of one task container."""
+        return dict(
+            image=self.config["image"],
+            name=name,
+            remove=False,
+            command=["/opt/runtime/bin/python", "/opt/bridge.py"],
+            user=container_user,
+            workdir="/work",
+            network=model_network,
+            volumes=volumes,
+            env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
+            extra_args=[
+                "--pull=never",
+                "--http-proxy=false",
+                "--interactive",
+                "--log-driver=k8s-file",
+                "--log-opt",
+                f"path={log_path}",
+                "--read-only",
+                "--stop-timeout=0",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                *work_options,
+                "--tmpfs=/tmp:rw,mode=1777",
+                "--label",
+                f"alphadiana.execution={self.execution_id}",
+            ],
         )
 
     def teardown(self) -> None:
