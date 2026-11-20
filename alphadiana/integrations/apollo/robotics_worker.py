@@ -7,6 +7,10 @@ import hashlib
 import json
 from pathlib import Path
 
+# Apollo drivers the Diana adapters dispatch. Every registered apollo_* agent and
+# scorer must name one of them (checked by tests).
+APOLLO_DRIVERS = frozenset({"agent", "direct", "replay"})
+
 
 def _check_robodojo_episode(expected: dict, episode: dict) -> None:
     case = expected["case"]
@@ -138,7 +142,7 @@ def execute(request: dict) -> None:
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")
-    if driver not in {"agent", "direct", "replay"} or config.driver.type != driver:
+    if driver not in APOLLO_DRIVERS or config.driver.type != driver:
         raise ValueError(
             f"Apollo robotics adapter requires the selected {driver} driver"
         )

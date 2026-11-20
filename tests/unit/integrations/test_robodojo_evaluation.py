@@ -391,3 +391,84 @@ def test_direct_dispatch_and_saved_score_keep_driver_identity(
     manifest["method"]["driver"] = "agent"
     with pytest.raises(ValueError, match="selected driver"):
         scorer.rescore(task, response, artifacts=artifacts)
+
+
+def test_every_apollo_adapter_driver_is_accepted_by_the_worker_and_readback():
+    from alphadiana.integrations.apollo.robotics_worker import APOLLO_DRIVERS
+
+    classes = [
+        value
+        for value in vars(adapter).values()
+        if isinstance(value, type)
+        and issubclass(
+            value, (adapter.ApolloRoboticsAgent, adapter.ApolloRoboticsScorer)
+        )
+    ]
+    assert (
+        {cls.driver for cls in classes}
+        == APOLLO_DRIVERS
+        == {"agent", "direct", "replay"}
+    )
+
+
+def test_replay_dispatch_and_score_keep_the_replay_driver(
+    prepared, tmp_path, monkeypatch
+):
+    import alphaapollo.workflows.robotics as api
+
+    group, build, config = prepared
+    task = RoboDojoBenchmark().load_tasks(config)[0]
+    episode = actual_plans(group, build)[task.metadata["robotics"]["task_index"]]
+    task.metadata.update(
+        execution_id="b" * 32,
+        _lifecycle_path=str(tmp_path / "run/lifecycle/task.jsonl"),
+    )
+    path = tmp_path / "replay.yaml"
+    path.write_text("# constructed")
+    seen = []
+
+    def execute(argv, **options):
+        request = json.loads(Path(argv[-1]).read_text())
+        seen.append((request, options))
+        root = Path(request["output_root"])
+        root.mkdir()
+        (root / "episode_plan.json").write_text("{}")
+
+    manifest = {
+        "method": {"driver": "replay", "memory": None},
+        "backend": {"type": "robodojo"},
+        "evaluator": {"identity": "constructed"},
+    }
+    plan = {"entries": [{"episode": episode}], "run_manifest_digest": "fixed"}
+    readback = SimpleNamespace(
+        rejection=None,
+        projection=SimpleNamespace(
+            validity="VALID",
+            error=None,
+            correct=True,
+            episode_id="replayed-episode",
+            terminal_reason="native_success",
+            policy_steps=12,
+        ),
+        record=SimpleNamespace(metrics_evidence_status="not_collected"),
+    )
+    monkeypatch.setattr(adapter, "run_native", execute)
+    monkeypatch.setattr(
+        api, "read_robotics_episode_plan", lambda root: (manifest, plan)
+    )
+    monkeypatch.setattr(api, "read_episode", lambda *a, **kw: readback)
+    agent = adapter.ApolloRoboticsReplayAgent()
+    agent.setup(
+        {
+            "python_executable": sys.executable,
+            "timeout": 7800,
+            "config_paths": {task.task_id: str(path)},
+        }
+    )
+    response = agent.solve(task)
+    assert seen[0][0]["driver"] == "replay" and seen[0][1]["timeout"] == 7800
+    result = adapter.ApolloRoboticsReplayScorer().score(task, response)
+    assert result.correct is True and result.metadata["policy_steps"] == 12
+    manifest["method"]["driver"] = "agent"
+    with pytest.raises(ValueError, match="selected driver"):
+        adapter.ApolloRoboticsReplayScorer().score(task, response)
