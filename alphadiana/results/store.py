@@ -31,6 +31,7 @@ from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
     is_valid_completed_record,
+    record_score_status,
 )
 from alphadiana.results.trace import (
     TRACE_ARTIFACT_NAME,
@@ -348,7 +349,7 @@ class ResultStore:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             record = _redact_for_persistence(record)
-            record["score_status"] = infer_score_status(record)
+            record_score_status(record)
             if attempt_id is not None:
                 record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
@@ -439,7 +440,7 @@ class ResultStore:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             record = _redact_for_persistence(record)
-            record["score_status"] = infer_score_status(record)
+            record_score_status(record)
             if attempt_id is not None:
                 record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
