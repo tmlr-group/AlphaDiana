@@ -40,16 +40,31 @@ def run_scenario(
     script = Path(__file__).with_name("migration_scenarios.py").resolve()
     command = [str(python.absolute()), "-I", "-B", str(script), scenario]
     command.extend(str(path.resolve()) for path in inputs)
-    env = {name: os.environ[name] for name in ("PATH", "LANG", "LC_ALL") if name in os.environ}
-    env.update(HOME=str(home), MPLCONFIGDIR=str(home / "matplotlib"))
+    env = {
+        name: os.environ[name]
+        for name in ("PATH", "LANG", "LC_ALL")
+        if name in os.environ
+    }
+    plots = home / "matplotlib"
+    plots.mkdir()
+    # Stabilize SVG metadata and element IDs so the two emitted files can be compared.
+    (plots / "matplotlibrc").write_text(
+        "svg.hashsalt: diana-migration\n", encoding="utf-8"
+    )
+    env.update(HOME=str(home), MPLCONFIGDIR=str(plots), SOURCE_DATE_EPOCH="0")
     (directory / "command.json").write_text(json.dumps(command), encoding="utf-8")
     with (
         (directory / "stdout.log").open("w", encoding="utf-8") as stdout,
         (directory / "stderr.log").open("w", encoding="utf-8") as stderr,
     ):
         result = subprocess.run(
-            command, cwd=directory, env=env, stdout=stdout, stderr=stderr,
-            timeout=120, check=False,
+            command,
+            cwd=directory,
+            env=env,
+            stdout=stdout,
+            stderr=stderr,
+            timeout=120,
+            check=False,
         )
     if result.returncode:
         raise ValueError(
@@ -72,10 +87,42 @@ def compare(base: Path, candidate: Path, output: Path, historical: Path | None) 
             before["installation"]["core"], after["installation"]["core"], "core"
         )
         require_same_value(before["behavior"], after["behavior"], "migration")
+        for name in before["behavior"]["rescore"]["export"]["files"]:
+            left = output / "base" / "report" / name
+            right = output / "candidate" / "report" / name
+            if left.read_bytes() != right.read_bytes():
+                raise ValueError(f"report.{name}: exported figure bytes differ")
+
+        wrong_input = run_scenario(
+            candidate,
+            output / "same_score",
+            "same_score",
+            (output / "candidate" / "source.jsonl",),
+        )
+        actual_rows = before["behavior"]["rescore"]["source"]
+        actual_scores = [row["score"] for row in actual_rows]
+        require_same_value(
+            actual_scores, [row["score"] for row in wrong_input["records"]], "scores"
+        )
+        try:
+            require_same_value(actual_rows, wrong_input["records"], "source")
+        except ValueError as difference:
+            if not str(difference).startswith("source[0].task_id:"):
+                raise
+            (output / "same_score_difference.txt").write_text(
+                str(difference) + "\n", encoding="utf-8"
+            )
+        else:
+            raise ValueError(
+                "The same-score artifact control did not detect a different task"
+            )
+
         database = Path(".research-workspace") / "review.sqlite3"
         for owner, interpreter in (("base", candidate), ("candidate", base)):
             opened = run_scenario(
-                interpreter, output / f"reopen_{owner}", "reopen",
+                interpreter,
+                output / f"reopen_{owner}",
+                "reopen",
                 (output / owner / "workspace" / database,),
             )
             require_same_value(
@@ -121,7 +168,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        compare(args.base_python, args.candidate_python, args.output, args.historical_python)
+        compare(
+            args.base_python, args.candidate_python, args.output, args.historical_python
+        )
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         return 1
