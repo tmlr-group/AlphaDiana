@@ -45,6 +45,11 @@ def test_export_configuration_rejected_before_runtime(names):
         validate_config({**CONFIG, "output_files": names})
 
 
+def test_deepseek_rejects_pi_request_budget():
+    with pytest.raises(ValueError, match="max_model_calls requires Pi"):
+        validate_config({**CONFIG, "max_model_calls": 2}, harness="deepseek_harness")
+
+
 @pytest.mark.parametrize(
     "kind",
     ["file_symlink", "directory_symlink", "fifo", "hardlink", "oversize", "binary"],
