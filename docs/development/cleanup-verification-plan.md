@@ -36,7 +36,7 @@ Core GUI ──────→ evaluation_service/api.py ──→ Diana provide
 | 边界 | 复用的接口和归属 | 必须守住的行为 | 验证谁在真正消费 |
 | --- | --- | --- | --- |
 | Core CLI → Diana | `alphadiana.command_api`，`COMMAND_API_VERSION`。Core 持有命令交互，Diana 持有配置校验与运行语义。 | 参数、默认值、退出码、报错和交付物。 | 已安装的 Core CLI 驱动旧、新 Diana wheel。至少检查 `validate` 和使用保存结果的 `analyzer`。 |
-| Core GUI → Diana | `alphadiana.evaluation_service.api`，`DASHBOARD_API_VERSION`，provider 导出的服务与模型。 | provider 加载、HTTP 状态及响应、工作区隔离、数据库持久化和关闭语义。 | 已安装的 Core GUI 启动实际应用，走操作入口并重启读取副本。 |
+| Core GUI → Diana | `alphadiana.evaluation_service.api`，`DASHBOARD_API_VERSION` 和 `REVIEW_API_VERSION`，provider 导出的服务与模型。 | provider 加载、HTTP 状态及响应、工作区隔离、数据库持久化和关闭语义。 | 用已安装的 Core GUI 分别调用旧、新 provider 的 `POST /api/research/rubrics` 和 `GET /api/research/rubrics`。按现有 review 测试构造 rubric 和请求 ID。写入后重启并读回。同一请求重放不增加记录，同 ID 换内容返回 409。 |
 | Diana → Apollo 适配器 → Diana | `integrations/apollo/adapter.py` 的 `ApolloAgent.solve(task, sandbox)` 接受现有 `BenchmarkTask`，返回现有 `AgentResponse`。 | 任务/结果身份、公开输入边界、错误映射和可读轨迹。 | 触及该接口才启用兼容测试，使用受支持的 Apollo provider。可单独记录保存响应测试和真实 provider 验收。 |
 | Diana capture → Hebe | `alphadiana.harness.capture` 导出的 `TrainingCapture` 与原有版本接口。Hebe 的 `integrations/diana/capture.py` 是已核对过的消费者样本。 | 保持公开导入、版本、记录顺序、token 与 logprob 的对应，以及畸形记录的拒绝。 | 触及 capture 时用批准组合安装真实 Hebe 消费端验收。读取成功、产生的训练样本正确、真实训练执行分别记录。 |
 | 旧版 / 新版 → 验证程序 | 各自安装的包执行相同操作，返回原有响应并输出实际产物。验证程序负责对照差异。 | 两边分别启动，原始输入和各自输出可追溯，效果一致性可逐项判断。 | 用旧、新生产入口和真实读取器。为缺字段、同分异物、状态差异各放一个会被拒绝的用例。 |
@@ -56,9 +56,9 @@ AlphaCore 继续维护项目已采用的共享开发 Skill 绑定。Diana 持有
   tests/ui/evaluation_jobs.ts                  # 真实 GUI 的可达操作与性质
 ```
 
-两个独立进程各用自己的非 editable 安装。命令与 wheel 一起由测试调用方明确传入。先复制同一组输入到各自独占的目录，再通过真实入口产生状态记录、退出行为和产物。适配代码负责从既有 JSON/HTTP/API 和真实文件读出双方记录，保持字段是否存在、原有类型和顺序。第一版直接支持一条保存结果路径，两个安装版使用同一个 driver。只有调用面确实变化才新增适配器。
+两个独立进程各用自己的非 editable 安装，从源码树外启动，清除 `PYTHONPATH` 并禁用用户 site-packages。每个进程启动后在导入边界检查实际加载的 `alphadiana.__file__` 和相关 provider 模块均在本侧预期的安装目录。日志记录解析后的模块路径与本侧 wheel 和同一批准 Core 版本，来源不符或缺失时停止本次检查。先复制同一组输入到各自独占的目录，再通过真实入口产生状态记录、退出行为和产物。适配代码负责从既有 JSON/HTTP/API 和真实文件读出双方记录，保持字段是否存在、原有类型和顺序。第一版直接支持一条保存结果路径，两个安装版使用同一个 driver。只有调用面确实变化才新增适配器。
 
-下面的函数展示保存结果 driver 如何接到现有接口。每个解释器内各调用一次，外层保存退出与异常结果，清点并通过真实 reader 检查输出。已有结果原始文件在调用前后直接比较字节。对 #329 的历史负控，外层先比较 `records()` 观察值，避免后续重新评分掩盖原来的错误。
+下面的函数展示两段 driver 如何接到现有接口。每个解释器内各调用一次对应的操作，外层保存退出与异常结果，清点并通过真实 reader 检查输出。已有结果原始文件在调用前后直接比较字节。#329 历史负控用 `test_timeout_status.py` 的同一失败输入，由两侧各自的 `ResultStore.append_error` 写入，再用 `read_score_outcome` 读回。修复前 `57053039` 预期读到 `valid_scored, 0.0, false`，基线 `e4ff4dca` 预期读到 `runtime_error, null, null`。重评分和导出使用另一份包含任务字段的有效夹具。
 
 ```python
 from pathlib import Path
@@ -66,6 +66,12 @@ from pathlib import Path
 from alphadiana import api
 from alphadiana.results import artifacts
 from alphadiana.scorer import numeric
+
+
+def read_score_outcome(source: Path) -> dict:
+    """Read the one recorded attempt used by the historical control."""
+    (row,) = artifacts.Artifacts(source).records(latest=True)
+    return {key: row[key] for key in ("score_status", "score", "correct")}
 
 
 def export_rescored_run(source: Path, output_dir: Path) -> dict:
@@ -117,8 +123,9 @@ def require_same_file(old_path: Path, new_path: Path, label: str) -> None:
 ```
 
 - JSON 保留列表顺序，核对对象的全部预期字段和实际类型。原始文件的字节属于契约时直接比较字节，语义文件则由实际消费者读取后比对所用字段。分别核对产物集合、读取路径与内容。采用用户数据时，公开报告脱敏，私有检查产物按项目权限保留。
-- 在用例中明确固定时钟、随机选择、外部回复和工作目录归属。在确有不可固定的字段时，用具名规则验证等价关系，例如随机 job ID 可变，但同一 job 必须在提交、状态和取消三个操作中一致。未知字段进入差异报告。需要浮点容差时按字段批准，单列 ID、排序、Top-K 等离散结果的精确断言。
-- 正式验收从真实入口取得退出码、错误类型或协议错误码、提交前后状态以及下游读取内容。分别记录通过、失败和未验证。缺必需产物、操作未走到、同分异物、旧失败变成新成功均可导致检查失败。提交号用于定位可复现的安装版本。摘要、计数、成功退出和文件存在只可作为辅助线索，验收由代码在上述边界检查真实内容与行为。
+- 为保存结果用例列出允许变动的具体字段。对 `artifact_origin`、`rescoring.source`、manifest 的 `rescored_from` 和报告 `sources` 中的路径，先断言其解析后指向本侧预期对象，再以本侧目录为根比较相对位置，并用真实读取器核对对象的内容。对 `rescoring.created_at`，核对时间格式与运行区间。报告 `sources` 中随派生文件编码变化的既有摘要只保留在原始输出中。用预期路径绑定实际文件，经真实读取器逐项比对内容与顺序。其余字段默认严格比较。更换路径指向另一份同分文件应当被拒绝。
+- 在用例中明确随机选择、外部回复和工作目录归属。随机 job ID 可变时，验证同一 job 在提交、状态和取消三个操作中仍指向同一对象。未知字段进入差异报告。需要浮点容差时按字段批准，单列 ID、排序、Top-K 等离散结果做精确断言。
+- 正式验收从真实入口取得退出码、错误类型或协议错误码、提交前后状态以及下游读取内容。分别记录通过、失败和未验证。缺必需产物或操作未走到，禁止通过。正向校准要求两边各自满足明确的预期输出，避免两边因同一环境错误失败后被误判为对齐。同分异物或旧失败变成新成功按已声明的契约判失败。提交号用于定位可复现的安装版本。摘要、计数、成功退出和文件存在只可作为辅助线索，验收由代码在上述边界检查真实内容与行为。
 - 每条验收行记录检查范围、输入来源、实际运行的阶段、安装版本、命令、预期、实得和证据位置。若申报覆盖模型到 judge 的端到端等价，程序须逐项核对该用例的必经阶段及实际读取的产物。必需阶段缺失时，将该验收标记为未验证，阻止总验收通过。
 
 ## 4. 四个 Skill 的职责和工作流
@@ -133,7 +140,7 @@ def require_same_file(old_path: Path, new_path: Path, label: str) -> None:
 Lauren Tan 的做法按以下顺序进入项目工作流。
 
 1. **把重复意见写进代码。** 先复现一类实际错误，再改 API 消除错误选项。需要工具拦截的边界，用已有 `tests/contracts/test_structure_owners.py` 或当前 lint 机制检查可观察约束。给错误调用一个最小反例，报错指出受支持入口，同时退出现有坏示例。
-2. **维护 feature map 和实际 driver。** 从“重新打开并导出保存结果”和“在工作区提交、查看、取消作业”两条开始。每条给出启动、就绪检查、按用户入口执行、预期可见状态或副作用、证据位置和清理方式。操作与验收用同一 driver 重跑，清理保留日志和对照产物。目录导航用包的 owner map，用户操作用 feature map，彼此链接。
+2. **维护 feature map 和实际 driver。** 首批记录“重新打开并导出保存结果”和“写入并重新打开评审 rubric”。接入 UI 探索时补充“提交、查看与取消作业”。每条给出启动、就绪检查、按用户入口执行、预期可见状态或副作用、证据位置和清理方式。操作与验收用同一 driver 重跑，清理保留日志和对照产物。目录导航用包的 owner map，用户操作用 feature map，彼此链接。
 3. **按风险跑互补的验证。** 普通修复复现原失败。移动或重写行为走真实双跑。共享状态触发 TLC 与实现轨迹检查。稳定纯规则可以加 Lean。影响用户操作的 GUI 改动使用真实浏览器探索。审查可以同时查看结果、失败轨迹和状态图。
 4. **先跑通一个 PR，再扩大。** 记录实际运行时间和定位成本，先在单次验收中确认失效能被看见。随后把稳定的快速项放进 CI，将需要模型、浏览器或更大状态空间的工作放进指定任务。发布触发可以先输出报告。保留当前的审批与发布授权。
 
@@ -142,15 +149,15 @@ Lauren Tan 的做法按以下顺序进入项目工作流。
 | 手段 | Diana 试点输入与不变量 | 证据和通过条件 |
 | --- | --- | --- |
 | 每次迁移的差分检查 | 同一份保存输入和两个隔离安装。先跑 #329 的历史错误作为负控，再比当前基线与迁移版。包含可测的有效零分及缺失、损坏、冲突输入。 | 已知回归产生具体字段差异，基线自比通过。迁移版和基线在所选案例的记录、错误、顺序、持久化状态和产物符合预先声明的比较规则。结论覆盖运行的案例。 |
-| TLA+ / TLC | 现有 `DashboardService` 提交、取消、恢复与实际排空。用两个作业、一个输出目录的小模型，要求任意可达状态最多一个写入所有者，且工作未排空时保留占用。取消请求被接受与实际排空分别建模。 | 保存模型配置和反例轨迹。故意提前释放占用的坏模型须产生反例。用现有服务测试驱动真实并发与重试，将实际事件对齐到模型转换，另外验证实现的占用和持久化。 |
+| TLA+ / TLC | 现有 `DashboardService` 提交、取消、恢复与实际排空。用两个服务实例、一个结果目录和两个 `run_id` 建立小模型。分别检查每个结果目录至多一个 `JobManager` 租约，以及每个 `run_id` 至多一个未排空的作业。取消请求被接受与实际排空是不同状态。 | 保存模型配置和反例轨迹。提前释放占用的坏模型须产生反例。实现测试须包含不同 `run_id` 可以并行和同一 `run_id` 取消后、排空前拒绝再次提交。将实际事件对齐到模型转换，另外验证实现的占用和持久化。 |
 | Lean | 首个纯逻辑选现有 `results.statistics.latest_samples` 的 attempt 选择。对合法记录序列证明各键唯一选出最后一条持久化记录，并明确输出键顺序。评分状态规范化另走 Python 比对。 | `lake build` 检查定理，检查证明依赖并拒绝 `sorry` 或未审查的额外假设。生成样例调 Lean 可执行参考程序与实际 Python 做差分。报告分别注明已证明规范和已测试 Python；需要证明生产代码时，另行验证实现与规范的连接。 |
 | Bombadil | 启动实际 Core GUI 和 Diana provider，在隔离本地结果目录用批准的 CPU fixture 探索作业列表、详情、取消与重开。受控操作包括切换作业和重新载入。 | 每次记录必达页面、实际动作数、属性检查、trace 和截图。验证详情始终对应选中的 job ID，刷新后可从真实服务读取已持久化状态。达到探索时限但未触发目标动作记为未验证。发现违例用保存 trace 重放。 |
 
-使用固定版本工具。TLC 的命令和有限常量放在模型配置旁，Lean 工具链跟项目一起声明，Bombadil 使用实际支持的 `bombadil browser test` 与 `--reproduce` 接口。前三个新增工具的环境、UI 选择器与作业事件观察点要在各自接入时用正例和负例证明可用。第一批快速 CI 复用 pytest 和标准库即可，先测可重复性与耗时再定运行预算。
+使用固定版本工具。TLC 的命令和有限常量放在模型配置旁，Lean 工具链跟项目一起声明，Bombadil 使用实际支持的 `bombadil browser test` 与 `--reproduce` 接口。工具环境、UI 选择器与作业事件观察点要在各自接入时用正例和负例证明可用。第一批快速 CI 复用 pytest 和标准库即可，先测可重复性与耗时再定运行预算。
 
 ## 5. 结构偏好及更新方式
 
-建议以 `docs/development/structure.md` 作为 Diana 用户结构偏好的唯一入口，现有的验证文档和四个 Skill 的项目路由链接到它。包所在层级的 README 继续记录实际模块归属。上层 Skill 保存通用做法。用户修改偏好时更新同一份文件，并附一个代表性例子和实际影响。已经属于项目契约的规则另有可执行检查，并经相同 review 门槛更新。
+建议以 `docs/development/structure.md` 作为 Diana 用户结构偏好的唯一入口，现有的验证文档和四个 Skill 的项目路由链接到它。包所在层级的 README 继续记录实际模块归属。上层 Skill 保存通用做法。用户修改偏好时更新同一份文件，并附一个代表性例子和实际影响。已经属于项目契约的规则另有可执行检查，并经相同 review 门槛更新。另一 Alpha 仓库实际采用这套结构偏好后，再把共同偏好移到既有 AlphaCore 共享 Skill 来源。Diana 保留自身特例和指向共同偏好的链接。
 
 | 当前偏好 | 评审时怎么判断 |
 | --- | --- |
