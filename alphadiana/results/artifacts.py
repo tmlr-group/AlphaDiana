@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from alphacore.hashing import file_sha256
+
 from alphadiana.results.store import ResultStore
 from alphadiana.results.status import (
     infer_score_status,
@@ -196,7 +198,7 @@ class Artifacts:
 
     def result_digest(self) -> str:
         """Digest of the admitted original result bytes."""
-        return hashlib.sha256(self.path.read_bytes()).hexdigest()
+        return file_sha256(self.path)
 
     def observation_source(self, record):
         """Resolve evidence to its verified execution when a score is replaced."""
@@ -433,7 +435,7 @@ class Artifacts:
             raise ValueError("Rescore output must end in .jsonl")
         if destination.exists():
             raise FileExistsError(destination)
-        source_digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
+        source_digest = file_sha256(self.path)
         results = []
         for record in self.records():
             task = self.task(record)

@@ -274,6 +274,94 @@ def evaluate_space_clustering(
     return result
 
 
+def transfer_observed_labels(
+    adata: AnnData,
+    *,
+    target_column: str = "perturbation",
+    target_val: str = "unknown",
+    neighbors_key: str = "neighbors",
+    uncertainty_key: str = "perturbation_transfer_uncertainty",
+    keep_unresolved: bool = True,
+) -> None:
+    """Impute from graph neighbors and record entropy.
+
+    Set keep_unresolved=False to reproduce pertpy's first-label choice when all
+    known labels have zero weight. Such rows have undefined entropy either way.
+    """
+    from scipy.sparse import csc_matrix, csr_matrix
+    from scipy.stats import entropy
+
+    if neighbors_key not in adata.uns:
+        raise ValueError(f"Run neighbors first to create uns[{neighbors_key!r}]")
+    if target_column == uncertainty_key:
+        raise ValueError("Use a separate observation column for transfer uncertainty")
+    labels = _with_string_labels(adata.obs, target_column)[target_column]
+    targets = np.flatnonzero(labels.eq(target_val).to_numpy(dtype=bool, na_value=False))
+    uncertainty = np.zeros(adata.n_obs)
+    if targets.size:
+        unique = labels.drop_duplicates()
+        encoding = pd.get_dummies(unique, dtype=int)
+        known = encoding.drop(columns=target_val)
+        if not len(known.columns):
+            raise ValueError("Label transfer requires observations with known labels")
+        incidence = csr_matrix(known.to_numpy())[pd.Index(unique).get_indexer(labels)]
+        graph_key = adata.uns[neighbors_key]["connectivities_key"]
+        graph = csc_matrix(adata.obsp[graph_key]).T
+        weights = pd.DataFrame(
+            (graph[targets] @ incidence).toarray(),
+            columns=known.columns,
+        )
+        uncertainty[targets] = entropy(weights, axis=1)
+        if keep_unresolved:
+            weights = weights.loc[weights.sum(axis=1).gt(0)]
+        labels.iloc[targets[weights.index]] = weights.idxmax(axis=1).to_numpy()
+
+    adata.obs[target_column] = labels
+    adata.obs[uncertainty_key] = uncertainty
+
+
+def nearest_perturbations(
+    adata: AnnData,
+    query: str,
+    *,
+    target_col: str = "perturbation",
+    n_neighbors: int = 10,
+    layer_key: str | None = None,
+    embedding_key: str | None = None,
+    metric: str = "euclidean",
+) -> pd.DataFrame:
+    """Rank measured profiles by their distance to one observed query profile."""
+    from sklearn.metrics import pairwise_distances
+
+    if n_neighbors < 0:
+        raise ValueError("n_neighbors must be non-negative")
+    labels = np.asarray(adata.obs.get(target_col, adata.obs_names)).astype(str)
+    matches = np.flatnonzero(labels == str(query))
+    if matches.size != 1:
+        raise ValueError(
+            f"Expected one measured profile named {query!r}, got {matches.size}"
+        )
+    row = matches[0]
+    neighbor_distances = adata.uns.get("neighbors", {}).get("distances_key")
+    if (
+        layer_key is None
+        and embedding_key is None
+        and "distances" in adata.obsp
+        and neighbor_distances != "distances"
+    ):
+        distances = adata.obsp["distances"][[row]]
+        distances = distances.toarray() if issparse(distances) else distances
+        distances = np.asarray(distances).ravel()
+    else:
+        matrix = cell_matrix(
+            adata, obsm_key=embedding_key, layer_key=layer_key, default_x=True
+        )
+        distances = pairwise_distances(matrix[[row]], matrix, metric=metric)[0]
+    keep = np.arange(len(labels)) != row
+    table = pd.DataFrame({"distance": distances[keep]}, index=labels[keep])
+    return table.sort_values("distance").head(n_neighbors)
+
+
 def plot_space_similarity(
     adata: AnnData,
     *,

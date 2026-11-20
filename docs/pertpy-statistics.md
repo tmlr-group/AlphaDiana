@@ -28,6 +28,9 @@ For `smillie_2019`, pass the original `smillie_2019.h5ad.zip`. Diana checks
 the archive digest and reads its `smillie_2019.h5ad` member. The pinned
 Tian iPSC download URL returns 404 because it says `iPad`. Diana uses
 the published `tian_2019_iPSC.h5ad`, which matches the upstream cache name.
+The pinned mirror serves byte-identical contents for `dixit_2016_raw`
+and `frangieh_2021_raw`. Both names retain their upstream filenames.
+This match leaves the raw Dixit payload provenance unconfirmed.
 
 ## Cell line reference annotations
 
@@ -59,6 +62,61 @@ on the same ordered features. It returns separate Pearson coefficients
 and p-values for observations with and without reference rows.
 `plot_cell_line_correlation` shows paired values for selected matches.
 
+## McFarland observed drug-response study
+
+Install `alphadiana[bio-mcfarland-study]` on Python 3.13 or later with R and
+Bioconductor edgeR. Use the published McFarland H5AD and the public DepMap,
+CLUE, GDSC and Broad RNA tables. The following stages load the default verified
+sources. Pass the corresponding `*_path` argument when using local copies.
+
+```python
+import scanpy as sc
+
+from alphadiana.analysis.cell_line_annotations import plot_cell_line_correlation
+from alphadiana.analysis.mcfarland_study import (
+    annotate_mcfarland_cells,
+    correlate_mcfarland_baselines,
+    mcfarland_baseline_profiles,
+    mcfarland_log_fold_changes,
+    mcfarland_sensitivity_input,
+    plot_mcfarland_baseline_regression,
+    plot_mcfarland_sensitivity,
+    plot_mcfarland_volcano,
+    prepare_mcfarland_cells,
+    regress_mcfarland_sensitivity,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+
+cells = prepare_mcfarland_cells(load_pertpy_dataset("mcfarland_2020"))
+annotate_mcfarland_cells(cells)
+umaps = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("perturbation", "OncotreeLineage", "moa", "ln_ic50_GDSC2")
+}
+gdsc_overlap = cells.obs[["ln_ic50_GDSC1", "ln_ic50_GDSC2"]].corr()
+gdsc_coverage = cells.obs[["perturbation", "ln_ic50_GDSC2"]].drop_duplicates()["perturbation"].value_counts()
+baseline = mcfarland_baseline_profiles(cells)
+corr, pvalues, unmatched_corr, unmatched_pvalues = correlate_mcfarland_baselines(baseline)
+matched_plot = plot_cell_line_correlation(baseline, corr, pvalues, include_unmatched=True)
+pooled_plot = plot_mcfarland_baseline_regression(baseline)
+
+log_fc = mcfarland_log_fold_changes(cells)
+log_ic50, aligned = mcfarland_sensitivity_input(cells, log_fc, gdsc_dataset=2)
+estimates = regress_mcfarland_sensitivity(log_ic50, aligned)
+intercept_plot = plot_mcfarland_volcano(estimates, term="intercept")
+slope_plot = plot_mcfarland_volcano(estimates, term="slope")
+gene_plot = plot_mcfarland_sensitivity(log_ic50, aligned, gene="UBE2V2")
+```
+
+Preprocessing preserves `layers["raw_counts"]` for edgeR and calculates
+the UMAP on normalized expression. The baseline stage aggregates observed
+controls by cell line and aligns ENSEMBL features with the Broad table.
+The edgeR step fits each cell line with at least 20 measured cells across
+control and Dabrafenib. OLS uses the intersecting GDSC cell lines in the
+edgeR table's order. Slope and intercept p-values receive separate
+Benjamini–Hochberg adjustments. The single-gene plot uses the `UBE2V2`
+label for the `UBE2V2` values analyzed in the original tutorial.
+
 ## Compound annotations
 
 Install `alphadiana[bio-compound-annotations]` for live PubChem lookups.
@@ -75,6 +133,33 @@ The result keeps the request order and duplicates and contains `pubchem_name`,
 preserves existing observation columns and raises when no identifier matches.
 Use `verbosity` to control how many unmatched identifiers appear in the log.
 PubChem updates its catalog, so save the lookup table for a reproducible run.
+
+## Cell Line Ontology and human Ensembl lookup
+
+Install `alphadiana[bio-reference-ontologies]` in Python 3.12. Use the returned
+Bionty objects to inspect and search these public reference releases.
+
+```python
+from alphadiana.analysis.reference_ontologies import load_reference_ontology
+
+cell_lines = load_reference_ontology("cell_line")
+labels = cells.obs["cell lines"]
+report = cell_lines.inspect(labels, field=cell_lines.name, return_df=True)
+jurkat = cell_lines.lookup().jurkat_cell
+corrected_labels = labels.replace({"JURKAT": jurkat.name})
+corrected_report = cell_lines.inspect(corrected_labels, field=cell_lines.name, return_df=True)
+matches = cell_lines.search("JURKAT")
+
+genes = load_reference_ontology("human_gene")
+gene_report = genes.inspect(cells.var_names, genes.ensembl_gene_id, return_df=True)
+```
+
+These calls select CLO 2022-03-21 and human Ensembl release-110. Bionty
+connects to the public `bionty-assets` S3 bucket when opening either release,
+including when a local table already exists. The Python 3.12 extra pins the
+search dependencies that reproduce the saved `__agg__`, `__ratio__` and first
+five JURKAT matches. Search results on other Python versions follow the
+installed provider.
 
 ## Perturbation spaces
 
@@ -99,6 +184,136 @@ and estimated profiles by normalized classification accuracy or
 nearest-neighbor label proportions. It accepts dense and sparse matrices.
 Choose a neighbor count that fits the indexed profiles. Requests with
 missing neighbors raise an error.
+
+### MLP classifier space
+
+Install `alphadiana[bio-mlp-space]` with Python 3.12 or later to train the
+JAX and Flax classifier.
+Pass observed cells and the observation column containing their class labels.
+
+```python
+from alphadiana.analysis.mlp_classifier_space import mlp_classifier_space
+
+profiles = mlp_classifier_space(cells, target_col="perturbation", seed=42)
+```
+
+Choose `layer_key` or `embedding_key` to fit a stored representation. Diana
+uses `.X` by default. The function returns one row per observed label and
+averages the penultimate hidden activations within that label. Constant
+observation metadata follows its label. Reduce `batch_size` for small studies
+so every training epoch has at least one batch.
+
+## Norman observed screen study
+
+Install `alphadiana[bio-norman-study]` with Python 3.13 or later. Load the
+published Norman H5AD and preserve the original observation order through the
+signature and class analysis. The full-data silhouettes may take several minutes.
+
+```python
+import scanpy as sc
+
+from alphadiana.analysis.mixscape import Mixscape
+from alphadiana.analysis.norman_study import (
+    annotate_norman_programmes,
+    norman_classifier_embedding,
+    norman_silhouettes,
+    plot_norman_classes,
+    prepare_norman_cells,
+    score_norman_cells,
+    transfer_norman_programmes,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+
+cells = prepare_norman_cells(load_pertpy_dataset("norman_2019"))
+before = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("perturbation_name", "phase")
+}
+signatures = score_norman_cells(cells, random_state=42)
+phase = sc.pl.umap(signatures, color="phase", show=False, return_fig=True)
+scores = Mixscape().plot_perturbscore(
+    cells, "guide_ids", "IGDCC3,TGFBR2", return_fig=True
+)
+class_counts = plot_norman_classes(cells)
+after = {
+    field: sc.pl.umap(cells, color=field, show=False, return_fig=True)
+    for field in ("mixscape_class_global", "perturbed_cleaned")
+}
+silhouettes = norman_silhouettes(cells, signatures)
+annotate_norman_programmes(cells)
+
+profiles = norman_classifier_embedding(cells)
+original = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
+transfer_norman_programmes(profiles, keep_unresolved=False)
+transferred = sc.pl.umap(profiles, color="gene_programme", show=False, return_fig=True)
+```
+
+The classifier excludes NP observations and retains the notebook's original
+architecture and five-epoch limit. Label transfer uses the fitted
+connectivity graph and stores the entropy in
+`profiles.obs["perturbation_transfer_uncertainty"]`. Transferred classes are
+imputed labels. The example reproduces pertpy's first-label choice when all
+known neighbors have zero weight. Uncertainty is missing for those profiles.
+Call `transfer_norman_programmes(profiles)` to keep their `Unknown` labels.
+Use `nearest_perturbations` to rank distances between observed profiles.
+
+## Mixscape and Mixscale on observed screens
+
+Install `alphadiana[bio-perturbation-efficacy]` with Python 3.13 or later.
+Use the recorded labels and replicate IDs from the observed experiment.
+The nearest-control signature expects normalized, log-transformed expression.
+
+```python
+from alphadiana.analysis.mixscape import Mixscape
+from alphadiana.analysis.mixscale import Mixscale
+
+mixscape = Mixscape()
+mixscape.perturbation_signature(
+    cells, pert_key="perturbation", control="NT", split_by="replicate",
+    random_state=42,
+)
+mixscape.mixscape(cells, pert_key="gene_target", control="NT")
+mixscape.lda(cells, pert_key="gene_target", control="NT")
+Mixscale().mixscale(cells, pert_key="gene_target", control="NT")
+figure = mixscape.plot_lda(cells, control="NT", return_fig=True)
+```
+
+The signature is stored in `layers["X_pert"]`. Mixscape stores discrete
+classes and posteriors in `obs`, and the projection and LDA inputs in
+`uns`. Mixscale stores continuous scores in `obs["mixscale_score"]`,
+with per-target projections and marker lists in `uns`. Projection keys use string
+labels so they can be saved in H5AD. The code escapes slashes as `%2F`,
+literal percent signs as `%25`, null characters as `%00`, and an empty key as
+`%`. Dot-only keys `.` and `..` use `%2E` for each dot. Mixscape records
+whether it escaped keys so the density plot also reads raw keys from pertpy.
+Mixscale preserves original feature names in its projection tables; the AnnData
+writer requires HDF5-compatible names for those table columns.
+Mixscape includes class proportions, score density, heatmap, violin,
+and LDA plots. The numerical methods update the supplied AnnData
+by default. Pass `copy=True` to return a separate object.
+
+## CINEMA-OT treatment effect analysis
+
+Install `alphadiana[bio-cinemaot]` with Python 3.13 or later. Use an
+observed AnnData with a control label and a fitted cell embedding.
+
+```python
+from alphadiana.analysis.cinemaot import Cinemaot
+
+model = Cinemaot()
+effects = model.causaleffect(cells, pert_key="condition", control="control", return_matching=True)
+```
+
+The call writes the confounder representation to `cells.obsm["cf"]`.
+The returned AnnData keeps treated cells in their original order. It
+stores treatment effects in `.X`, their embedding in `obsm["X_embedding"]`,
+and the optional transport matrix in `obsm["ot"]`. Use
+`causaleffect_weighted` to match observed cells after stratified resampling.
+Unpack it as `resampled_cells, effects` and use the resampled cells in later
+aggregation and plots.
+`generate_pseudobulk` summarizes the fitted response and confounder groups.
+Use `plot_vis_matching` to inspect how the control cell groups contribute
+to the response groups.
 
 ## Group profile distances
 
@@ -229,6 +444,54 @@ To score observed and predicted matrices, call
 score is distance to the observed perturbation divided by distance to
 control. In `mode="scaled"`, fit the scaler to control or the combined
 observed groups and transform the observed perturbation and prediction.
+
+## Evaluate saved expression predictions
+
+Install `alphadiana[bio-expression-predictions]` with Python 3.12 or later.
+Place saved predictions,
+observed perturbations, and controls in one AnnData on the same expression
+scale and ordered genes. Record the cell type and condition for every row.
+
+```python
+from alphadiana.analysis.expression_predictions import (
+    evaluate_expression_predictions,
+    expression_regression,
+    plot_expression_prediction_scores,
+    plot_expression_regression,
+)
+
+scores = evaluate_expression_predictions(
+    cells, cell_type_key="cell_type", condition_key="condition",
+    control="control", perturbed="perturbed", predictions=["predicted"],
+)
+swarm = plot_expression_prediction_scores(scores, metric="scaled_energy_distance")
+
+cd4 = cells[cells.obs["cell_type"] == "CD4 T cells"]
+profiles, r_squared = expression_regression(
+    cd4, condition_key="condition", predicted="predicted", observed="perturbed",
+    selected_genes=differential_genes[:100],
+)
+regression = plot_expression_regression(
+    profiles, r_squared, highlighted_genes=differential_genes[:10],
+)
+```
+
+The score table includes scaled energy distance and the mean–variance
+distribution distance for each cell type and prediction condition. The
+regression uses per-gene means by default. Choose `statistic="variance"`
+to compare per-gene variances. Pass a third condition as `comparison` to
+overlay its variance on the same plot. The regression returns squared correlations
+for all genes and, if supplied, the selected feature list. For the scGen
+tutorial, use the original held-out CD4 prediction matrix with the observed
+Kang conditions. The original notebook passes its full differential ranking
+for the second score and highlights only the first ten genes. The tutorial
+commit does not include the saved CD4 prediction matrix or checkpoint.
+
+The archived expression-evaluation notebook names `compare_dist` and
+`mean_var_distn`. In pertpy 1.5.1 these are
+`Distance("edistance").compare_distance(..., mode="scaled")` and
+`Distance("mean_var_distribution")`. The score comparison uses those 1.5.1
+methods with the notebook's original seeded input.
 
 ## Fixed-effect differential expression
 
@@ -668,6 +931,63 @@ diagnostics in `uns["scCODA_params"]` and cell-type tables in `varm`.
 using the existing draws. `sccoda_arviz` reconstructs labeled posterior
 draws and can compute prior and posterior predictive groups.
 
+## Zhang treatment and composition study
+
+Install `alphadiana[bio-zhang-study]` with Python 3.13 or later.
+The case study reproduces the tumor response cohorts, log-normalized PCA,
+UMAP, treatment group distances, and scCODA comparisons from the published
+Zhang notebook.
+
+```python
+from alphadiana.analysis.composition_visualization import (
+    plot_composition_boxplots,
+    plot_composition_effects,
+)
+from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+from alphadiana.analysis.zhang_study import (
+    fit_zhang_composition,
+    plot_zhang_distances,
+    plot_zhang_umaps,
+    prepare_zhang_cells,
+    prepare_zhang_composition,
+    zhang_group_distances,
+    zhang_treatment_cohorts,
+)
+
+import pandas as pd
+
+cells = prepare_zhang_cells(load_pertpy_dataset("zhang_2021"))
+umaps = plot_zhang_umaps(cells)
+heatmaps = plot_zhang_distances(zhang_group_distances(cells))
+baseline = prepare_zhang_composition(cells)
+reference_plot = plot_composition_boxplots(baseline, feature="Group", figsize=(25, 5), dpi=200)
+cohorts = zhang_treatment_cohorts(cells)
+effect_tables = {}
+effect_figures = {}
+for treatment, cohort in cohorts.items():
+    contrasts = []
+    for reference in cohort.obs["Group"].unique():
+        fitted, credible = fit_zhang_composition(cohort, reference_group=reference)
+        contrasts.append(credible)
+        if not credible.empty:
+            figure = plot_composition_effects(fitted)
+            figure.set_size_inches(12, 4)
+            effect_figures[treatment, reference] = figure
+    effect_tables[treatment] = pd.concat(contrasts)
+
+credible_effects_chemo = effect_tables["Chemo"]
+credible_effects_chemo_pdl1 = effect_tables["Anti-PD-L1+Chemo"]
+```
+
+The boxplot uses an automatic reference cell type. For each of the two
+treatments, use every observed `Group` value as the reference for a
+separate fit. The treatment contrasts fix `t_mono-FCN1` as the reference
+cell type. Each fit uses 1,000 warmup steps and 10,000 NUTS samples with
+seed 0, then extracts effects at FDR 0.1. When comparing the effect
+figures in separate processes, set the same `PYTHONHASHSEED` before
+startup. The pinned faceted plot uses set iteration before sorting
+and can change cell-type order when some covariates have no effects.
+
 ## tascCODA lineage-aware composition
 
 Install `alphadiana[bio-tasccoda]` to use the NumPyro composition sampler
@@ -705,6 +1025,33 @@ Pass `tree` for named Newick or an ETE tree. Use
 The fitted AnnData stores the collapsed tree as Newick and can be
 saved to H5AD.
 
+
+## Augur cell-type prioritization
+
+Install `alphadiana[bio-augur]` with Python 3.13 or later. Prepare an observed
+expression matrix with a cell type and condition column.
+
+```python
+from alphadiana.analysis.augur import Augur
+
+augur = Augur("random_forest_classifier")
+loaded = augur.load(cells, cell_type_col="cell_type", label_col="condition")
+adata, results = augur.predict(loaded, random_state=41)
+figure = augur.plot_lollipop(results, return_fig=True)
+```
+
+`predict` writes the per-cell score to `obs["augur_score"]` and returns
+the summary metrics, fold scores and feature importances. Use
+`select_variance_features=False` for the highly variable gene route.
+`load` encodes text labels for classification. Set `layer` to fit the model
+on a named AnnData layer. Both cases extend the pinned pertpy input handling.
+Use a numeric label for regression.
+The returned AnnData contains nested per-resample records. To write H5AD,
+remove `adata.uns["augurpy_results"]` first and save the result tables separately.
+For two condition comparisons, run each contrast and its corresponding
+`augur_mode="permute"` background. Pass the four results to
+`predict_differential_prioritization` for the difference, empirical
+p-value and adjusted p-value by cell type.
 
 ## Composition figures
 
@@ -795,3 +1142,31 @@ Use `get_program_genes` for stored signatures and
 `find_extreme_score_genes` for Scanpy ranks that compare cells with high
 and low program scores. For split violins and sample pair plots,
 install `alphadiana[bio-distance]`.
+
+## Observed dose responses
+
+Install `alphadiana[bio-dose-response]` with Python 3.13 or later. Select an AnnData of observed
+dose groups and label the measured controls before computing distances.
+
+```python
+from alphadiana.analysis.dose_response import (
+    dose_response,
+    fit_dose_response,
+    plot_dose_response,
+)
+
+doses = dose_response(
+    measured_cells,
+    dose_col="dose_value",
+    reference_key="zero_dose",
+    embedding_key="X_pca",
+)
+fit_dose_response(doses, dose_col="dose_value")
+figure = plot_dose_response(doses, dose_col="dose_value")
+```
+
+The returned AnnData retains mean expression in `X` and group distances in
+`obs["distance"]`. Fits accept an observation column or feature name and write
+the fitted response, EC50, standard error, slope, asymptotes, and R² to
+`obs`. The range flag reports whether EC50 falls strictly within the observed
+positive doses. Fits that fail produce NaNs and a warning.

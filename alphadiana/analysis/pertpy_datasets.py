@@ -62,13 +62,37 @@ _ASSETS = {
         "distances_example_data.h5ad",
         "9eeec73fc7f8920bc261417f5e6ec452f1dd1ea5dcf9dac87cc5c2fb5c2f576c",
     ),
+    "dixit_2016": (
+        "dixit_2016.h5ad",
+        "dfe239d29abd55c2058444a46c5d8e18d8108c0428c1e612c581236405aa5cc9",
+    ),
+    "dixit_2016_raw": (
+        "dixit_2016_raw.h5ad",
+        "068c283585d6ff021f4cad1969ccf102228494c9a6aedaf6621b9960b3ced742",
+    ),
     "dong_2023": (
         "dong_2023.h5ad",
         "e5ba60ba4e4e99b6515e82aaa390faf3bd1cdc90bc11d4457abec7791e1adeba",
     ),
+    "frangieh_2021": (
+        "frangieh_2021.h5ad",
+        "9370338b038595501552d5eba4aed1cd663a9016fa5f9f43a15870c3773cb81f",
+    ),
     "frangieh_2021_protein": (
         "frangieh_2021_protein.h5ad",
         "1f85827b5afad11a30d8ac99399772231110a1c3723bed6ecf7981a12cc3dbcc",
+    ),
+    "frangieh_2021_raw": (
+        "frangieh_2021_raw.h5ad",
+        "068c283585d6ff021f4cad1969ccf102228494c9a6aedaf6621b9960b3ced742",
+    ),
+    "frangieh_2021_rna": (
+        "frangieh_2021_rna.h5ad",
+        "cc42ef38bcf703a00e0c77c7945dd53159b12d814c438ae8afeaed9bc71f48d1",
+    ),
+    "gasperini_2019_atscale": (
+        "gasperini_2019_atscale.h5ad",
+        "6933c9312ea4a38d0225212a7bc940282c48f70baebf0441fa02108cad0ab9ee",
     ),
     "gasperini_2019_highmoi": (
         "gasperini_2019_highmoi.h5ad",
@@ -86,6 +110,10 @@ _ASSETS = {
         "haber_2017_regions.h5ad",
         "efcb49770529ec14e1ba6b45b3d0086b3829e4a63a85c02793f0d7ad90b6db21",
     ),
+    "hagai_2018": (
+        "hagai_2018.h5ad",
+        "41b98069fe5d88193cec2b1dcb0eb43843e4de83c8aa22ea29cef1bb65ba064e",
+    ),
     "kang_2018": (
         "kang_2018.h5ad",
         "e6a5adac64dcdeb36eaba27db49b63e0c64bb0ed4a64c6705971506b41c39830",
@@ -98,9 +126,25 @@ _ASSETS = {
         "norman_2019.h5ad",
         "b679c157fea550ef5be4dad91da9dff1f5d8287313ad3f3537f6cf14d4bcd434",
     ),
+    "norman_2019_raw": (
+        "norman_2019_raw.h5ad",
+        "32cc993abad41336eb0f3635f97e802e13fe5721dd9277c1c55e7c13853782e0",
+    ),
     "papalexi_2021": (
         "papalexi_2021.h5mu",
         "fc67bd120c20fa8d8c4a5a7ba8a1ae98780e270fdab953d8594676dadb42b97b",
+    ),
+    "replogle_2022_k562_essential": (
+        "replogle_2022_k562_essential.h5ad",
+        "412fd0df8c4ccea9f4db91cd88033c49200838b29d40945e48574be588b48789",
+    ),
+    "replogle_2022_k562_gwps": (
+        "replogle_2022_k562_gwps.h5ad",
+        "d3269d9c863d96555eba768b42ab330cc1b57493cd33b4ac8fe7fbab8278f104",
+    ),
+    "replogle_2022_rpe1": (
+        "replogle_2022_rpe1.h5ad",
+        "12d6a0cf9378c4f09411e27f0ce07b59f1d97731bd576d6fadf112f6f088d1a4",
     ),
     "sc_sim_augur": (
         "sc_sim_augur.h5ad",
@@ -110,6 +154,10 @@ _ASSETS = {
         "schiebinger_2019_16day.h5ad",
         "fcc4da2d1f24566d926e5c61a7bf1dc8a362b7aa4d07e1061434dab2e2845ff9",
     ),
+    "schiebinger_2019_18day": (
+        "Schiebinger_2019_18day.h5ad",
+        "393f4a8a171c5aadc38ed37f69bcccd03777d4d4175e5476fa363d49c4277144",
+    ),
     "schraivogel_2020_tap_screen_chr11": (
         "schraivogel_2020_tap_screen_chr11.h5ad",
         "3fa86ab3ff23232da931e8adebb38c985c906982b8a84e83ddba96557c14cd61",
@@ -118,9 +166,17 @@ _ASSETS = {
         "schraivogel_2020_tap_screen_chr8.h5ad",
         "63b02470db1c0adfba35356cf4d788484142324ee5b6a4dff4d4b5dc38330517",
     ),
+    "sciplex3_raw": (
+        "sciplex3.h5ad",
+        "5bd40a1a05ae5758b26119dab306ff0f4f5ffeb45ec9a74bdacb3bdc0f2b890d",
+    ),
     "sciplex_gxe1": (
         "sciPlexGxE_1_GSM7056148.h5ad",
         "3c2c0a709699dbf66c2cb707f7bf00151dd40a6819d0760304b7dea0cb7eba1c",
+    ),
+    "shifrut_2018": (
+        "shifrut_2018.h5ad",
+        "73c92a61ccc49d3a8c1bfc18ebfd002c2439294c98eb11b3ca8a2c2d7e3d1b19",
     ),
     "smillie_2019": (
         "smillie_2019.h5ad.zip",
@@ -129,6 +185,10 @@ _ASSETS = {
     "srivatsan_2020_sciplex2": (
         "srivatsan_2020_sciplex2.h5ad",
         "0adabca03632ac9421a769fc9eaa4178447d4d572f4c2c54e4fde93a81acde67",
+    ),
+    "srivatsan_2020_sciplex3": (
+        "srivatsan_2020_sciplex3.h5ad",
+        "603ed16c5e25401c8a7f5bb0b2b045179701017d65dcfc6aeea71722a66cd10a",
     ),
     "srivatsan_2020_sciplex4": (
         "srivatsan_2020_sciplex4.h5ad",
