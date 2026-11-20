@@ -76,12 +76,24 @@ class EvidenceSnapshot:
             raise ValueError("Cycle in rescoring provenance")
         visited = visited | {source.path}
         directory.mkdir()
-        content = source.path.read_bytes()
+        self.name = source.path.name
+        self.source_path = source.path
+        admitted = directory / self.name
+        digest = hashlib.sha256()
+        with source.path.open("rb") as stream, admitted.open("wb") as retained:
+            while block := stream.read(1024 * 1024):
+                retained.write(block)
+                digest.update(block)
+        admitted_digest = digest.hexdigest()
         self.provenance = {
             "path": str(source.path),
-            "sha256": hashlib.sha256(content).hexdigest(),
+            "sha256": admitted_digest,
         }
-        self.digest = source.result_digest()
+        # A projected source can report an original run identity that differs
+        # from the bytes saved for this snapshot.
+        self.digest = (
+            admitted_digest if type(source) is Artifacts else source.result_digest()
+        )
         self.sidecars = {}
         for suffix in WORKFLOW_SIDECARS:
             original = source.sidecar(suffix)
@@ -94,10 +106,6 @@ class EvidenceSnapshot:
             EvidenceSnapshot(parent, directory / "execution-source", visited)
             if parent is not None else None
         )
-        self.name = source.path.name
-        self.source_path = source.path
-        admitted = directory / self.name
-        admitted.write_bytes(content)
         self.rows = Artifacts(admitted).records(latest=False)
         self.manifest = copy.deepcopy(source.manifest())
         self.campaign_binding = source.campaign_binding()

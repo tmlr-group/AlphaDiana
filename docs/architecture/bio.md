@@ -20,9 +20,9 @@ without a model, GPU, network request or real protected TEST labels:
 python -m alphadiana.bio.example --output /new/constructed-bio-run
 ```
 
-It runs TRAIN mean, saved STATE, GEARS and a synthetic GWAS prior on the same
-constructed PerturbHD task. The output contains their JSONL run stores, run
-manifests and inputs. Successful
+It runs public TRAIN-mean and constructed saved-STATE methods through the same
+Python API and scorer. The output contains two existing Diana JSONL run stores,
+their run manifests, and the inputs needed to reopen the comparison. Successful
 records retain `correct: null`, `score_status: valid_scored`, Recall@Budget at
 5% as `score`, and Recall@FDR at 20% in benchmark metrics. These are development
 fixtures, not K562 performance measurements or a scientific Ready decision.
@@ -33,7 +33,6 @@ For the real CLI path, prepare a new directory and run one generated recipe:
 python -m alphadiana.bio.example --prepare-only --output /new/bio-cli-inputs
 alpha-eval run /new/bio-cli-inputs/train_mean.yaml
 alpha-eval run /new/bio-cli-inputs/artifact.yaml
-alpha-eval run /new/bio-cli-inputs/gwas_prior.yaml
 alpha-eval report /new/bio-cli-inputs/results
 ```
 
@@ -49,7 +48,7 @@ results = ad.runner(
     run_id="bio-baseline", output_dir="results", max_concurrent=1,
     num_samples=1, task_retries=0, strict_report=True,
 ).compute(
-    data=ad.dataset("perturbhd", manifest={"path": "manifest.json", "sha256": "sha256:..."}),
+    data=ad.dataset("perturbhd", manifest={"path": "manifest.json", "sha256": "sha256:...", "reference_path": "manifest.approved.json"}),
     agent=ad.agent("direct_bio", version="v1", mode="train_mean"),
     scorer=ad.scorer.create("perturbhd", allow_constructed_fixtures=True),
 )
@@ -61,7 +60,7 @@ development choice, not proof that an arbitrary supplied dataset is synthetic.
 
 ## One public task, one score artifact
 
-The hash-bound manifest contains versioned public tasks and evaluator references.
+The content-bound manifest contains versioned public tasks and evaluator references.
 `BioPublicTask` pins dataset/source revision, official split and task/split
 digests, cell context, ordered candidates/targets, declared TRAIN membership,
 public TRAIN examples, unsupported-candidate IDs and score direction.
@@ -79,7 +78,7 @@ tasks, canonical tasks, run manifests, records and logging.
 For Pi, the manifest task also declares nonempty, unique `mcp_tool_grants` and
 an `agent_method` with `kind: agent`, a method name and source revision. These
 are operator inputs, not values chosen by the model. The public projection
-reloads their hash-bound manifest, exposes the grants, task digest and answer
+reloads their content-bound manifest, exposes the grants, task digest and answer
 schema, and constrains the answer's method to that declared identity. Editing
 runtime task metadata cannot expand grants. Public scientific task digests are
 unchanged by these optional transport declarations.
@@ -102,31 +101,58 @@ Diana does not implement another VC predictor or numerical STATE readout.
 
 ## Select a saved method
 
-`direct_bio` has five explicit modes; these are concrete methods, not a new
-algorithm registry:
+`direct_bio` supports these modes:
 
 - `train_mean`: the deterministic public TRAIN baseline.
 - `gears`: consume a hash-bound GEARS `bio.candidate_scores.v1` JSON artifact or project a locked GEARS prediction bundle (`gears-bio-lock-v1` / `gears-perturb-registry-v1`) onto the task's ordered candidate/target index.
-- `artifact`: consume a hash-bound `bio.candidate_scores.v1` JSON artifact.
-- `apollo_run`: import a hash-bound Apollo `predictions.lock.json` v2 unit.
+- `artifact`: consume an independently approved `bio.candidate_scores.v1` JSON artifact.
+- `apollo_run`: import a content-aware Apollo `predictions.lock.json` v2 unit.
+- `celloracle`: run a deterministic ridge and mean-propagation approximation on
+  constructed PerturbHD fixtures.
+- `gwas_prior`: rank candidates from task-bound synthetic L2G evidence.
 
-- `gwas_prior`: rank candidates from a task-bound synthetic L2G evidence file.
+`agent.config.artifacts` maps task/unit IDs to file bindings. Each saved mode
+checks its primary input against a `reference_path`. The GEARS, GWAS prior, CellOracle
+fixture and ordinary artifact bindings also carry a `sha256` field.
+The CellOracle fixture's spec references independently approved copies of
+its Base GRN, control and readout within the spec directory.
+The operator chooses these paths. Relative paths resolve from the working
+directory, or from the spec directory for nested fixture inputs.
 
-For modes that consume files, `agent.config.artifacts` maps task/unit IDs to file
-bindings (`path`, `sha256`). Paths are operator-owned; the model cannot choose
-which file to load. Relative paths resolve from the working directory.
+For a GEARS prediction bundle, place the NPZ beside the bundle JSON or in a
+subdirectory. Set `predictions_path` relative to that JSON and set
+`predictions_sha256` to `sha256:` followed by the full-file checksum. Generate
+the outer `sha256` binding after updating the JSON. Direct Bio verifies the
+entire NPZ before decoding it. To migrate a registry with only
+`predictions_fingerprint` or an absolute path, export a relative
+`gears-bio-lock-v1` JSON for Direct Bio and retain the original registry for
+`gears_perturb`.
 
-The Apollo importer verifies preflight, decision snapshot, episode receipt and
-score-file hashes, checks task/method identities, selects complete `agent_state`
+The Apollo importer compares actual preflight, decision snapshot, episode receipt and
+score-file values against independently approved captured values, checks task/method identities, selects complete `agent_state`
 episodes and projects every candidate/target score. It imports no Apollo runtime
 and invokes no mapper, model or scientific precheck. It consumes the lock format
 from Apollo PR #667; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
 
+The CellOracle fixture uses a control mean. Official CellOracle propagates
+perturbations per cell and applies a floor of zero to final expression.
+The fixture emits method name `constructed_celloracle_grn_ridge` and can only be
+scored on the constructed evaluator. Official execution and real-data
+validation are tracked by [#249](https://github.com/tmlr-group/AlphaDiana/issues/249).
+
+The fixture readout records a digest of the decoded control matrix, GRN
+edges, public training examples and simulation parameters used to fit it. Replay
+rejects mismatches even if each file matches its approved reference. Regenerate
+readouts produced before the fit digest was required. The CellOracle method in
+the candidate-score schema has its own fields; existing baseline, STATE, GEARS
+and agent payloads retain their existing fields.
+
 ## Run a synthetic GWAS prior on PerturbHD
 
 Use `direct_bio` with `mode: gwas_prior` and bind the generated
-`gwas-prior.json` under the task ID in `agent.config.artifacts`. The file
+`gwas-prior.json` and its approved reference under the task ID in
+`agent.config.artifacts`. The file
 declares `synthetic: true`, the public task digest, an explicit target-to-trait
 map, and L2G-style locus rows already expressed on the task's candidate axis.
 The example invents its evidence independently of the scorer's fixture labels.
@@ -137,8 +163,8 @@ including zero. An unmapped target has no GWAS ranking and all its candidates
 tie. The method records the evidence hash and number of covered candidates per
 target. The scorer rejects coverage that disagrees with the submitted scores.
 PerturbHD still evaluates the full frozen task. Only explicitly admitted
-constructed fixtures can be scored. This validates the integration, not a
-biological trait mapping or predictive performance.
+constructed fixtures can be scored. The synthetic fixture exercises the ranking and scoring interfaces.
+Use a new run ID when replacing approved GWAS evidence.
 
 ## Use Pi with Apollo tools
 
@@ -166,7 +192,7 @@ and disposable workspace changes do not change the method identity.
 
 Protected tasks granting `state_predict` must pass the saved precheck before
 the agent/MCP service starts. Final STATE-backed answers must retain matching
-readout/checkpoint/control identities and decision digest. The provider factory
+readout/checkpoint/control identities, actual feature IDs and a schema-validated `precheck_decision_json` document. The provider factory
 continues to own scientific resources and their binding to that decision.
 `direct_bio.apollo_run` remains an explicitly offline importer; it is not used
 to simulate this live tool path.
@@ -178,7 +204,7 @@ real MCP service. It is for checking composition, never STATE model quality.
 ## Protected scoring and provenance
 
 A manifest task's evaluator is either an explicitly constructed fixture with
-hash-bound synthetic labels, or `protected` with a Ready `freeze_root` and a
+independently approved synthetic labels, or `protected` with a Ready `freeze_root` and a
 persistent `ledger_root`. A manifest cannot mix the two modes.
 
 Protected task loading reuses Diana's canonical Ready-freeze dataloader and
@@ -203,7 +229,11 @@ ResultStore and Artifacts retain references/digests, numeric outputs, failure
 status and provenance. Fixture rescoring appends a separate history and preserves
 source records. Protected rescoring refuses another TEST invocation. Changed
 manifest bindings require a new run ID, preventing checkpoint reuse of stale
-scores. Original inputs must remain available for integrity checks.
+scores. Original inputs must remain available for content checks. Constructed-fixture
+scoring saves a private read-only label reference beside the fixture inputs; result
+rows retain only that path, never label values. Each private task records its
+admitted entry values and rechecks them before projection/scoring and resume. Resume compares the actual labels
+with that scored reference. Offline GEARS/Apollo captures require a new run ID.
 
 ## Continuous result semantics
 
@@ -227,3 +257,11 @@ continuous score domains cannot be silently averaged within one run.
 A real captured STATE artifact, live scientific model assets and the complete
 Ready-freeze/protected-image handoff remain to be qualified. A versioned KG/fusion
 comparison, another VC adapter and an expression benchmark are separate deliveries.
+
+Approved JSON inputs are compared structurally with separate reference files;
+legacy release identifiers do not validate their contents. Saved state readout
+admission uses version 2 and also compares actual NPZ values, axes and shapes.
+Pi/direct configuration identity v2 retains redacted settings rather than a
+fingerprint. Hash-only cached identities require a new run ID. Offline Apollo
+captures use the content-aware lock and a separate approved lock reference;
+reusing their saved scores requires a new run ID.

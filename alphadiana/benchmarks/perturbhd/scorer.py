@@ -64,8 +64,6 @@ class PerturbHDScorer(Scorer):
     @staticmethod
     def _state_decision(context, method=None):
         """A saved formal STATE method retains its upstream readout admission."""
-        from alphadiana.bio.score_artifact import canonical_digest
-
         entry, public = context.entry, context.entry.public
         if entry.precheck_spec is None or entry.precheck_decision is None:
             raise ValueError(
@@ -87,11 +85,7 @@ class PerturbHDScorer(Scorer):
         if (
             set(spec.train_ids) != set(public.train_ids)
             or set(spec.target_ids) != set(public.target_ids)
-            or (
-                method is not None
-                and canonical_digest(list(spec.binding.feature_ids))
-                != method.feature_axis_digest
-            )
+            or (method is not None and spec.binding.feature_ids != method.feature_ids)
         ):
             raise ValueError("saved STATE readout membership or feature axis mismatch")
         identities = {
@@ -115,14 +109,23 @@ class PerturbHDScorer(Scorer):
         binding = spec.binding.model_copy(update=identities)
         decision = load_precheck_decision(
             context.base / entry.precheck_decision.path,
-            expected_sha256=entry.precheck_decision.sha256,
+            expected_decision=json.loads(entry.precheck_decision.read(context.base)),
             expected_spec=spec,
             expected_binding=binding,
             evidence_base=spec_path.parent,
         )
-        if method is not None and method.precheck_digest != decision.digest:
-            raise ValueError(
-                "saved STATE method references a different precheck decision"
+        if method is not None:
+            from alphadiana.data_preprocess.bio.state_readout_precheck import (
+                require_json_content,
+            )
+
+            if method.precheck_decision_json is None:
+                raise ValueError(
+                    "saved STATE method requires its actual precheck decision"
+                )
+            require_json_content(
+                decision.model_dump_json().encode(),
+                json.loads(method.precheck_decision_json),
             )
 
     @staticmethod
@@ -151,6 +154,19 @@ class PerturbHDScorer(Scorer):
             artifact = CandidateScores.model_validate_json(response.answer)
         except (ValueError, TypeError):
             raise ValueError("invalid candidate-score answer") from None
+        if artifact.method.kind == "celloracle":
+            if response.metadata.get(
+                "execution_mode"
+            ) != "offline_celloracle" or response.metadata.get(
+                "method"
+            ) != artifact.method.model_dump(mode="json"):
+                raise ValueError(
+                    "CellOracle scores require verified offline_celloracle execution"
+                )
+            if context.entry.evaluator.kind != "constructed_fixture":
+                raise ValueError(
+                    "protected PerturbHD requires a saved readout precheck; CellOracle requires a constructed PerturbHD fixture"
+                )
         if (
             artifact.method.kind == "gwas_prior"
             and context.entry.evaluator.kind != "constructed_fixture"
@@ -177,7 +193,8 @@ class PerturbHDScorer(Scorer):
             # Explicit synthetic development lane. Real labels never enter this host path.
             from alphadiana.scorer.bio import evaluate_perturb_hd
 
-            labels = json.loads(context.entry.evaluator.labels.read(context.base))
+            label_payload = context.entry.evaluator.labels.read(context.base)
+            labels = json.loads(label_payload)
             if (
                 not isinstance(labels, dict)
                 or labels.get("synthetic") is not True
@@ -205,8 +222,22 @@ class PerturbHDScorer(Scorer):
             values = {(r["pert"], r["pheno"]): r["hit"] for r in labels["rows"]}
             initial = evaluate_perturb_hd(baseline, values)
             final = evaluate_perturb_hd(submission, values)
+            from uuid import uuid4
+
+            # Keep private fixture labels outside result rows and agent exports.
+            # This independent snapshot lets resume compare what was scored.
+            directory = context.base / "private" / "scored-labels"
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            fixture_reference = directory / (uuid4().hex + ".json")
+            with fixture_reference.open("xb") as stream:
+                stream.write(label_payload)
+            fixture_reference.chmod(0o400)
             receipt = "constructed-fixture-not-protected-TEST"
         else:
+            if artifact.method.kind == "gears":
+                raise ValueError(
+                    "protected GEARS scores require a qualified readout precheck contract"
+                )
             if artifact.method.kind == "state" or (
                 artifact.method.kind == "agent"
                 and "state_predict" in context.entry.mcp_tool_grants
@@ -232,9 +263,16 @@ class PerturbHDScorer(Scorer):
                 "score_contract": self.score_contract(),
                 "metrics": metrics,
                 "evaluation_mode": mode,
+                **(
+                    {"fixture_label_reference": str(fixture_reference.resolve())}
+                    if mode == "constructed_fixture"
+                    else {}
+                ),
                 "receipt": receipt,
                 "task_digest": public.digest,
-                "method": artifact.method.model_dump(mode="json"),
+                "method": artifact.method.model_dump(
+                    mode="json", exclude={"precheck_decision_json"}
+                ),
             },
         )
 

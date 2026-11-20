@@ -1,9 +1,10 @@
 """Project synthetic trait-level L2G evidence onto a public PerturbHD task."""
 
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError
 
 from .score_artifact import (
     GWAS_PRIOR_MISSING_SCORE,
@@ -16,6 +17,7 @@ from .score_artifact import (
     GwasPriorMethod,
     Name,
     Strict,
+    SyntheticFlag,
 )
 
 
@@ -28,18 +30,11 @@ class LocusEvidence(Strict):
 
 class SyntheticGwasPrior(Strict):
     schema_version: Literal[1] = 1
-    synthetic: Literal[True]
+    synthetic: SyntheticFlag
     task_digest: Digest
     source_revision: Name
     trait_by_target: dict[Name, Name] = Field(min_length=1)
     evidence: tuple[LocusEvidence, ...] = Field(min_length=1)
-
-    @field_validator("synthetic", mode="before")
-    @classmethod
-    def explicit_synthetic_flag(cls, value: object) -> Literal[True]:
-        if value is not True:
-            raise ValueError("synthetic must be the JSON boolean true")
-        return True
 
 
 def gwas_prior_scores(
@@ -85,7 +80,7 @@ def gwas_prior_scores(
         target_ids=public.target_ids,
         method=GwasPriorMethod(
             source_revision=prior.source_revision,
-            evidence_sha256=binding.sha256,
+            evidence_sha256="sha256:" + sha256(payload).hexdigest(),
             covered_candidates_by_target={
                 target: len(scores) for target, scores in by_target.items()
             },

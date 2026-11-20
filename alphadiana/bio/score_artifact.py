@@ -7,7 +7,14 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
@@ -15,9 +22,22 @@ Finite = Annotated[float, Field(allow_inf_nan=False)]
 GWAS_PRIOR_MISSING_SCORE = -1.0
 
 
+def require_synthetic_flag(value: object) -> Literal[True]:
+    if value is not True:
+        raise ValueError("synthetic must be the JSON boolean true")
+    return True
+
+
+SyntheticFlag = Annotated[Literal[True], BeforeValidator(require_synthetic_flag)]
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(
-        extra="forbid", frozen=True, strict=True, allow_inf_nan=False
+        extra="forbid",
+        frozen=True,
+        strict=True,
+        allow_inf_nan=False,
+        hide_input_in_errors=True,
     )
 
 
@@ -31,18 +51,18 @@ def canonical_digest(value: object) -> str:
 class BoundFile(Strict):
     path: Name
     sha256: Digest
+    reference_path: Name | None = None
 
     def read(self, base: Path, *, max_bytes: int = 32 * 1024 * 1024) -> bytes:
-        path = base / self.path
-        if not path.is_file() or path.is_symlink():
-            raise ValueError("bound input must be a regular file")
-        with path.open("rb") as stream:
-            payload = stream.read(max_bytes + 1)
-        if len(payload) > max_bytes:
-            raise ValueError("bound input exceeds size limit")
-        if "sha256:" + hashlib.sha256(payload).hexdigest() != self.sha256:
-            raise ValueError("bound input digest mismatch")
-        return payload
+        from .content import ContentReference
+
+        if self.reference_path is None:
+            raise ValueError(
+                "hash-only Bio input requires an independent reference_path"
+            )
+        return ContentReference(
+            path=self.path, reference_path=self.reference_path
+        ).read(base, max_bytes=max_bytes)
 
 
 class TrainExample(Strict):
@@ -117,6 +137,29 @@ class BioMethod(Strict):
     predicted_cells_per_candidate: int | None = Field(default=None, gt=0)
     control_cells: int | None = Field(default=None, gt=0)
     precheck_digest: Digest | None = None
+    feature_ids: tuple[Name, ...] | None = None
+    precheck_decision_json: Name | None = None
+
+    @field_validator("precheck_decision_json")
+    @classmethod
+    def admitted_readout_values(cls, value):
+        if value is not None:
+            from alphadiana.bio.content import read_json_values
+            from alphadiana.data_preprocess.bio.state_readout_precheck import (
+                StateReadoutPrecheckDecision,
+            )
+
+            read_json_values(value.encode())
+            admitted = StateReadoutPrecheckDecision.model_validate_json(value)
+            if (
+                admitted.disposition != "Ready"
+                or admitted.publication_status != "published"
+            ):
+                raise ValueError(
+                    "STATE method must retain a published Ready precheck decision"
+                )
+            return admitted.model_dump_json()
+        return value
 
     @model_validator(mode="after")
     def state_identity(self):
@@ -149,12 +192,28 @@ class BioMethod(Strict):
         return self
 
 
+class CellOracleMethod(Strict):
+    kind: Literal["celloracle"] = "celloracle"
+    name: Literal["constructed_celloracle_grn_ridge"] = (
+        "constructed_celloracle_grn_ridge"
+    )
+    source_revision: Name
+    base_grn_sha256: Digest
+    readout_sha256: Digest
+    feature_axis_digest: Digest
+    control_digest: Digest
+    control_label: Name
+    control_cells: int = Field(gt=0)
+    ridge_alpha: Finite = Field(gt=0)
+    propagation_steps: int = Field(ge=1, le=20)
+
+
 class GwasPriorMethod(Strict):
     kind: Literal["gwas_prior"] = "gwas_prior"
     name: Literal["gwas_prior"] = "gwas_prior"
     source_revision: Name
     evidence_sha256: Digest
-    synthetic: Literal[True] = True
+    synthetic: SyntheticFlag = True
     covered_candidates_by_target: dict[Name, Annotated[int, Field(ge=0)]]
 
 
@@ -170,7 +229,7 @@ class CandidateScores(Strict):
     task_digest: Digest
     candidate_ids: tuple[Name, ...]
     target_ids: tuple[Name, ...]
-    method: BioMethod | GwasPriorMethod = Field(discriminator="kind")
+    method: BioMethod | CellOracleMethod | GwasPriorMethod = Field(discriminator="kind")
     scores: tuple[CandidateScore, ...]
 
     def submission(self, task: BioPublicTask):

@@ -60,12 +60,19 @@ def validate_pi_runtime_settings(value, config):
             "Dynamic context runtime forbids fixed thinking budgets and training capture"
         )
     sampling = value["sampling"]
-    if not isinstance(sampling, dict) or set(sampling) != {
-        "temperature",
-        "top_p",
-        "seed",
-    }:
-        raise ValueError("runtime sampling requires temperature, top_p and seed")
+    required_sampling = {"temperature", "top_p", "seed"}
+    if (
+        not isinstance(sampling, dict)
+        or not required_sampling <= set(sampling)
+        or set(sampling) - (required_sampling | {"top_k"})
+    ):
+        raise ValueError(
+            "runtime sampling requires temperature, top_p and seed; only top_k is optional"
+        )
+    if "top_k" in sampling and (
+        type(sampling["top_k"]) is not int or not 1 <= sampling["top_k"] <= 1000
+    ):
+        raise ValueError("runtime sampling.top_k must be an integer from 1 to 1000")
     if (
         type(sampling["temperature"]) not in (int, float)
         or not 0 <= sampling["temperature"] <= 2

@@ -14,8 +14,12 @@ from alphadiana.data_preprocess.bio.prepare_knowledge_graph import (
 
 
 def bind(path):
+    reference = path.with_name(path.name + ".approved")
+    reference.write_bytes(path.read_bytes())
     return BoundFile(
-        path=str(path), sha256="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        path=str(path),
+        sha256="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest(),
+        reference_path=str(reference),
     )
 
 
@@ -216,14 +220,54 @@ def test_failed_preparation_never_publishes_a_manifest(tmp_path, failure):
     assert not (out / "manifest.json").exists()
 
 
-def test_database_digest_is_enforced_and_private_copy_survives_replacement(tmp_path):
+def test_database_content_is_enforced_and_private_copy_survives_replacement(tmp_path):
     ref = prepare_snapshot([source(tmp_path)], base=tmp_path, out=tmp_path / "snapshot")
     db = tmp_path / "snapshot" / "graph.sqlite3"
     with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
         db.write_bytes(b"changed after admission")
         assert len(graph.lookup("A")["nodes"]) == 1
-    with pytest.raises(ValueError, match="digest"):
+    with pytest.raises(ValueError, match="content differs"):
         KnowledgeGraphSnapshot(ref, base=tmp_path)
+
+
+def test_equal_bytes_do_not_replace_sqlite_structure_checks(tmp_path):
+    import sqlite3
+
+    ref = prepare_snapshot([source(tmp_path)], base=tmp_path, out=tmp_path / "snapshot")
+    for name in ("graph.sqlite3", "graph.reference.sqlite3"):
+        path = tmp_path / "snapshot" / name
+        path.chmod(0o600)
+        path.write_bytes(b"matching bytes, invalid database")
+    with pytest.raises(sqlite3.DatabaseError):
+        KnowledgeGraphSnapshot(ref, base=tmp_path)
+
+
+def test_large_node_input_does_not_leave_a_stale_deduplication_entry(
+    tmp_path, monkeypatch
+):
+    from alphadiana.data_preprocess.bio import prepare_knowledge_graph as module
+    from alphadiana.bio.knowledge_graph import KGNode
+
+    original = module._rows
+    seen = []
+
+    def rows(*args):
+        for item in original(*args):
+            if isinstance(item, KGNode) and item.raw_id == "A":
+                seen.append(True)
+                attributes = (
+                    {"score": 2, "padding": "x" * 70000}
+                    if len(seen) == 2
+                    else {"score": 1}
+                )
+                item = item.model_copy(update={"attributes": attributes})
+            yield item
+
+    monkeypatch.setattr(module, "_rows", rows)
+    src = source(tmp_path, files={"process": "A\tPPI\tB\n" * 3})
+    ref = prepare_snapshot([src], base=tmp_path, out=tmp_path / "snapshot")
+    with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
+        assert graph.lookup("A")["nodes"][0]["attributes"]["score"] == 1
 
 
 def test_incremental_json_handles_large_records_without_truncation(tmp_path):

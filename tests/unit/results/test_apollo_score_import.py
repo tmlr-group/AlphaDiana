@@ -1,4 +1,4 @@
-"""Constructed Apollo lock-v2 capture, using its actual public file contract."""
+"""Constructed content-locked Apollo capture with real producer admission."""
 
 import json
 from pathlib import Path
@@ -6,52 +6,62 @@ from pathlib import Path
 import pytest
 
 from alphadiana.bio.apollo_artifact import import_apollo_run
-from alphadiana.bio.example import create_fixture, write_json
-from alphadiana.bio.score_artifact import BoundFile, canonical_digest
+from alphadiana.bio.example import create_fixture
+from alphadiana.bio.score_artifact import canonical_digest
+from alphadiana.data_preprocess.bio.state_readout_precheck import EvidenceFile
+from tests.unit.data_preprocess.bio.test_state_readout_precheck import make_spec
 
 
 def bound(value):
-    return BoundFile.model_validate_json(json.dumps(value))
+    return EvidenceFile.model_validate_json(json.dumps(value))
 
 
 @pytest.fixture
 def capture(tmp_path):
+    from alphadiana.data_preprocess.bio import state_readout_precheck as provider
+
     fixture = create_fixture(tmp_path / "fixture")
-    p = fixture["public"]
+    old = fixture["public"]
+    raw = old.model_dump(mode="json")
+    raw["train_ids"] = ["fit", "tune", "A", "B", "C", "D", *old.train_ids]
+    public = type(old).model_validate_json(json.dumps(raw))
+    fixture["public"] = public
     source = json.loads(Path(fixture["captured"]["path"]).read_text())
     method = source["method"]
     root = tmp_path / "apollo-run"
     root.mkdir()
-    identity = {
-        "task_id": p.unit_id,
-        "task_package_digest": p.task_package_digest,
-        "split_digest": p.split_digest,
-        "cell_context": p.cell_context,
-        "checkpoint_sha256": method["checkpoint_sha256"],
-        "model_spec_digest": method["model_spec_digest"],
-        "readout_sha256": method["readout_sha256"],
-        "control_sha256": method["control_digest"],
-        "control_label": method["control_label"],
-        "predicted_cells_per_candidate": 64,
-        "control_cells": 64,
-        "feature_ids": ["constructed_feature"],
-    }
-    spec = {"schema_version": 1, "binding": identity}
-    decision = {
-        "schema_version": 1,
-        "spec": spec,
-        "spec_digest": canonical_digest(spec),
-        "disposition": "Ready",
-    }
-    decision_ref = write_json(
-        root / ("readout-prechecks/" + p.unit_id + ".json"), decision
+
+    def write(path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value, allow_nan=False, indent=2))
+
+    spec = make_spec(
+        root / "evidence",
+        target_ids=public.target_ids,
+        extra_train_ids=old.train_ids,
+        binding_updates={
+            "task_id": public.unit_id,
+            "task_package_digest": public.task_package_digest,
+            "split_digest": public.split_digest,
+            "cell_context": public.cell_context,
+            "checkpoint_sha256": method["checkpoint_sha256"],
+            "model_spec_digest": method["model_spec_digest"],
+            "readout_sha256": method["readout_sha256"],
+            "control_sha256": method["control_digest"],
+            "control_label": method["control_label"],
+            "predicted_cells_per_candidate": 64,
+            "control_cells": 64,
+        },
     )
+    admitted = provider.evaluate_precheck(spec, base=root / "evidence")
+    assert admitted.disposition == "Ready", admitted.reasons
+    admitted = provider.save_precheck_run(admitted, root / "producer")
+    decision = admitted.model_dump(mode="json")
     record = {
-        "path": "readout-prechecks/" + p.unit_id + ".json",
-        "sha256": decision_ref["sha256"][7:],
-        "decision_digest": canonical_digest(decision),
-        "spec_digest": decision["spec_digest"],
+        "path": "readout-prechecks/" + public.unit_id + ".json",
+        "decision": decision,
     }
+    write(root / record["path"], decision)
     preflight = {
         "status": "preflight_passed",
         "recipe": {
@@ -60,7 +70,7 @@ def capture(tmp_path):
         },
         "units": [
             {
-                "unit_id": p.unit_id,
+                "unit_id": public.unit_id,
                 "readout_precheck": record,
                 "files": {
                     "readout": method["readout_sha256"][7:],
@@ -77,10 +87,10 @@ def capture(tmp_path):
             }
         ],
     }
-    preflight_ref = write_json(root / "preflight.json", preflight)
+    write(root / "preflight.json", preflight)
     episodes = []
-    for target in p.target_ids:
-        episode = [p.unit_id, target, "agent_state", 42]
+    for target in public.target_ids:
+        episode = [public.unit_id, target, "agent_state", 42]
         directory = canonical_digest(episode)[7:]
         scores = {
             c: next(
@@ -88,35 +98,40 @@ def capture(tmp_path):
                 for r in source["scores"]
                 if r["pert"] == c and r["pheno"] == target
             )
-            for c in p.candidate_ids
+            for c in public.candidate_ids
         }
-        score_ref = write_json(root / "episodes" / directory / "scores.json", scores)
-        receipt_ref = write_json(
-            root / "episodes" / directory / "receipt.json",
-            {
-                "status": "completed",
-                "episode": episode,
-                "scores_sha256": score_ref["sha256"][7:],
-            },
-        )
+        receipt = {"status": "completed", "episode": episode}
+        write(root / "episodes" / directory / "scores.json", scores)
+        write(root / "episodes" / directory / "receipt.json", receipt)
         episodes.append(
             {
                 "episode": episode,
                 "directory": directory,
-                "receipt_sha256": receipt_ref["sha256"][7:],
+                "receipt_content": receipt,
+                "scores_content": scores,
             }
         )
-    lock_ref = write_json(
-        root / "predictions.lock.json",
-        {
-            "schema_version": 2,
-            "status": "complete",
-            "preflight_sha256": preflight_ref["sha256"][7:],
-            "readout_prechecks": {p.unit_id: record},
-            "episodes": episodes,
-        },
+    lock = {
+        "schema_version": 2,
+        "content_version": 1,
+        "capture_revision": "c" * 32,
+        "status": "complete",
+        "preflight_content": preflight,
+        "readout_prechecks": {public.unit_id: record},
+        "episodes": episodes,
+    }
+    write(root / "predictions.lock.json", lock)
+    write(root / "predictions.reference.json", lock)
+    return (
+        fixture,
+        root,
+        bound(
+            {
+                "path": str(root / "predictions.lock.json"),
+                "reference_path": str(root / "predictions.reference.json"),
+            }
+        ),
     )
-    return fixture, root, bound(lock_ref)
 
 
 def test_import_keeps_full_population_and_upstream_method_identity(capture):
@@ -139,8 +154,15 @@ def test_changed_captured_bytes_are_rejected(capture, damage):
         "preflight": root / "preflight.json",
         "snapshot": root / lock["readout_prechecks"][fixture["public"].unit_id]["path"],
     }[damage]
-    path.write_bytes(path.read_bytes() + b" ")
-    with pytest.raises(ValueError, match="digest mismatch"):
+    raw = json.loads(path.read_text())
+    if damage == "score":
+        raw[next(iter(raw))] += 0.1
+    elif damage == "snapshot":
+        raw["macro_metric"] = 0.5
+    else:
+        raw["status"] = "changed"
+    path.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="content differs"):
         import_apollo_run(fixture["public"], ref, Path.cwd())
 
 
@@ -148,6 +170,7 @@ def test_partial_lock_is_not_a_completed_score_capture(capture):
     fixture, root, ref = capture
     lock = json.loads((root / "predictions.lock.json").read_text())
     lock["episodes"].pop()
-    changed = bound(write_json(root / "predictions.lock.json", lock))
+    for path in (root / ref.path, root / ref.reference_path):
+        path.write_text(json.dumps(lock))
     with pytest.raises(ValueError, match="every task target"):
-        import_apollo_run(fixture["public"], changed, Path.cwd())
+        import_apollo_run(fixture["public"], ref, Path.cwd())
