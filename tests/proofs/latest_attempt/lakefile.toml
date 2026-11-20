@@ -1,0 +1,5 @@
+name = "latest_attempt"
+defaultTargets = ["LatestAttempt"]
+
+[[lean_lib]]
+name = "LatestAttempt"

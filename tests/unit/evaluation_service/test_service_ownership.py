@@ -268,3 +268,39 @@ def test_failure_to_record_worker_start_refuses_target_and_keeps_failure_evidenc
         )
     finally:
         manager.close(timeout=10)
+
+
+def test_cancel_blocks_same_run_until_drain_without_blocking_other_runs(tmp_path, monkeypatch):
+    manager = JobManager(str(tmp_path))
+    entered = {name: threading.Event() for name in ("one", "other")}
+    release = {name: threading.Event() for name in entered}
+
+    def worker(_job_id, run_id, _request):
+        entered[run_id].set()
+        assert release[run_id].wait(10), f"worker {run_id} not released"
+
+    monkeypatch.setattr(manager, "_run_job", worker)
+    try:
+        first = manager.create_job(request("one"))
+        first_worker = manager._threads[first.job_id]
+        assert entered["one"].wait(5)
+        assert manager.cancel_job(first.job_id)
+        assert (first.status, first.worker_state) == ("cancelled", "draining")
+        with pytest.raises(ValueError, match="run one already active"):
+            manager.create_job(request("one"))
+
+        other = manager.create_job(request("other"))
+        assert entered["other"].wait(5)
+        assert first_worker.is_alive()
+        release["one"].set()
+        first_worker.join(timeout=5)
+        assert not first_worker.is_alive()
+        assert first.worker_state == "drained"
+
+        retry = manager.create_job(request("one"))
+        assert retry.job_id != first.job_id
+        assert manager._threads[other.job_id].is_alive()
+    finally:
+        for event in release.values():
+            event.set()
+        manager.close(timeout=10)
