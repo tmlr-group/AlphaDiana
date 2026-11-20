@@ -87,6 +87,17 @@ def collect_output_files(work, names):
     return files, missing
 
 
+def validate_pi_model_call_budget(config, harness="pi"):
+    """A hard provider-request cap; retries/compaction would bypass its count."""
+    if "max_model_calls" not in config:
+        return None
+    value = config["max_model_calls"]
+    if harness != "pi" or type(value) is not int or value < 1:
+        raise ValueError("max_model_calls requires Pi and a positive integer")
+    if "runtime_settings" in config:
+        raise ValueError("max_model_calls cannot be combined with runtime_settings")
+    return value
+
 
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
@@ -282,6 +293,7 @@ def pi_run(request):
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
     progress_logging = validate_pi_progress_logging(config)
+    max_model_calls = validate_pi_model_call_budget(config)
     runtime_settings = config.get("runtime_settings")
     if runtime_settings is not None:
         validate_pi_runtime_settings(runtime_settings, config)
@@ -347,6 +359,10 @@ def pi_run(request):
         if not isinstance(compaction, dict):
             raise ValueError("Pi settings.compaction must contain an object")
         compaction["enabled"] = False
+    if max_model_calls is not None:
+        # Every provider request must pass the counted hook exactly once.
+        settings["compaction"] = {"enabled": False}
+        settings["retry"] = {"enabled": False, "provider": {"maxRetries": 0}}
     if "thinking_budget" in config:
         budgets = settings.setdefault("thinkingBudgets", {})
         if not isinstance(budgets, dict):
@@ -516,10 +532,31 @@ export default function(pi) {{
 """
         )
         command += ["--extension", str(extension)]
+    call_file = home / f"model-calls-{run_id}.json"
+    call_extension = None
+    if max_model_calls is not None:
+        call_extension = home / f"model-calls-{run_id}.mjs"
+        call_extension.write_text(
+            f"""import {{ writeFileSync }} from 'node:fs';
+export default function(pi) {{
+  let calls = 0;
+  pi.on('before_provider_request', (_event, ctx) => {{
+    const exhausted = calls >= {max_model_calls};
+    if (!exhausted) calls += 1;
+    writeFileSync({json.dumps(str(call_file))}, JSON.stringify({{
+      max_model_calls: {max_model_calls}, started_calls: calls, exhausted
+    }}));
+    if (exhausted) ctx.abort();
+  }});
+}}
+"""
+        )
+        command += ["--extension", str(call_extension)]
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
     budget = None
     delivery = None
+    call_budget = None
     try:
         if progress_logging:
             if __package__:
@@ -548,7 +585,14 @@ export default function(pi) {{
             budget = json.loads(budget_file.read_text())
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text())
+        if call_file.exists():
+            call_budget = json.loads(call_file.read_text())
+            if call_budget["exhausted"]:
+                budget = budget or {"termination_reason": "max_model_calls"}
     finally:
+        if call_extension is not None:
+            call_extension.unlink(missing_ok=True)
+        call_file.unlink(missing_ok=True)
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
@@ -631,6 +675,7 @@ export default function(pi) {{
             ),
             **({"turn_budget": budget} if budget else {}),
             **({"final_response_delivery": delivery} if delivery else {}),
+            **({"model_call_budget": call_budget} if call_budget is not None else {}),
         },
         "reasoning_trajectory": [
             {

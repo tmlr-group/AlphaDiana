@@ -1,0 +1,122 @@
+"""Request limits must include provider calls, not just completed tool turns."""
+
+import json
+import shutil
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.harness._native.configuration import validate_config
+from alphadiana.harness._native.deploy import bridge
+
+
+def test_explicit_model_call_budget_is_validated():
+    cfg = {
+        "image": "sha256:" + "a" * 64,
+        "model": "m",
+        "api_base": "http://example.invalid/v1",
+        "max_model_calls": 2,
+    }
+    validate_config(cfg)
+    with pytest.raises(ValueError):
+        validate_config({**cfg, "max_model_calls": 0})
+    with pytest.raises(ValueError):
+        validate_config(cfg, harness="deepseek_harness")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Requires host Node.js")
+def test_budget_extension_aborts_before_extra_provider_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    original_run = subprocess.run
+
+    def run(command, **kwargs):
+        extensions = [
+            command[i + 1] for i, x in enumerate(command) if x == "--extension"
+        ]
+        assert extensions
+        # Execute generated JS with the Pi hook contract; no fake source-text check.
+        js = """const hooks={}; let aborted=false;
+const {default: install}=await import(process.argv[1]);
+install({on:(name,fn)=>{hooks[name]=fn}});
+const ctx={abort:()=>{aborted=true}};
+let sent=0;
+for(let i=0;i<4;i++) { await hooks.before_provider_request({},ctx); if(aborted) break; sent++; }
+if(sent!==2) throw Error('sent '+sent+' requests');
+"""
+        result = original_run(
+            ["node", "--input-type=module", "-e", js, extensions[-1]],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        settings = json.loads((tmp_path / ".pi/agent/settings.json").read_text())
+        assert settings["retry"]["enabled"] is False
+        assert settings["retry"]["provider"]["maxRetries"] == 0
+        assert settings["compaction"]["enabled"] is False
+        message = {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "stopReason": "stop",
+                "content": [{"type": "text", "text": "done"}],
+            },
+        }
+        return SimpleNamespace(stdout=json.dumps(message) + "\n", stderr="")
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    response = bridge.pi_run(
+        {
+            "config": {
+                "model": "m",
+                "api_base": "http://example.invalid/v1",
+                "max_model_calls": 2,
+            },
+            "problem": "p",
+            "work_dir": str(tmp_path),
+        }
+    )
+    assert response["response_json"]["model_call_budget"]["started_calls"] == 2
+    assert response["response_json"]["model_call_budget"]["exhausted"] is True
+    assert response["finish_reason"] == "length"
+
+
+@pytest.mark.skipif(
+    not __import__("os").environ.get("ALPHADIANA_NATIVE_IMAGE"),
+    reason="Requires real Pi Podman image",
+)
+def test_real_pi_budget_stops_before_second_http_request():
+    import os
+
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.harness.pi.agent import PiAgent
+    from scripts.validation.native_model_fixture import model_server
+
+    with model_server(shell_command="printf RETAINED > probe.cc") as (
+        endpoint,
+        requests,
+    ):
+        agent = PiAgent()
+        agent.setup(
+            {
+                "image": os.environ["ALPHADIANA_NATIVE_IMAGE"],
+                "model": "fixture",
+                "api_base": endpoint,
+                "timeout": 60,
+                "max_model_calls": 1,
+                "output_files": ["probe.cc"],
+                "reasoning": "off",
+                "model_compat": {
+                    "thinkingFormat": "qwen-chat-template",
+                    "supportsDeveloperRole": False,
+                },
+            }
+        )
+        try:
+            result = agent.solve(BenchmarkTask("budget", "Run the shell tool", None))
+            assert len(requests) == 1
+            assert result.finish_reason == "length"
+            assert result.workspace_file_contents["probe.cc"] == "RETAINED"
+            assert result.response_json["model_call_budget"]["started_calls"] == 1
+        finally:
+            agent.teardown()
