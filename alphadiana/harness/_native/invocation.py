@@ -224,6 +224,7 @@ class NativePodmanAgent(Agent):
         tool_session=None,
         started=None,
         retained_workspace: Path | None = None,
+        allow_empty_stop: bool = False,
     ) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
@@ -557,6 +558,7 @@ class NativePodmanAgent(Agent):
                         not response["answer"].strip()
                         and response.get("finish_reason") != "length"
                         and retained_workspace is None
+                        and not (allow_empty_stop and response.get("finish_reason") in {"stop", "completed"})
                     )
                 ):
                     raise ValueError("Missing final assistant response")
@@ -679,6 +681,20 @@ class NativePodmanAgent(Agent):
                 error.error_type = f"native_harness_{stage}"
                 if context_exhaustion is not None:
                     error.context_exhaustion = context_exhaustion
+                    inputs = diagnostic.get("model_input")
+                    retry = diagnostic.get("retry_policy")
+                    error.pi_settings = {
+                        "model_input": [
+                            kind
+                            for kind in ("text", "image")
+                            if isinstance(inputs, list) and kind in inputs
+                        ],
+                        "retry_policy": {
+                            key: retry[key]
+                            for key in ("maxRetries", "baseDelayMs")
+                            if isinstance(retry, dict) and type(retry.get(key)) is int
+                        },
+                    }
                 if isinstance(native_stderr, str) and native_stderr:
                     # Only for callers that persist it deliberately: the tail,
                     # with every credential this task knows redacted.

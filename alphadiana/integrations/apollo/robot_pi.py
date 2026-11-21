@@ -568,16 +568,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             with session:
                 try:
                     pi_response = pi._solve(
-                        pi_task, tool_session=session, started=started
-                    )
-                except ValueError as exc:
-                    if "Missing final assistant response" not in str(exc):
-                        raise
-                    # Pi ended on an empty reply (for example after finish, or
-                    # after the continue nudges). That is an agent stop; the
-                    # served episode's native evidence decides the outcome.
-                    pi_response = _agent_stop(
-                        pi, "stop", {"final_response_missing": True}
+                        pi_task, tool_session=session, started=started, allow_empty_stop=True
                     )
                 except NativeHarnessError as exc:
                     exhaustion = getattr(exc, "context_exhaustion", None)
@@ -586,11 +577,13 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
                     # The prompt still exceeded the context window with shared
                     # compaction enabled: the method's own stop, a valid failure
                     # (AlphaDiana#332). Native evidence decides the outcome.
-                    pi_response = _agent_stop(
-                        pi,
-                        CONTEXT_EXHAUSTED_AFTER_COMPACTION,
-                        {"context_exhaustion": exhaustion},
-                    )
+                    pi_response = getattr(
+                        exc, "partial_response", None
+                    ) or AgentResponse(answer=None)
+                    pi_response.answer = ""
+                    pi_response.finish_reason = CONTEXT_EXHAUSTED_AFTER_COMPACTION
+                    pi_response.metadata["context_exhaustion"] = exhaustion
+                    pi_response.response_json.update(getattr(exc, "pi_settings", {}))
             session.raise_if_failed(require_ready=True)
         except Exception as exc:
             partial = getattr(exc, "partial_response", None) or AgentResponse(
@@ -677,23 +670,6 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             "mcp_tool_session": pi_response.metadata.get("mcp_tool_session"),
         }
         return pi_response
-
-
-def _agent_stop(pi, finish_reason: str, metadata: dict) -> AgentResponse:
-    """An agent stop without a final reply, with the run's checked Pi settings."""
-    retry = pi.config["transient_retry"]
-    return AgentResponse(
-        answer="",
-        finish_reason=finish_reason,
-        response_json={
-            "model_input": pi.config["input_modalities"],
-            "retry_policy": {
-                "maxRetries": retry["max_retries"],
-                "baseDelayMs": int(retry["base_delay_s"] * 1000),
-            },
-        },
-        metadata=metadata,
-    )
 
 
 def podman_dry_run(experiment_path: str) -> dict:

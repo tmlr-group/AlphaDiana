@@ -76,8 +76,9 @@ def test_proxy_forwards_only_model_routes_with_the_host_key(upstream):
     }
 
 
+@pytest.mark.parametrize("scheme", ["http", "https"])
 def test_bridge_routes_reach_the_host_sockets_without_the_model_key(
-    tmp_path, monkeypatch, upstream
+    tmp_path, monkeypatch, upstream, scheme
 ):
     proxy = ModelProxy(upstream.base, "sk-host-only-key", timeout=10).start()
     model_socket = UnixForwarder(tmp_path / "model.sock", proxy.port).start()
@@ -111,7 +112,7 @@ def test_bridge_routes_reach_the_host_sockets_without_the_model_key(
                 "problem": "fixture",
                 "config": {
                     "model": "fixture",
-                    "api_base": "http://127.0.0.1:19400/v1",
+                    "api_base": f"{scheme}://model.example/v1",
                     "api_key": proxy.token,
                     "context_window": 65536,
                     "max_tokens": 32000,
