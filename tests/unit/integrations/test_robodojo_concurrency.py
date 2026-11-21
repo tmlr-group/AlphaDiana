@@ -1027,6 +1027,101 @@ def test_summary_keeps_unscored_episodes_out_of_the_denominator():
     assert summary["replacements"]["successes"] == 1  # beside, never inside
 
 
+_METRICS = {
+    "env_steps": 300,
+    "env_step_limit": 1050,
+    "tool_calls": 4,
+    "tool_calls_by_tool": {"vla_act": 3, "finish": 1},
+    "tool_calls_by_disposition": {"ok": 3, "rejected": 1, "error": 0},
+    "invalid_call_rate": 0.25,
+    "stop_reason": "driver_stop:completed",
+    "wall_time_s": 120.0,
+}
+
+
+def _score_with(monkeypatch, native):
+    projection = SimpleNamespace(
+        validity="VALID", correct=False, episode_id="ep", policy_steps=300
+    )
+    robodojo = {"native_outcome": native, "process_metrics": _METRICS}
+    evidence = {"execution": {"boundaries": {"robodojo": robodojo}}}
+    readback = SimpleNamespace(projection=projection, evidence=evidence)
+    monkeypatch.setattr(adapter, "verified_episode", lambda *a, **k: (readback, "d"))
+    response = SimpleNamespace(
+        answer=False,
+        finish_reason="",
+        response_json={"run_manifest_digest": "d", "episode_id": "ep"},
+    )
+    return adapter.ApolloRoboticsScorer._score(SimpleNamespace(), response, Path("/x"))
+
+
+def test_score_is_the_official_graded_score_with_process_metrics(monkeypatch):
+    native = {
+        "native_success": False,
+        "score": 0.0,
+        "native_score": 0.4,
+        "native_score_raw": 40.0,
+        "score_tiers_completed": 2,
+        "score_tiers": [15.0, 40.0, 100.0],
+        "native_score_error": None,
+    }
+    result = _score_with(monkeypatch, native)
+    assert result.correct is False and result.score == 0.4
+    assert result.metadata["score_source"] == "native_graded"
+    assert result.metadata["native_score_raw"] == 40.0
+    assert result.metadata["score_tiers_completed"] == 2
+    assert result.metadata["process_metrics"] == _METRICS
+
+
+@pytest.mark.parametrize(
+    "native",
+    [
+        {"native_success": False, "score": 0.0},  # recorded before graded scores
+        {"native_score": None, "native_score_error": "RuntimeError: unavailable"},
+    ],
+)
+def test_score_falls_back_to_success_only_without_a_graded_score(monkeypatch, native):
+    result = _score_with(monkeypatch, native)
+    assert result.score == 0.0 and result.metadata["native_score"] is None
+    assert result.metadata["score_source"] == "success_fallback"
+
+
+def test_summary_reports_graded_score_and_process_means_per_task():
+    def record(task, case, correct, score=None, metrics=_METRICS):
+        row = _scored(case, "valid", correct)
+        row["task_metadata"] = {"robotics": {"case": {"task": task}}}
+        row["score"] = float(correct) if score is None else score
+        row["score_metadata"] = {
+            "score_source": "success_fallback" if score is None else "native_graded",
+            "process_metrics": metrics,
+        }
+        return row
+
+    fewer = {**_METRICS, "tool_calls_by_tool": {"vla_act": 1}, "wall_time_s": 60.0}
+    summary = adapter.robotics_summary(
+        [
+            record("build_tower", "a", False, 0.3),
+            record("build_tower", "b", True, 1.0, fewer),
+            record("cover_blocks", "c", False),  # graded score missing
+            _scored("d", "infra_invalid"),
+        ]
+    )
+    primary = summary["primary"]
+    assert primary["success_rate"] == 1 / 3
+    assert primary["mean_graded_score"] == pytest.approx(0.65)
+    assert (primary["graded_scored"], primary["graded_missing"]) == (2, 1)
+    process = primary["process_metrics"]
+    assert process["episodes"] == 3
+    assert process["means"]["wall_time_s"] == pytest.approx(100.0)
+    assert process["means"]["tool_calls_by_tool.finish"] == pytest.approx(2 / 3)
+    assert process["stop_reasons"] == {"driver_stop:completed": 3}
+    tower = summary["per_task"]["build_tower"]
+    assert tower["success_rate"] == 0.5
+    assert tower["mean_graded_score"] == pytest.approx(0.65)
+    assert summary["per_task"]["cover_blocks"]["graded_missing"] == 1
+    assert summary["per_task"]["d"]["infra_invalid"] == 1
+
+
 @pytest.mark.parametrize("run_id", ["../x", "a b", "/abs"])
 def test_replacement_run_ids_are_validated(episodes, run_id):
     _, settings = episodes
