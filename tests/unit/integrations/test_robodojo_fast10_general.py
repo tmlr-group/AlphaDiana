@@ -158,6 +158,8 @@ def test_each_recipe_plans_its_frozen_case_under_the_fast_clock(fast):
         summary = worker.recipe_summary(paths[task.task_id])
         check_recipe_summary(summary, driver="agent", concurrent=True)
         assert summary["runtimes"]["robot_agent"]["type"] == "external"
+        # apollo_robot_pi admits only a served agent runtime at the gate.
+        assert summary["runtimes"]["robot_agent"]["agent"] == "served"
 
 
 def test_case_selection_limits_the_run(fast):

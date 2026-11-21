@@ -298,6 +298,49 @@ def test_recipe_granting_other_tools_fails_before_pi_starts(tmp_path, harness):
     assert harness.report["termination_reason"] == "external_error"
 
 
+def test_an_episode_pi_never_ran_is_never_a_baseline_result(
+    tmp_path, harness, monkeypatch
+):
+    # A non-served recipe: Apollo runs its own agent, exits cleanly, publishes
+    # no endpoint and leaves VALID successful evidence.
+    def run_native(argv, *, cwd, env, log, timeout, **_):
+        request = json.loads(Path(argv[-1]).read_text())
+        Path(request["output_root"]).mkdir()
+
+    monkeypatch.setattr(adapter, "run_native", run_native)
+    adapter.verified_episode(None, None, driver="agent")[0].projection.correct = True
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(
+        adapter.ApolloRoboticsExecutionError, match="without publishing a served endpoint"
+    ) as caught:
+        agent.solve(_task(tmp_path))
+    assert harness.pi_tasks == []
+    partial = caught.value.partial_response
+    assert partial.answer is None
+    assert partial.metadata["robotics_outcome"] == "infra_invalid"
+    assert partial.metadata["infra_reason"] == "served_endpoint_missing"
+    assert adapter.unscored_score(partial).score is None
+
+
+@pytest.mark.parametrize("agents", [{"robot_agent": "pi"}, {}])
+def test_reportable_gate_refuses_a_recipe_without_the_served_agent(
+    tmp_path, monkeypatch, agents
+):
+    from alphadiana.integrations.apollo import robotics_gate
+
+    settings = _settings(tmp_path)
+    path = settings["config_paths"]["robodojo-task"]
+    runtimes = {name: {"type": "external", "agent": a} for name, a in agents.items()}
+    monkeypatch.setattr(
+        robotics_gate,
+        "reportable_provenance",
+        lambda config, **_: {"recipes": {path: {"runtimes": runtimes}}},
+    )
+    with pytest.raises(ValueError, match="requires the served agent runtime"):
+        robot_pi.ApolloRobotPiAgent().setup({**settings, "reportable": True})
+
+
 def test_pi_failure_is_a_runtime_error_not_a_measured_failure(tmp_path, harness):
     harness.pi_failure = RuntimeError("provider unavailable")
     agent = robot_pi.ApolloRobotPiAgent()
@@ -834,6 +877,7 @@ def test_pi_recipe_gate_uses_the_episode_model_label(tmp_path, harness, monkeypa
                 path: {
                     "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
                     "composed_sha256": "frozen",
+                    "runtimes": {"robot_agent": {"type": "external", "agent": "served"}},
                 }
             }
         }
