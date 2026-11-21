@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import uuid
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from alphadiana.harness._native.process import run_native
@@ -904,21 +905,73 @@ def _outcome(record) -> str:
     return outcome if outcome in ROBOTICS_OUTCOMES else "unlabelled"
 
 
+def _process_means(records) -> dict:
+    """Average each metric over episodes that recorded it."""
+    blocks = [
+        block
+        for record in records
+        if isinstance(
+            block := (record.get("score_metadata") or {}).get("process_metrics"), dict
+        )
+        and "error" not in block
+    ]
+    values = defaultdict(list)
+    count_maps = {"tool_calls_by_tool": Counter(), "tool_calls_by_disposition": Counter()}
+    count_map_episodes = Counter()
+    stop_reasons = Counter()
+    for block in blocks:
+        for name, value in block.items():
+            if name in count_maps and isinstance(value, dict):
+                count_map_episodes[name] += 1
+                count_maps[name].update(
+                    {key: count for key, count in value.items() if type(count) is int and count >= 0}
+                )
+            elif type(value) is int or (type(value) is float and math.isfinite(value)):
+                values[name].append(value)
+        reason = block.get("stop_reason")
+        if isinstance(reason, str):
+            stop_reasons[reason] += 1
+    means = {name: sum(items) / len(items) for name, items in values.items()}
+    for name, counts in count_maps.items():
+        # Missing keys within a recorded map represent zero calls.
+        for key, total in counts.items():
+            means[f"{name}.{key}"] = total / count_map_episodes[name]
+    return {
+        "episodes": len(blocks),
+        "means": dict(sorted(means.items())),
+        "stop_reasons": dict(stop_reasons),
+    }
+
+
 def _tally(records) -> dict:
     counts = {name: 0 for name in (*ROBOTICS_OUTCOMES, "unscored", "unlabelled")}
     for record in records:
         counts[_outcome(record)] += 1
-    successes = sum(
-        record.get("correct") is True
-        for record in records
-        if _outcome(record) == "valid"
-    )
+    valid = [record for record in records if _outcome(record) == "valid"]
+    successes = sum(record.get("correct") is True for record in valid)
+    graded = [
+        record["score"]
+        for record in valid
+        if (record.get("score_metadata") or {}).get("score_source") == "native_graded"
+    ]
     return {
         "episodes": len(records),
         "successes": successes,
         "success_rate": successes / counts["valid"] if counts["valid"] else None,
+        # Official tiered score (0-1) over valid episodes that recorded one;
+        # the rest are excluded from the mean and counted apart.
+        "mean_graded_score": sum(graded) / len(graded) if graded else None,
+        "graded_scored": len(graded),
+        "graded_missing": len(valid) - len(graded),
+        "process_metrics": _process_means(valid),
         **counts,
     }
+
+
+def _task_name(record) -> str:
+    robotics = (record.get("task_metadata") or {}).get("robotics") or {}
+    name = (robotics.get("case") or {}).get("task") or robotics.get("task_name")
+    return name if isinstance(name, str) else record["task_id"]
 
 
 def robotics_summary(records) -> dict:
@@ -928,11 +981,16 @@ def robotics_summary(records) -> dict:
     count an unscored episode as a failure; robotics reports use this summary,
     where infra-invalid, protocol-error and excluded episodes leave the
     denominator and replacements are reported beside, never inside, it.
+    ``per_task`` repeats the primary tally for each native task.
     """
     split = robotics_attempts(records)
+    tasks = {}
+    for record in split["primary"]:
+        tasks.setdefault(_task_name(record), []).append(record)
     return {
         "primary": _tally(split["primary"]),
         "replacements": _tally(split["replacements"]),
+        "per_task": {name: _tally(group) for name, group in sorted(tasks.items())},
     }
 
 
@@ -989,9 +1047,19 @@ class ApolloRoboticsScorer(Scorer):
             or response.response_json.get("episode_id") != projection.episode_id
         ):
             raise ValueError("Apollo response differs from verified native evidence")
+        evidence = getattr(readback, "evidence", None) or {}
+        robodojo = (
+            ((evidence.get("execution") or {}).get("boundaries") or {}).get("robodojo")
+            or {}
+        )
+        native = robodojo.get("native_outcome") or {}
+        graded = native.get("native_score")
+        if not (type(graded) in (int, float) and 0 <= graded <= 1):
+            graded = None
         return ScoreResult(
             correct=projection.correct,
-            score=float(projection.correct),
+            # The official tiered score when the worker recorded one, else success.
+            score=float(projection.correct) if graded is None else float(graded),
             expected=True,
             predicted=projection.correct,
             rationale="Verified Apollo native robot episode",
@@ -999,6 +1067,18 @@ class ApolloRoboticsScorer(Scorer):
                 "native_success": projection.correct,
                 "policy_steps": projection.policy_steps,
                 "run_manifest_digest": digest,
+                "score_source": "success_fallback" if graded is None else "native_graded",
+                "native_score": graded,
+                **{
+                    name: native.get(name)
+                    for name in (
+                        "native_score_raw",
+                        "score_tiers_completed",
+                        "score_tiers",
+                        "native_score_error",
+                    )
+                },
+                "process_metrics": robodojo.get("process_metrics"),
             },
         )
 
