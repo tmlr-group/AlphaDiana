@@ -12,10 +12,10 @@ import threading
 from dataclasses import replace
 from pathlib import Path
 
-from alphadiana.benchmarks.ale_bench import ALEBenchScorer
+from alphadiana.benchmarks.ale_bench import ALE_WORKSPACE_SOURCE, ALEBenchScorer
 from alphadiana.harness.base import AgentResponse
 
-SOURCE_NAME = "solution.cpp"
+SOURCE_NAME = ALE_WORKSPACE_SOURCE
 MAX_SOURCE_BYTES = 512 * 1024
 
 
@@ -38,6 +38,7 @@ def validate_ale_feedback(config) -> None:
         or config.agent_config.get("runtime", "podman") != "podman"
         or config.agent_config.get("training") is not None
         or "tool_session" in config.agent_config
+        or "workspace_output_file" in config.agent_config
     ):
         raise ValueError("ale_feedback requires the native Pi Podman runtime")
     if (
@@ -49,6 +50,7 @@ def validate_ale_feedback(config) -> None:
     if (
         config.scorer_config.get("evaluation_mode", "private") != "private"
         or config.scorer_config.get("record_case_results") is not True
+        or config.scorer_config.get("submission_source", "workspace") != "workspace"
     ):
         raise ValueError(
             "ale_feedback requires a private final scorer with exact source records"

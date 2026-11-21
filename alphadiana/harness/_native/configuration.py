@@ -54,6 +54,7 @@ FIELDS = frozenset(
         "tool_session",
         "disable_tools",
         "macos_sandbox",
+        "workspace_output_file",
         "_execution_id",
     }
 )
@@ -176,6 +177,19 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
+    if "workspace_output_file" in config:
+        name = config["workspace_output_file"]
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name
+        ):
+            raise ValueError("workspace_output_file must be a safe workspace filename")
+        if (
+            harness != "pi"
+            or runtime != "podman"
+            or config.get("training") is not None
+            or "tool_session" in config
+        ):
+            raise ValueError("workspace_output_file requires standalone Pi Podman evaluation")
     for field in ("shell_mode", "request_retries", "stream_idle_timeout", "enable_thinking"):
         if field in config and harness != "deepseek_harness":
             raise ValueError(f"{field} is supported only by DeepSeek")
