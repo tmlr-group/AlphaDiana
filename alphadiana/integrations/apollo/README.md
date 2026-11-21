@@ -241,6 +241,23 @@ replacements beside the primary numbers. Use it for robotics reports: Diana's
 planned-sample views (`avg@k`, `pass@k`, expected-sample accuracy) count every
 unscored episode as a failure.
 
+For a VALID Apollo episode, `correct` is the official 0/1 success and `score`
+is the official RoboDojo graded score (0–1) that Apollo's worker recorded as
+`native_score` after the episode's last action; without one, `score` falls back
+to `float(correct)`. `score_metadata.score_source` says which (`native_graded`
+or `success_fallback`), and `score_metadata` also carries `native_score_raw`
+(0–100), `score_tiers_completed`, `score_tiers`, `native_score_error` and
+Apollo's per-episode `process_metrics`. `robotics_summary` adds, for `primary`,
+`replacements` and each native task under `per_task`: `mean_graded_score` over
+graded valid episodes, `graded_scored` and `graded_missing`, and
+`process_metrics` (means of the numeric process metrics and stop-reason
+counts). Each tool count uses episodes that recorded its count map. A tool
+absent from a recorded map contributes zero. Generic exports average the
+stored `score`, which can mix graded scores and success fallbacks. Use
+`mean_graded_score` for the graded metric and `success_rate` for success.
+Field definitions are in Apollo's `docs/domains/robotics/eval_setting.md`
+("Reported metrics").
+
 A replacement attempt is a new run with a new `run_id` and
 `attempt: {role: replacement, replaces_run_id: ..., reason: ...}`; an in-place
 redo of a tracked run is refused. `robotics_attempts(records)` keeps one
