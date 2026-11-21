@@ -328,6 +328,13 @@ def test_concurrent_slots_require_the_shared_external_vla():
         worker._check_slot(_apollo_config(19113, "external"), slot, True)
 
 
+def test_concurrent_slots_admit_an_agent_without_a_vla():
+    slot = {"index": 0, "gpu": 0, "worker_port": 19200}
+    config = _apollo_config(19200, None)
+    config.deployment = None
+    worker._check_slot(config, slot, True)
+
+
 @pytest.mark.parametrize(
     "command",
     [("/opt/rdh/worker-wrapper.sh",), ("python", "-m", "alphaapollo.worker"), None],
