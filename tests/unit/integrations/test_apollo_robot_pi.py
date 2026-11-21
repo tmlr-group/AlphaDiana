@@ -817,3 +817,35 @@ def test_a_pi_wrapper_outside_its_package_fails_at_setup(tmp_path):
     settings["pi"] = {**settings["pi"], "pi_bin": str(wrapper)}
     with pytest.raises(ValueError, match="not inside the pinned Pi package"):
         robot_pi.ApolloRobotPiAgent().setup(settings)
+
+
+def test_pi_recipe_gate_uses_the_episode_model_label(tmp_path, harness, monkeypatch):
+    import hashlib
+    from alphadiana.integrations.apollo import robotics_gate
+
+    settings = _settings(tmp_path)
+    path = settings["config_paths"]["robodojo-task"]
+    seen = {}
+
+    def gate(config, *, recipe_env, **kwargs):
+        seen.update(recipe_env)
+        return {
+            "recipes": {
+                path: {
+                    "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                    "composed_sha256": "frozen",
+                }
+            }
+        }
+
+    monkeypatch.setattr(robotics_gate, "reportable_provenance", gate)
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup({**settings, "reportable": True})
+    agent.solve(_task(tmp_path))
+    label = "ALPHAAPOLLO_SERVED_MODEL_LABEL"
+    assert (
+        seen[label]
+        == harness.workers[0]["env"][label]
+        == "diana-pi:llm-tools:qwen3.8-27b-fp8"
+    )
+    assert harness.workers[0]["request"]["composed_sha256"] == "frozen"

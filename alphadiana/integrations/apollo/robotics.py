@@ -517,8 +517,9 @@ class ApolloRoboticsAgent(Agent):
             errors.append(str(exc))
         return errors
 
-    def setup(self, config):
+    def setup(self, config, *, recipe_env=None):
         validate_config(config, allow_unbounded=True)
+        self._recipe_env = dict(recipe_env or {})
         self.config = {
             **config,
             "config_paths": dict(config["config_paths"]),
@@ -556,6 +557,7 @@ class ApolloRoboticsAgent(Agent):
                 self.config,
                 driver=self.driver,
                 concurrent=self.slots is not None and len(self.slots) > 1,
+                recipe_env=self._recipe_env,
             )
             self.provenance = {**self.provenance, "slot_policy": self.slot_policy}
 
@@ -673,7 +675,7 @@ class ApolloRoboticsAgent(Agent):
         response.metadata.update(
             apollo_execution_id=execution_id, artifact_root=str(artifact_root)
         )
-        environment = dict(os.environ)
+        environment = {**os.environ, **self._recipe_env}
         environment["ALPHADIANA_PROCESS_INVOCATION"] = uuid.uuid4().hex
         response.metadata["process_invocation"] = environment[
             "ALPHADIANA_PROCESS_INVOCATION"

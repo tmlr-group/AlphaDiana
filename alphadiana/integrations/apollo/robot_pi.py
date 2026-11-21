@@ -335,7 +335,14 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             else pinned_pi_version(),
             **({} if process else {"image": pi.get("image")}),
         }
-        super().setup(apollo_options(config))
+        # Hydra resolves the served model label when the gate and the episode
+        # worker compose their recipes. Both must see the same method identity.
+        super().setup(
+            apollo_options(config),
+            recipe_env={
+                "ALPHAAPOLLO_SERVED_MODEL_LABEL": f"diana-pi:{config['mode']}:{pi['model']}"
+            },
+        )
         # Every running Pi, so begin_termination can stop it with its worker.
         self._running_pis: dict[int, object] = {}
         self._running_lock = threading.Lock()
@@ -396,10 +403,6 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         served.mkdir(mode=0o700)
         model = self.config["pi"].get("model", "")
         environment[SERVED_AGENT_DIR_ENV] = str(served)
-        # Apollo records which outside agent drove its served episode.
-        environment["ALPHAAPOLLO_SERVED_MODEL_LABEL"] = (
-            f"diana-pi:{self.config['mode']}:{model}"
-        )
         response.metadata["general_baseline"] = {
             "mode": self.config["mode"],
             "model": model,
