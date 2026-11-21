@@ -3,12 +3,12 @@
 import ast
 import importlib
 import pickle
-from pathlib import Path
 import subprocess
 import sys
+from importlib.util import resolve_name
+from pathlib import Path
 
 import pytest
-
 
 REMOVED = (
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
@@ -132,3 +132,34 @@ assert result.records()[0]['correct'] is True
 assert path.read_bytes() == original
 '''
     subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)], check=True, timeout=20)
+
+
+def test_public_review_exports_use_the_saved_review_owner():
+    from alphadiana import review
+    from alphadiana.results import review as saved_review
+
+    assert review.ReviewWorkspace is saved_review.ReviewWorkspace
+    assert review.ReviewConflict is saved_review.ReviewConflict
+
+
+def test_saved_review_does_not_depend_on_research_operations():
+    owner = Path(__file__).parents[2] / "alphadiana" / "results" / "review"
+    research_modules = ("alphadiana.services.research", "alphadiana.research")
+    violations = []
+    for path in sorted(owner.rglob("*.py")):
+        package = ".".join(("alphadiana", "results", "review", *path.relative_to(owner).parts[:-1]))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                module = resolve_name("." * node.level + (node.module or ""), package)
+                names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            for name in names:
+                if any(name == module or name.startswith(f"{module}.") for module in research_modules):
+                    violations.append(f"{path.name}:{node.lineno}: {name}")
+    assert not violations, (
+        "Keep shared review state in alphadiana.results.review; "
+        "research operations consume it. " + ", ".join(violations)
+    )

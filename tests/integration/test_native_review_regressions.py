@@ -286,7 +286,16 @@ def test_native_protocol_failure_keeps_redacted_partial_evidence(tmp_path, monke
         "finish_reason": "incomplete",
         "trajectory": [{"role": "assistant", "content": "partial with fixture-secret"}],
         "token_usage": {"prompt_tokens": 1219, "completion_tokens": 147, "total_tokens": 1366},
-        "response_json": {"native_events": [{"api_key": "other-secret", "text": "fixture-secret"}]},
+        "response_json": {
+            "native_events": [
+                {
+                    "type": "llm/retry",
+                    "cause": "request timed out",
+                    "api_key": "other-secret",
+                    "text": "fixture-secret",
+                }
+            ]
+        },
     }
 
     class Partial(Runtime):
@@ -310,6 +319,8 @@ def test_native_protocol_failure_keeps_redacted_partial_evidence(tmp_path, monke
     store = ResultStore(str(tmp_path), "partial")
     store.append_error(task, error={"error_type": failure.value.error_type}, response=response)
     record = store.load()[0]
+    assert record["score_status"] == "runtime_error"
+    assert record["error"]["error_type"] == "native_harness_protocol"
     assert record["score"] is None and record["correct"] is None
     assert record["token_usage"] == payload["token_usage"]
     assert record["response_json"] == response.response_json
