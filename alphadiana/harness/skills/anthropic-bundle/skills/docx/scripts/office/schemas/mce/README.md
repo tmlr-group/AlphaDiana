@@ -1,0 +1,7 @@
+# Markup compatibility schema
+
+The Word skill uses this directory. The XSD describes the Open XML
+compatibility markup recognized by package validators. This is part of the
+vendored Anthropic skill bundle.
+
+- [`mc.xsd`](mc.xsd)
