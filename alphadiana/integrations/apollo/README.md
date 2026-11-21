@@ -235,7 +235,9 @@ unscored episode as a failure.
 A replacement attempt is a new run with a new `run_id` and
 `attempt: {role: replacement, replaces_run_id: ..., reason: ...}`; an in-place
 redo of a tracked run is refused. `robotics_attempts(records)` keeps one
-primary record per task sample and lists replacements separately.
+primary record per task sample and matches each replacement to that primary's
+`run_id`. For older primary rows without `run_id`, supply their source run ID
+when combining result files with replacements.
 
 `reportable: true` refuses to start unless: `RDSIM_LAUNCH_CONFIG` names a
 launch config with `num_envs` 1 and a pinned image; the host's `rd-setup`

@@ -509,10 +509,16 @@ def _record(task_id, attempt=None):
 def test_replacements_are_labelled_and_never_counted_as_primary():
     replacement = {"role": "replacement", "replaces_run_id": "f434m", "reason": "infra"}
     split = adapter.robotics_attempts(
-        [_record("a"), _record("b", {"role": "primary"}), _record("b", replacement)]
+        [_record("a"), {**_record("b"), "run_id": "f434m"}, _record("b", replacement)]
     )
     assert [r["task_id"] for r in split["primary"]] == ["a", "b"]
     assert [r["task_id"] for r in split["replacements"]] == ["b"]
+    for primary, reason in [
+        (_record("b"), "legacy"),
+        ({**_record("b"), "run_id": "elsewhere"}, "different primary"),
+    ]:
+        with pytest.raises(ValueError, match=reason):
+            adapter.robotics_summary([primary, _record("b", replacement)])
     with pytest.raises(ValueError, match="Two primary"):
         adapter.robotics_attempts([_record("a"), _record("a")])
     with pytest.raises(ValueError, match="no primary"):
@@ -842,6 +848,7 @@ def test_a_refused_episode_still_carries_its_labels(episodes):
         [
             {
                 "task_id": "unknown",
+                "run_id": "run-1",
                 "metadata": {"robotics_attempt": {"role": "primary"}},
             },
             {"task_id": "unknown", "metadata": metadata},
@@ -1000,7 +1007,7 @@ def test_summary_keeps_unscored_episodes_out_of_the_denominator():
         [
             _scored("a", "valid", True),
             _scored("b", "valid", False),
-            _scored("c", "infra_invalid"),
+            {**_scored("c", "infra_invalid"), "run_id": "run-1"},
             _scored("d", "protocol_error"),
             _scored("e", "official_exclusion"),
             _scored("c", "valid", True, replacement),
@@ -1156,9 +1163,15 @@ def test_an_abandoned_wait_leaves_no_reservation_or_slot(tmp_path):
 
 
 def test_reservations_name_a_real_process():
-    stat = Path(f"/proc/{os.getpid()}/stat").read_text()
-    start = int(stat[stat.rindex(")") + 2 :].split()[19])
+    if sys.platform == "darwin":
+        import psutil
+
+        start = round(psutil.Process().create_time() * 1_000_000)
+    else:
+        stat = Path(f"/proc/{os.getpid()}/stat").read_text()
+        start = int(stat[stat.rindex(")") + 2 :].split()[19])
     assert owner_alive(os.getpid(), start)
+    assert not owner_alive(os.getpid(), None)
     assert not owner_alive(os.getpid(), start + 1)  # a reused PID is another owner
 
 
@@ -1417,3 +1430,89 @@ def test_sigterm_to_the_runner_records_the_inflight_episode_and_exits_in_bound(
     assert record["metadata"]["infra_reason"] == "runner_terminated"
     assert record["correct"] is None and record["score"] is None
     assert record["score_status"] == "runtime_error"
+
+
+def test_protocol_halt_releases_staggered_work(episodes, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    tasks, settings = episodes
+    agent = adapter.ApolloRoboticsAgent()
+    agent.setup(
+        {
+            **settings,
+            "gpu_slots": {
+                "gpus": [0],
+                "per_gpu": 2,
+                "worker_port_base": 19200,
+                "ledger_dir": str(tmp_path / "ledger"),
+                "stagger_s": 60,
+                "host_starting_s": 0,
+            },
+        }
+    )
+    first_started, waiting = threading.Event(), threading.Event()
+    agent.slots._probe = lambda slot: True
+    sleep = agent.slots._sleep
+
+    def wait_for_slot(seconds):
+        waiting.set()
+        sleep(seconds)
+
+    monkeypatch.setattr(agent.slots, "_sleep", wait_for_slot)
+    starts = []
+
+    def refuse(argv, **options):
+        starts.append(argv)
+        first_started.set()
+        assert waiting.wait(5)
+        (options["cwd"] / "protocol_error.json").write_text("{}")
+        raise RuntimeError("wrong case")
+
+    monkeypatch.setattr(adapter, "run_native", refuse)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(agent.solve, tasks[0])
+        assert first_started.wait(5)
+        second = pool.submit(agent.solve, tasks[1])
+        for future in (first, second):
+            with pytest.raises(adapter.ApolloRoboticsProtocolError) as error:
+                future.result(timeout=6)
+            assert (
+                error.value.partial_response.metadata["robotics_outcome"]
+                == "protocol_error"
+            )
+    assert len(starts) == 1
+    assert agent.slots.free_count == 2
+
+
+def test_clean_shutdown_disarms_watchdog():
+    program = """
+import os, signal, threading, time
+from types import SimpleNamespace
+from alphadiana.workflows.termination import graceful_termination
+agent = SimpleNamespace(terminates_on_signal=True, termination_bound_s=0.15,
+                        begin_termination=lambda: None)
+try:
+    with graceful_termination(agent, threading.Event()):
+        os.kill(os.getpid(), signal.SIGINT)
+except KeyboardInterrupt:
+    pass
+time.sleep(0.4)
+"""
+    subprocess.run([sys.executable, "-c", program], check=True, timeout=5)
+
+
+def test_worker_refuses_changed_inherited_recipe(tmp_path):
+    config_module = pytest.importorskip("alphaapollo.workflows.config")
+    pytest.importorskip("hydra")
+    child, parent = tmp_path / "case.yaml", tmp_path / "method.yaml"
+    child.write_text("defaults: [method, _self_]\n")
+    parent.write_text("enable_depth: false\n")
+    digest = worker._composed_digest(config_module.compose_config_mapping(child))
+    request = {
+        "config_path": str(child),
+        "config_sha256": hashlib.sha256(child.read_bytes()).hexdigest(),
+        "composed_sha256": digest,
+    }
+    parent.write_text("enable_depth: true\n")
+    with pytest.raises(ValueError, match="Resolved Apollo recipe changed"):
+        worker._admit(request, None, None)

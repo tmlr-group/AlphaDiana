@@ -259,15 +259,34 @@ def execute(request: dict) -> None:
     )
 
 
+def _composed_digest(mapping: dict) -> str:
+    return hashlib.sha256(
+        json.dumps(mapping, sort_keys=True, default=str).encode()
+    ).hexdigest()
+
+
 def _admit(request: dict, load_configured_robotics, load_prepared_inputs):
     path = Path(request["config_path"])
     if hashlib.sha256(path.read_bytes()).hexdigest() != request["config_sha256"]:
         raise ValueError("Apollo configuration changed after Diana dispatch")
     slot = request.get("slot")
-    if slot is None:
-        config = load_configured_robotics(path)
-    else:
+    if "composed_sha256" in request:
+        from alphaapollo.workflows.config import compose_config_mapping
+        from alphaapollo.workflows.robotics import parse_robotics_run_config
+
+        mapping = compose_config_mapping(path)
+        if _composed_digest(mapping) != request["composed_sha256"]:
+            raise ValueError("Resolved Apollo recipe changed after the reporting gate")
+        if slot is not None:
+            mapping["environment"]["options"]["backend"]["options"]["port"] = slot[
+                "worker_port"
+            ]
+        config = parse_robotics_run_config(mapping, base_dir=path.parent)
+    elif slot is not None:
         config = load_configured_robotics(path, overrides=slot_overrides(slot))
+    else:
+        config = load_configured_robotics(path)
+    if slot is not None:
         _check_slot(config, slot, request.get("concurrent") is True)
     driver = request.get("driver", "agent")
     if driver not in {"agent", "direct"} or config.driver.type != driver:
@@ -375,16 +394,14 @@ def _observation(options: dict) -> dict:
 def recipe_summary(path: str) -> dict:
     """Facts a reportable run checks, as Apollo resolves the recipe."""
     from alphaapollo.workflows.config import compose_config_mapping
-    from alphaapollo.workflows.robotics import load_configured_robotics
+    from alphaapollo.workflows.robotics import parse_robotics_run_config
 
-    config = load_configured_robotics(path)
-    composed = json.dumps(
-        compose_config_mapping(path), sort_keys=True, default=str
-    ).encode()
+    mapping = compose_config_mapping(path)
+    config = parse_robotics_run_config(mapping, base_dir=Path(path).resolve().parent)
     profile = config.evaluation_profile
     return {
         "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
-        "composed_sha256": hashlib.sha256(composed).hexdigest(),
+        "composed_sha256": _composed_digest(mapping),
         "benchmark": None if profile is None else profile.benchmark,
         "episode_timeout_s": None if profile is None else profile.episode_timeout_s,
         "backend": _backend(config)[0],
