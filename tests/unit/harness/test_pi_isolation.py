@@ -57,6 +57,7 @@ def test_proxy_forwards_only_model_routes_with_the_host_key(upstream):
             b"data: one\n\ndata: [DONE]\n\n",
         )
         assert _post(proxy.port, "/tokenize", proxy.token)[0] == 200
+        assert _post(proxy.port, "/v1/responses", proxy.token)[0] == 200
         assert _post(proxy.port, "/v1/chat/completions", "guess")[0] == 401
         assert _post(proxy.port, "/v1/models", proxy.token)[0] == 404
         assert _post(proxy.port, "/admin", proxy.token)[0] == 404
@@ -65,11 +66,12 @@ def test_proxy_forwards_only_model_routes_with_the_host_key(upstream):
     assert [(path, auth) for path, auth, _ in upstream.seen] == [
         ("/v1/chat/completions", "Bearer sk-host-only-key"),
         ("/tokenize", "Bearer sk-host-only-key"),
+        ("/v1/responses", "Bearer sk-host-only-key"),
     ]
     assert proxy.receipt() == {
-        "requests": 2,
+        "requests": 3,
         "rejected": 3,
-        "by_route": {"/v1/chat/completions": 1, "/tokenize": 1},
+        "by_route": {"/v1/chat/completions": 1, "/tokenize": 1, "/v1/responses": 1},
         "upstream_errors": 0,
     }
 

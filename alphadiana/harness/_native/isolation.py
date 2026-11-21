@@ -25,7 +25,8 @@ _CHUNK = 64 * 1024
 
 
 class ModelProxy:
-    """Forward chat completions and vLLM ``/tokenize`` with the host-held key."""
+    """Forward model generation (chat completions or the Responses API) and vLLM
+    ``/tokenize`` with the host-held key."""
 
     def __init__(self, api_base: str, api_key: str | None, *, timeout: float | None):
         upstream = urlsplit(api_base)
@@ -36,7 +37,9 @@ class ModelProxy:
         self._key = api_key or "keyless"
         self._timeout = timeout
         prefix = upstream.path.rstrip("/")
-        self.routes = frozenset({prefix + "/chat/completions", "/tokenize"})
+        self.routes = frozenset(
+            {prefix + "/chat/completions", prefix + "/responses", "/tokenize"}
+        )
         self._lock = threading.Lock()
         self._receipt = {"requests": 0, "rejected": 0, "by_route": {}, "upstream_errors": 0}
         owner = self
