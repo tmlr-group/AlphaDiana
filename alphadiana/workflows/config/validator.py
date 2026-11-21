@@ -174,6 +174,7 @@ class ConfigValidator:
                 paired["apollo_robotics"] = "apollo_robotics_episode"
             if config.benchmark_name == "robodojo":
                 paired["apollo_direct_vla"] = "apollo_direct_vla_episode"
+                paired["apollo_robot_pi"] = "apollo_robotics_episode"
                 paired["apollo_robotics_replay"] = "apollo_robotics_replay_episode"
             expected_scorer = (
                 paired.get(config.agent_name)

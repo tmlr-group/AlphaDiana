@@ -23,6 +23,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
+# Pi's built-in coding tools. A task session keeps them inactive unless the
+# operator lists them, so MCP grants stay the complete tool surface by default.
+PI_NATIVE_TOOLS = frozenset({"read", "bash", "edit", "write", "grep", "find", "ls"})
+
+
 class _IntegerZero(Enum):
     """Retain zero's token sign without allocating per-number wrappers."""
 
@@ -71,8 +76,29 @@ def validate_tool_session(config):
         "max_request_bytes",
         "max_result_bytes",
         "files",
+        "native_tools",
+        "image_history_messages",
+        "receipt_results",
+        "continue_nudges",
     }:
         raise ValueError("invalid Pi tool_session settings")
+    native = config.get("native_tools", [])
+    if (
+        not isinstance(native, list)
+        or len(set(native)) != len(native)
+        or not set(native) <= PI_NATIVE_TOOLS
+    ):
+        raise ValueError(
+            f"native_tools must be unique Pi built-in tools from {sorted(PI_NATIVE_TOOLS)}"
+        )
+    history = config.get("image_history_messages")
+    if history is not None and (type(history) is not int or history < 1):
+        raise ValueError("image_history_messages must be a positive integer")
+    if config.get("receipt_results", "full") not in {"full", "digest"}:
+        raise ValueError("receipt_results must be 'full' or 'digest'")
+    nudges = config.get("continue_nudges", 0)
+    if type(nudges) is not int or not 0 <= nudges <= 20:
+        raise ValueError("continue_nudges must be an integer from 0 to 20")
     server = config.get("server")
     if not isinstance(server, dict) or set(server) - {"command", "args", "env", "cwd"}:
         raise ValueError("tool_session requires one operator-owned stdio server")
@@ -107,6 +133,8 @@ def validate_tool_session(config):
         or len(set(ids)) != len(ids)
     ):
         raise ValueError("tool_session requires unique allowed tool_ids")
+    if set(ids) & set(native):
+        raise ValueError("MCP tool_ids cannot reuse Pi built-in tool names")
     for key, default in (
         ("max_calls", 50),
         ("max_request_bytes", 1048576),
@@ -151,7 +179,14 @@ class ToolSessionError(RuntimeError):
 
 class TaskToolSession:
     def __init__(
-        self, config, *, task_id, tool_ids, local=True, remaining_timeout=None
+        self,
+        config,
+        *,
+        task_id,
+        tool_ids,
+        local=True,
+        remaining_timeout=None,
+        isolated=False,
     ):
         validate_tool_session(config)
         if (
@@ -169,6 +204,9 @@ class TaskToolSession:
         self.config = copy.deepcopy(config)
         self.tool_ids = tuple(tool_ids)
         self.local = local
+        # An isolated container reaches this endpoint only through a host unix
+        # socket route, so it never listens beyond the host loopback.
+        self.isolated = isolated
         self.session_id = uuid.uuid4().hex
         self.key = secrets.token_urlsafe(32)
         self.deadline = (
@@ -417,6 +455,31 @@ class TaskToolSession:
             ),
         }
 
+    def record_nudge(self, request):
+        """Record one continue nudge Pi sent after a turn without a tool call."""
+        limit = self.config.get("continue_nudges", 0)
+        with self._lock:
+            nudges = self._receipt.setdefault("continue_nudges", [])
+            if (
+                set(request) != {"consecutive", "after_calls"}
+                or type(request["consecutive"]) is not int
+                or not 1 <= request["consecutive"] <= limit
+                or type(request["after_calls"]) is not int
+                or request["after_calls"] < 0
+                or len(nudges) >= self.config.get("max_calls", 50)
+            ):
+                return 400, {"error": "invalid_nudge"}
+            nudges.append(
+                {
+                    "index": len(nudges) + 1,
+                    "consecutive": request["consecutive"],
+                    "after_calls": request["after_calls"],
+                    "actual_calls": self._receipt["actual_calls"],
+                    "at": time.time(),
+                }
+            )
+            return 200, {"ok": True}
+
     def call(self, call_id, name, arguments):
         with self._lock:
             if self._closing or self._failure:
@@ -542,11 +605,21 @@ class TaskToolSession:
                 result = self._sanitize(native, sensitive_fields=False)
                 failed = result.get("isError", False)
                 self._receipt["failed_calls" if failed else "successful_calls"] += 1
-                entry.update(
-                    status="tool_error" if failed else "completed",
-                    result=self._sanitize(result),
-                    result_redacted=self._sanitize(result) != result,
-                )
+                entry["status"] = "tool_error" if failed else "completed"
+                if self.config.get("receipt_results", "full") == "digest":
+                    # Image observations make full receipts unbounded across a
+                    # long episode; the digest still binds what the model saw.
+                    import hashlib
+
+                    entry.update(
+                        result_sha256=hashlib.sha256(payload).hexdigest(),
+                        result_bytes=len(payload),
+                    )
+                else:
+                    entry.update(
+                        result=self._sanitize(result),
+                        result_redacted=self._sanitize(result) != result,
+                    )
                 self._replies[call_id] = (
                     [name, arguments],
                     copy.deepcopy(result),
@@ -635,6 +708,8 @@ class TaskToolSession:
                         return self.reply(400, {"error": "tool_registration_mismatch"})
                     owner._receipt["client_ready"] = True
                     return self.reply(200, {"ok": True})
+                if self.path == "/nudge":
+                    return self.reply(*owner.record_nudge(request))
                 if self.path != "/call":
                     return self.reply(404, {"error": "not_found"})
                 return self.reply(
@@ -647,7 +722,7 @@ class TaskToolSession:
                 )
 
         self._http = ThreadingHTTPServer(
-            ("127.0.0.1" if self.local else "0.0.0.0", 0), Handler
+            ("127.0.0.1" if self.local or self.isolated else "0.0.0.0", 0), Handler
         )
         # server_close joins handlers after the MCP worker has stopped. No
         # background handler may mutate a receipt returned by solve().
@@ -663,7 +738,9 @@ class TaskToolSession:
         target.parent.mkdir()
         payload = source.read_bytes()
         target.write_bytes(payload)
-        host = "127.0.0.1" if self.local else "host.containers.internal"
+        host = (
+            "127.0.0.1" if self.local or self.isolated else "host.containers.internal"
+        )
         return {
             "endpoint": f"http://{host}:{self._http.server_port}",
             "key": self.key,
@@ -671,6 +748,9 @@ class TaskToolSession:
             if self.local
             else "/input/diana-tools/mcp_tools.ts",
             "timeout_ms": max(1, int(self.config.get("call_timeout_s", 30) * 1000)),
+            "native_tools": list(self.config.get("native_tools", [])),
+            "image_history_messages": self.config.get("image_history_messages"),
+            "continue_nudges": self.config.get("continue_nudges", 0),
         }
 
     def close(self):

@@ -18,9 +18,11 @@ adapter for native robot tasks. Pair it with `apollo_robotics_episode`, not the
 Direct VLA `native_episode` scorer or the text-only `apollo` adapter. The base
 Diana import still does not import Apollo or start a simulator.
 
-The adapter requires `python_executable`, a `config_paths` mapping from Diana
-task IDs to absolute Apollo recipe paths, and an explicit finite `timeout` in
-seconds. Use one sample, serial execution, zero task retries and `redo_all=true`.
+The adapter requires `python_executable` and a `config_paths` mapping from
+Diana task IDs to absolute Apollo recipe paths. `timeout` is Diana's per-episode
+process deadline in seconds; it defaults to 7800 for agent recipes and 3600 for
+planner-free (Direct, replay) recipes. Use one sample, zero task retries and `redo_all=true`; run
+serially unless RoboDojo `gpu_slots` are configured (see below).
 The child interpreter must contain the installed compatible Apollo provider.
 Its public robotics API must expose `read_robotics_episode_plan` and
 `read_episode`; incompatible providers fail before live execution.
@@ -161,3 +163,109 @@ python -m alphadiana.integrations.apollo.robodojo_fast10 \
   --root /path/to/prepared --python /path/to/provider/bin/python --output fast10-agent
 alphadiana run fast10-agent/experiment.yaml
 ```
+
+### Concurrent episodes, infrastructure-invalid outcomes and reportable runs
+
+`gpu_slots` lets `apollo_robotics` and `apollo_direct_vla` run RoboDojo
+episodes concurrently. Each running episode owns one slot: a host GPU index,
+exported to Apollo's rd-sim launcher as `ROBODOJO_GPU`, and its own worker port,
+passed to Apollo as the only recipe override. Seeds, case, horizon and budgets
+are unchanged. Slots fill one GPU before the next, and starts on the same GPU
+wait `stagger_s` (default 180 s); waiting happens before the episode deadline.
+Set Runner `max_concurrent` between 1 and the number of slots. Slots require a
+`worker_command` that starts `rdsim_launch.py` (only it reads `ROBODOJO_GPU`),
+and more than one slot requires the shared external VLA service
+(`deployment.options.lifecycle: external`).
+
+Ownership is host-wide: every run of one user on the host takes flock files
+under `gpu_slots.ledger_dir` (default `$TMPDIR/alphadiana-robodojo-slots-<uid>`),
+one per GPU seat and one per port, so a method run and its VLA-only control
+never double-book. Start times share one ledger: `stagger_s` per GPU and at
+most `host_max_starting` simulator starts (default 2) within `host_starting_s`
+(default 240 s) per host, as `rd-slots` advises; raise them only on a lightly
+loaded host. Both are recorded on every record. Each reservation names its
+owner process; a future reservation whose owner is gone is dropped on the next
+acquire, so a killed run never delays later runs. Other users' simulators
+remain `rd-slots`' concern.
+
+On SIGTERM or SIGINT the Runner stops dispatching, and the agent sends SIGTERM
+to every in-flight worker and its `rdsim_launch` processes (they run in their
+own session) without blocking. Each in-flight task then takes its normal path:
+the 30 s grace, a kill of what remains, an infrastructure-invalid
+`runner_terminated` record written to the results JSONL, and its slot released
+(reclaimed at once, or retired instead of waiting out a quarantine). The
+signal is then delivered again (exit status 143 for SIGTERM,
+`KeyboardInterrupt` for SIGINT). A watchdog ends the process 60 s after the
+signal regardless, and a second signal ends it at once. A killed worker gets 30 s after
+SIGTERM to tear rd-sim down; its slot returns only once the port is free and no
+process with its `RD_CACHE` remains, and is retired for the run if it never
+clears.
+
+```yaml
+agent:
+  name: apollo_robotics
+  config:
+    python_executable: /path/to/provider/bin/python
+    config_paths: {TASK_UID: /path/to/case.yaml}
+    timeout: 7800            # backstop above Apollo's 6000 s episode clock
+    gpu_slots:
+      gpus: [0, 1]           # host GPU indices
+      per_gpu: 3             # ~6.5 GB per sim: 3 on 24 GB, 5 on 40 GB, ~10 on 80 GB
+      worker_port_base: 19200
+      stagger_s: 180
+    reportable: true
+    rd_setup_result: /home/USER/.local/share/rd-sim/user/verify/setup-result.json
+max_concurrent: 6
+```
+
+An episode without verified native evidence (worker crash, Diana deadline kill,
+evidence that is not VALID) is infrastructure-invalid: the record keeps its
+error, `metadata.robotics_outcome` is `infra_invalid` with an `infra_reason`
+(`worker_failed`, `diana_timeout` or `evidence_invalid`), and scoring or
+rescoring leaves it unscored (`correct` and `score` are null). `native_episode`
+rescoring treats an incomplete Direct VLA episode the same way. A killed
+episode also records `evidence_at_kill`: whether a VALID verdict already
+existed (audit only; it stays unscored).
+
+A protocol error stops the run: a task without a recipe, a recipe edited after
+the reporting gate, or evidence or a worker bound to another case, driver or
+backend. The record is labelled `robotics_outcome: protocol_error` and every
+later episode of the run is refused without starting. A verified official
+RoboDojo instability exclusion keeps its own outcome (`official_exclusion`,
+`finish_reason: native_unstable_excluded`): unscored and outside the
+denominator, but neither a failure nor infrastructure-invalid.
+
+`robotics_summary(records)` reports success over valid primary episodes and
+counts infra-invalid, protocol-error and excluded episodes apart, with
+replacements beside the primary numbers. Use it for robotics reports: Diana's
+planned-sample views (`avg@k`, `pass@k`, expected-sample accuracy) count every
+unscored episode as a failure.
+
+A replacement attempt is a new run with a new `run_id` and
+`attempt: {role: replacement, replaces_run_id: ..., reason: ...}`; an in-place
+redo of a tracked run is refused. `robotics_attempts(records)` keeps one
+primary record per task sample and matches each replacement to that primary's
+`run_id`. For older primary rows without `run_id`, supply their source run ID
+when combining result files with replacements.
+
+`reportable: true` refuses to start unless: `RDSIM_LAUNCH_CONFIG` names a
+launch config with `num_envs` 1 and a pinned image; the host's `rd-setup`
+verdict (`rd_setup_result`, default under `~/.local/share/rd-sim/user`) is
+`usable`, was recorded on this host (rd-setup records no hostname, so its
+fingerprint's kernel, CPU and memory are compared), for this image, and for the
+model and driver of every GPU the run uses; every recipe declares backend
+`enable_depth` and `enable_calibration` (main results: RGB + calibration, no
+depth); every recipe, resolved by the episode interpreter, is a fresh
+one-episode RoboDojo recipe with the selected driver and, for agent recipes,
+`episode_timeout_s: 6000` and a `worker_command` through `rdsim_launch.py`;
+Diana's agent deadline is at least 7800 s; and the
+Apollo, Core and Diana packages, as the episode interpreter imports them, and
+the runner's own Diana have no uncommitted or untracked files (installed
+wheels record their version). The resulting provenance (code commits, recipe
+digests, model, endpoint, sampling and thinking settings, observation mode,
+rd-setup verdict and host class, launch config digest) and each episode's GPU
+slot are stored on every record.
+
+`direct_vla` with `apollo_config` runs Apollo's own batch, which assigns no GPU
+per episode and no start stagger; use `apollo_direct_vla` with `gpu_slots` for
+concurrent RoboDojo Direct VLA runs.

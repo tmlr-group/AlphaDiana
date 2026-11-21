@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
 
@@ -47,6 +48,7 @@ from alphadiana.harness._native.delivery import decode_native_response
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
 )
+from alphadiana.harness._native.evidence import redact_payload
 from alphadiana.harness._native.process import (
     run_bridge,
 )
@@ -81,6 +83,31 @@ def cleanup_execution(execution_id: str, runtime: PodmanCLI | None = None) -> No
         remove_container(cli, container)
 
 
+def podman_create_argv(spec: dict) -> list[str]:
+    """The ``podman create`` argv that ``PodmanCLI.create(**spec)`` runs."""
+    from alphacore.execution.container_runtime import podman_cli
+
+    options = podman_cli.PodmanCLI._container_options(
+        name=spec["name"],
+        env=spec["env"],
+        workdir=spec["workdir"],
+        user=spec["user"],
+        entrypoint=None,
+        volumes=spec["volumes"],
+        ports=None,
+        network=spec["network"],
+        remove=spec["remove"],
+        extra_args=spec["extra_args"],
+    )
+    return [
+        "podman",
+        "create",
+        *options,
+        podman_cli.normalize_podman_image_ref(spec["image"]),
+        *spec["command"],
+    ]
+
+
 class _TaskBudgetExpired(TimeoutError):
     """Only the evaluator-owned execution deadline may produce scored zero."""
 
@@ -89,6 +116,58 @@ class NativeHarnessError(RuntimeError):
     """Native failures enter Runner's error path rather than a scored zero."""
 
     error_type = "native_harness_failure"
+
+
+def _trace_partial_response(events_path, runtime_metadata, isolation):
+    """The trajectory and usage a stopped Pi run left in its events trace."""
+    from .deploy.bridge import pi_trace_projection
+
+    try:
+        projection = pi_trace_projection(events_path)
+    except OSError:
+        return None
+    return AgentResponse(
+        answer=None,
+        trajectory=projection["trajectory"],
+        reasoning_trajectory=projection["reasoning_trajectory"],
+        token_usage=projection["token_usage"],
+        metadata={
+            **runtime_metadata,
+            "trajectory_source": "pi_events_trace",
+            "trace_messages": projection["messages"],
+        },
+        sandbox_metadata={"isolation_mode": isolation},
+    )
+
+
+def _context_exhaustion(value: object) -> dict | None:
+    """Keep only the typed counts and compaction settings of a bridge record."""
+    if not isinstance(value, dict):
+        return None
+    count = value.get("prompt_tokens")
+    window = value.get("context_window")
+    compaction = value.get("compaction")
+    if (
+        type(count) is not int
+        or type(window) is not int
+        or not 0 < window <= count
+        or not isinstance(compaction, dict)
+        or compaction.get("enabled") is not True
+        or any(
+            type(compaction.get(key)) is not int
+            for key in ("reserve_tokens", "keep_recent_tokens")
+        )
+    ):
+        return None
+    return {
+        "prompt_tokens": count,
+        "context_window": window,
+        "compaction": {
+            "enabled": True,
+            "reserve_tokens": compaction["reserve_tokens"],
+            "keep_recent_tokens": compaction["keep_recent_tokens"],
+        },
+    }
 
 
 class NativePodmanAgent(Agent):
@@ -145,6 +224,7 @@ class NativePodmanAgent(Agent):
         tool_session=None,
         started=None,
         retained_workspace: Path | None = None,
+        allow_empty_stop: bool = False,
     ) -> AgentResponse:
         if sandbox is not None:
             raise ValueError(
@@ -182,6 +262,10 @@ class NativePodmanAgent(Agent):
         capture = None
         capture_endpoint = None
         model_network = None
+        model_proxy = None
+        forwarders = []
+        # Isolated: no network; only the model proxy and tool session, by socket.
+        isolated = not local and self.config.get("network_isolation") is True
         runtime_metadata = (
             {
                 "runtime": "process",
@@ -217,7 +301,10 @@ class NativePodmanAgent(Agent):
         if local and "macos_sandbox" in self.config:
             isolation = "macos_seatbelt_allowlist_v1"
             runtime_metadata["macos_sandbox"] = self.config["macos_sandbox"]
-        if not local:
+        if isolated:
+            model_network = "none"
+            runtime_metadata["podman_network"] = model_network
+        elif not local:
             try:
                 remaining = (
                     None if timeout is None else timeout - (time.monotonic() - started)
@@ -338,6 +425,41 @@ class NativePodmanAgent(Agent):
             }
             if tool_client is not None:
                 request["tool_session"] = tool_client
+            events_path = None
+            extra_volumes = []
+            if self.name == "pi" and "macos_sandbox" not in self.config:
+                # Pi's JSONL events land on the host as they happen, so a run
+                # stopped from outside still keeps its trajectory and usage.
+                trace = root / "trace"
+                trace.mkdir()
+                trace.chmod(0o700 if local else 0o777)
+                events_path = trace / "pi-events.jsonl"
+                request["events_path"] = (
+                    str(events_path) if local else "/diana-trace/pi-events.jsonl"
+                )
+                if not local:
+                    extra_volumes.append(f"{trace}:/diana-trace:rw")
+            if isolated:
+                from .isolation import ModelProxy, UnixForwarder
+
+                sockets = root / "sockets"
+                sockets.mkdir()
+                sockets.chmod(0o755)
+                model_proxy = ModelProxy(
+                    self.config["api_base"],
+                    self.config.get("api_key"),
+                    timeout=None if timeout is None else max(1.0, timeout),
+                ).start()
+                forwarders.append(
+                    UnixForwarder(sockets / "model.sock", model_proxy.port).start()
+                )
+                request_config["api_key"] = model_proxy.token
+                request["isolation"] = {"model_socket": "/diana-sockets/model.sock"}
+                if tool_client is not None:
+                    port = urlsplit(tool_client["endpoint"]).port
+                    forwarders.append(UnixForwarder(sockets / "tools.sock", port).start())
+                    request["isolation"]["tool_socket"] = "/diana-sockets/tools.sock"
+                extra_volumes.append(f"{sockets}:/diana-sockets:ro")
             if capture is not None:
                 request.update(
                     task_id=task.task_id,
@@ -376,7 +498,7 @@ class NativePodmanAgent(Agent):
                     log_root.mkdir(mode=0o700)
                     log_path = log_root / "native.log"
                     log_path.touch(mode=0o600, exist_ok=False)
-                    volumes = [f"{public}:/input:ro"]
+                    volumes = [f"{public}:/input:ro", *extra_volumes]
                     work_options = ["--tmpfs=/work:rw,mode=1777"]
                     container_user = "1000:1000"
                     if retained_workspace is not None:
@@ -389,34 +511,18 @@ class NativePodmanAgent(Agent):
                             f"{Path(self.config['candidate_root']).resolve()}:/candidate:ro"
                         )
                     self._containers.add(name)
-                    self.runtime.create(
-                        self.config["image"],
+                    spec = self.container_spec(
                         name=name,
-                        remove=False,
-                        command=["/opt/runtime/bin/python", "/opt/bridge.py"],
-                        user=container_user,
-                        workdir="/work",
-                        network=model_network,
+                        container_user=container_user,
+                        model_network=model_network,
                         volumes=volumes,
-                        env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
-                        extra_args=[
-                            "--pull=never",
-                            "--http-proxy=false",
-                            "--interactive",
-                            "--log-driver=k8s-file",
-                            "--log-opt",
-                            f"path={log_path}",
-                            "--read-only",
-                            "--stop-timeout=0",
-                            "--cap-drop=ALL",
-                            "--security-opt=no-new-privileges",
-                            *work_options,
-                            "--tmpfs=/tmp:rw,mode=1777",
-                            "--label",
-                            f"alphadiana.execution={self.execution_id}",
-                        ],
-                        timeout=30,
+                        work_options=work_options,
+                        log_path=log_path,
                     )
+                    # The exact argv, so a failed run can be reproduced by hand.
+                    runtime_metadata["podman_create_argv"] = podman_create_argv(spec)
+                    options = {key: value for key, value in spec.items() if key != "image"}
+                    self.runtime.create(spec["image"], **options, timeout=30)
                     remaining = (
                         None
                         if timeout is None
@@ -436,6 +542,8 @@ class NativePodmanAgent(Agent):
                         if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
+                if model_proxy is not None:
+                    runtime_metadata["model_proxy"] = model_proxy.receipt()
                 response = decode_native_response(
                     result,
                     None if local else self.runtime,
@@ -450,6 +558,7 @@ class NativePodmanAgent(Agent):
                         not response["answer"].strip()
                         and response.get("finish_reason") != "length"
                         and retained_workspace is None
+                        and not (allow_empty_stop and response.get("finish_reason") in {"stop", "completed"})
                     )
                 ):
                     raise ValueError("Missing final assistant response")
@@ -513,8 +622,11 @@ class NativePodmanAgent(Agent):
                 # error so failed solvers never contribute valid evidence.
                 stage = "protocol"
                 budget_error = None
+                native_stderr = None
+                context_exhaustion = None
                 if isinstance(exc, (PodmanError, subprocess.CalledProcessError)):
                     failure = exc.result if isinstance(exc, PodmanError) else exc
+                    native_stderr = failure.stderr
                     stage = "timeout" if failure.returncode == 124 else "container"
                     try:
                         diagnostic = json.loads(failure.stderr.strip().splitlines()[-1])
@@ -524,8 +636,15 @@ class NativePodmanAgent(Agent):
                             "execution",
                             "protocol",
                             "tokenize",
+                            "context_exhausted",
                         }:
                             stage = diagnostic["stage"]
+                        if stage == "context_exhausted":
+                            context_exhaustion = _context_exhaustion(
+                                diagnostic.get("context_exhaustion")
+                            )
+                            if context_exhaustion is None:
+                                stage = "tokenize"
                         if (
                             stage == "initialization"
                             and diagnostic.get("error") == "PiThinkingBudgetRuntimeError"
@@ -560,6 +679,40 @@ class NativePodmanAgent(Agent):
                 if isinstance(exc, json.JSONDecodeError):
                     error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
+                if context_exhaustion is not None:
+                    error.context_exhaustion = context_exhaustion
+                    inputs = diagnostic.get("model_input")
+                    retry = diagnostic.get("retry_policy")
+                    error.pi_settings = {
+                        "model_input": [
+                            kind
+                            for kind in ("text", "image")
+                            if isinstance(inputs, list) and kind in inputs
+                        ],
+                        "retry_policy": {
+                            key: retry[key]
+                            for key in ("maxRetries", "baseDelayMs")
+                            if isinstance(retry, dict) and type(retry.get(key)) is int
+                        },
+                    }
+                if isinstance(native_stderr, str) and native_stderr:
+                    # Only for callers that persist it deliberately: the tail,
+                    # with every credential this task knows redacted.
+                    error.native_stderr = redact_payload(
+                        native_stderr[-4000:],
+                        credentials=(
+                            self.config.get("api_key"),
+                            getattr(capture_endpoint, "key", None),
+                            *(tool_session.credentials if tool_session is not None else ()),
+                        ),
+                    )
+                if model_proxy is not None:
+                    runtime_metadata["model_proxy"] = model_proxy.receipt()
+                error.runtime_metadata = dict(runtime_metadata)
+                if response is None and events_path is not None and events_path.exists():
+                    error.partial_response = _trace_partial_response(
+                        events_path, runtime_metadata, isolation
+                    )
                 if response is not None:
                     error.partial_response = _partial_response(
                         response,
@@ -575,6 +728,10 @@ class NativePodmanAgent(Agent):
             finally:
                 if capture_endpoint is not None:
                     capture_endpoint.close()
+                for forwarder in forwarders:
+                    forwarder.close()
+                if model_proxy is not None:
+                    model_proxy.close()
                 if not local:
                     remove_container(self.runtime, name)
                     self._containers.discard(name)
@@ -598,6 +755,38 @@ class NativePodmanAgent(Agent):
                 "usage_status": "unavailable",
             },
             sandbox_metadata={"isolation_mode": isolation},
+        )
+
+    def container_spec(
+        self, *, name, container_user, model_network, volumes, work_options, log_path
+    ) -> dict:
+        """The ``PodmanCLI.create`` arguments of one task container."""
+        return dict(
+            image=self.config["image"],
+            name=name,
+            remove=False,
+            command=["/opt/runtime/bin/python", "/opt/bridge.py"],
+            user=container_user,
+            workdir="/work",
+            network=model_network,
+            volumes=volumes,
+            env={"HOME": "/tmp/home", "PYTHONDONTWRITEBYTECODE": "1"},
+            extra_args=[
+                "--pull=never",
+                "--http-proxy=false",
+                "--interactive",
+                "--log-driver=k8s-file",
+                "--log-opt",
+                f"path={log_path}",
+                "--read-only",
+                "--stop-timeout=0",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                *work_options,
+                "--tmpfs=/tmp:rw,mode=1777",
+                "--label",
+                f"alphadiana.execution={self.execution_id}",
+            ],
         )
 
     def teardown(self) -> None:
