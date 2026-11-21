@@ -18,6 +18,10 @@ AGENTS = frozenset({"pi", "deepseek_harness"})
 PI_THINKING_LEVELS = frozenset(
     {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 )
+# Pi provider API types: chat/completions (default) or the Responses API, which hosted
+# reasoning models need for function tools together with reasoning effort.
+DEFAULT_MODEL_API = "openai-completions"
+MODEL_APIS = (DEFAULT_MODEL_API, "openai-responses")
 FIELDS = frozenset(
     {
         "image",
@@ -31,6 +35,7 @@ FIELDS = frozenset(
         "progress_logging",
         "context_window",
         "model_compat",
+        "model_api",
         "thinking_budget",
         "thinking_level_map",
         "presence_penalty",
@@ -306,11 +311,18 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         "sampling_params",
         "bash_timeout",
         "model_compat",
+        "model_api",
         "thinking_budget",
         "thinking_level_map",
     ):
         if harness != "pi" and field in config:
             raise ValueError(f"{field} is supported only by Pi")
+    if "model_api" in config:
+        if config["model_api"] not in MODEL_APIS:
+            raise ValueError(f"model_api must be one of {list(MODEL_APIS)}")
+        if config["model_api"] != DEFAULT_MODEL_API and "runtime_settings" in config:
+            # Runtime settings rewrite OpenAI chat payloads (vLLM /tokenize budgets).
+            raise ValueError("runtime_settings require model_api openai-completions")
     if "context_window" in config and (
         type(config["context_window"]) is not int or config["context_window"] <= 0
     ):
