@@ -25,6 +25,7 @@ import json
 import math
 import os
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -119,7 +120,14 @@ def slot_policy(value: dict) -> dict:
 
 
 def _process_start(pid: int) -> int | None:
-    """Kernel start tick of a live process; with the PID it names the process."""
+    """A host-local process birth time, paired with its PID in the ledger."""
+    if sys.platform == "darwin":
+        import psutil
+
+        try:
+            return round(psutil.Process(pid).create_time() * 1_000_000)
+        except psutil.Error:
+            return None
     try:
         data = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
@@ -128,8 +136,8 @@ def _process_start(pid: int) -> int | None:
     return int(data[data.rindex(")") + 2 :].split()[19])
 
 
-def owner_alive(pid: int, start: int) -> bool:
-    return _process_start(pid) == start
+def owner_alive(pid: int, start: int | None) -> bool:
+    return start is not None and _process_start(pid) == start
 
 
 def port_free(port: int) -> bool:
