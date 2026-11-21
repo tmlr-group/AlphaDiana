@@ -9,6 +9,9 @@ const TRANSIENT_TOKENIZER_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 // Use Pi's default maximum provider Retry-After interval for the separate
 // tokenizer request. A larger server delay stops the attempt, not an early retry.
 const MAX_TOKENIZER_DELAY_MS = 60_000;
+// One tokenizer attempt that exceeds this (runtime_settings.tokenize_timeout_s) is
+// retried as transient. Caller cancellation still stops it and is never retried.
+const DEFAULT_TOKENIZER_ATTEMPT_MS = 60_000;
 
 class TokenizationError extends Error {}
 
@@ -33,13 +36,15 @@ function retryAfterMs(headers) {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
 }
 
-async function tokenize(url, request, retries, signal) {
+async function tokenize(url, request, retries, signal, attemptMs) {
   for (let attempt = 0; ; attempt++) {
     checkTokenizationCancellation(signal);
     let failure;
     let retryDelay;
+    const timeout = AbortSignal.timeout(attemptMs);
+    const attemptSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const response = await fetch(url, { ...request, signal });
+      const response = await fetch(url, { ...request, signal: attemptSignal });
       if (response.ok) {
         const counts = await response.json();
         checkTokenizationCancellation(signal);
@@ -52,12 +57,15 @@ async function tokenize(url, request, retries, signal) {
     } catch (error) {
       checkTokenizationCancellation(signal);
       if (error instanceof TokenizationError) throw error;
-      if (!(error instanceof TypeError)) {
+      if (timeout.aborted) {
+        failure = `Context tokenization attempt timed out after ${attemptMs} ms`;
+      } else if (!(error instanceof TypeError)) {
         throw new TokenizationError("Context tokenization returned an invalid response");
+      } else {
+        // Node fetch also rejects with TypeError if a response body loses its
+        // connection. By contrast, a fully received invalid JSON body fails closed.
+        failure = "Context tokenization connection failed";
       }
-      // Node fetch also rejects with TypeError if a response body loses its
-      // connection. By contrast, a fully received invalid JSON body fails closed.
-      failure = "Context tokenization connection failed";
     }
     if (attempt >= retries) throw new TokenizationError(failure);
     if (retryDelay > MAX_TOKENIZER_DELAY_MS) {
@@ -107,7 +115,9 @@ export async function preparePayload(payload, context, settings, kind, signal) {
   }
   const { counts, attempts } = await tokenize(new URL("/tokenize", model.baseUrl), {
     method: "POST", headers, body: JSON.stringify(body),
-  }, settings.transient_retries ?? 0, signal);
+  }, settings.transient_retries ?? 0, signal,
+  settings.tokenize_timeout_s == null ? DEFAULT_TOKENIZER_ATTEMPT_MS
+    : Math.ceil(settings.tokenize_timeout_s * 1000));
   const { count, max_model_len: capacity } = counts ?? {};
   if (!Number.isSafeInteger(count) || count < 1 ||
       !Number.isSafeInteger(capacity) || capacity < settings.context_window) {
