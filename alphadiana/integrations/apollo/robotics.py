@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import uuid
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from alphadiana.harness._native.process import run_native
@@ -905,7 +906,7 @@ def _outcome(record) -> str:
 
 
 def _process_means(records) -> dict:
-    """Mean of each numeric process metric; per-tool/disposition counts missing = 0."""
+    """Average each metric over episodes that recorded it."""
     blocks = [
         block
         for record in records
@@ -914,27 +915,32 @@ def _process_means(records) -> dict:
         )
         and "error" not in block
     ]
-    rows, stop_reasons = [], {}
+    values = defaultdict(list)
+    count_maps = {"tool_calls_by_tool": Counter(), "tool_calls_by_disposition": Counter()}
+    count_map_episodes = Counter()
+    stop_reasons = Counter()
     for block in blocks:
-        row = {}
         for name, value in block.items():
-            if isinstance(value, dict):
-                row.update({f"{name}.{key}": count for key, count in value.items()})
-            elif type(value) in (int, float):
-                row[name] = value
-        rows.append(row)
+            if name in count_maps and isinstance(value, dict):
+                count_map_episodes[name] += 1
+                count_maps[name].update(
+                    {key: count for key, count in value.items() if type(count) is int and count >= 0}
+                )
+            elif type(value) is int or (type(value) is float and math.isfinite(value)):
+                values[name].append(value)
         reason = block.get("stop_reason")
         if isinstance(reason, str):
-            stop_reasons[reason] = stop_reasons.get(reason, 0) + 1
-    means = {}
-    for name in sorted({name for row in rows for name in row}):
-        # A tool or disposition absent from an episode had zero calls there; a
-        # top-level field absent from an episode was not recorded and is skipped.
-        items = [
-            row.get(name, 0) for row in rows if "." in name or name in row
-        ]
-        means[name] = sum(items) / len(items)
-    return {"episodes": len(blocks), "means": means, "stop_reasons": stop_reasons}
+            stop_reasons[reason] += 1
+    means = {name: sum(items) / len(items) for name, items in values.items()}
+    for name, counts in count_maps.items():
+        # Missing keys within a recorded map represent zero calls.
+        for key, total in counts.items():
+            means[f"{name}.{key}"] = total / count_map_episodes[name]
+    return {
+        "episodes": len(blocks),
+        "means": dict(sorted(means.items())),
+        "stop_reasons": dict(stop_reasons),
+    }
 
 
 def _tally(records) -> dict:
@@ -1048,9 +1054,7 @@ class ApolloRoboticsScorer(Scorer):
         )
         native = robodojo.get("native_outcome") or {}
         graded = native.get("native_score")
-        if not (
-            type(graded) in (int, float) and math.isfinite(graded) and 0 <= graded <= 1
-        ):
+        if not (type(graded) in (int, float) and 0 <= graded <= 1):
             graded = None
         return ScoreResult(
             correct=projection.correct,

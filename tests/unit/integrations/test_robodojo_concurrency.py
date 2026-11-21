@@ -1078,6 +1078,7 @@ def test_score_is_the_official_graded_score_with_process_metrics(monkeypatch):
     [
         {"native_success": False, "score": 0.0},  # recorded before graded scores
         {"native_score": None, "native_score_error": "RuntimeError: unavailable"},
+        {"native_score": 10**400},
     ],
 )
 def test_score_falls_back_to_success_only_without_a_graded_score(monkeypatch, native):
@@ -1120,6 +1121,24 @@ def test_summary_reports_graded_score_and_process_means_per_task():
     assert tower["mean_graded_score"] == pytest.approx(0.65)
     assert summary["per_task"]["cover_blocks"]["graded_missing"] == 1
     assert summary["per_task"]["d"]["infra_invalid"] == 1
+
+
+def test_summary_tool_means_require_the_corresponding_count_map():
+    records = []
+    for task_id, metrics in (
+        ("a", {"tool_calls_by_tool": {"vla_act": 2}, "env_steps": 10}),
+        ("b", {"tool_calls_by_tool": {}, "env_steps": 0}),
+        ("c", {"env_steps": 20}),
+    ):
+        records.append(
+            {
+                **_scored(task_id, "valid", False),
+                "score_metadata": {"process_metrics": metrics},
+            }
+        )
+    process = adapter.robotics_summary(records)["primary"]["process_metrics"]
+    assert process["episodes"] == 3
+    assert process["means"] == {"env_steps": 10.0, "tool_calls_by_tool.vla_act": 1.0}
 
 
 @pytest.mark.parametrize("run_id", ["../x", "a b", "/abs"])
