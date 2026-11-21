@@ -66,6 +66,16 @@ def test_valid_runtime_settings():
     )
 
 
+def test_optional_tokenize_attempt_timeout():
+    value = {**runtime_settings(), "tokenize_timeout_s": 120}
+    assert (
+        validate_pi_runtime_settings(
+            value, {"context_window": 262144, "reasoning": "xhigh"}
+        )
+        == value
+    )
+
+
 @pytest.mark.parametrize(
     "patch",
     [
@@ -87,6 +97,9 @@ def test_conflicting_native_configuration(patch):
     [
         ("transient_retries", True),
         ("transient_retries", -1),
+        ("tokenize_timeout_s", 0),
+        ("tokenize_timeout_s", True),
+        ("tokenize_timeout_s", float("inf")),
         ("sampling", {"temperature": 0, "top_p": 1, "seed": True}),
         (
             "compaction",

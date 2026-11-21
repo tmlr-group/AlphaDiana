@@ -21,10 +21,10 @@ const status = (code, retryAfter = "0") => new Response(null, {
 
 function fetchFixture(t, responses) {
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async () => {
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
     const response = responses[calls++];
     assert.ok(response, "unexpected additional tokenizer request");
-    return response();
+    return response(init);
   });
   return () => calls;
 }
@@ -36,6 +36,28 @@ test("retries transient HTTP and transport failures, preserving each request bud
   assert.equal(prepared.max_tokens, 131072 - 281);
   assert.equal(prepared.seed, 0);
   assert.equal(payload.max_tokens, 2000);
+});
+
+test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, async (t) => {
+  const hang = ({ signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  const requests = fetchFixture(t, [hang, valid]);
+  const prepared = await preparePayload(payload, context, { ...settings, tokenize_timeout_s: 0.05 },
+    "generation", new AbortController().signal);
+  assert.equal(requests(), 2);
+  assert.equal(prepared.max_tokens, 131072 - 281);
+});
+
+test("repeated attempt timeouts stop at the retry budget", { timeout: 3000 }, async (t) => {
+  const hang = ({ signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  const requests = fetchFixture(t, [hang, hang]);
+  await assert.rejects(preparePayload(payload, context,
+    { ...settings, transient_retries: 1, tokenize_timeout_s: 0.05 }, "generation"),
+    /attempt timed out after 50 ms/);
+  assert.equal(requests(), 2);
 });
 
 test("transient HTTP never exceeds the configured retry budget", async (t) => {

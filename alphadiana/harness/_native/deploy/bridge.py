@@ -7,6 +7,7 @@ Pi final-message extraction follows the role/content approach in Diana PR #78
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -24,7 +25,7 @@ PHASE = "initialization"
 
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
-    if not isinstance(value, dict) or set(value) != {
+    if not isinstance(value, dict) or set(value) - {"tokenize_timeout_s"} != {
         "context_window",
         "output_budget",
         "sampling",
@@ -103,6 +104,13 @@ def validate_pi_runtime_settings(value, config):
         or not 0 <= value["transient_retries"] <= 10
     ):
         raise ValueError("transient_retries must be an integer from0 to10")
+    timeout = value.get("tokenize_timeout_s")
+    if timeout is not None and (
+        type(timeout) not in (int, float)
+        or not math.isfinite(timeout)
+        or not 0 < timeout <= (2**31 - 1) / 1000
+    ):
+        raise ValueError("tokenize_timeout_s must be a positive number of seconds")
     return value
 
 
