@@ -315,6 +315,11 @@ class RoboDojoBenchmark(Benchmark):
                         metadata={"category": "robodojo", "robotics": stream},
                     )
                 )
+        from alphadiana.data_preprocess.robotics.protocols import robodojo_fast5x50
+
+        if catalog is robodojo_fast5x50:
+            order = {case["case_id"]: index for index, case in enumerate(specs)}
+            tasks.sort(key=lambda task: order[task.metadata["robotics"]["case"]["case_id"]])
         wanted = len(selected or specs) if fast else len(indices)
         if len(tasks) != wanted:
             raise ValueError("RoboDojo prepared dataset is missing selected tasks")

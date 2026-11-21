@@ -18,6 +18,7 @@ APOLLO_DRIVERS = frozenset({"agent", "direct", "replay"})
 
 
 FAST_PROTOCOL = robodojo_fast10.PROTOCOL
+OFFICIAL_LOOP_PROTOCOL = robodojo_fast5x50.PROTOCOL
 
 # Decoding is part of each protocol; Panel60 keeps its diagnostic values.
 _PANEL_DECODING = {"prediction_horizon": 50, "replan_steps": 10}
@@ -192,7 +193,20 @@ def execute(request: dict) -> None:
     path = Path(request["config_path"])
     if hashlib.sha256(path.read_bytes()).hexdigest() != request["config_sha256"]:
         raise ValueError("Apollo configuration changed after Diana dispatch")
-    config = load_configured_robotics(path)
+    if request["expected"].get("protocol") == OFFICIAL_LOOP_PROTOCOL:
+        from alphaapollo.workflows.config import compose_config_mapping
+        from alphaapollo.workflows.robotics import parse_robotics_run_config
+        from alphadiana.integrations.apollo.robodojo_layouts import (
+            apply_official_cursor,
+        )
+
+        mapping = compose_config_mapping(path)
+        apply_official_cursor(
+            mapping, request["expected"]["case"], request.get("layout_cursor")
+        )
+        config = parse_robotics_run_config(mapping, base_dir=path.parent)
+    else:
+        config = load_configured_robotics(path)
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")

@@ -439,7 +439,119 @@ def test_recipe_writer_builds_the_direct_official_loop_experiment(
     assert "evaluation_profile" not in recipe
     assert recipe["execution"]["coverage"]["rollouts"] == [26]
     command = recipe["environment"]["options"]["backend"]["options"]["worker_command"]
-    assert command == ["launcher", "--resume-layout-cursor", "1"]
+    assert command == ["launcher"]  # The preceding native reset supplies this cursor.
     assert not ConfigValidator().validate(ExperimentConfig.from_yaml(str(path)))
     with pytest.raises(ValueError, match="cannot run"):
         recipes.write(**arguments, output=tmp_path / "agent")
+
+
+def test_official_rollouts_carry_the_selected_layout_between_workers(
+    official_loop, tmp_path, monkeypatch
+):
+    from alphadiana.integrations.apollo.robodojo_layouts import apply_official_cursor
+
+    _, config = official_loop
+    catalog = RoboDojoBenchmark().load_tasks(config)
+    by_id = {task.metadata["robotics"]["case"]["case_id"]: task for task in catalog}
+    assert list(by_id) == [case["case_id"] for case in fast5x50.case_specs()]
+    cases = [
+        by_id[f"fold_clothes__{variant}__g1__l{nominal}"]
+        for variant, nominal in [("standard", 0), ("standard", 1), ("random", 0)]
+    ]
+    recipe = tmp_path / "method.yaml"
+    recipe.write_text("method: direct\n")
+    agent = adapter.ApolloDirectVLAAgent()
+    agent.setup(
+        {
+            "config_paths": {task.task_id: str(recipe) for task in cases},
+            "python_executable": sys.executable,
+            "timeout": 5,
+        }
+    )
+    starts = []
+    resets = {}
+
+    def native(argv, **kwargs):
+        request = json.loads(Path(argv[-1]).read_text())
+        expected = request["expected"]
+        case, cursor = expected["case"], request["layout_cursor"]
+        options = {"worker_command": ["launcher"]}
+        mapping = {"environment": {"options": {"backend": {"options": options}}}}
+        # Older generated recipes contain the nominal cursor; admission replaces it.
+        if case["layout_id"]:
+            options["worker_command"] += [
+                "--resume-layout-cursor",
+                str(case["layout_id"]),
+            ]
+        apply_official_cursor(mapping, case, cursor)
+        starts.append(options["worker_command"])
+        actual = cursor + int(case["variant"] == "standard" and case["layout_id"] == 0)
+        identity = {
+            **case,
+            "panel_sha256": expected["panel_sha256"],
+            "layout_id": actual,
+            "reset_seed": actual,
+        }
+        resets[case["case_id"]] = {
+            "reset": {
+                "info": {
+                    "native_reset": {
+                        "metadata": {
+                            "layout_id": actual,
+                            "eval_seed": case["eval_seed"],
+                            "rollout_index": case["rollout_index"],
+                            "evaluation_case": identity,
+                            "layout_selection": "native_harness",
+                        }
+                    }
+                }
+            }
+        }
+
+    def readback(task, root, *, driver, on_official_reset):
+        case_id = task.metadata["robotics"]["case"]["case_id"]
+        on_official_reset(resets[case_id])
+        return SimpleNamespace(
+            evidence=resets[case_id],
+            projection=SimpleNamespace(
+                correct=False, episode_id="ep", terminal_reason="done"
+            ),
+            record=SimpleNamespace(metrics_evidence_status="incomplete"),
+        ), "digest"
+
+    monkeypatch.setattr(adapter, "run_native", native)
+    monkeypatch.setattr(adapter, "verified_episode", readback)
+    layouts = []
+    for index, task in enumerate(cases):
+        task.metadata.update(
+            _lifecycle_path=str(tmp_path / "run/lifecycle/task.jsonl"),
+            execution_id=f"case{index}",
+        )
+        layouts.append(agent.solve(task).metadata["robodojo_layout"])
+    assert layouts == [
+        {"cursor": 0, "selected": 1},
+        {"cursor": 2, "selected": 2},
+        {"cursor": 0, "selected": 0},
+    ]
+    assert starts == [
+        ["launcher"],
+        ["launcher", "--resume-layout-cursor", "2"],
+        ["launcher"],
+    ]
+    cases[1].metadata["execution_id"] = "duplicate"
+    with pytest.raises(ValueError, match="preceding rollout"):
+        agent.solve(cases[1])
+    assert len(starts) == 3
+
+
+def test_official_stream_refuses_an_unverified_predecessor():
+    from alphadiana.integrations.apollo.robodojo_layouts import OfficialLayoutStreams
+
+    streams = OfficialLayoutStreams()
+    first, second, *_ = fast5x50.case_specs()
+    expected = {"case": first, "panel_sha256": "a" * 64}
+    cursor = streams.begin(expected)
+    with pytest.raises(ValueError, match="Missing official native reset"):
+        streams.advance(expected, cursor, {})
+    with pytest.raises(ValueError, match="preceding rollout"):
+        streams.begin({**expected, "case": second})
