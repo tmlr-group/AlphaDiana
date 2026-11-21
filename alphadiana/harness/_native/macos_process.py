@@ -309,6 +309,9 @@ def run_native(
     input_text=None,
     lease_dir=None,
     sandbox_profile=None,
+    terminate_grace_s=None,
+    on_start=None,
+    on_terminate=None,
 ):
     started = time.monotonic()
     temporary = (
@@ -365,6 +368,8 @@ def run_native(
                     text=capture,
                     start_new_session=True,
                 )
+                if on_start is not None:
+                    on_start(process)
                 if capture:
                     stdout, stderr = process.communicate(input_text, timeout=remaining)
                     result = subprocess.CompletedProcess(
@@ -381,8 +386,20 @@ def run_native(
             finally:
                 settled = False
                 try:
-                    cleanup_lease(lease)
-                    settled = True
+                    try:
+                        if process is not None:
+                            if on_terminate is not None:
+                                on_terminate(process)
+                            elif (
+                                terminate_grace_s is not None and process.poll() is None
+                            ):
+                                process.terminate()
+                                process.wait(timeout=terminate_grace_s)
+                    except (ProcessLookupError, subprocess.TimeoutExpired):
+                        pass
+                    finally:
+                        cleanup_lease(lease)
+                        settled = True
                 finally:
                     if process is not None:
                         # A pre-label wrapper can remain; the removed lease prevents

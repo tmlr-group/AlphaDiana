@@ -285,8 +285,11 @@ def test_exclusion_failure_and_runtime_error_stay_distinguishable(official_dojo_
     errored = scorer.rescore(
         task, _dojo_response(runtime_error, answer=None), artifacts=None
     )
-    assert (errored.correct, errored.score) == (False, 0.0)
+    # An incomplete episode is infrastructure-invalid: unscored, never a
+    # measured failure, and still distinct from an official exclusion.
+    assert (errored.correct, errored.score) == (None, None)
     assert errored.rationale.startswith("Native episode did not complete")
+    assert errored.metadata == {"infra_invalid": True}
     assert "native_official_exclusion" not in errored.metadata
 
 

@@ -44,6 +44,14 @@ argument `{task_session_id}` is replaced with that solve's session ID.
 The factory must return Apollo's authoritative `BioScientificToolExecutor`;
 Diana does not reproduce its schemas or numerical methods.
 
+By default only the granted MCP tools are active in Pi. Three optional settings
+change that. `native_tools` keeps listed Pi built-in tools (`read`, `bash`,
+`edit`, `write`, `grep`, `find`, `ls`) active beside the grants, and requires
+the Podman runtime so Pi cannot reach host files. `image_history_messages`
+keeps pixels only in the newest N image-bearing messages of each model request.
+`receipt_results: digest` stores each result's SHA-256 and size instead of its
+content, which keeps receipts small for image observations.
+
 Pass `tool_session` alongside the existing `image`, `model`, `api_base` and
 timeout settings when configuring `PiAgent` or `ad.agent("pi", ...)`.
 Every public task must independently grant a nonempty subset:

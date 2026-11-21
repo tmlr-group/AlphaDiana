@@ -13,7 +13,9 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -22,9 +24,17 @@ from alphadiana.harness._native.process import run_native
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
+from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
 from .robodojo_layouts import OfficialLayoutStreams
+from .robotics_slots import (
+    SlotPool,
+    SlotsCancelled,
+    parse_gpu_slots,
+    rdsim_slot_hooks,
+    slot_policy,
+)
 from .robotics_worker import (
     APOLLO_DRIVERS,
     FAST_PROTOCOL,
@@ -143,8 +153,46 @@ def expected_episode(task) -> dict:
     return expected
 
 
+class EpisodeIdentityError(ValueError):
+    """Evidence belongs to another case, driver or backend: a protocol error."""
+
+
+class OfficialExclusionEvidence(ValueError):
+    """A verified official RoboDojo exclusion, not a VALID scored outcome."""
+
+    def __init__(self, readback, digest: str, native: dict):
+        super().__init__("Official RoboDojo support-arm instability exclusion")
+        self.readback, self.digest, self.native = readback, digest, native
+
+
+def _official_exclusion(readback) -> dict | None:
+    """The native outcome when it is a complete official instability exclusion."""
+    evidence = getattr(readback, "evidence", None) or {}
+    native = (
+        ((evidence.get("execution") or {}).get("boundaries") or {}).get("robodojo")
+        or {}
+    ).get("native_outcome")
+    projection = readback.projection
+    if (
+        isinstance(native, dict)
+        and native.get("status") == OFFICIAL_EXCLUSION_REASON
+        and native.get("native_unstable") is True
+        and native.get("complete") is True
+        and native.get("valid_for_success_rate") is False
+        and native.get("metric_authority") == "vla-evaluation-harness"
+        and getattr(projection, "terminal_reason", None) == OFFICIAL_EXCLUSION_REASON
+    ):
+        return native
+    return None
+
+
 def verified_episode(task, root: Path, *, driver: str = "agent", on_official_reset=None):
-    """Read the planned identity and complete native evidence through Apollo."""
+    """Read the planned identity and complete native evidence through Apollo.
+
+    Raises ``EpisodeIdentityError`` when the evidence is for another case,
+    driver or backend, and ``OfficialExclusionEvidence`` for a verified
+    official exclusion; any other failure means no valid native outcome.
+    """
     from alphaapollo.workflows.robotics import read_episode, read_robotics_episode_plan
 
     manifest, plan = read_robotics_episode_plan(root)
@@ -157,15 +205,22 @@ def verified_episode(task, root: Path, *, driver: str = "agent", on_official_res
             expected["benchmark"]
         ]
     ):
-        raise ValueError(
+        raise EpisodeIdentityError(
             "Apollo native evidence requires the selected driver and real robot backend"
         )
     if manifest["method"].get("memory") is not None:
-        raise ValueError("Apollo native evidence must be task-isolated without memory")
+        raise EpisodeIdentityError(
+            "Apollo native evidence must be task-isolated without memory"
+        )
     if len(plan["entries"]) != 1:
-        raise ValueError("Apollo execution must contain exactly one robot episode")
+        raise EpisodeIdentityError(
+            "Apollo execution must contain exactly one robot episode"
+        )
     entry = plan["entries"][0]
-    check_episode(expected, entry["episode"], driver)
+    try:
+        check_episode(expected, entry["episode"], driver)
+    except ValueError as exc:
+        raise EpisodeIdentityError(str(exc)) from exc
     readback = read_episode(
         root,
         entry,
@@ -177,6 +232,9 @@ def verified_episode(task, root: Path, *, driver: str = "agent", on_official_res
     if on_official_reset is not None:
         # An official exclusion still consumes the scene selected by its reset.
         on_official_reset(readback.evidence)
+    native = _official_exclusion(readback)
+    if native is not None:
+        raise OfficialExclusionEvidence(readback, plan["run_manifest_digest"], native)
     projection = readback.projection
     if (
         projection is None
@@ -190,19 +248,63 @@ def verified_episode(task, root: Path, *, driver: str = "agent", on_official_res
     return readback, plan["run_manifest_digest"]
 
 
+# Diana's process deadline is only a backstop: Apollo's own 6000 s agent
+# episode clock decides budget exhaustion, and Diana adds startup/teardown room.
+DEFAULT_TIMEOUT_S = {"agent": 7800, "direct": 3600}
+# Planner-free drivers (direct, replay) need no planner start-up room.
+DEFAULT_PLANNER_FREE_TIMEOUT_S = 3600
+# rd-sim tears its container down for up to ~20 s after SIGTERM; give the
+# worker this long before its process group is killed.
+TERMINATE_GRACE_S = 30
+_REQUIRED_OPTIONS = {"python_executable", "config_paths"}
+_OPTIONAL_OPTIONS = {"timeout", "gpu_slots", "reportable", "rd_setup_result", "attempt"}
+_ATTEMPT_ROLES = {"primary", "replacement"}
+
+
+def _validate_attempt(value) -> dict:
+    """A replacement attempt is a separate labelled run, never a silent redo."""
+    if value is None:
+        return {"role": "primary"}
+    if not isinstance(value, dict) or value.get("role") not in _ATTEMPT_ROLES:
+        raise ValueError("attempt.role must be 'primary' or 'replacement'")
+    if value["role"] == "primary":
+        if set(value) != {"role"}:
+            raise ValueError("A primary attempt takes no other attempt fields")
+        return {"role": "primary"}
+    if set(value) != {"role", "replaces_run_id", "reason"} or not all(
+        isinstance(value[key], str) and value[key]
+        for key in ("replaces_run_id", "reason")
+    ):
+        raise ValueError("A replacement attempt requires replaces_run_id and reason")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value["replaces_run_id"]):
+        raise ValueError("attempt.replaces_run_id must be a Diana run ID")
+    return dict(value)
+
+
 def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
     try:
         importlib.import_module("psutil")
     except ImportError as exc:
         raise ValueError("apollo_robotics requires alphadiana[native-process]") from exc
-    if not isinstance(config, dict) or set(config) != {
-        "python_executable",
-        "config_paths",
-        "timeout",
-    }:
+    if (
+        not isinstance(config, dict)
+        or not _REQUIRED_OPTIONS <= set(config)
+        or not set(config) <= _REQUIRED_OPTIONS | _OPTIONAL_OPTIONS
+    ):
         raise ValueError(
-            "apollo_robotics requires python_executable, config_paths and timeout"
+            "apollo_robotics requires python_executable and config_paths; optional "
+            f"{sorted(_OPTIONAL_OPTIONS)}"
         )
+    if "gpu_slots" in config:
+        parse_gpu_slots(config["gpu_slots"])
+    if type(config.get("reportable", False)) is not bool:
+        raise ValueError("reportable must be a boolean")
+    if "rd_setup_result" in config and (
+        not isinstance(config["rd_setup_result"], str)
+        or not Path(config["rd_setup_result"]).is_absolute()
+    ):
+        raise ValueError("rd_setup_result must be an absolute path")
+    _validate_attempt(config.get("attempt"))
     executable = config["python_executable"]
     if (
         not isinstance(executable, str)
@@ -211,7 +313,7 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
         or not os.access(executable, os.X_OK)
     ):
         raise ValueError("python_executable must be an absolute installed interpreter")
-    timeout = config["timeout"]
+    timeout = config.get("timeout", DEFAULT_TIMEOUT_S["agent"])
     if not (allow_unbounded and timeout is None) and (
         type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0
     ):
@@ -230,6 +332,105 @@ def validate_config(config: dict, *, allow_unbounded: bool = False) -> None:
             raise ValueError(
                 "config_paths requires task IDs and existing absolute recipe paths"
             )
+
+
+def _infra_reason(exc: BaseException, phase: str, terminating: bool = False) -> str:
+    """Name why no verified native outcome exists, for infra-invalid reporting."""
+    if terminating or isinstance(exc, SlotsCancelled):
+        return "runner_terminated"  # Diana itself received SIGTERM/SIGINT
+    named = getattr(exc, "infra_reason", None)
+    if isinstance(named, str) and named:
+        return named  # e.g. an outside agent failed while Apollo served the episode
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "diana_timeout"  # Diana killed the worker at its backstop deadline
+    if phase == "evidence":
+        return "evidence_invalid"  # the worker exited, but evidence is not VALID
+    return "worker_failed"
+
+
+class _Worker:
+    """One in-flight episode worker and the rd-sim launcher it started.
+
+    The worker runs in its own session, so neither a terminal signal nor a
+    signal to Diana's process group reaches it. Termination is explicit:
+    SIGTERM to the worker group and to its ``rdsim_launch`` processes (which
+    forward it to rd-sim and wait for the container teardown), a grace
+    period, then ``run_native`` kills whatever remains.
+    """
+
+    def __init__(self, invocation: str, port: int | None):
+        self.invocation, self.port = invocation, port
+        self.process = None
+
+    def _launchers(self) -> list:
+        import psutil
+
+        found = []
+        for process in psutil.process_iter():
+            try:
+                if process.uids().real != os.getuid():
+                    continue
+                command = process.cmdline()
+                if not any("rdsim_launch" in part for part in command):
+                    continue
+                marked = (
+                    process.environ().get("ALPHADIANA_PROCESS_INVOCATION")
+                    == self.invocation
+                )
+                on_port = self.port is not None and any(
+                    a == "--port" and b == str(self.port)
+                    for a, b in zip(command, command[1:])
+                )
+                if marked or on_port:
+                    found.append(process)
+            except (psutil.Error, OSError):
+                continue
+        return found
+
+    def signal(self) -> list:
+        """Send SIGTERM to the worker group and its launchers; do not wait."""
+        launchers = self._launchers()
+        if self.process is not None:
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for launcher in launchers:
+            try:
+                launcher.terminate()
+            except Exception:
+                pass
+        return launchers
+
+    def terminate(self, process, grace: float = None) -> None:
+        """``run_native``'s termination step: SIGTERM, then wait the grace."""
+        self.process = process
+        launchers = self.signal()
+        deadline = time.monotonic() + (TERMINATE_GRACE_S if grace is None else grace)
+        while time.monotonic() < deadline:
+            if process.poll() is not None and not any(
+                launcher.is_running() for launcher in launchers
+            ):
+                return
+            time.sleep(0.5)
+
+
+def _evidence_at_kill(task, root: Path, driver: str) -> dict:
+    try:
+        readback, _ = verified_episode(task, root, driver=driver)
+    except Exception as exc:  # no or unusable evidence is the expected case
+        return {"valid": False, "reason": f"{type(exc).__name__}: {exc}"[:500]}
+    return {"valid": True, "native_success": readback.projection.correct}
+
+
+class ApolloRoboticsProtocolError(ValueError):
+    """The run itself is wrong (case, recipe or configuration): stop the run."""
+
+    error_type = "protocol_error"
+
+    def __init__(self, message: str, response: AgentResponse):
+        super().__init__(message)
+        self.partial_response = response
 
 
 class ApolloRoboticsExecutionError(RuntimeError):
@@ -272,24 +473,126 @@ class ApolloRoboticsAgent(Agent):
             errors.append(
                 "apollo_robotics process ownership is not a filesystem sandbox"
             )
+        # One sample per case, no in-run retry and no in-place redo: a
+        # replacement attempt must be a new, labelled run (see ``attempt``).
         for name, expected in (
             ("num_samples", 1),
-            ("max_concurrent", 1),
             ("task_retries", 0),
             ("redo_all", True),
         ):
             if getattr(config, name) != expected:
                 errors.append(f"apollo_robotics requires {name}={expected}")
+        options = config.agent_config if isinstance(config.agent_config, dict) else {}
+        slots = options.get("gpu_slots")
+        if slots is None:
+            if config.max_concurrent != 1:
+                errors.append(
+                    "apollo_robotics requires max_concurrent=1 unless gpu_slots "
+                    "assigns each concurrent episode its own GPU slot"
+                )
+        else:
+            if config.benchmark_name != "robodojo":
+                errors.append("apollo_robotics gpu_slots apply only to RoboDojo")
+            try:
+                count = len(parse_gpu_slots(slots)[0])
+            except ValueError:
+                count = None  # validate_config reports the detail below
+            if count is not None and not 1 <= config.max_concurrent <= count:
+                errors.append(
+                    f"apollo_robotics max_concurrent must be between 1 and the "
+                    f"{count} configured GPU slots"
+                )
+        if options.get("reportable") is True and config.benchmark_name != "robodojo":
+            errors.append("apollo_robotics reportable runs are RoboDojo-only")
+        attempt = options.get("attempt")
+        if (
+            isinstance(attempt, dict)
+            and attempt.get("replaces_run_id") is not None
+            and attempt.get("replaces_run_id") == getattr(config, "run_id", None)
+        ):
+            errors.append("A replacement run must use a new run_id")
         try:
             validate_config(config.agent_config, allow_unbounded=True)
         except (TypeError, ValueError, OSError) as exc:
             errors.append(str(exc))
         return errors
 
-    def setup(self, config):
+    def setup(self, config, *, recipe_env=None):
         validate_config(config, allow_unbounded=True)
-        self.config = {**config, "config_paths": dict(config["config_paths"])}
+        self._recipe_env = dict(recipe_env or {})
+        self.config = {
+            **config,
+            "config_paths": dict(config["config_paths"]),
+            "timeout": config.get(
+                "timeout",
+                DEFAULT_TIMEOUT_S.get(self.driver, DEFAULT_PLANNER_FREE_TIMEOUT_S),
+            ),
+        }
         self._official_layouts = OfficialLayoutStreams()
+        self.attempt = _validate_attempt(config.get("attempt"))
+        self.slots = None
+        self.slot_policy = None
+        if "gpu_slots" in config:
+            probe, reclaim = rdsim_slot_hooks(os.environ)
+            self.slot_policy = slot_policy(config["gpu_slots"])
+            self.slots = SlotPool(
+                *parse_gpu_slots(config["gpu_slots"]),
+                ledger_dir=config["gpu_slots"].get("ledger_dir"),
+                probe=probe,
+                reclaim=reclaim,
+                max_starting=self.slot_policy["host_max_starting"],
+                host_starting_s=self.slot_policy["host_starting_s"],
+            )
+        self.halted = None
+        self.terminating = False
+        self._inflight: dict[str, _Worker] = {}
+        self._inflight_lock = threading.Lock()
+        self.provenance = None
+        if config.get("reportable") is True:
+            from .robotics_gate import reportable_provenance
+
+            # Refuse before any episode starts; the result is attached to
+            # every record of this run.
+            self.provenance = reportable_provenance(
+                self.config,
+                driver=self.driver,
+                concurrent=self.slots is not None and len(self.slots) > 1,
+                recipe_env=self._recipe_env,
+            )
+            self.provenance = {**self.provenance, "slot_policy": self.slot_policy}
+
+    # The Runner traps SIGTERM/SIGINT while this agent dispatches (see
+    # alphadiana.workflows.termination): it stops new work, calls
+    # begin_termination, records every in-flight episode and exits within
+    # termination_bound_s.
+    terminates_on_signal = True
+    termination_bound_s = TERMINATE_GRACE_S + 30
+
+    def begin_termination(self) -> None:
+        """Start no new episode and SIGTERM every in-flight worker; never block.
+
+        Each worker thread then runs its normal path: the grace period, the
+        kill, an infra-invalid ``runner_terminated`` record and the slot
+        release, without waiting out a slot quarantine.
+        """
+        self.terminating = True
+        if self.slots is not None:
+            self.slots.cancel()
+        with self._inflight_lock:
+            workers = list(self._inflight.values())
+        for worker in workers:
+            worker.signal()
+
+    def _protocol_error(self, message: str, response: AgentResponse):
+        """Stop the run: every later episode is refused without starting."""
+        with self._inflight_lock:
+            if self.halted is None:
+                self.halted = message
+                if self.slots is not None:
+                    self.slots.cancel()
+        response.answer = None
+        response.metadata["robotics_outcome"] = "protocol_error"
+        return ApolloRoboticsProtocolError(message, response)
 
     def _read_worker_result(self, task, root, request, response):
         if "layout_cursor" not in request:
@@ -297,9 +600,10 @@ class ApolloRoboticsAgent(Agent):
 
         def record_reset(evidence):
             cursor = request["layout_cursor"]
-            selected = self._official_layouts.advance(
-                request["expected"], cursor, evidence
-            )
+            try:
+                selected = self._official_layouts.advance(request["expected"], cursor, evidence)
+            except ValueError as exc:
+                raise EpisodeIdentityError(str(exc)) from exc
             response.metadata["robodojo_layout"] = {
                 "cursor": cursor,
                 "selected": selected,
@@ -308,54 +612,112 @@ class ApolloRoboticsAgent(Agent):
         return verified_episode(task, root, driver=self.driver, on_official_reset=record_reset)
 
     def solve(self, task, sandbox=None):
-        if sandbox is not None or task.attachments:
-            raise ValueError("apollo_robotics accepts no extra sandbox or attachments")
-        expected = expected_episode(task)
-        if task.metadata.get("sample_index", 0) != 0:
-            raise ValueError("apollo_robotics runs exactly one sample per native task")
-        path = self.config["config_paths"].get(task.task_id)
-        if path is None:
-            raise ValueError("No frozen Apollo configuration for this Diana task")
-        lifecycle = task.metadata.get("_lifecycle_path")
-        execution_id = task.metadata.get("execution_id")
-        if (
-            not lifecycle
-            or not isinstance(execution_id, str)
-            or not execution_id.isalnum()
-        ):
-            raise ValueError("Run apollo_robotics through Diana Runner")
+        # Every record, even one refused before execution, carries its
+        # attempt label and outcome.
+        response = AgentResponse(
+            answer=None,
+            metadata={
+                "execution_mode": self.name,
+                "robotics_attempt": dict(self.attempt),
+            },
+        )
+        if self.provenance is not None:
+            response.metadata["robotics_provenance"] = self.provenance
+        try:
+            if self.halted is not None:
+                raise ValueError(f"Run halted after a protocol error: {self.halted}")
+            if sandbox is not None or task.attachments:
+                raise ValueError(
+                    "apollo_robotics accepts no extra sandbox or attachments"
+                )
+            expected = expected_episode(task)
+            if task.metadata.get("sample_index", 0) != 0:
+                raise ValueError(
+                    "apollo_robotics runs exactly one sample per native task"
+                )
+            path = self.config["config_paths"].get(task.task_id)
+            if path is None:
+                raise ValueError("No frozen Apollo configuration for this Diana task")
+            lifecycle = task.metadata.get("_lifecycle_path")
+            execution_id = task.metadata.get("execution_id")
+            if (
+                not lifecycle
+                or not isinstance(execution_id, str)
+                or not execution_id.isalnum()
+            ):
+                raise ValueError("Run apollo_robotics through Diana Runner")
+            config_sha256 = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            if self.provenance is not None and (
+                self.provenance["recipes"].get(path, {}).get("sha256") != config_sha256
+            ):
+                raise ValueError(f"Recipe {path} changed after the reporting gate")
+            layout_cursor = None
+            if expected.get("protocol") == OFFICIAL_LOOP_PROTOCOL:
+                layout_cursor = self._official_layouts.begin(expected)
+        except ValueError as exc:
+            raise self._protocol_error(str(exc), response) from exc
         artifact_root = Path(lifecycle).resolve().parent.parent / "artifacts"
         directory = artifact_root / "apollo_robotics" / execution_id
         directory.mkdir(parents=True, mode=0o700)
         root = directory / "execution"
         request = {
             "config_path": path,
-            "config_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+            "config_sha256": config_sha256,
             "expected": expected,
             "output_root": str(root),
         }
-        if expected.get("protocol") == OFFICIAL_LOOP_PROTOCOL:
-            request["layout_cursor"] = self._official_layouts.begin(expected)
+        if self.provenance is not None:
+            request["composed_sha256"] = self.provenance["recipes"][path]["composed_sha256"]
+        if layout_cursor is not None:
+            request["layout_cursor"] = layout_cursor
         if self.driver != "agent":
             request["driver"] = self.driver
-        request_path = directory / "request.json"
-        request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
-        response = AgentResponse(
-            answer=None,
-            metadata={
-                "execution_mode": self.name,
-                "apollo_execution_id": execution_id,
-                "artifact_root": str(artifact_root),
-            },
+        response.metadata.update(
+            apollo_execution_id=execution_id, artifact_root=str(artifact_root)
         )
-        environment = dict(os.environ)
+        environment = {**os.environ, **self._recipe_env}
         environment["ALPHADIANA_PROCESS_INVOCATION"] = uuid.uuid4().hex
         response.metadata["process_invocation"] = environment[
             "ALPHADIANA_PROCESS_INVOCATION"
         ]
+        slot = None
+        phase = "worker"
         started = time.monotonic()
+        invocation = environment["ALPHADIANA_PROCESS_INVOCATION"]
         try:
-            run_native(
+            if self.terminating:
+                raise SlotsCancelled("The run is terminating; no new episode starts")
+            if self.slot_policy is not None:
+                response.metadata["robotics_slot_policy"] = self.slot_policy
+            if self.slots is not None:
+                # Waiting for a slot or a same-GPU start gap happens before the
+                # episode's deadline starts; only the worker run is timed.
+                slot = self.slots.acquire()
+                request["slot"] = slot.to_dict()
+                request["concurrent"] = len(self.slots) > 1
+                environment["ROBODOJO_GPU"] = str(slot.gpu)
+                response.metadata["robotics_slot"] = slot.to_dict()
+                started = time.monotonic()
+            request_path = directory / "request.json"
+            request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
+            worker = _Worker(invocation, None if slot is None else slot.worker_port)
+
+            if self.halted is not None:
+                raise EpisodeIdentityError(
+                    f"Run halted after a protocol error: {self.halted}"
+                )
+
+            def started_worker(process):
+                worker.process = process
+                with self._inflight_lock:
+                    self._inflight[invocation] = worker
+                if self.halted is not None:
+                    worker.signal()
+                    raise EpisodeIdentityError(f"Run halted after a protocol error: {self.halted}")
+                if self.terminating:  # the signal arrived while it started
+                    worker.signal()
+
+            self._run_worker(
                 [
                     self.config["python_executable"],
                     "-I",
@@ -363,12 +725,27 @@ class ApolloRoboticsAgent(Agent):
                     "--request",
                     str(request_path),
                 ],
-                cwd=directory,
-                env=environment,
-                log=directory / "worker.log",
-                timeout=self.config["timeout"],
+                directory=directory,
+                environment=environment,
+                response=response,
+                on_start=started_worker,
+                on_terminate=worker.terminate,
             )
-            readback, digest = self._read_worker_result(task, root, request, response)
+            phase = "evidence"
+            try:
+                readback, digest = self._read_worker_result(task, root, request, response)
+            except OfficialExclusionEvidence as exclusion:
+                # The official evaluator drops support-arm instability from its
+                # denominator: unscored, and neither a failure nor infra-invalid.
+                response.metadata["robotics_outcome"] = "official_exclusion"
+                response.finish_reason = OFFICIAL_EXCLUSION_REASON
+                response.response_json = {
+                    "run_manifest_digest": exclusion.digest,
+                    "episode_id": exclusion.readback.projection.episode_id,
+                    "native_outcome": exclusion.native,
+                }
+                return response
+            response.metadata["robotics_outcome"] = "valid"
             response.answer = readback.projection.correct
             response.finish_reason = readback.projection.terminal_reason
             response.response_json = {
@@ -383,15 +760,40 @@ class ApolloRoboticsAgent(Agent):
             return response
         except Exception as exc:
             response.finish_reason = type(exc).__name__
-            error_type = (
-                "timeout"
-                if isinstance(exc, subprocess.TimeoutExpired)
-                else "agent_error"
+            refused = directory / "protocol_error.json"
+            if isinstance(exc, SlotsCancelled) and self.halted is not None:
+                raise self._protocol_error(f"Run halted after a protocol error: {self.halted}", response) from exc
+            if isinstance(exc, EpisodeIdentityError) or refused.is_file():
+                # The worker or its evidence is bound to another case or
+                # recipe: a protocol error, never an infra-invalid episode.
+                raise self._protocol_error(str(exc), response) from exc
+            # No verified native outcome exists, so this episode is
+            # infrastructure-invalid: unscored and outside every success rate.
+            response.answer = None
+            response.metadata["robotics_outcome"] = "infra_invalid"
+            response.metadata["infra_reason"] = _infra_reason(
+                exc, phase, self.terminating
             )
+            if isinstance(exc, subprocess.TimeoutExpired):
+                # Audit only: whether the killed episode had already left a
+                # VALID native verdict (a too-tight deadline would hide it).
+                response.metadata["evidence_at_kill"] = _evidence_at_kill(
+                    task, root, self.driver
+                )
+            if response.metadata["infra_reason"] == "runner_terminated":
+                error_type = "runtime_error"  # the run stopped, not the agent
+            elif isinstance(exc, subprocess.TimeoutExpired):
+                error_type = "timeout"
+            else:
+                error_type = "agent_error"
             raise ApolloRoboticsExecutionError(
                 str(exc), response, error_type=error_type
             ) from exc
         finally:
+            if slot is not None and not self.slots.release(slot):
+                response.metadata["slot_quarantined"] = slot.to_dict()
+            with self._inflight_lock:
+                self._inflight.pop(invocation, None)
             response.wall_time_sec = time.monotonic() - started
             try:
                 response.artifact_manifest = {
@@ -407,6 +809,133 @@ class ApolloRoboticsAgent(Agent):
                 response.metadata["artifact_capture_error"] = str(exc)
 
 
+    def _run_worker(
+        self, argv, *, directory, environment, response, on_start=None, on_terminate=None
+    ):
+        """Run Apollo's one-episode worker; subclasses may drive it alongside.
+
+        ``on_start`` registers the worker for runner signals and ``on_terminate``
+        replaces the deadline's SIGTERM-and-grace step, so an override must pass
+        both through to ``run_native`` unchanged.
+        """
+        run_native(
+            argv,
+            cwd=directory,
+            env=environment,
+            log=directory / "worker.log",
+            timeout=self.config["timeout"],
+            terminate_grace_s=TERMINATE_GRACE_S,
+            on_start=on_start,
+            on_terminate=on_terminate,
+        )
+
+
+def unscored_score(response) -> ScoreResult:
+    """Unscored result for an episode without a verified native outcome."""
+    if response.metadata.get("robotics_outcome") == "protocol_error":
+        return ScoreResult(
+            correct=None,
+            score=None,
+            expected=True,
+            predicted=None,
+            rationale=(
+                "Protocol error: the episode was refused or bound to another case "
+                "or recipe; unscored. Its error is kept."
+            ),
+            metadata={"protocol_error": True},
+        )
+    return ScoreResult(
+        correct=None,
+        score=None,
+        expected=True,
+        predicted=None,
+        rationale=(
+            "Infrastructure-invalid robot episode: no verified native outcome; "
+            "unscored and outside the success rate. Its runtime error is kept."
+        ),
+        metadata={
+            "infra_invalid": True,
+            "infra_reason": response.metadata.get("infra_reason"),
+        },
+    )
+
+
+def robotics_attempts(records) -> dict:
+    """Split primary records from labelled replacements without double counting.
+
+    Records may come from several runs. Each task sample has at most one
+    primary record; a replacement must name the run it replaces and a primary
+    record of the same task sample. Primary numbers use primary records only.
+    """
+    primary, replacements = {}, []
+    for record in records:
+        metadata = record.get("metadata") or {}
+        attempt = metadata.get("robotics_attempt") or {"role": "primary"}
+        key = (record["task_id"], record.get("sample_index", 0))
+        if attempt.get("role") == "replacement":
+            if not attempt.get("replaces_run_id"):
+                raise ValueError("A replacement record must name the run it replaces")
+            replacements.append(record)
+        elif key in primary:
+            raise ValueError(f"Two primary records for task sample {key}")
+        else:
+            primary[key] = record
+    for record in replacements:
+        key = (record["task_id"], record.get("sample_index", 0))
+        if key not in primary:
+            raise ValueError(f"Replacement for {key} has no primary record")
+        source = primary[key].get("run_id")
+        if not source:
+            raise ValueError(
+                f"Supply the source run_id on the legacy primary record for {key}"
+            )
+        if record["metadata"]["robotics_attempt"]["replaces_run_id"] != source:
+            raise ValueError(f"Replacement for {key} names a different primary run")
+    return {"primary": list(primary.values()), "replacements": replacements}
+
+
+ROBOTICS_OUTCOMES = ("valid", "infra_invalid", "protocol_error", "official_exclusion")
+
+
+def _outcome(record) -> str:
+    outcome = (record.get("metadata") or {}).get("robotics_outcome")
+    if outcome == "valid" and type(record.get("correct")) is not bool:
+        return "unscored"  # a VALID episode whose scoring failed
+    return outcome if outcome in ROBOTICS_OUTCOMES else "unlabelled"
+
+
+def _tally(records) -> dict:
+    counts = {name: 0 for name in (*ROBOTICS_OUTCOMES, "unscored", "unlabelled")}
+    for record in records:
+        counts[_outcome(record)] += 1
+    successes = sum(
+        record.get("correct") is True
+        for record in records
+        if _outcome(record) == "valid"
+    )
+    return {
+        "episodes": len(records),
+        "successes": successes,
+        "success_rate": successes / counts["valid"] if counts["valid"] else None,
+        **counts,
+    }
+
+
+def robotics_summary(records) -> dict:
+    """Success over valid primary episodes; every other outcome counted apart.
+
+    Diana's planned-sample views (avg@k, pass@k, expected-sample accuracy)
+    count an unscored episode as a failure; robotics reports use this summary,
+    where infra-invalid, protocol-error and excluded episodes leave the
+    denominator and replacements are reported beside, never inside, it.
+    """
+    split = robotics_attempts(records)
+    return {
+        "primary": _tally(split["primary"]),
+        "replacements": _tally(split["replacements"]),
+    }
+
+
 @register_scorer("apollo_robotics_episode")
 class ApolloRoboticsScorer(Scorer):
     name = "apollo_robotics_episode"
@@ -416,7 +945,41 @@ class ApolloRoboticsScorer(Scorer):
         expected_episode(task)
 
     @classmethod
+    def _score_exclusion(cls, task, response, root):
+        try:
+            verified_episode(task, root, driver=cls.driver)
+        except OfficialExclusionEvidence as exclusion:
+            if (
+                response.answer is not None
+                or response.response_json.get("run_manifest_digest") != exclusion.digest
+                or response.response_json.get("episode_id")
+                != exclusion.readback.projection.episode_id
+            ):
+                raise ValueError(
+                    "Apollo response differs from the verified exclusion"
+                ) from exclusion
+            return ScoreResult(
+                correct=None,
+                score=None,
+                expected=True,
+                predicted=None,
+                rationale=(
+                    "Official RoboDojo support-arm instability exclusion: unscored "
+                    "and outside the success-rate denominator."
+                ),
+                metadata={
+                    "native_official_exclusion": True,
+                    "native_success": exclusion.native.get("native_success"),
+                    "native_score": exclusion.native.get("score"),
+                    "run_manifest_digest": exclusion.digest,
+                },
+            )
+        raise ValueError("A claimed exclusion has a VALID scored native outcome")
+
+    @classmethod
     def _score(cls, task, response, root):
+        if response.finish_reason == OFFICIAL_EXCLUSION_REASON:
+            return cls._score_exclusion(task, response, root)
         readback, digest = verified_episode(task, root, driver=cls.driver)
         projection = readback.projection
         if (
@@ -452,6 +1015,12 @@ class ApolloRoboticsScorer(Scorer):
         return self._score(task, response, path.parent)
 
     def rescore(self, task, response, *, artifacts):
+        if response.answer is None and response.finish_reason != (
+            OFFICIAL_EXCLUSION_REASON
+        ):
+            # The record keeps its error; rescoring never turns an episode
+            # without verified evidence into a measured failure.
+            return unscored_score(response)
         matches = [
             r
             for r in artifacts.records()
