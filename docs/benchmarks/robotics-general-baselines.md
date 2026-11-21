@@ -39,6 +39,15 @@ by this agent:
 | `served_interface` | The recipe grants a tool set other than the generic one; Pi never starts |
 | `endpoint_timeout` | Apollo did not publish the episode within `endpoint_timeout` |
 
+On the `vllm` endpoint, a counted prompt that still exceeds the 131,072-token
+context window with shared compaction enabled is not infrastructure. Pi stops
+with `context_exhausted_after_compaction`, and the episode is scored from its
+native evidence as a valid failure (#332). `metadata.pi.context_exhaustion`
+records the prompt count, the window and the compaction settings. Tokenizer
+HTTP errors are still retried and then reported as `agent_failed`, and so is an
+overflow while Pi summarizes for compaction. The `api` endpoint has no
+`/tokenize`, so a provider-side context error there is still `agent_failed`.
+
 ## Interface and modes
 
 | Tool | Purpose |

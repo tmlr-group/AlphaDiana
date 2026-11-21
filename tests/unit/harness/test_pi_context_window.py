@@ -395,3 +395,54 @@ def test_bridge_failure_diagnostic_carries_a_redacted_message(tmp_path, monkeypa
     diagnostic = json.loads(result.stderr.strip().splitlines()[-1])
     assert result.returncode == 1 and diagnostic["stage"] == "initialization"
     assert diagnostic["message"] and "sk-abcdefgh12345" not in diagnostic["message"]
+
+
+_EXHAUSTED_STDERR = (
+    'DIANA_RUNTIME_CONTEXT_EXHAUSTED {"prompt_tokens": 131500, "context_window": 131072}\n'
+    "DIANA_RUNTIME_FAILURE context_exhausted\n"
+)
+
+
+@pytest.mark.parametrize(
+    "enabled, stderr, expected",
+    [
+        (True, _EXHAUSTED_STDERR, "exhausted the context window after compaction"),
+        (False, _EXHAUSTED_STDERR, "tokenizer preparation failed"),
+        (True, "DIANA_RUNTIME_FAILURE context_exhausted\n", "tokenizer preparation failed"),
+        (True, "DIANA_RUNTIME_FAILURE tokenize\n", "tokenizer preparation failed"),
+    ],
+)
+def test_context_exhaustion_after_compaction_is_its_own_stop(
+    tmp_path, monkeypatch, enabled, stderr, expected
+):
+    """AlphaDiana#332: only a counted overflow with compaction enabled is the method's stop."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(
+        bridge.subprocess, "run", lambda *a, **k: SimpleNamespace(stderr=stderr, stdout="")
+    )
+    monkeypatch.setattr(bridge, "_pi_sdk_root", lambda executable: tmp_path)
+    compaction = {"enabled": enabled, "reserve_tokens": 16384, "keep_recent_tokens": 20000}
+    settings = config(
+        context_window=131072,
+        reasoning="medium",
+        runtime_settings={
+            "context_window": 131072,
+            "output_budget": "remaining_context",
+            "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+            "reasoning": "medium",
+            "compaction": compaction,
+            "transient_retries": 3,
+        },
+    )
+    settings.pop("max_tokens")
+    with pytest.raises(RuntimeError, match=expected) as caught:
+        bridge.pi_run({"config": settings, "problem": "fixture"})
+    exhausted = isinstance(caught.value, bridge.PiContextExhausted)
+    assert exhausted is (expected.startswith("exhausted"))
+    assert bridge.PHASE == ("context_exhausted" if exhausted else "tokenize")
+    if exhausted:
+        assert caught.value.context_exhaustion == {
+            "prompt_tokens": 131500,
+            "context_window": 131072,
+            "compaction": compaction,
+        }

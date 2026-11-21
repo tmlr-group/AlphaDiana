@@ -581,6 +581,45 @@ def test_empty_final_reply_is_an_agent_stop_not_a_pi_failure(tmp_path, harness):
     assert harness.report["termination_reason"] == "final"
 
 
+def test_context_exhausted_after_compaction_is_a_valid_failure(tmp_path, harness):
+    # AlphaDiana#332: the bridge counted a prompt beyond the window with
+    # shared compaction enabled. That is the baseline's own stop.
+    from alphadiana.harness._native.invocation import NativeHarnessError
+
+    failure = NativeHarnessError("Native harness failed during context_exhausted")
+    failure.error_type = "native_harness_context_exhausted"
+    failure.context_exhaustion = {
+        "prompt_tokens": 131500,
+        "context_window": 131072,
+        "compaction": {"enabled": True, "reserve_tokens": 16384, "keep_recent_tokens": 20000},
+    }
+    harness.pi_failure = failure
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    response = agent.solve(_task(tmp_path))
+    assert response.metadata["robotics_outcome"] == "valid"
+    assert harness.report["termination_reason"] == "final"
+    pi = response.metadata["pi"]
+    assert pi["finish_reason"] == "context_exhausted_after_compaction"
+    assert pi["context_exhaustion"] == failure.context_exhaustion
+    scored = adapter.ApolloRoboticsScorer().score(_task(tmp_path), response)
+    assert scored.correct is False and scored.score == 0
+
+
+def test_other_native_failures_stay_infrastructure(tmp_path, harness):
+    from alphadiana.harness._native.invocation import NativeHarnessError
+
+    failure = NativeHarnessError("Native harness failed during tokenize")
+    failure.error_type = "native_harness_tokenize"
+    harness.pi_failure = failure
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path))
+    with pytest.raises(adapter.ApolloRoboticsExecutionError, match="Pi failed") as caught:
+        agent.solve(_task(tmp_path))
+    assert caught.value.partial_response.metadata["infra_reason"] == "agent_failed"
+    assert harness.report["termination_reason"] == "external_error"
+
+
 def test_pi_without_the_retry_policy_is_never_scored(tmp_path, harness):
     # A stale Pi bridge ignores transient_retry and runs Pi's 2/4/8 s default.
     harness.bridge_retry = {"maxRetries": 3, "baseDelayMs": 2000}
