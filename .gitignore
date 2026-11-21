@@ -73,10 +73,15 @@ dump.rdb
 # Keep launcher documentation while ignoring generated example configs.
 !/configs/examples/
 /configs/examples/*
+!/configs/examples/README.md
 !/configs/examples/single_rollout/
 /configs/examples/single_rollout/*
 !/configs/examples/single_rollout/README.md
+!/configs/validation/
+/configs/validation/*
+!/configs/validation/README.md
 /artifacts/*
+!/artifacts/README.md
 !/artifacts/combination.json
 !/artifacts/registry.json
 /.podman-storage/

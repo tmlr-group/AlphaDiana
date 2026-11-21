@@ -2,11 +2,31 @@
 
 from pathlib import Path
 import runpy
+import subprocess
 
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_tracked_directories_have_readmes():
+    if not (ROOT / ".git").exists():
+        pytest.skip("Directory README coverage requires the Git index")
+    index = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    tracked = {Path(name) for name in index.decode().split("\0") if name}
+    directories = {parent for path in tracked for parent in path.parents}
+    missing = []
+    for directory in sorted(directories):
+        readme = directory / "README.md"
+        if readme not in tracked or not (ROOT / readme).is_file():
+            missing.append(readme.as_posix())
+        elif not (ROOT / readme).read_text(encoding="utf-8").strip():
+            missing.append(f"{readme.as_posix()} (empty)")
+    assert not missing, (
+        f"{len(missing)} directories need a tracked README.md describing their purpose "
+        "and the files or outputs they own.\n" + "\n".join(missing)
+    )
 
 
 @pytest.mark.parametrize("family", ["macro_runs", "micro_runs", "robotics"])
