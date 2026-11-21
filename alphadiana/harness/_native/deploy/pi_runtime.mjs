@@ -12,6 +12,15 @@ const MAX_TOKENIZER_DELAY_MS = 60_000;
 
 class TokenizationError extends Error {}
 
+// The prompt was counted, but it no longer fits the declared context window.
+class ContextExhaustedError extends TokenizationError {
+  constructor(count, window) {
+    super(`Prompt of ${count} tokens exhausts the ${window}-token context window`);
+    this.prompt_tokens = count;
+    this.context_window = window;
+  }
+}
+
 function checkTokenizationCancellation(signal) {
   if (signal?.aborted) throw new TokenizationError("Context tokenization cancelled");
 }
@@ -100,10 +109,11 @@ export async function preparePayload(payload, context, settings, kind, signal) {
     method: "POST", headers, body: JSON.stringify(body),
   }, settings.transient_retries ?? 0, signal);
   const { count, max_model_len: capacity } = counts ?? {};
-  if (!Number.isSafeInteger(count) || count < 1 || count >= settings.context_window ||
+  if (!Number.isSafeInteger(count) || count < 1 ||
       !Number.isSafeInteger(capacity) || capacity < settings.context_window) {
     throw new TokenizationError("Invalid token count or insufficient serving context capacity");
   }
+  if (count >= settings.context_window) throw new ContextExhaustedError(count, settings.context_window);
   const remaining = settings.context_window - count;
   const key = ready.max_completion_tokens != null ? "max_completion_tokens" : "max_tokens";
   const requested = ready[key];
@@ -119,16 +129,24 @@ export async function preparePayload(payload, context, settings, kind, signal) {
 
 export default async function runtimeExtension(pi, settings, sdkPath) {
   let failed = false;
-  const fail = (context, error) => {
+  const fail = (context, error, kind) => {
     failed = true;
-    const stage = error instanceof TokenizationError ? "tokenize" : "execution";
+    // Only an ordinary request that no longer fits is the method's own context
+    // stop (AlphaDiana-dev#332); a summary request keeps the tokenizer stage.
+    const exhausted = kind === "generation" && error instanceof ContextExhaustedError;
+    const stage = exhausted ? "context_exhausted"
+      : error instanceof TokenizationError ? "tokenize" : "execution";
+    if (exhausted) {
+      process.stderr.write(`DIANA_RUNTIME_CONTEXT_EXHAUSTED ${JSON.stringify({
+        prompt_tokens: error.prompt_tokens, context_window: error.context_window })}\n`);
+    }
     process.stderr.write(`DIANA_RUNTIME_FAILURE ${stage}\n`);
     context.abort();
   };
   pi.on("before_provider_request", async (event, context) => {
     if (failed) { context.abort(); throw new Error("Runtime request preparation previously failed"); }
     try { return await preparePayload(event.payload, context, settings, "generation", context.signal); }
-    catch (error) { fail(context, error); throw error; }
+    catch (error) { fail(context, error, "generation"); throw error; }
   });
   const sdkURL = pathToFileURL(join(sdkPath, "dist/index.js"));
   const { compact } = await import(sdkURL);
@@ -162,6 +180,9 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
           baseDelayMs: 1000, provider: { maxRetries: 0 } });
       if (preparationFailure) throw preparationFailure;
       return { compaction: result };
-    } catch (error) { fail(context, preparationFailure ?? error); return { cancel: true }; }
+    } catch (error) {
+      fail(context, preparationFailure ?? error, "compaction");
+      return { cancel: true };
+    }
   });
 }

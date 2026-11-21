@@ -64,6 +64,57 @@ for (const [name, response, expected] of [
   });
 }
 
+test("a prompt beyond the context window is exhaustion, not a tokenizer failure", async (t) => {
+  const requests = fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  await assert.rejects(preparePayload(payload, context, settings, "generation"),
+    (error) => error.message === "Prompt of 131500 tokens exhausts the 131072-token context window"
+      && error.prompt_tokens === 131500 && error.context_window === 131072);
+  assert.equal(requests(), 1);
+});
+
+test("only a generation request reports context exhaustion as its own stage", {
+  skip: !process.env.ALPHAHEBE_TEST_PI_SDK, timeout: 5000,
+}, async (t) => {
+  const handlers = new Map();
+  await runtimeExtension({ on: (name, handler) => handlers.set(name, handler) }, settings,
+    process.env.ALPHAHEBE_TEST_PI_SDK);
+  const written = [];
+  t.mock.method(process.stderr, "write", (text) => { written.push(String(text)); return true; });
+  fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  await assert.rejects(handlers.get("before_provider_request")({ payload }, context), /exhausts/);
+  t.mock.restoreAll();
+  assert.deepEqual(written, [
+    'DIANA_RUNTIME_CONTEXT_EXHAUSTED {"prompt_tokens":131500,"context_window":131072}\n',
+    "DIANA_RUNTIME_FAILURE context_exhausted\n",
+  ]);
+});
+
+test("a compaction summary beyond the window keeps the tokenizer stage", {
+  skip: !process.env.ALPHAHEBE_TEST_PI_SDK, timeout: 5000,
+}, async (t) => {
+  const handlers = new Map();
+  await runtimeExtension({ on: (name, handler) => handlers.set(name, handler) }, settings,
+    process.env.ALPHAHEBE_TEST_PI_SDK);
+  const written = [];
+  t.mock.method(process.stderr, "write", (text) => { written.push(String(text)); return true; });
+  fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  const model = { ...context.model, id: "fixture", name: "fixture", provider: "fixture",
+    maxTokens: 131072, reasoning: true, input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const result = await handlers.get("session_before_compact")({
+    preparation: { firstKeptEntryId: "kept", messagesToSummarize: [
+      { role: "user", content: "Public fixture history", timestamp: 0 } ],
+      turnPrefixMessages: [], isSplitTurn: false, tokensBefore: 125000,
+      fileOps: { read: new Set(), written: new Set(), edited: new Set() },
+      settings: { enabled: true, reserveTokens: 16384, keepRecentTokens: 20000 } },
+    signal: new AbortController().signal,
+  }, { ...context, model });
+  t.mock.restoreAll();
+  assert.deepEqual(result, { cancel: true });
+  assert.deepEqual(written.filter((line) => line.startsWith("DIANA_RUNTIME_")),
+    ["DIANA_RUNTIME_FAILURE tokenize\n"]);
+});
+
 for (const stage of ["headers", "body"]) {
   test(`cancellation interrupts tokenizer before ${stage} finish`, { timeout: 3000 }, async () => {
     const controller = new AbortController();

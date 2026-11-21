@@ -117,6 +117,36 @@ class NativeHarnessError(RuntimeError):
     error_type = "native_harness_failure"
 
 
+def _context_exhaustion(value: object) -> dict | None:
+    """Keep only the typed counts and compaction settings of a bridge record."""
+    if not isinstance(value, dict):
+        return None
+    count = value.get("prompt_tokens")
+    window = value.get("context_window")
+    compaction = value.get("compaction")
+    if (
+        type(count) is not int
+        or type(window) is not int
+        or not 0 < window <= count
+        or not isinstance(compaction, dict)
+        or compaction.get("enabled") is not True
+        or any(
+            type(compaction.get(key)) is not int
+            for key in ("reserve_tokens", "keep_recent_tokens")
+        )
+    ):
+        return None
+    return {
+        "prompt_tokens": count,
+        "context_window": window,
+        "compaction": {
+            "enabled": True,
+            "reserve_tokens": compaction["reserve_tokens"],
+            "keep_recent_tokens": compaction["keep_recent_tokens"],
+        },
+    }
+
+
 class NativePodmanAgent(Agent):
     """One owned workspace per solve, with an explicit container or process runtime."""
 
@@ -524,6 +554,7 @@ class NativePodmanAgent(Agent):
                 stage = "protocol"
                 budget_error = None
                 native_stderr = None
+                context_exhaustion = None
                 if isinstance(exc, (PodmanError, subprocess.CalledProcessError)):
                     failure = exc.result if isinstance(exc, PodmanError) else exc
                     native_stderr = failure.stderr
@@ -536,8 +567,15 @@ class NativePodmanAgent(Agent):
                             "execution",
                             "protocol",
                             "tokenize",
+                            "context_exhausted",
                         }:
                             stage = diagnostic["stage"]
+                        if stage == "context_exhausted":
+                            context_exhaustion = _context_exhaustion(
+                                diagnostic.get("context_exhaustion")
+                            )
+                            if context_exhaustion is None:
+                                stage = "tokenize"
                         if (
                             stage == "initialization"
                             and diagnostic.get("error") == "PiThinkingBudgetRuntimeError"
@@ -572,6 +610,8 @@ class NativePodmanAgent(Agent):
                 if isinstance(exc, json.JSONDecodeError):
                     error.json_error_position = exc.pos
                 error.error_type = f"native_harness_{stage}"
+                if context_exhaustion is not None:
+                    error.context_exhaustion = context_exhaustion
                 if isinstance(native_stderr, str) and native_stderr:
                     # Only for callers that persist it deliberately: the tail,
                     # with every credential this task knows redacted.

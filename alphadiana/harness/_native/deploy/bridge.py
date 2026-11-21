@@ -139,6 +139,45 @@ def text_blocks(content, kind="text"):
     )
 
 
+class PiContextExhausted(RuntimeError):
+    """A counted prompt no longer fits although shared compaction is enabled.
+
+    Reported as the method's own context stop (AlphaDiana-dev#332).
+    """
+
+    def __init__(self, context_exhaustion):
+        super().__init__(
+            "Pi prompt exhausted the context window after compaction; "
+            "no partial answer accepted"
+        )
+        self.context_exhaustion = context_exhaustion
+
+
+def _context_exhaustion(stderr, runtime_settings):
+    """The auditable exhaustion record, or None when compaction is not enabled."""
+    compaction = (runtime_settings or {}).get("compaction") or {}
+    if compaction.get("enabled") is not True:
+        return None
+    records = [
+        line.removeprefix("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+        for line in stderr.splitlines()
+        if line.startswith("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+    ]
+    try:
+        record = json.loads(records[-1])
+    except (IndexError, ValueError):
+        return None
+    window = runtime_settings["context_window"]
+    count = record.get("prompt_tokens") if isinstance(record, dict) else None
+    if (
+        type(count) is not int
+        or record.get("context_window") != window
+        or count < window
+    ):
+        return None
+    return {"prompt_tokens": count, "context_window": window, "compaction": dict(compaction)}
+
+
 class PiThinkingBudgetRuntimeError(ValueError):
     """A requested numeric budget cannot be safely configured for this Pi."""
 
@@ -507,7 +546,15 @@ export default function(pi) {{
         delivery_file.unlink(missing_ok=True)
         if runtime_extension is not None:
             runtime_extension.unlink(missing_ok=True)
-    if "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr:
+    if "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr:
+        exhaustion = _context_exhaustion(process.stderr, runtime_settings)
+        if exhaustion is not None:
+            PHASE = "context_exhausted"
+            raise PiContextExhausted(exhaustion)
+    if (
+        "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr
+        or "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr
+    ):
         PHASE = "tokenize"
         raise RuntimeError(
             "Pi tokenizer preparation failed; no partial answer accepted"
@@ -991,5 +1038,7 @@ if __name__ == "__main__":
         }
         if isinstance(exc, PiThinkingBudgetRuntimeError):
             diagnostic["pi_version"] = exc.version
+        if isinstance(exc, PiContextExhausted):
+            diagnostic["context_exhaustion"] = exc.context_exhaustion
         print(json.dumps(diagnostic), file=sys.stderr)
         sys.exit(1)
