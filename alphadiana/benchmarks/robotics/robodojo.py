@@ -27,6 +27,26 @@ def fresh_case_catalog(protocol):
     }.get(protocol)
 
 
+def _prepared_panel_id(config) -> str | None:
+    """The prepared panel's protocol, or None when load_tasks will report why not."""
+    if not isinstance(config, dict) or set(config) & {"panel", "task_names", "episodes", "seed"}:
+        return None
+    from alphadiana.data_preprocess.io import dataset_dir, open_dataset
+
+    try:
+        prepared = open_dataset(
+            dataset_dir(
+                config.get("dataset_name", "robodojo_panel60"),
+                config.get("dataset_version", "v1"),
+                root=config.get("root"),
+            )
+        )
+        panel = json.loads((prepared.root / "private/robodojo_panel.json").read_text())
+    except (OSError, TypeError, ValueError):
+        return None
+    return panel.get("panel_id") if isinstance(panel, dict) else None
+
+
 def expected_robodojo_episode(raw: dict) -> dict:
     """Validate the fresh-episode contract and project only execution inputs."""
     from alphacore.environments.robotics.schemas import RobotTask
@@ -146,6 +166,23 @@ class RoboDojoBenchmark(Benchmark):
     """
 
     name = "robodojo"
+
+    @classmethod
+    def validate_experiment_config(cls, config) -> list[str]:
+        from alphadiana.data_preprocess.robotics.protocols import robodojo_fast5x50
+
+        errors = super().validate_experiment_config(config)
+        # Each official-loop rollout starts at its predecessor's verified native
+        # layout, so a stream cannot run two rollouts at once.
+        if (
+            config.max_concurrent != 1
+            and _prepared_panel_id(config.benchmark_config) == robodojo_fast5x50.PROTOCOL
+        ):
+            errors.append(
+                f"{robodojo_fast5x50.PROTOCOL} runs each stream in catalog order "
+                "and requires max_concurrent=1"
+            )
+        return errors
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         if not isinstance(config, dict):

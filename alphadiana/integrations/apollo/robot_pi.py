@@ -287,8 +287,8 @@ def _stop_pi(pi) -> None:
         pass
 
 
-class _WorkerStopped(Exception):
-    """The Apollo worker exited before publishing its episode endpoint."""
+class _WorkerStopped(_ServedEpisodeError):
+    """The Apollo episode ended before Pi could act in it: never a Pi result."""
 
 
 @register_agent("apollo_robot_pi")
@@ -343,6 +343,20 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
                 "ALPHAAPOLLO_SERVED_MODEL_LABEL": f"diana-pi:{config['mode']}:{pi['model']}"
             },
         )
+        if self.provenance is not None:
+            # A reportable run refuses, before any episode, a recipe whose agent
+            # Apollo would launch itself instead of serving the episode to Pi.
+            for path, recipe in self.provenance["recipes"].items():
+                agents = {
+                    runtime.get("agent")
+                    for runtime in (recipe.get("runtimes") or {}).values()
+                    if runtime.get("agent") is not None
+                }
+                if agents != {"served"}:
+                    raise ValueError(
+                        f"{path}: apollo_robot_pi requires the served agent runtime "
+                        f"(found {sorted(agents)})"
+                    )
         # Every running Pi, so begin_termination can stop it with its worker.
         self._running_pis: dict[int, object] = {}
         self._running_lock = threading.Lock()
@@ -453,8 +467,10 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
                 else "",
                 "usage": json.loads(json.dumps(pi_response.token_usage or {})),
             }
-        except _WorkerStopped:
-            pass  # the worker's own error explains the missing endpoint
+        except _WorkerStopped as exc:
+            # A worker error explains itself below; a clean exit still leaves
+            # an episode Pi never acted in, so it is never scored as a baseline.
+            failure = exc
         except _ServedEpisodeError as exc:
             failure = exc
             report = {"termination_reason": "external_error", "final_text": ""}
@@ -504,7 +520,11 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         deadline = time.monotonic() + self.config.get("endpoint_timeout", 1800)
         while not path.exists():
             if not thread.is_alive():
-                raise _WorkerStopped()
+                raise _WorkerStopped(
+                    "The Apollo worker exited without publishing a served endpoint; "
+                    "its recipe must use the served agent runtime",
+                    "served_endpoint_missing",
+                )
             if time.monotonic() >= deadline:
                 raise _ServedEpisodeError(
                     "Apollo did not publish the served episode in time",
@@ -553,7 +573,9 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         pi = self._pi_agent(served, timeout=remaining)
         with lock:
             if not worker.is_alive() or self.terminating:
-                raise _WorkerStopped()  # the episode ended before Pi could start
+                raise _WorkerStopped(
+                    "The served episode ended before Pi started", "pi_not_started"
+                )
             agent["pi"] = pi
         with self._running_lock:
             self._running_pis[id(pi)] = pi
