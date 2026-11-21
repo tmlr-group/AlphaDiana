@@ -1,8 +1,8 @@
 """Functional repository/resource boundaries after the final ownership move."""
 
-from pathlib import Path
 import runpy
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
@@ -62,8 +62,8 @@ def test_public_example_runs_real_scoring_and_resume(tmp_path):
 
 
 def test_repository_operator_imports_have_explicit_owners():
-    import scripts
     import install
+    import scripts
     from install.setup import security_guard as canonical
 
     assert Path(scripts.__file__).resolve() == ROOT / "scripts/__init__.py"
