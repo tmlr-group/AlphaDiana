@@ -24,9 +24,11 @@ from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
+from .robodojo_layouts import OfficialLayoutStreams
 from .robotics_worker import (
     APOLLO_DRIVERS,
     FAST_PROTOCOL,
+    OFFICIAL_LOOP_PROTOCOL,
     check_episode,
     check_robodojo_reset,
 )
@@ -141,7 +143,7 @@ def expected_episode(task) -> dict:
     return expected
 
 
-def verified_episode(task, root: Path, *, driver: str = "agent"):
+def verified_episode(task, root: Path, *, driver: str = "agent", on_official_reset=None):
     """Read the planned identity and complete native evidence through Apollo."""
     from alphaapollo.workflows.robotics import read_episode, read_robotics_episode_plan
 
@@ -172,6 +174,9 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     )
     if readback.rejection is not None:
         raise ValueError(f"Apollo native evidence rejected: {readback.rejection}")
+    if on_official_reset is not None:
+        # An official exclusion still consumes the scene selected by its reset.
+        on_official_reset(readback.evidence)
     projection = readback.projection
     if (
         projection is None
@@ -284,6 +289,23 @@ class ApolloRoboticsAgent(Agent):
     def setup(self, config):
         validate_config(config, allow_unbounded=True)
         self.config = {**config, "config_paths": dict(config["config_paths"])}
+        self._official_layouts = OfficialLayoutStreams()
+
+    def _read_worker_result(self, task, root, request, response):
+        if "layout_cursor" not in request:
+            return verified_episode(task, root, driver=self.driver)
+
+        def record_reset(evidence):
+            cursor = request["layout_cursor"]
+            selected = self._official_layouts.advance(
+                request["expected"], cursor, evidence
+            )
+            response.metadata["robodojo_layout"] = {
+                "cursor": cursor,
+                "selected": selected,
+            }
+
+        return verified_episode(task, root, driver=self.driver, on_official_reset=record_reset)
 
     def solve(self, task, sandbox=None):
         if sandbox is not None or task.attachments:
@@ -312,6 +334,8 @@ class ApolloRoboticsAgent(Agent):
             "expected": expected,
             "output_root": str(root),
         }
+        if expected.get("protocol") == OFFICIAL_LOOP_PROTOCOL:
+            request["layout_cursor"] = self._official_layouts.begin(expected)
         if self.driver != "agent":
             request["driver"] = self.driver
         request_path = directory / "request.json"
@@ -344,7 +368,7 @@ class ApolloRoboticsAgent(Agent):
                 log=directory / "worker.log",
                 timeout=self.config["timeout"],
             )
-            readback, digest = verified_episode(task, root, driver=self.driver)
+            readback, digest = self._read_worker_result(task, root, request, response)
             response.answer = readback.projection.correct
             response.finish_reason = readback.projection.terminal_reason
             response.response_json = {

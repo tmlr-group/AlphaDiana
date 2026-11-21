@@ -148,7 +148,10 @@ under Apollo's 6000 s episode clock.
   only through `apollo_direct_vla`, and is never the Fast control. Prepare it
   with `official_loop=True` and write its experiment with
   `--agent apollo_direct_vla` and Apollo's
-  `robodojo_fast5x50_direct_officialloop.yaml` method recipe.
+  `robodojo_fast5x50_direct_officialloop.yaml` method recipe. Execute each
+  variant in catalog order from layout zero. Diana records the admitted cursor
+  and selected native layout, then starts the next rollout at the selected
+  layout plus one. A missing predecessor or unverified reset stops that stream.
 - Apollo agent: write the ten per-case recipes and the experiment from one
   method recipe, then run it (`case_ids` selects a subset):
 
