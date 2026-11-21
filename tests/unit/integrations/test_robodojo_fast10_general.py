@@ -188,3 +188,31 @@ def test_api_endpoint_experiments_carry_the_provider_output_cap(fast):
         config = yaml.safe_load(path.read_text())["agent"]["config"]
         assert config["endpoint"] == "api" and config["pi"]["max_tokens"] == 32768
         assert ConfigValidator().validate(ExperimentConfig.from_yaml(str(path))) == []
+
+
+def test_reportable_worker_runs_the_verified_composition_with_its_slot(
+    fast, monkeypatch
+):
+    from alphaapollo.workflows.data import load_prepared_inputs
+    from alphaapollo.workflows.robotics import load_configured_robotics
+
+    build, tmp_path = fast
+    experiment = yaml.safe_load(_write(build, tmp_path)["llm-tools"].read_text())
+    task = RoboDojoBenchmark().load_tasks(experiment["benchmark"]["config"])[0]
+    path = experiment["agent"]["config"]["config_paths"][task.task_id]
+    monkeypatch.setenv("ALPHAAPOLLO_SERVED_MODEL_LABEL", "diana-pi:llm-tools:qwen")
+    summary = worker.recipe_summary(path)
+    request = {
+        "config_path": path,
+        "config_sha256": summary["sha256"],
+        "composed_sha256": summary["composed_sha256"],
+        "expected": adapter.expected_episode(task),
+        "slot": {"worker_port": 19203},
+        "concurrent": True,
+    }
+    config, _ = worker._admit(request, load_configured_robotics, load_prepared_inputs)
+    assert config.environment.options["backend"]["options"]["port"] == 19203
+    assert config.runtimes["robot_agent"].options["model"] == "diana-pi:llm-tools:qwen"
+    monkeypatch.setenv("ALPHAAPOLLO_SERVED_MODEL_LABEL", "another-model")
+    with pytest.raises(ValueError, match="Resolved Apollo recipe changed"):
+        worker._admit(request, load_configured_robotics, load_prepared_inputs)

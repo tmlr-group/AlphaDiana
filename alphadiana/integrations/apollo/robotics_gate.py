@@ -219,7 +219,7 @@ def check_code(identities: dict) -> dict:
     return identities
 
 
-def recipe_check(python_executable: str, config_paths: dict) -> dict:
+def recipe_check(python_executable: str, config_paths: dict, recipe_env=None) -> dict:
     """Resolve recipes and code identity in the interpreter that runs episodes."""
     worker = Path(__file__).with_name("robotics_worker.py")
     completed = subprocess.run(
@@ -233,6 +233,7 @@ def recipe_check(python_executable: str, config_paths: dict) -> dict:
         capture_output=True,
         text=True,
         timeout=300,
+        env={**os.environ, **(recipe_env or {})},
     )
     if completed.returncode != 0:
         raise ValueError(
@@ -254,7 +255,7 @@ def _run_gpus(config: dict, environ, launch_path: str) -> list[int]:
     return [int(value)]
 
 
-def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dict:
+def reportable_provenance(config: dict, *, driver: str, concurrent: bool, recipe_env=None) -> dict:
     """Run every gate check; return the run-level provenance or raise."""
     from .robotics_worker import code_identity
 
@@ -273,7 +274,7 @@ def reportable_provenance(config: dict, *, driver: str, concurrent: bool) -> dic
         image_sha256=launch["image_sha256"],
         gpus=_run_gpus(config, os.environ, launch["path"]),
     )
-    checked = recipe_check(config["python_executable"], config["config_paths"])
+    checked = recipe_check(config["python_executable"], config["config_paths"], recipe_env)
     for path, summary in checked["recipes"].items():
         try:
             check_recipe_summary(summary, driver=driver, concurrent=concurrent)
