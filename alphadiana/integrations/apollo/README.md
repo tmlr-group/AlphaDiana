@@ -251,7 +251,11 @@ Apollo's per-episode `process_metrics`. `robotics_summary` adds, for `primary`,
 `replacements` and each native task under `per_task`: `mean_graded_score` over
 graded valid episodes, `graded_scored` and `graded_missing`, and
 `process_metrics` (means of the numeric process metrics and stop-reason
-counts). Field definitions are in Apollo's `docs/domains/robotics/eval_setting.md`
+counts). Each tool count uses episodes that recorded its count map. A tool
+absent from a recorded map contributes zero. Generic exports average the
+stored `score`, which can mix graded scores and success fallbacks. Use
+`mean_graded_score` for the graded metric and `success_rate` for success.
+Field definitions are in Apollo's `docs/domains/robotics/eval_setting.md`
 ("Reported metrics").
 
 A replacement attempt is a new run with a new `run_id` and
