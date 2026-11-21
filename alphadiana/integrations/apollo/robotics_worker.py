@@ -356,7 +356,7 @@ def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
 
 
 # Provenance never copies credentials resolved into a composed recipe.
-_RUNTIME_FIELDS = ("model", "base_url", "api_base", "endpoint", "provider")
+_RUNTIME_FIELDS = ("agent", "model", "base_url", "api_base", "endpoint", "provider")
 _SECRET_WORDS = ("key", "token", "secret", "password", "authorization")
 
 
