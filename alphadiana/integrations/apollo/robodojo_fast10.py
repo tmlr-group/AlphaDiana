@@ -2,8 +2,8 @@
 
 A method recipe names the agent (or Direct VLA), model and tools once. Each case
 of a prepared Fast catalog then runs in its own fresh Apollo process: the
-per-case recipe selects that task and rollout and, for a layout after zero,
-restarts the native layout stream at that layout. Only the worker launch prefix
+per-case recipe selects that task and rollout. Fast10 requests each exact layout.
+The official-loop diagnostic carries forward the native worker's selected layout. Only the worker launch prefix
 is copied from the composed method recipe; credentials stay in the method
 recipe's own interpolations. ``apollo_robotics`` runs agents on fast10;
 ``apollo_direct_vla`` runs Direct VLA on fast10 or on the diagnostic
@@ -45,7 +45,7 @@ def case_recipe(
 ) -> dict:
     case = task["case"]
     command = list(worker_command)
-    if case["layout_id"]:
+    if case["layout_id"] and task.get("protocol") != robodojo_fast5x50.PROTOCOL:
         command += ["--resume-layout-cursor", str(case["layout_id"])]
     recipe = {
         "hydra": {"searchpath": [f"file://{method.parent}"]},
