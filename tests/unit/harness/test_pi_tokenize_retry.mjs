@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const { default: runtimeExtension, preparePayload } = await import(pathToFileURL(process.argv[2]));
@@ -38,11 +39,11 @@ test("retries transient HTTP and transport failures, preserving each request bud
   assert.equal(payload.max_tokens, 2000);
 });
 
+// A pending network request keeps Node alive until the attempt signal aborts it.
+const pendingFetch = ({ signal }) => delay(10_000, undefined, { signal });
+
 test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, async (t) => {
-  const hang = ({ signal }) => new Promise((_resolve, reject) => {
-    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-  });
-  const requests = fetchFixture(t, [hang, valid]);
+  const requests = fetchFixture(t, [pendingFetch, valid]);
   const prepared = await preparePayload(payload, context, { ...settings, tokenize_timeout_s: 0.05 },
     "generation", new AbortController().signal);
   assert.equal(requests(), 2);
@@ -50,10 +51,7 @@ test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, 
 });
 
 test("repeated attempt timeouts stop at the retry budget", { timeout: 3000 }, async (t) => {
-  const hang = ({ signal }) => new Promise((_resolve, reject) => {
-    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-  });
-  const requests = fetchFixture(t, [hang, hang]);
+  const requests = fetchFixture(t, [pendingFetch, pendingFetch]);
   await assert.rejects(preparePayload(payload, context,
     { ...settings, transient_retries: 1, tokenize_timeout_s: 0.05 }, "generation"),
     /attempt timed out after 50 ms/);
