@@ -435,7 +435,7 @@ def pi_run(request):
                 "providers": {
                     "diana": {
                         "baseUrl": config["api_base"],
-                        "api": "openai-completions",
+                        "api": config.get("model_api", "openai-completions"),
                         # Isolated: the per-task proxy token, never a model key,
                         # and nothing in the environment that bash inherits.
                         "apiKey": config["api_key"]
