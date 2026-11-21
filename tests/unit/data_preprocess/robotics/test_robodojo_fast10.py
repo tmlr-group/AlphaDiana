@@ -282,8 +282,13 @@ def test_apollo_plan_pairs_with_each_case_and_clock(prepared, layout):
     worker.check_episode(expected, episode, "direct")
     untimed = _apollo_plan(build, expected["case"], timeout=None, cursor=layout)
     worker.check_episode(expected, untimed, "direct")
+    # A model-free replay has no model time, so it may run without the Fast clock.
+    worker.check_episode(expected, episode, "replay")
+    worker.check_episode(expected, untimed, "replay")
     with pytest.raises(ValueError, match="episode_timeout_s"):
         worker.check_episode(expected, untimed, "agent")
+    with pytest.raises(ValueError, match="episode_timeout_s"):
+        worker.check_episode(expected, {**untimed, "episode_timeout_s": 7200}, "replay")
     # The official client's whole-chunk loop is not the Fast protocol.
     with pytest.raises(ValueError, match="replan_steps"):
         worker.check_episode(expected, {**episode, "replan_steps": 50}, "direct")

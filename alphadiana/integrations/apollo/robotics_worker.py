@@ -12,6 +12,11 @@ from alphadiana.data_preprocess.robotics.protocols import (
     robodojo_fast10,
 )
 
+# Apollo drivers the Diana adapters dispatch. Every registered apollo_* agent and
+# scorer must name one of them (checked by tests).
+APOLLO_DRIVERS = frozenset({"agent", "direct", "replay"})
+
+
 FAST_PROTOCOL = robodojo_fast10.PROTOCOL
 OFFICIAL_LOOP_PROTOCOL = robodojo_fast5x50.PROTOCOL
 
@@ -80,9 +85,11 @@ def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
         if type(actual) is not type(value) or actual != value:
             raise ValueError(f"Apollo episode {key} differs from the Diana task")
     if expected["protocol"] in _DECODING:
-        # An agent always runs under the Fast clock; a Direct harness stream may
-        # leave it to the native step limit, but never sets another value.
-        allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if driver == "direct" else ())
+        # An agent always runs under the Fast clock; a Direct harness stream or a
+        # model-free replay (diagnostic, no model time) may leave it to the native
+        # step limit, but never sets another value.
+        untimed = driver in {"direct", "replay"}
+        allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if untimed else ())
         if episode.get("episode_timeout_s") not in allowed:
             raise ValueError(
                 f"Apollo episode episode_timeout_s must be {FAST_EPISODE_TIMEOUT_S} s "
@@ -203,7 +210,7 @@ def execute(request: dict) -> None:
     if not callable(read_robotics_episode_plan):
         raise ValueError("Apollo provider lacks the verified robotics readback API")
     driver = request.get("driver", "agent")
-    if driver not in {"agent", "direct"} or config.driver.type != driver:
+    if driver not in APOLLO_DRIVERS or config.driver.type != driver:
         raise ValueError(
             f"Apollo robotics adapter requires the selected {driver} driver"
         )
