@@ -27,6 +27,7 @@ from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
+from .robodojo_layouts import OfficialLayoutStreams
 from .robotics_slots import (
     SlotPool,
     SlotsCancelled,
@@ -34,7 +35,13 @@ from .robotics_slots import (
     rdsim_slot_hooks,
     slot_policy,
 )
-from .robotics_worker import FAST_PROTOCOL, check_episode, check_robodojo_reset
+from .robotics_worker import (
+    APOLLO_DRIVERS,
+    FAST_PROTOCOL,
+    OFFICIAL_LOOP_PROTOCOL,
+    check_episode,
+    check_robodojo_reset,
+)
 
 
 def _expected_robocasa_episode(raw: dict) -> dict:
@@ -179,7 +186,7 @@ def _official_exclusion(readback) -> dict | None:
     return None
 
 
-def verified_episode(task, root: Path, *, driver: str = "agent"):
+def verified_episode(task, root: Path, *, driver: str = "agent", on_official_reset=None):
     """Read the planned identity and complete native evidence through Apollo.
 
     Raises ``EpisodeIdentityError`` when the evidence is for another case,
@@ -191,7 +198,7 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     manifest, plan = read_robotics_episode_plan(root)
     expected = expected_episode(task)
     if (
-        driver not in {"agent", "direct"}
+        driver not in APOLLO_DRIVERS
         or manifest["method"].get("driver") != driver
         or manifest["backend"].get("type")
         != {"liberopro": "libero", "robocasa": "robocasa", "robodojo": "robodojo"}[
@@ -222,6 +229,9 @@ def verified_episode(task, root: Path, *, driver: str = "agent"):
     )
     if readback.rejection is not None:
         raise ValueError(f"Apollo native evidence rejected: {readback.rejection}")
+    if on_official_reset is not None:
+        # An official exclusion still consumes the scene selected by its reset.
+        on_official_reset(readback.evidence)
     native = _official_exclusion(readback)
     if native is not None:
         raise OfficialExclusionEvidence(readback, plan["run_manifest_digest"], native)
@@ -517,6 +527,7 @@ class ApolloRoboticsAgent(Agent):
                 DEFAULT_TIMEOUT_S.get(self.driver, DEFAULT_PLANNER_FREE_TIMEOUT_S),
             ),
         }
+        self._official_layouts = OfficialLayoutStreams()
         self.attempt = _validate_attempt(config.get("attempt"))
         self.slots = None
         self.slot_policy = None
@@ -581,6 +592,23 @@ class ApolloRoboticsAgent(Agent):
         response.metadata["robotics_outcome"] = "protocol_error"
         return ApolloRoboticsProtocolError(message, response)
 
+    def _read_worker_result(self, task, root, request, response):
+        if "layout_cursor" not in request:
+            return verified_episode(task, root, driver=self.driver)
+
+        def record_reset(evidence):
+            cursor = request["layout_cursor"]
+            try:
+                selected = self._official_layouts.advance(request["expected"], cursor, evidence)
+            except ValueError as exc:
+                raise EpisodeIdentityError(str(exc)) from exc
+            response.metadata["robodojo_layout"] = {
+                "cursor": cursor,
+                "selected": selected,
+            }
+
+        return verified_episode(task, root, driver=self.driver, on_official_reset=record_reset)
+
     def solve(self, task, sandbox=None):
         # Every record, even one refused before execution, carries its
         # attempt label and outcome.
@@ -621,6 +649,9 @@ class ApolloRoboticsAgent(Agent):
                 self.provenance["recipes"].get(path, {}).get("sha256") != config_sha256
             ):
                 raise ValueError(f"Recipe {path} changed after the reporting gate")
+            layout_cursor = None
+            if expected.get("protocol") == OFFICIAL_LOOP_PROTOCOL:
+                layout_cursor = self._official_layouts.begin(expected)
         except ValueError as exc:
             raise self._protocol_error(str(exc), response) from exc
         artifact_root = Path(lifecycle).resolve().parent.parent / "artifacts"
@@ -635,6 +666,8 @@ class ApolloRoboticsAgent(Agent):
         }
         if self.provenance is not None:
             request["composed_sha256"] = self.provenance["recipes"][path]["composed_sha256"]
+        if layout_cursor is not None:
+            request["layout_cursor"] = layout_cursor
         if self.driver != "agent":
             request["driver"] = self.driver
         response.metadata.update(
@@ -698,7 +731,7 @@ class ApolloRoboticsAgent(Agent):
             )
             phase = "evidence"
             try:
-                readback, digest = verified_episode(task, root, driver=self.driver)
+                readback, digest = self._read_worker_result(task, root, request, response)
             except OfficialExclusionEvidence as exclusion:
                 # The official evaluator drops support-arm instability from its
                 # denominator: unscored, and neither a failure nor infra-invalid.
@@ -1015,3 +1048,23 @@ class ApolloDirectVLAAgent(ApolloRoboticsAgent):
 class ApolloDirectVLAScorer(ApolloRoboticsScorer):
     name = "apollo_direct_vla_episode"
     driver = "direct"
+
+
+@register_agent("apollo_robotics_replay")
+class ApolloRoboticsReplayAgent(ApolloRoboticsAgent):
+    """Model-free replay of one recorded RoboDojo trace, for path-equivalence checks.
+
+    Diagnostic only: it shows this entry leaves scene, steps and verdict unchanged,
+    and its score is not a method result.
+    """
+
+    name = "apollo_robotics_replay"
+    driver = "replay"
+    paired_scorer = "apollo_robotics_replay_episode"
+    benchmarks = {"robodojo"}
+
+
+@register_scorer("apollo_robotics_replay_episode")
+class ApolloRoboticsReplayScorer(ApolloRoboticsScorer):
+    name = "apollo_robotics_replay_episode"
+    driver = "replay"

@@ -116,6 +116,12 @@ result = ad.runner(redo_all=True, task_retries=0, max_concurrent=1).compute(
 )
 ```
 
+`apollo_robotics_replay` / `apollo_robotics_replay_episode` run Apollo's
+model-free `replay` driver (recipe `examples/robotics/configs/runs/robodojo_replay.yaml`)
+to check that this entry leaves a recorded trace's scene, steps and native verdict
+unchanged; compare its worker records with Apollo's `replay_compare` tool. It is a
+diagnostic, not a method result.
+
 Supply one frozen recipe per selected task UID. Direct accepts `timeout=None`
 for a protocol with no episode wall-clock cap; its inference/startup budgets
 remain in the Apollo recipe. Agent recipes retain the finite deadline contract.
@@ -144,7 +150,10 @@ under Apollo's 6000 s episode clock.
   only through `apollo_direct_vla`, and is never the Fast control. Prepare it
   with `official_loop=True` and write its experiment with
   `--agent apollo_direct_vla` and Apollo's
-  `robodojo_fast5x50_direct_officialloop.yaml` method recipe.
+  `robodojo_fast5x50_direct_officialloop.yaml` method recipe. Execute each
+  variant in catalog order from layout zero. Diana records the admitted cursor
+  and selected native layout, then starts the next rollout at the selected
+  layout plus one. A missing predecessor or unverified reset stops that stream.
 - Apollo agent: write the ten per-case recipes and the experiment from one
   method recipe, then run it (`case_ids` selects a subset):
 

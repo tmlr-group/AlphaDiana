@@ -12,7 +12,13 @@ from alphadiana.data_preprocess.robotics.protocols import (
     robodojo_fast10,
 )
 
+# Apollo drivers the Diana adapters dispatch. Every registered apollo_* agent and
+# scorer must name one of them (checked by tests).
+APOLLO_DRIVERS = frozenset({"agent", "direct", "replay"})
+
+
 FAST_PROTOCOL = robodojo_fast10.PROTOCOL
+OFFICIAL_LOOP_PROTOCOL = robodojo_fast5x50.PROTOCOL
 
 # Decoding is part of each protocol; Panel60 keeps its diagnostic values.
 _PANEL_DECODING = {"prediction_horizon": 50, "replan_steps": 10}
@@ -79,9 +85,11 @@ def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
         if type(actual) is not type(value) or actual != value:
             raise ValueError(f"Apollo episode {key} differs from the Diana task")
     if expected["protocol"] in _DECODING:
-        # An agent always runs under the Fast clock; a Direct harness stream may
-        # leave it to the native step limit, but never sets another value.
-        allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if driver == "direct" else ())
+        # An agent always runs under the Fast clock; a Direct harness stream or a
+        # model-free replay (diagnostic, no model time) may leave it to the native
+        # step limit, but never sets another value.
+        untimed = driver in {"direct", "replay"}
+        allowed = (FAST_EPISODE_TIMEOUT_S,) + ((None,) if untimed else ())
         if episode.get("episode_timeout_s") not in allowed:
             raise ValueError(
                 f"Apollo episode episode_timeout_s must be {FAST_EPISODE_TIMEOUT_S} s "
@@ -270,17 +278,22 @@ def _admit(request: dict, load_configured_robotics, load_prepared_inputs):
     if hashlib.sha256(path.read_bytes()).hexdigest() != request["config_sha256"]:
         raise ValueError("Apollo configuration changed after Diana dispatch")
     slot = request.get("slot")
-    if "composed_sha256" in request:
+    official = request.get("expected", {}).get("protocol") == OFFICIAL_LOOP_PROTOCOL
+    if "composed_sha256" in request or official:
         from alphaapollo.workflows.config import compose_config_mapping
         from alphaapollo.workflows.robotics import parse_robotics_run_config
 
         mapping = compose_config_mapping(path)
-        if _composed_digest(mapping) != request["composed_sha256"]:
+        if "composed_sha256" in request and _composed_digest(mapping) != request["composed_sha256"]:
             raise ValueError("Resolved Apollo recipe changed after the reporting gate")
         if slot is not None:
             mapping["environment"]["options"]["backend"]["options"]["port"] = slot[
                 "worker_port"
             ]
+        if official:
+            from alphadiana.integrations.apollo.robodojo_layouts import apply_official_cursor
+
+            apply_official_cursor(mapping, request["expected"]["case"], request.get("layout_cursor"))
         config = parse_robotics_run_config(mapping, base_dir=path.parent)
     elif slot is not None:
         config = load_configured_robotics(path, overrides=slot_overrides(slot))
@@ -289,7 +302,7 @@ def _admit(request: dict, load_configured_robotics, load_prepared_inputs):
     if slot is not None:
         _check_slot(config, slot, request.get("concurrent") is True)
     driver = request.get("driver", "agent")
-    if driver not in {"agent", "direct"} or config.driver.type != driver:
+    if driver not in APOLLO_DRIVERS or config.driver.type != driver:
         raise ValueError(
             f"Apollo robotics adapter requires the selected {driver} driver"
         )
