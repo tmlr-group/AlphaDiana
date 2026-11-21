@@ -64,6 +64,16 @@ overflow while Pi summarizes for compaction. The `api` endpoint has no
 | `llm-tools` | none | `process` (`PI_BIN`, `PI_PROCESS_ROOT`) |
 | `pi-coding` | `read`, `bash`, `edit`, `write` | Podman only (`PI_IMAGE`), so Pi cannot see host files such as RoboDojo sources |
 
+The pi-coding container runs with `--network=none`. It reaches only two host
+services, through unix sockets mounted at `/diana-sockets`. One is a per-task
+model proxy, which holds the model key and forwards only chat completions and
+`/tokenize` for a random per-task token. The other is the task's tool session,
+which listens only on host loopback. The container never holds the model key,
+and `bash` can reach neither the internet nor other host services. Pi writes
+its JSONL events to a host-mounted trace (`/diana-trace`), so a Pi run stopped
+when its episode ends still keeps its trajectory and token usage in the record.
+`metadata.pi.model_proxy` counts the proxied and refused requests.
+
 Both modes share the robot tool schemas, `DEFAULT_SYSTEM_PROMPT`,
 `reasoning: medium` and the image window. Only the newest 4 image-bearing
 messages keep their pixels in each model request. Tool receipts store result

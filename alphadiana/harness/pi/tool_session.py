@@ -179,7 +179,14 @@ class ToolSessionError(RuntimeError):
 
 class TaskToolSession:
     def __init__(
-        self, config, *, task_id, tool_ids, local=True, remaining_timeout=None
+        self,
+        config,
+        *,
+        task_id,
+        tool_ids,
+        local=True,
+        remaining_timeout=None,
+        isolated=False,
     ):
         validate_tool_session(config)
         if (
@@ -197,6 +204,9 @@ class TaskToolSession:
         self.config = copy.deepcopy(config)
         self.tool_ids = tuple(tool_ids)
         self.local = local
+        # An isolated container reaches this endpoint only through a host unix
+        # socket route, so it never listens beyond the host loopback.
+        self.isolated = isolated
         self.session_id = uuid.uuid4().hex
         self.key = secrets.token_urlsafe(32)
         self.deadline = (
@@ -712,7 +722,7 @@ class TaskToolSession:
                 )
 
         self._http = ThreadingHTTPServer(
-            ("127.0.0.1" if self.local else "0.0.0.0", 0), Handler
+            ("127.0.0.1" if self.local or self.isolated else "0.0.0.0", 0), Handler
         )
         # server_close joins handlers after the MCP worker has stopped. No
         # background handler may mutate a receipt returned by solve().
@@ -728,7 +738,9 @@ class TaskToolSession:
         target.parent.mkdir()
         payload = source.read_bytes()
         target.write_bytes(payload)
-        host = "127.0.0.1" if self.local else "host.containers.internal"
+        host = (
+            "127.0.0.1" if self.local or self.isolated else "host.containers.internal"
+        )
         return {
             "endpoint": f"http://{host}:{self._http.server_port}",
             "key": self.key,

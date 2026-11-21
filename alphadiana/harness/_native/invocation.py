@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
 
@@ -115,6 +116,28 @@ class NativeHarnessError(RuntimeError):
     """Native failures enter Runner's error path rather than a scored zero."""
 
     error_type = "native_harness_failure"
+
+
+def _trace_partial_response(events_path, runtime_metadata, isolation):
+    """The trajectory and usage a stopped Pi run left in its events trace."""
+    from .deploy.bridge import pi_trace_projection
+
+    try:
+        projection = pi_trace_projection(events_path)
+    except OSError:
+        return None
+    return AgentResponse(
+        answer=None,
+        trajectory=projection["trajectory"],
+        reasoning_trajectory=projection["reasoning_trajectory"],
+        token_usage=projection["token_usage"],
+        metadata={
+            **runtime_metadata,
+            "trajectory_source": "pi_events_trace",
+            "trace_messages": projection["messages"],
+        },
+        sandbox_metadata={"isolation_mode": isolation},
+    )
 
 
 def _context_exhaustion(value: object) -> dict | None:
@@ -238,6 +261,10 @@ class NativePodmanAgent(Agent):
         capture = None
         capture_endpoint = None
         model_network = None
+        model_proxy = None
+        forwarders = []
+        # Isolated: no network; only the model proxy and tool session, by socket.
+        isolated = not local and self.config.get("network_isolation") is True
         runtime_metadata = (
             {
                 "runtime": "process",
@@ -273,7 +300,10 @@ class NativePodmanAgent(Agent):
         if local and "macos_sandbox" in self.config:
             isolation = "macos_seatbelt_allowlist_v1"
             runtime_metadata["macos_sandbox"] = self.config["macos_sandbox"]
-        if not local:
+        if isolated:
+            model_network = "none"
+            runtime_metadata["podman_network"] = model_network
+        elif not local:
             try:
                 remaining = (
                     None if timeout is None else timeout - (time.monotonic() - started)
@@ -394,6 +424,41 @@ class NativePodmanAgent(Agent):
             }
             if tool_client is not None:
                 request["tool_session"] = tool_client
+            events_path = None
+            extra_volumes = []
+            if self.name == "pi" and "macos_sandbox" not in self.config:
+                # Pi's JSONL events land on the host as they happen, so a run
+                # stopped from outside still keeps its trajectory and usage.
+                trace = root / "trace"
+                trace.mkdir()
+                trace.chmod(0o700 if local else 0o777)
+                events_path = trace / "pi-events.jsonl"
+                request["events_path"] = (
+                    str(events_path) if local else "/diana-trace/pi-events.jsonl"
+                )
+                if not local:
+                    extra_volumes.append(f"{trace}:/diana-trace:rw")
+            if isolated:
+                from .isolation import ModelProxy, UnixForwarder
+
+                sockets = root / "sockets"
+                sockets.mkdir()
+                sockets.chmod(0o755)
+                model_proxy = ModelProxy(
+                    self.config["api_base"],
+                    self.config.get("api_key"),
+                    timeout=None if timeout is None else max(1.0, timeout),
+                ).start()
+                forwarders.append(
+                    UnixForwarder(sockets / "model.sock", model_proxy.port).start()
+                )
+                request_config["api_key"] = model_proxy.token
+                request["isolation"] = {"model_socket": "/diana-sockets/model.sock"}
+                if tool_client is not None:
+                    port = urlsplit(tool_client["endpoint"]).port
+                    forwarders.append(UnixForwarder(sockets / "tools.sock", port).start())
+                    request["isolation"]["tool_socket"] = "/diana-sockets/tools.sock"
+                extra_volumes.append(f"{sockets}:/diana-sockets:ro")
             if capture is not None:
                 request.update(
                     task_id=task.task_id,
@@ -432,7 +497,7 @@ class NativePodmanAgent(Agent):
                     log_root.mkdir(mode=0o700)
                     log_path = log_root / "native.log"
                     log_path.touch(mode=0o600, exist_ok=False)
-                    volumes = [f"{public}:/input:ro"]
+                    volumes = [f"{public}:/input:ro", *extra_volumes]
                     work_options = ["--tmpfs=/work:rw,mode=1777"]
                     container_user = "1000:1000"
                     if retained_workspace is not None:
@@ -476,6 +541,8 @@ class NativePodmanAgent(Agent):
                         if remaining is not None and exc.result.returncode == 124:
                             raise _TaskBudgetExpired() from None
                         raise
+                if model_proxy is not None:
+                    runtime_metadata["model_proxy"] = model_proxy.receipt()
                 response = decode_native_response(
                     result,
                     None if local else self.runtime,
@@ -623,7 +690,13 @@ class NativePodmanAgent(Agent):
                             *(tool_session.credentials if tool_session is not None else ()),
                         ),
                     )
+                if model_proxy is not None:
+                    runtime_metadata["model_proxy"] = model_proxy.receipt()
                 error.runtime_metadata = dict(runtime_metadata)
+                if response is None and events_path is not None and events_path.exists():
+                    error.partial_response = _trace_partial_response(
+                        events_path, runtime_metadata, isolation
+                    )
                 if response is not None:
                     error.partial_response = _partial_response(
                         response,
@@ -639,6 +712,10 @@ class NativePodmanAgent(Agent):
             finally:
                 if capture_endpoint is not None:
                     capture_endpoint.close()
+                for forwarder in forwarders:
+                    forwarder.close()
+                if model_proxy is not None:
+                    model_proxy.close()
                 if not local:
                     remove_container(self.runtime, name)
                     self._containers.discard(name)

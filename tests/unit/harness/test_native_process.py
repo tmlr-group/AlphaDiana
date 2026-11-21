@@ -746,3 +746,31 @@ def test_context_exhaustion_diagnostic_reaches_the_host_error(
         )
     finally:
         agent.teardown()
+
+
+@linux_process_runtime
+def test_a_stopped_pi_keeps_its_trajectory_and_usage(tmp_path):
+    # Pi commits two messages, then dies before returning (as when its episode
+    # ends and Diana stops it). The events trace still holds what it did.
+    config = settings(
+        tmp_path,
+        """import json,sys
+for role, text in (("user", "task"), ("assistant", "moved the arm")):
+    message = {"role": role, "content": [{"type": "text", "text": text}]}
+    if role == "assistant":
+        message.update(stopReason="toolUse", usage={"input": 40, "output": 3})
+    print(json.dumps({"type": "message_end", "message": message}), flush=True)
+sys.exit(9)
+""",
+    )
+    agent = PiAgent()
+    agent.setup(config)
+    try:
+        with pytest.raises(podman_agent.NativeHarnessError) as error:
+            agent.solve(BenchmarkTask("task", "task", None))
+        partial = error.value.partial_response
+        assert [step["content"] for step in partial.trajectory] == ["task", "moved the arm"]
+        assert partial.token_usage == {"prompt_tokens": 40, "completion_tokens": 3}
+        assert partial.metadata["trajectory_source"] == "pi_events_trace"
+    finally:
+        agent.teardown()

@@ -53,6 +53,7 @@ FIELDS = frozenset(
         "training",
         "tool_session",
         "disable_tools",
+        "network_isolation",
         "input_modalities",
         "transient_retry",
         "macos_sandbox",
@@ -150,6 +151,19 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     from .macos_sandbox import validate_settings
 
     validate_settings(config)
+    if "network_isolation" in config:
+        # No network in the task container; the host proxies the model and tools.
+        if type(config["network_isolation"]) is not bool:
+            raise ValueError("network_isolation must be a boolean")
+        if config["network_isolation"] and (
+            harness != "pi" or config.get("runtime") == "process"
+        ):
+            raise ValueError("network_isolation applies only to Pi task containers")
+        training = config.get("training")
+        if config["network_isolation"] and training is not None and (
+            not isinstance(training, Mapping) or training.get("enabled", True)
+        ):
+            raise ValueError("network_isolation does not support native training capture")
     if "disable_tools" in config and type(config["disable_tools"]) is not bool:
         raise ValueError("disable_tools must be a boolean")
     if config.get("disable_tools", False):
