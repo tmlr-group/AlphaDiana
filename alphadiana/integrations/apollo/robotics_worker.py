@@ -223,7 +223,13 @@ def _check_slot(config, slot: dict, concurrent: bool) -> None:
         )
     if options.get("port") != slot["worker_port"]:
         raise ValueError("Apollo did not bind the slot's worker port")
-    if concurrent and _policy_lifecycle(config) != "external":
+    # A VLA-free agent (no deployment) starts no policy service, so its
+    # concurrent episodes cannot multiply VLA servers on one GPU.
+    if (
+        concurrent
+        and config.deployment is not None
+        and _policy_lifecycle(config) != "external"
+    ):
         raise ValueError(
             "Concurrent RoboDojo episodes require the shared external VLA service"
         )
@@ -284,16 +290,23 @@ def _admit(request: dict, load_configured_robotics, load_prepared_inputs):
         from alphaapollo.workflows.robotics import parse_robotics_run_config
 
         mapping = compose_config_mapping(path)
-        if "composed_sha256" in request and _composed_digest(mapping) != request["composed_sha256"]:
+        if (
+            "composed_sha256" in request
+            and _composed_digest(mapping) != request["composed_sha256"]
+        ):
             raise ValueError("Resolved Apollo recipe changed after the reporting gate")
         if slot is not None:
             mapping["environment"]["options"]["backend"]["options"]["port"] = slot[
                 "worker_port"
             ]
         if official:
-            from alphadiana.integrations.apollo.robodojo_layouts import apply_official_cursor
+            from alphadiana.integrations.apollo.robodojo_layouts import (
+                apply_official_cursor,
+            )
 
-            apply_official_cursor(mapping, request["expected"]["case"], request.get("layout_cursor"))
+            apply_official_cursor(
+                mapping, request["expected"]["case"], request.get("layout_cursor")
+            )
         config = parse_robotics_run_config(mapping, base_dir=path.parent)
     elif slot is not None:
         config = load_configured_robotics(path, overrides=slot_overrides(slot))
