@@ -9,12 +9,19 @@ import sys
 import uuid
 from pathlib import Path
 
+from alphadiana.data_preprocess.robotics.protocols.robodojo_fast10 import (
+    PROTOCOL as FAST_PROTOCOL,
+)
 from alphadiana.harness.base import AgentResponse
 from alphadiana.scorer.native_episode import (
     OFFICIAL_EXCLUSION_REASON,
     validate_episode_result,
     validate_official_exclusion,
 )
+
+
+# The only Apollo profile whose Direct results are the Fast VLA-only control.
+FAST_PROFILE = "robodojo_fast10_v1"
 
 
 def validate_config(config) -> list[str]:
@@ -108,6 +115,15 @@ class ApolloDirectVLA:
             artifact_manifest={"files": files},
             metadata=self._batch_metadata(),
         )
+        # The evaluation profile that decoded this episode, from Apollo's batch.
+        profile = result.get("profile_id")
+        response.metadata["apollo_profile_id"] = profile
+        if (
+            task.metadata["robotics"].get("protocol") == FAST_PROTOCOL
+            and profile != FAST_PROFILE
+        ):
+            # E.g. the official-client loop: a diagnostic, never the Fast control.
+            response.metadata["fast10_diagnostic_only"] = True
         if evidence_error is not None:
             response.answer = None
             raise self._execution_error(
