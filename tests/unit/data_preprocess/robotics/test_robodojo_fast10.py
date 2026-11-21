@@ -443,6 +443,22 @@ def test_recipe_writer_builds_the_direct_official_loop_experiment(
     assert not ConfigValidator().validate(ExperimentConfig.from_yaml(str(path)))
     with pytest.raises(ValueError, match="cannot run"):
         recipes.write(**arguments, output=tmp_path / "agent")
+    # A stream's rollouts are sequential: concurrency is refused before any episode.
+    experiment.update(
+        max_concurrent=2,
+        agent={
+            **experiment["agent"],
+            "config": {
+                **experiment["agent"]["config"],
+                "gpu_slots": {"gpus": [0], "per_gpu": 2, "worker_port_base": 9000},
+            },
+        },
+    )
+    path.write_text(yaml.safe_dump(experiment, sort_keys=False))
+    errors = ConfigValidator().validate(ExperimentConfig.from_yaml(str(path)))
+    assert any(
+        f"{fast5x50.PROTOCOL} runs each stream in catalog order" in e for e in errors
+    )
 
 
 def test_official_rollouts_carry_the_selected_layout_between_workers(
