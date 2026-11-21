@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -107,6 +108,9 @@ class _Session:
         _Session.created.append(self)
         self.credentials = ("session-key",)
 
+    def stage(self, public):
+        return None
+
     def __enter__(self):
         return self
 
@@ -170,7 +174,7 @@ def harness(tmp_path, monkeypatch):
         assert driver == "agent"
         return readback, "f" * 64
 
-    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None):
+    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None, allow_empty_stop=False):
         state.pi_tasks.append((task, self.config, tool_session))
         if getattr(state, "pi_failure", None):
             raise state.pi_failure
@@ -213,6 +217,7 @@ def harness(tmp_path, monkeypatch):
     from alphadiana.harness._native import invocation
     from alphadiana.harness.pi.agent import PiAgent
 
+    state.native_solve = PiAgent._solve
     monkeypatch.setattr(PiAgent, "_solve", pi_solve)
     monkeypatch.setattr(
         invocation,
@@ -536,7 +541,7 @@ def test_termination_with_pi_running_stops_worker_and_pi(
         worker.wait(10)  # the SIGTERM reached the worker group
         raise subprocess.CalledProcessError(worker.returncode, argv)
 
-    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None):
+    def pi_solve(self, task, sandbox=None, *, tool_session=None, started=None, allow_empty_stop=False):
         pi_running.set()
         assert pi_stopped.wait(20), "Pi kept running after its episode ended"
         raise RuntimeError("Pi process was stopped")
@@ -570,38 +575,71 @@ def test_termination_with_pi_running_stops_worker_and_pi(
     assert adapter.unscored_score(partial).score is None
 
 
-def test_empty_final_reply_is_an_agent_stop_not_a_pi_failure(tmp_path, harness):
-    # After finish or after the continue nudges, Pi may end on an empty reply.
-    harness.pi_failure = ValueError("Missing final assistant response")
-    agent = robot_pi.ApolloRobotPiAgent()
-    agent.setup(_settings(tmp_path))
-    response = agent.solve(_task(tmp_path))
-    assert response.metadata["robotics_outcome"] == "valid"
-    assert response.answer is False
-    assert harness.report["termination_reason"] == "final"
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_native_pi_stops_keep_the_verdict_and_committed_usage(
+    tmp_path, harness, monkeypatch, exhausted
+):
+    from alphadiana.harness._native import invocation
+    from alphadiana.harness.pi.agent import PiAgent
 
-
-def test_context_exhausted_after_compaction_is_a_valid_failure(tmp_path, harness):
-    # AlphaDiana-dev#332: the bridge counted a prompt beyond the window with
-    # shared compaction enabled. That is the baseline's own stop.
-    from alphadiana.harness._native.invocation import NativeHarnessError
-
-    failure = NativeHarnessError("Native harness failed during context_exhausted")
-    failure.error_type = "native_harness_context_exhausted"
-    failure.context_exhaustion = {
+    monkeypatch.setattr(PiAgent, "_solve", harness.native_solve)
+    usage = {"prompt_tokens": 48, "completion_tokens": 9}
+    report = {
+        "model_input": ["text", "image"],
+        "retry_policy": {"maxRetries": 3, "baseDelayMs": 5000},
+    }
+    exhaustion = {
         "prompt_tokens": 131500,
         "context_window": 131072,
-        "compaction": {"enabled": True, "reserve_tokens": 16384, "keep_recent_tokens": 20000},
+        "compaction": {
+            "enabled": True,
+            "reserve_tokens": 16384,
+            "keep_recent_tokens": 20000,
+        },
     }
-    harness.pi_failure = failure
+
+    def bridge(request, *args):
+        if exhausted:
+            message = {
+                "role": "assistant",
+                "stopReason": "stop",
+                "usage": {"input": 48, "output": 9},
+                "content": [{"type": "text", "text": "committed turn"}],
+            }
+            Path(request["events_path"]).write_text(
+                json.dumps({"type": "message_end", "message": message}) + "\n"
+            )
+            diagnostic = {
+                "stage": "context_exhausted",
+                "context_exhaustion": exhaustion,
+                **report,
+            }
+            raise subprocess.CalledProcessError(
+                1, ["pi"], stderr=json.dumps(diagnostic)
+            )
+        result = {
+            "answer": "",
+            "finish_reason": "stop",
+            "token_usage": usage,
+            "trajectory": [{"role": "assistant", "content": "committed turn"}],
+            "response_json": report,
+        }
+        return subprocess.CompletedProcess(["pi"], 0, json.dumps(result), "")
+
+    monkeypatch.setattr(invocation, "run_bridge", bridge)
     agent = robot_pi.ApolloRobotPiAgent()
     agent.setup(_settings(tmp_path))
     response = agent.solve(_task(tmp_path))
     assert response.metadata["robotics_outcome"] == "valid"
     assert harness.report["termination_reason"] == "final"
+    assert len(response.trajectory) == 1
     pi = response.metadata["pi"]
-    assert pi["finish_reason"] == "context_exhausted_after_compaction"
-    assert pi["context_exhaustion"] == failure.context_exhaustion
+    assert pi["token_usage"] == harness.report["usage"] == usage
+    assert pi["finish_reason"] == (
+        "context_exhausted_after_compaction" if exhausted else "stop"
+    )
+    if exhausted:
+        assert pi["context_exhaustion"] == exhaustion
     scored = adapter.ApolloRoboticsScorer().score(_task(tmp_path), response)
     assert scored.correct is False and scored.score == 0
 

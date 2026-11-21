@@ -155,12 +155,14 @@ class PiContextExhausted(RuntimeError):
     Reported as the method's own context stop (AlphaDiana-dev#332).
     """
 
-    def __init__(self, context_exhaustion):
+    def __init__(self, context_exhaustion, model_input, retry_policy):
         super().__init__(
             "Pi prompt exhausted the context window after compaction; "
             "no partial answer accepted"
         )
         self.context_exhaustion = context_exhaustion
+        self.model_input = model_input
+        self.retry_policy = retry_policy
 
 
 def _context_exhaustion(stderr, runtime_settings):
@@ -311,7 +313,7 @@ def _isolated_routes(request):
     config = dict(request["config"])
     base = urlsplit(config["api_base"])
     port = _socket_route(isolation["model_socket"])
-    config["api_base"] = urlunsplit(base._replace(netloc=f"127.0.0.1:{port}"))
+    config["api_base"] = urlunsplit(base._replace(scheme="http", netloc=f"127.0.0.1:{port}"))
     request = {**request, "config": config}
     if request.get("tool_session") is not None:
         port = _socket_route(isolation["tool_socket"])
@@ -642,7 +644,7 @@ export default function(pi) {{
         exhaustion = _context_exhaustion(process.stderr, runtime_settings)
         if exhaustion is not None:
             PHASE = "context_exhausted"
-            raise PiContextExhausted(exhaustion)
+            raise PiContextExhausted(exhaustion, model["input"], settings.get("retry"))
     if (
         "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr
         or "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr
@@ -1177,6 +1179,10 @@ if __name__ == "__main__":
         if isinstance(exc, PiThinkingBudgetRuntimeError):
             diagnostic["pi_version"] = exc.version
         if isinstance(exc, PiContextExhausted):
-            diagnostic["context_exhaustion"] = exc.context_exhaustion
+            diagnostic.update(
+                context_exhaustion=exc.context_exhaustion,
+                model_input=exc.model_input,
+                retry_policy=exc.retry_policy,
+            )
         print(json.dumps(diagnostic), file=sys.stderr)
         sys.exit(1)
