@@ -16,7 +16,6 @@ from __future__ import annotations
 import os
 import signal
 import threading
-import time
 from contextlib import contextmanager
 
 _SIGNALS = (signal.SIGTERM, signal.SIGINT)
@@ -31,10 +30,11 @@ def graceful_termination(agent, cancel_event: threading.Event):
         return
     bound = float(agent.termination_bound_s)
     received: list[int] = []
+    drained = threading.Event()
 
     def watchdog(signum: int) -> None:
-        time.sleep(bound)
-        os._exit(128 + signum)
+        if not drained.wait(bound):
+            os._exit(128 + signum)
 
     def handler(signum, frame) -> None:
         if received:
@@ -48,6 +48,7 @@ def graceful_termination(agent, cancel_event: threading.Event):
     try:
         yield
     finally:
+        drained.set()
         for signum, old in previous.items():
             signal.signal(signum, old)
     if received:

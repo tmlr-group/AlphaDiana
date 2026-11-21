@@ -567,8 +567,11 @@ class ApolloRoboticsAgent(Agent):
 
     def _protocol_error(self, message: str, response: AgentResponse):
         """Stop the run: every later episode is refused without starting."""
-        if self.halted is None:
-            self.halted = message
+        with self._inflight_lock:
+            if self.halted is None:
+                self.halted = message
+                if self.slots is not None:
+                    self.slots.cancel()
         response.answer = None
         response.metadata["robotics_outcome"] = "protocol_error"
         return ApolloRoboticsProtocolError(message, response)
@@ -625,6 +628,8 @@ class ApolloRoboticsAgent(Agent):
             "expected": expected,
             "output_root": str(root),
         }
+        if self.provenance is not None:
+            request["composed_sha256"] = self.provenance["recipes"][path]["composed_sha256"]
         if self.driver != "agent":
             request["driver"] = self.driver
         response.metadata.update(
@@ -657,10 +662,18 @@ class ApolloRoboticsAgent(Agent):
             request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
             worker = _Worker(invocation, None if slot is None else slot.worker_port)
 
+            if self.halted is not None:
+                raise EpisodeIdentityError(
+                    f"Run halted after a protocol error: {self.halted}"
+                )
+
             def started_worker(process):
                 worker.process = process
                 with self._inflight_lock:
                     self._inflight[invocation] = worker
+                if self.halted is not None:
+                    worker.signal()
+                    raise EpisodeIdentityError(f"Run halted after a protocol error: {self.halted}")
                 if self.terminating:  # the signal arrived while it started
                     worker.signal()
 
@@ -710,6 +723,8 @@ class ApolloRoboticsAgent(Agent):
         except Exception as exc:
             response.finish_reason = type(exc).__name__
             refused = directory / "protocol_error.json"
+            if isinstance(exc, SlotsCancelled) and self.halted is not None:
+                raise self._protocol_error(f"Run halted after a protocol error: {self.halted}", response) from exc
             if isinstance(exc, EpisodeIdentityError) or refused.is_file():
                 # The worker or its evidence is bound to another case or
                 # recipe: a protocol error, never an infra-invalid episode.
@@ -810,6 +825,13 @@ def robotics_attempts(records) -> dict:
         key = (record["task_id"], record.get("sample_index", 0))
         if key not in primary:
             raise ValueError(f"Replacement for {key} has no primary record")
+        source = primary[key].get("run_id")
+        if not source:
+            raise ValueError(
+                f"Supply the source run_id on the legacy primary record for {key}"
+            )
+        if record["metadata"]["robotics_attempt"]["replaces_run_id"] != source:
+            raise ValueError(f"Replacement for {key} names a different primary run")
     return {"primary": list(primary.values()), "replacements": replacements}
 
 
