@@ -91,23 +91,6 @@ _SHARED_KEYS = frozenset(
 )
 
 
-def container_api_base(url: str) -> str:
-    """The model endpoint as a Podman task container reaches it.
-
-    Inside the container 127.0.0.1 is the container itself. Diana runs Pi on
-    slirp4netns with allow_host_loopback (Podman < 6) or pasta, where
-    host.containers.internal is the host's loopback, so a host-local gateway
-    such as the qpool at 127.0.0.1:19400 stays reachable.
-    """
-    from urllib.parse import urlsplit, urlunsplit
-
-    parts = urlsplit(url)
-    if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
-        return url
-    netloc = "host.containers.internal" + (f":{parts.port}" if parts.port else "")
-    return urlunsplit(parts._replace(netloc=netloc))
-
-
 def shared_pi_settings(config: dict) -> tuple[dict, dict]:
     """Pi model settings that follow shared_setting, and their provenance."""
     pi = config["pi"]
@@ -377,8 +360,10 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         agent = PiAgent()
         shared, _ = shared_pi_settings(self.config)
         pi = copy.deepcopy(self.config["pi"])
-        if pi.get("runtime") != "process" and "api_base" in pi:
-            pi["api_base"] = container_api_base(pi["api_base"])
+        if pi.get("runtime") != "process":
+            # pi-coding gives the model a shell: the container gets no network,
+            # only a per-task model proxy and its own tool session (no model key).
+            pi["network_isolation"] = True
         agent.setup(
             {
                 "input_modalities": list(IMAGE_INPUT),
@@ -574,6 +559,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             task_id=task_id,
             tool_ids=list(GENERAL_ROBOT_TOOLS),
             local=pi.config.get("runtime") == "process",
+            isolated=pi.config.get("network_isolation") is True,
             remaining_timeout=remaining,
         )
         credentials = session.credentials + (self.config["pi"].get("api_key"),)
@@ -615,9 +601,19 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             )
             runtime = getattr(exc, "runtime_metadata", None) or {}
             stderr = getattr(exc, "native_stderr", None)
+            # A run stopped with its episode keeps what its events trace holds.
+            response.reasoning_trajectory = redact_payload(
+                partial.reasoning_trajectory, credentials=credentials
+            )
+            response.token_usage = dict(partial.token_usage or {})
             response.metadata["pi"] = redact_payload(
                 {
                     "finish_reason": partial.finish_reason,
+                    "token_usage": partial.token_usage,
+                    "trajectory_source": partial.metadata.get("trajectory_source"),
+                    "model_proxy": (getattr(exc, "runtime_metadata", None) or {}).get(
+                        "model_proxy"
+                    ),
                     "mcp_tool_session": session.receipt(),
                     # What Podman/Pi printed (tail, credentials redacted) and
                     # the exact container argv, to reproduce the failure.
@@ -722,24 +718,22 @@ def podman_dry_run(experiment_path: str) -> dict:
         "transient_retry": dict(TRANSIENT_RETRY),
         **copy.deepcopy(config["pi"]),
         **shared,
-        "api_base": container_api_base(config["pi"].get("api_base", "")),
+        "network_isolation": True,
         "tool_session": tool_session_settings(agent.config, served),
     }
     pi = object.__new__(PiAgent)
     pi.config = pi_config
     pi.execution_id = "0" * 32
-    try:
-        from alphacore.execution.container_runtime.podman_cli import PodmanCLI
-
-        network = PodmanCLI().host_loopback_network(timeout=30)
-    except Exception as exc:  # noqa: BLE001 - a dry run also works without Podman
-        network = f"slirp4netns:allow_host_loopback=true  # podman info failed: {exc}"
     root = Path(tempfile.gettempdir()) / "diana-harness-DRYRUN"
     spec = pi.container_spec(
         name="diana-pi-DRYRUN",
         container_user="1000:1000",
-        model_network=network,
-        volumes=[f"{root / 'public'}:/input:ro"],
+        model_network="none",
+        volumes=[
+            f"{root / 'public'}:/input:ro",
+            f"{root / 'trace'}:/diana-trace:rw",
+            f"{root / 'sockets'}:/diana-sockets:ro",
+        ],
         work_options=["--tmpfs=/work:rw,mode=1777"],
         log_path=root / "runtime-logs" / "native.log",
     )
@@ -747,8 +741,10 @@ def podman_dry_run(experiment_path: str) -> dict:
     return {
         "create": shlex.join(create),
         "start": "podman start --attach --interactive diana-pi-DRYRUN < request.json",
+        # Host-side: the per-task proxy forwards only chat and /tokenize here.
         "api_base": pi_config["api_base"],
-        "mcp_endpoint": "http://host.containers.internal:<task port>",
+        "model_route": "/diana-sockets/model.sock (per-task token, no model key)",
+        "mcp_endpoint": "/diana-sockets/tools.sock",
         "mcp_relay": shlex.join(
             [
                 pi_config["tool_session"]["server"]["command"],

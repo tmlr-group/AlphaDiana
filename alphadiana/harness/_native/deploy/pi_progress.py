@@ -133,7 +133,7 @@ class PiProgress:
                 )
 
 
-def run_pi_with_progress(command, *, input, env, cwd, timeout):
+def run_pi_with_progress(command, *, input, env, cwd, timeout, events_path=None):
     """Observe a private anonymous stdout file without moving its writer offset.
 
     stdin and stderr still use communicate(), including its supported continuation
@@ -141,7 +141,10 @@ def run_pi_with_progress(command, *, input, env, cwd, timeout):
     """
     progress = PiProgress()
     encoding = locale.getpreferredencoding(False)
-    with tempfile.TemporaryFile() as output:
+    # A named events file is the host-visible trace that survives a stopped run.
+    with (
+        open(events_path, "w+b") if events_path else tempfile.TemporaryFile()
+    ) as output:
         with subprocess.Popen(
             command,
             stdin=subprocess.PIPE,

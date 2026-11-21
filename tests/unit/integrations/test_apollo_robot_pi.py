@@ -98,8 +98,11 @@ class _Session:
 
     created: list = []
 
-    def __init__(self, config, *, task_id, tool_ids, local, remaining_timeout):
+    def __init__(
+        self, config, *, task_id, tool_ids, local, remaining_timeout, isolated=False
+    ):
         self.config, self.tool_ids, self.local = config, tool_ids, local
+        self.isolated = isolated
         self.remaining_timeout = remaining_timeout
         _Session.created.append(self)
         self.credentials = ("session-key",)
@@ -233,13 +236,10 @@ def test_pi_sees_only_the_public_instruction_and_generic_tools(tmp_path, harness
     assert pi_config["tool_session"]["native_tools"] == list(robot_pi.MODES[mode])
     assert pi_config["tool_session"]["image_history_messages"] == 4
     assert pi_config["input_modalities"] == ["text", "image"]
-    # In a Podman container the host gateway is host.containers.internal.
-    expected_base = (
-        "http://host.containers.internal:19400/v1"
-        if mode == "pi-coding"
-        else "http://127.0.0.1:19400/v1"
-    )
-    assert pi_config["api_base"] == expected_base
+    # pi-coding runs without network: the host proxies the unchanged endpoint.
+    assert pi_config["api_base"] == "http://127.0.0.1:19400/v1"
+    assert pi_config.get("network_isolation", False) is (mode == "pi-coding")
+    assert session.isolated is (mode == "pi-coding")
     assert pi_config["transient_retry"] == {
         "max_retries": 3,
         "base_delay_s": 5,
@@ -689,18 +689,6 @@ def test_settings_that_differ_from_shared_setting_need_a_label(tmp_path):
     }
 
 
-@pytest.mark.parametrize(
-    "url, expected",
-    [
-        ("http://127.0.0.1:19400/v1", "http://host.containers.internal:19400/v1"),
-        ("http://localhost:14080/v1", "http://host.containers.internal:14080/v1"),
-        ("https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1"),
-    ],
-)
-def test_container_api_base_reaches_the_host_gateway(url, expected):
-    assert robot_pi.container_api_base(url) == expected
-
-
 def test_native_stderr_is_persisted_redacted_in_record_and_receipt(tmp_path, harness):
     failure = RuntimeError("Native harness failed during execution [PodmanError]")
     failure.native_stderr = "Error: model request failed with key sk-test-secret-value"
@@ -721,15 +709,34 @@ def test_native_stderr_is_persisted_redacted_in_record_and_receipt(tmp_path, har
     assert pi["podman_create_argv"] == ["podman", "create", "--read-only"]
 
 
-def test_dry_run_prints_the_served_pi_coding_podman_commands(tmp_path, monkeypatch):
-    import yaml
-    from alphacore.execution.container_runtime import podman_cli
+def test_a_stopped_pi_run_keeps_its_traced_trajectory_and_usage(tmp_path, harness):
+    from alphadiana.harness.base import AgentResponse
 
-    monkeypatch.setattr(
-        podman_cli.PodmanCLI,
-        "host_loopback_network",
-        lambda self, timeout=None: "slirp4netns:allow_host_loopback=true",
+    failure = RuntimeError("Native harness failed during container [PodmanError]")
+    failure.partial_response = AgentResponse(
+        answer=None,
+        trajectory=[{"role": "assistant", "content": "moved"}],
+        token_usage={"prompt_tokens": 40, "completion_tokens": 3},
+        metadata={"trajectory_source": "pi_events_trace"},
     )
+    failure.runtime_metadata = {"model_proxy": {"requests": 2, "rejected": 0}}
+    harness.pi_failure = failure
+    agent = robot_pi.ApolloRobotPiAgent()
+    agent.setup(_settings(tmp_path, "pi-coding"))
+    with pytest.raises(adapter.ApolloRoboticsExecutionError) as caught:
+        agent.solve(_task(tmp_path))
+    partial = caught.value.partial_response
+    assert partial.trajectory == [{"role": "assistant", "content": "moved"}]
+    assert partial.token_usage == {"prompt_tokens": 40, "completion_tokens": 3}
+    pi = partial.metadata["pi"]
+    assert pi["token_usage"] == {"prompt_tokens": 40, "completion_tokens": 3}
+    assert pi["trajectory_source"] == "pi_events_trace"
+    assert pi["model_proxy"] == {"requests": 2, "rejected": 0}
+
+
+def test_dry_run_prints_the_served_pi_coding_podman_commands(tmp_path):
+    import yaml
+
     settings = _settings(tmp_path, "pi-coding")
     experiment = tmp_path / "experiment.yaml"
     experiment.write_text(
@@ -750,14 +757,17 @@ def test_dry_run_prints_the_served_pi_coding_podman_commands(tmp_path, monkeypat
     create = printed["create"]
     assert create.startswith("podman create --name diana-pi-DRYRUN")
     for flag in (
-        "--network slirp4netns:allow_host_loopback=true",
+        "--network none",
+        "/diana-sockets:ro",
+        "/diana-trace:rw",
         "--read-only",
         "--cap-drop=ALL",
         "--pull=never",
         "/opt/runtime/bin/python /opt/bridge.py",
     ):
         assert flag in create
-    assert printed["api_base"] == "http://host.containers.internal:19400/v1"
+    assert printed["api_base"] == "http://127.0.0.1:19400/v1"
+    assert printed["mcp_endpoint"] == "/diana-sockets/tools.sock"
     assert "served_relay" in printed["mcp_relay"]
 
 

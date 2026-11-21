@@ -10,8 +10,10 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -255,8 +257,68 @@ def validate_pi_progress_logging(config, harness="pi"):
     return enabled
 
 
+def _socket_route(path):
+    """Serve one mounted host unix socket on this container's own loopback.
+
+    An isolated container has no network; Pi and its extension still speak HTTP.
+    """
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(64)
+
+    def pipe(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for side in (source, target):
+                try:
+                    side.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def serve():
+        while True:
+            client, _ = listener.accept()
+            try:
+                upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                upstream.connect(path)
+            except OSError:
+                client.close()
+                continue
+            for pair in ((client, upstream), (upstream, client)):
+                threading.Thread(target=pipe, args=pair, daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def _isolated_routes(request):
+    """Point the model and tool endpoints at the container-local socket routes."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    isolation = request["isolation"]
+    config = dict(request["config"])
+    base = urlsplit(config["api_base"])
+    port = _socket_route(isolation["model_socket"])
+    config["api_base"] = urlunsplit(base._replace(netloc=f"127.0.0.1:{port}"))
+    request = {**request, "config": config}
+    if request.get("tool_session") is not None:
+        port = _socket_route(isolation["tool_socket"])
+        request["tool_session"] = {
+            **request["tool_session"],
+            "endpoint": f"http://127.0.0.1:{port}",
+        }
+    return request
+
+
 def pi_run(request):
     global PHASE
+    isolated = request.get("isolation") is not None
+    if isolated:
+        request = _isolated_routes(request)
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
     progress_logging = validate_pi_progress_logging(config)
@@ -374,7 +436,11 @@ def pi_run(request):
                     "diana": {
                         "baseUrl": config["api_base"],
                         "api": "openai-completions",
-                        "apiKey": "$DIANA_MODEL_API_KEY",
+                        # Isolated: the per-task proxy token, never a model key,
+                        # and nothing in the environment that bash inherits.
+                        "apiKey": config["api_key"]
+                        if isolated
+                        else "$DIANA_MODEL_API_KEY",
                         "models": [model],
                     }
                 }
@@ -386,8 +452,9 @@ def pi_run(request):
         "PI_CODING_AGENT_DIR": str(home),
         "PI_OFFLINE": "1",
         "PI_TELEMETRY": "0",
-        "DIANA_MODEL_API_KEY": config.get("api_key", "keyless"),
     }
+    if not isolated:
+        environment["DIANA_MODEL_API_KEY"] = config.get("api_key", "keyless")
     command = [
         config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"),
         "--mode",
@@ -523,7 +590,24 @@ export default function(pi) {{
                 env=environment,
                 cwd=request.get("work_dir"),
                 timeout=timeout,
+                events_path=request.get("events_path"),
             )
+        elif request.get("events_path"):
+            # Pi writes each JSONL event straight into the host-visible trace, so
+            # an episode stopped from outside still leaves its trajectory.
+            with open(request["events_path"], "w", encoding="utf-8") as events:
+                process = subprocess.run(
+                    command,
+                    input=request["problem"],
+                    env=environment,
+                    text=True,
+                    stdout=events,
+                    stderr=subprocess.PIPE,
+                    cwd=request.get("work_dir"),
+                    check=True,
+                    timeout=timeout,
+                )
+            process.stdout = Path(request["events_path"]).read_text(encoding="utf-8")
         else:
             process = subprocess.run(
                 command,
@@ -599,19 +683,7 @@ export default function(pi) {{
     if final.get("stopReason") in failed_stops:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
-    usage = {}
-    for message in assistants:
-        values = message.get("usage", {})
-        if "input" in values or "output" in values:
-            usage["prompt_tokens"] = (
-                usage.get("prompt_tokens", 0)
-                + values.get("input", 0)
-                + values.get("cacheRead", 0)
-                + values.get("cacheWrite", 0)
-            )
-            usage["completion_tokens"] = usage.get("completion_tokens", 0) + values.get(
-                "output", 0
-            )
+    usage = _pi_usage(assistants)
     return {
         "answer": text_blocks(final.get("content", [])),
         "trajectory": pi_messages(
@@ -658,6 +730,64 @@ export default function(pi) {{
         ],
         "token_usage": usage,
         "finish_reason": "length" if budget else final.get("stopReason"),
+    }
+
+
+def _pi_usage(assistants):
+    usage = {}
+    for message in assistants:
+        values = message.get("usage", {})
+        if "input" in values or "output" in values:
+            usage["prompt_tokens"] = (
+                usage.get("prompt_tokens", 0)
+                + values.get("input", 0)
+                + values.get("cacheRead", 0)
+                + values.get("cacheWrite", 0)
+            )
+            usage["completion_tokens"] = usage.get("completion_tokens", 0) + values.get(
+                "output", 0
+            )
+    return usage
+
+
+def pi_trace_projection(path):
+    """The committed trajectory and token usage in a Pi JSONL events trace.
+
+    Read on the host after a run that never returned, for example one stopped
+    when its episode ended. A last line cut by that stop is skipped.
+    """
+    messages = []
+    with open(path, encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if '"message_end"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                isinstance(event, dict)
+                and event.get("type") == "message_end"
+                and isinstance(event.get("message"), dict)
+            ):
+                messages.append(event["message"])
+    failed_stops = {"error", "aborted"}
+    assistants = [m for m in messages if m.get("role") == "assistant"]
+    completed = [m for m in assistants if m.get("stopReason") not in failed_stops]
+    abandoned = {id(m) for m in assistants} - {id(m) for m in completed}
+    return {
+        "trajectory": pi_messages([m for m in messages if id(m) not in abandoned]),
+        "reasoning_trajectory": [
+            {
+                "role": "assistant",
+                "type": "reasoning",
+                "content": text_blocks(m.get("content", []), "thinking"),
+            }
+            for m in completed
+            if text_blocks(m.get("content", []), "thinking")
+        ],
+        "token_usage": _pi_usage(assistants),
+        "messages": len(messages),
     }
 
 
