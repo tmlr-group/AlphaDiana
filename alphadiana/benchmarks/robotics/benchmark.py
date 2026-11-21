@@ -250,6 +250,7 @@ class LiberoBenchmark(Benchmark):
 def robodojo_panel_tasks(config: dict) -> list[BenchmarkTask]:
     """Expand an explicit native diagnostic panel or the official 42-task stream."""
     from alphadiana.data_preprocess.robotics.protocols import (
+        robodojo_fast10,
         robodojo_memory,
         robodojo_official,
     )
@@ -265,22 +266,29 @@ def robodojo_panel_tasks(config: dict) -> list[BenchmarkTask]:
     if not isinstance(config, dict):
         raise ValueError("benchmark.config must be a mapping")
     panel = config.get("panel", "panel60")
-    if panel not in ("panel60", "memory60", "official"):
-        raise ValueError("benchmark.config.panel must be panel60, memory60 or official")
+    if panel not in ("panel60", "memory60", "official", "fast10"):
+        raise ValueError(
+            "benchmark.config.panel must be panel60, memory60, official or fast10"
+        )
     memory = panel == "memory60"
     official = panel == "official"
-    count = 50 if official else 15 if memory else 6
+    fast = panel == "fast10"
+    count = 50 if official else 15 if memory else 2 if fast else 6
     settings = {"episodes": count, **config}
     seed, episodes = _stream_settings(
         settings,
         {"panel", "task_names"},
         count,
-        default_seed=0,
+        default_seed=robodojo_fast10.EVAL_SEED if fast else 0,
     )
+    if fast and episodes != count:
+        raise ValueError("The RoboDojo Fast subset runs both layouts of each task")
     # These shared generators own variant, layout, reset and policy-seed rules.
     cases = list(
         robodojo_official.case_specs(seed)
         if official
+        else robodojo_fast10.case_specs(seed)
+        if fast
         else robodojo_memory.case_specs(seed)
         if memory
         else case_specs(seed)
@@ -288,6 +296,8 @@ def robodojo_panel_tasks(config: dict) -> list[BenchmarkTask]:
     horizons = (
         robodojo_official.TASK_HORIZONS
         if official
+        else robodojo_fast10.TASK_HORIZONS
+        if fast
         else robodojo_memory.TASK_HORIZONS
         if memory
         else TASK_HORIZONS
@@ -307,6 +317,8 @@ def robodojo_panel_tasks(config: dict) -> list[BenchmarkTask]:
             seed=seed,
             protocol=robodojo_official.PROTOCOL
             if official
+            else robodojo_fast10.PROTOCOL
+            if fast
             else robodojo_memory.PROTOCOL
             if memory
             else PROTOCOL,
