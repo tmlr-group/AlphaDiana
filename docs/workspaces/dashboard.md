@@ -10,12 +10,12 @@ or the runner's `status/dashboard.txt` terminal-status artifact.
 
 | Create an evaluation | Inspect results |
 |---|---|
-| ![Create an evaluation](assets/dashboard-create.png) | ![Inspect evaluation results](assets/dashboard-results.png) |
+| ![Create an evaluation](../assets/dashboard-create.png) | ![Inspect evaluation results](../assets/dashboard-results.png) |
 
 ## Install
 
 Install the **Evaluation dashboard** profile from
-[Installation](getting-started/installation.md#install-the-package).
+[Installation](../getting-started/installation.md#install-the-package).
 From the repository root, with that environment active, run:
 
 ```sh
@@ -41,7 +41,7 @@ resume rules, result loading and analysis operations.
 Launch through `alpha-evaluation-dashboard` or
 `python -m alphacore_gui.evaluation`. The canonical 0.2 layout removed
 the old AlphaDiana checkout launcher and ASGI forwarding module.
-[Dashboard migration](dashboard-migration.md)
+[Dashboard migration](../migrations/dashboard-migration.md)
 
 The launcher binds to `127.0.0.1` and defaults to local operator mode.
 Pass `--identity-dir` and configure workspace membership to enable the
@@ -77,8 +77,8 @@ ROCK services; browsing DirectLLM results does not.
 - **Sandbox controls** list, probe, and deploy supported ROCK sandboxes.
 
 For result formats, lifecycle events, and logprob capture, see
-[Observability & Proxies](./architecture/observability.md). For provider and ROCK
-setup, start with [Installation](./getting-started/installation.md).
+[Observability & Proxies](../architecture/observability.md). For provider and ROCK
+setup, start with [Installation](../getting-started/installation.md).
 
 ## Analyze saved runs
 
@@ -101,7 +101,7 @@ with reasons and next steps. Runs without saved token probabilities show a
 neutral explanation that entropy needs logprob capture. Available performance
 and resource figures remain visible. Existing trajectories cannot recover token
 probabilities; use a provider and harness that support logprob capture for a new
-run. See [Logprob capture setup](./architecture/observability.md).
+run. See [Logprob capture setup](../architecture/observability.md).
 
 Empty inputs, malformed
 records, missing declared sidecars, worker exits, and annotation errors produce

@@ -1,6 +1,6 @@
 # Evaluation and dashboard provider
 
-Follow the [dashboard guide](../../../docs/dashboard.md) to launch the Core GUI
+Follow the [dashboard guide](../../../docs/workspaces/dashboard.md) to launch the Core GUI
 or find a completed run. This package implements the Diana side of that service.
 
 - [`api.py`](api.py) defines the versioned provider and its public exports.

@@ -30,5 +30,5 @@ benchmark runtime instructions have separate ownership.
 
 Use `alpha-workspace --help`, its capabilities/call/gate/mcp commands, or the thin
 `alphacore.workspace.WorkspaceClient`. Read
-[native workspace documentation](https://github.com/tmlr-group/AlphaDiana/blob/main/docs/native-research-workspace.md)
+[native workspace documentation](https://github.com/tmlr-group/AlphaDiana/blob/main/docs/README.md#results-and-analysis)
 for lifecycle, projections, identity and recovery contracts.

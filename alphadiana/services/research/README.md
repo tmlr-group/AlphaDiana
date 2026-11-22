@@ -1,6 +1,6 @@
 # Research workspace operations
 
-Start with the [research workspace guide](../../../docs/native-research-workspace.md)
+Start with the [research workspace guide](../../../docs/workspaces/native-research-workspace.md)
 to reach the workspace from Core GUI or Python.
 
 - [`service.py`](service.py) dispatches research workspace operations.

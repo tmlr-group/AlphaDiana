@@ -111,5 +111,5 @@ discussions/replies/reactions/mentions and queue assignment, Studio, managed
 evaluators, frozen experiments, gates, monitoring, scoped clients and governance.
 Live capture/advanced graph/media and prepared environment restoration retain
 their existing domain owners. A text-case freeze does not manufacture a missing
-environment snapshot. See [Topics readiness](topics-readiness.md) for the
+environment snapshot. See [Topics readiness](../refactor/topics-readiness.md) for the
 source-gated feature assessment.

@@ -5,7 +5,7 @@ public export owner and the server's workspace grants. Their optional receiver
 and polling require explicit configuration.
 
 Follow-up evidence/Studio/monitoring/assistant behavior and outstanding acceptance
-are recorded in [completion work](validation/native-workspace-completion.md).
+are recorded in [completion work](../validation/native-workspace-completion.md).
 
 Diana owns research state and admission. Core supplies the optional HTTP server,
 packaged GUI, identity, transport, generation and thin clients. The profile uses
@@ -151,7 +151,7 @@ Use `alpha-workspace --help` for the installed credential-reference options.
 `alpha-workspace ... mcp` serves official MCP over stdio. Its default tool profile
 is read-only; broader explicit scopes still cannot exceed server credentials.
 No client import starts the engine or model runtime. Product agent guidance is in
-[`services/research/skills/research-workspace/SKILL.md`](../alphadiana/services/research/skills/research-workspace/SKILL.md).
+[`services/research/skills/research-workspace/SKILL.md`](../../alphadiana/services/research/skills/research-workspace/SKILL.md).
 
 For CI, `alpha-workspace ... gate --input gate.json` consumes saved evidence and
 the exact policy/baseline. Canonical decisions include their machine exit code:
@@ -159,13 +159,13 @@ the exact policy/baseline. Canonical decisions include their machine exit code:
 missing/stale approval, and 3 for execution/scoring failure. Transport/input
 failure also exits 2 and reports an error on stderr. An older provider without
 an explicit exit code retains the historical 0/pass, 3/non-pass client behavior.
-See the inert [CI example](../examples/ci/native-workspace-gate.yml).
+See the inert [CI example](../../examples/ci/native-workspace-gate.yml).
 It contains no model launch or PR reporting command.
 
 Saved versioned campaigns appear in the same native run selectors and regression
 gate. `experiment.population` exposes declared, attempted, terminal and valid-scored
 sample counts, retained attempt-record counts, status counts and resource coverage.
-The [campaign analysis](workflows/versioned-campaigns.md#native-comparison-and-gates)
+The [campaign analysis](../workflows/versioned-campaigns.md#native-comparison-and-gates)
 uses the same `RunStatistics` and usage owners in Python, Analyzer, CLI and GUI.
 
 ## Export, backup and recovery
@@ -204,14 +204,14 @@ exports and local receiver delivery are implemented here. Upstream Postgres,
 ClickHouse, queues and blob services are an explicit optional Core service
 profile; see [deployment and recovery](native-optional-engine.md). Core 0.1.4 /
 Diana 0.2.3 add an explicitly configured 4.80.0 Halo/Gateway beta profile; see
-[qualified protocols and acceptance](validation/native-beta-acceptance.md).
+[qualified protocols and acceptance](../validation/native-beta-acceptance.md).
 The native provider protocol is OpenAI Chat Completions. FULL/USAGE capture,
 scoped personal/service keys and source-linked response identities retain the
 existing Core admission and Diana execution owners. Ordinary inspection starts
 no services or models. SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
 licensed upstream audit/retention, Government/FIPS and UI customization are not
 qualified. Native operation history is not a claim to licensed upstream audit.
-Doctor exposes these states. [Topics readiness](topics-readiness.md) records its
+Doctor exposes these states. [Topics readiness](../refactor/topics-readiness.md) records its
 separate project/preview-gated assessment.
 
 The [native observation lifecycle](native-observation-lifecycle.md) documents

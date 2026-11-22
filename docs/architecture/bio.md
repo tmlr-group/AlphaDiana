@@ -1,7 +1,7 @@
 # Bio evaluation: first delivery of issue #135
 
 Curated KG import/query contracts are described in
-[Bio knowledge graphs](../bio-knowledge-graphs.md).
+[Bio knowledge graphs](../benchmarks/bio-knowledge-graphs.md).
 
 Diana composes PerturbHD through its existing Benchmark, Agent, Scorer, Runner
 and ResultStore. It supports saved/direct methods and tool-assisted Pi answers

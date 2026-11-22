@@ -1,6 +1,6 @@
 # Workflow observability (#131)
 
-Current refactor acceptance and known gaps: [workflow-acceptance.md](workflow-acceptance.md).
+Current refactor acceptance and known gaps: [workflow-acceptance.md](../validation/workflow-acceptance.md).
 Diana owns saved-evidence parsing and measurements; AlphaCore owns HTTP presentation and the GUI.
 Historical checkpoints below remain evidence for their named source revisions, not the current registry or active jobs.
 
@@ -66,7 +66,7 @@ they do **not** prove that all native runtimes have been exercised.
 
 Current real-run comparison, all-harness artifact coverage, recording-overhead
 evidence and remaining acceptance items are tracked in
-[workflow-acceptance.md](workflow-acceptance.md). No GPU or paid model campaign
+[workflow-acceptance.md](../validation/workflow-acceptance.md). No GPU or paid model campaign
 is authorized merely by this implementation.
 
 ## Using the first implementation

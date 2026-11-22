@@ -40,5 +40,5 @@ explicit `--ai-profile` configuration. Gateway adds one owned service and a
 loopback port; Halo has an explicit provider reference and concurrency bounds.
 Actual seven-writer snapshot/restore preserves engine identities, defaults AI
 off on recovery, and requires separate readmission before model access. See
-[beta acceptance](validation/native-beta-acceptance.md). It does not change the
+[beta acceptance](../validation/native-beta-acceptance.md). It does not change the
 default 4.77.0 deployment or admit an automatic upgrade between these releases.
