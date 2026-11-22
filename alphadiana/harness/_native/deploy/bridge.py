@@ -25,7 +25,8 @@ PHASE = "initialization"
 
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
-    if not isinstance(value, dict) or set(value) - {"tokenize_timeout_s"} != {
+    optional = {"tokenize_timeout_s", "tokenize_retries"}
+    if not isinstance(value, dict) or set(value) - optional != {
         "context_window",
         "output_budget",
         "sampling",
@@ -103,7 +104,12 @@ def validate_pi_runtime_settings(value, config):
         type(value["transient_retries"]) is not int
         or not 0 <= value["transient_retries"] <= 10
     ):
-        raise ValueError("transient_retries must be an integer from0 to10")
+        raise ValueError("transient_retries must be an integer from 0 to 10")
+    if "tokenize_retries" in value and (
+        type(value["tokenize_retries"]) is not int
+        or not 0 <= value["tokenize_retries"] <= 10
+    ):
+        raise ValueError("tokenize_retries must be an integer from 0 to 10")
     timeout = value.get("tokenize_timeout_s")
     if timeout is not None and (
         type(timeout) not in (int, float)
