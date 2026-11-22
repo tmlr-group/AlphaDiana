@@ -174,8 +174,12 @@ are unchanged. Slots fill one GPU before the next, and starts on the same GPU
 wait `stagger_s` (default 180 s); waiting happens before the episode deadline.
 Set Runner `max_concurrent` between 1 and the number of slots. Slots require a
 `worker_command` that starts `rdsim_launch.py` (only it reads `ROBODOJO_GPU`),
-and more than one slot requires the shared external VLA service
-(`deployment.options.lifecycle: external`).
+and more than one slot requires either the shared external VLA service
+(`deployment.options.lifecycle: external`) or an agent with no VLA at all
+(`driver.type: agent` with neither `deployment` nor `policy`), which starts no
+policy service. Every other recipe is refused for concurrent episodes, by the
+worker's slot check and by the reportable gate alike: a managed VLA would start
+one policy server per episode.
 
 Ownership is host-wide: every run of one user on the host takes flock files
 under `gpu_slots.ledger_dir` (default `$TMPDIR/alphadiana-robodojo-slots-<uid>`),
