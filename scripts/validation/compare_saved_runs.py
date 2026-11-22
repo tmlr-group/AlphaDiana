@@ -116,25 +116,33 @@ def compare(
     output: Path,
     historical: Path | None,
     *,
-    base_wheel: Path,
-    candidate_wheel: Path,
-    historical_wheel: Path | None,
+    base_wheel: Path | None = None,
+    candidate_wheel: Path | None = None,
+    historical_wheel: Path | None = None,
 ) -> None:
     """Compare clean runs, both upgrade directions, and the optional known defect."""
+    if (base_wheel is None) != (candidate_wheel is None):
+        raise ValueError("Pass --base-wheel and --candidate-wheel together")
+    if historical_wheel is not None and historical is None:
+        raise ValueError("--historical-wheel requires --historical-python")
     output = output.resolve()
     output.mkdir(parents=True)
     compare_status = "failed"
     try:
-        base_package = wheel_package(base_wheel)
-        candidate_package = wheel_package(candidate_wheel)
-        if base_package == candidate_package:
+        base_package = wheel_package(base_wheel) if base_wheel else None
+        candidate_package = wheel_package(candidate_wheel) if candidate_wheel else None
+        if base_package is not None and base_package == candidate_package:
             raise ValueError(
                 "Specify different Diana wheel payloads for migration validation"
             )
         before = run_scenario(base, output / "base", "migration")
-        verify_installed_package(before["installation"], base_package, "base")
+        if base_package is not None:
+            verify_installed_package(before["installation"], base_package, "base")
         after = run_scenario(candidate, output / "candidate", "migration")
-        verify_installed_package(after["installation"], candidate_package, "candidate")
+        if candidate_package is not None:
+            verify_installed_package(
+                after["installation"], candidate_package, "candidate"
+            )
         if before["installation"]["prefix"] == after["installation"]["prefix"]:
             raise ValueError("The two interpreters must use distinct installations")
         require_same_value(
@@ -183,11 +191,12 @@ def compare(
                 before["behavior"]["rubrics"], opened["rubrics"], f"reopen_{owner}"
             )
 
-        if historical is not None and historical_wheel is not None:
+        if historical is not None:
             known = run_scenario(historical, output / "historical", "timeout")
-            verify_installed_package(
-                known["installation"], wheel_package(historical_wheel), "historical"
-            )
+            if historical_wheel is not None:
+                verify_installed_package(
+                    known["installation"], wheel_package(historical_wheel), "historical"
+                )
             require_same_value(
                 {"score_status": "valid_scored", "score": 0.0, "correct": False},
                 known["timeout"],
@@ -210,8 +219,10 @@ def compare(
             "suites": ["saved_results", "core_cli", "core_gui", "sqlite_reopen"],
             "historical_control": historical is not None,
             "wheels": {
-                "base": str(base_wheel.resolve()),
-                "candidate": str(candidate_wheel.resolve()),
+                "base": str(base_wheel.resolve()) if base_wheel else None,
+                "candidate": str(candidate_wheel.resolve())
+                if candidate_wheel
+                else None,
                 "historical": str(historical_wheel.resolve())
                 if historical_wheel
                 else None,
@@ -227,15 +238,13 @@ def main() -> int:
     """Run a migration comparison and retain evidence in a fresh output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-python", type=Path, required=True)
-    parser.add_argument("--base-wheel", type=Path, required=True)
+    parser.add_argument("--base-wheel", type=Path)
     parser.add_argument("--candidate-python", type=Path, required=True)
-    parser.add_argument("--candidate-wheel", type=Path, required=True)
+    parser.add_argument("--candidate-wheel", type=Path)
     parser.add_argument("--historical-python", type=Path)
     parser.add_argument("--historical-wheel", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if bool(args.historical_python) != bool(args.historical_wheel):
-        parser.error("Pass --historical-python and --historical-wheel together")
     try:
         compare(
             args.base_python,
