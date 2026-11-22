@@ -67,8 +67,10 @@ approval and release flow.
 
 Create independent environments with the same Python minor version and pinned
 Core artifacts. Install Diana wheels built from the exact revisions under
-review. Pass each built wheel to the driver. It checks the installed package
-files against that wheel before accepting the comparison. The historical control is Diana `57053039`, before #329. Use distinct
+review. Pass each built wheel to the driver to check the installed package
+files directly against the wheel. The existing interpreter-only invocation
+supports prepared environments and records which wheel checks were supplied.
+The historical control is Diana `57053039`, before #329. Use distinct
 fresh output paths outside the source tree. Keep the reports through review
 and remove fixture directories when the evidence is archived. Each driver
 returns failure if its required check cannot complete.
