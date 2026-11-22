@@ -155,6 +155,17 @@ def test_legacy_bio_import_loads_the_canonical_contract():
     )
 
 
+def test_legacy_bio_is_discoverable_before_importing_diana():
+    code = """
+from importlib.util import find_spec
+import sys
+assert find_spec('alphadiana.bio') is not None
+assert 'alphadiana.bio' not in sys.modules
+assert 'alphadiana.services' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
+
+
 def test_saved_review_does_not_depend_on_research_operations():
     owner = Path(__file__).parents[2] / "alphadiana" / "results" / "review"
     research_modules = ("alphadiana.services.research", "alphadiana.research")
