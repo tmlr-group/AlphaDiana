@@ -196,6 +196,16 @@ def _policy_lifecycle(config) -> str | None:
     return dict(config.deployment.options or {}).get("lifecycle", "managed")
 
 
+def _vla_free(config) -> bool:
+    """Apollo's RoboDojo test for an agent with no VLA: no policy service runs."""
+    return (
+        config.deployment is None
+        and config.driver is not None
+        and config.driver.type == "agent"
+        and config.policy is None
+    )
+
+
 def _backend(config) -> tuple[str | None, dict]:
     # Apollo keeps the nested backend resource as a frozen JSON mapping.
     backend = config.environment.options.get("backend") or {}
@@ -223,15 +233,12 @@ def _check_slot(config, slot: dict, concurrent: bool) -> None:
         )
     if options.get("port") != slot["worker_port"]:
         raise ValueError("Apollo did not bind the slot's worker port")
-    # A VLA-free agent (no deployment) starts no policy service, so its
-    # concurrent episodes cannot multiply VLA servers on one GPU.
-    if (
-        concurrent
-        and config.deployment is not None
-        and _policy_lifecycle(config) != "external"
-    ):
+    # Concurrent episodes must not start one VLA server each on a GPU: they
+    # share the external service, or the agent has no VLA at all.
+    if concurrent and _policy_lifecycle(config) != "external" and not _vla_free(config):
         raise ValueError(
-            "Concurrent RoboDojo episodes require the shared external VLA service"
+            "Concurrent RoboDojo episodes require the shared external VLA service "
+            "or an agent with no VLA (no deployment and no policy)"
         )
 
 
@@ -437,6 +444,7 @@ def recipe_summary(path: str) -> dict:
         "execution_concurrency": config.execution.concurrency,
         "resume": config.execution.resume,
         "policy_lifecycle": _policy_lifecycle(config),
+        "vla_free": _vla_free(config),
         "runtimes": {
             name: {"type": resource.type} | _runtime_identity(resource.options)
             for name, resource in config.runtimes.items()
