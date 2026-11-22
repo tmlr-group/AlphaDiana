@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill creation skill
 
 The skill guides skill design, evaluation and iteration. Assets, scripts and

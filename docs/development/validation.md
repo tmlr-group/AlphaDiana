@@ -67,36 +67,41 @@ approval and release flow.
 
 Create independent environments with the same Python minor version and pinned
 Core artifacts. Install Diana wheels built from the exact revisions under
-review. The historical control is Diana `57053039`, before #329. Use distinct
+review. Pass each built wheel to the driver. It checks the installed package
+files against that wheel before accepting the comparison. The historical control is Diana `57053039`, before #329. Use distinct
 fresh output paths outside the source tree. Keep the reports through review
 and remove fixture directories when the evidence is archived. Each driver
 returns failure if its required check cannot complete.
 
 ```sh
 python scripts/validation/compare_saved_runs.py \
-  --base-python "$BASE_PYTHON" --candidate-python "$CANDIDATE_PYTHON" \
-  --historical-python "$HISTORICAL_PYTHON" --output "$EVIDENCE/migration"
+  --base-python "$BASE_PYTHON" --base-wheel "$BASE_WHEEL" \
+  --candidate-python "$CANDIDATE_PYTHON" --candidate-wheel "$CANDIDATE_WHEEL" \
+  --historical-python "$HISTORICAL_PYTHON" --historical-wheel "$HISTORICAL_WHEEL" \
+  --output "$EVIDENCE/migration"
 python -m pytest -q tests/contracts/test_saved_run_migration.py \
   tests/contracts/test_structure_owners.py \
   tests/unit/services/evaluation/test_service_ownership.py
 python tests/models/check_evaluation_job.py \
   --tlc-jar "$TLA2TOOLS_JAR" --output "$EVIDENCE/tlc"
-python -m tests.proofs.latest_attempt.check_latest_attempt \
+"$CANDIDATE_PYTHON" -I tests/proofs/latest_attempt/check_latest_attempt.py \
   --output "$EVIDENCE/lean"
-"$CANDIDATE_PYTHON" -m tests.ui.check_evaluation_jobs \
+"$CANDIDATE_PYTHON" -I tests/ui/check_evaluation_jobs.py \
   --bombadil "$BOMBADIL" --chrome "$CHROME" --output "$EVIDENCE/browser"
-"$CANDIDATE_PYTHON" -m tests.ui.check_evaluation_jobs \
+"$CANDIDATE_PYTHON" -I tests/ui/check_evaluation_jobs.py \
   --bombadil "$BOMBADIL" --chrome "$CHROME" --output "$EVIDENCE/wrong-log" --wrong-log
 ```
 
 Use [TLA+ tools v1.7.4](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4),
 the checked-in [Lean 4.19.0](https://github.com/leanprover/lean4/releases/tag/v4.19.0)
 toolchain, and [Bombadil 0.8.0](https://github.com/antithesishq/bombadil/releases/tag/v0.8.0)
-with Chromium. The browser runner binds the server and debugging port to
-loopback and stops both child processes. For a failure, use the
-`bombadil browser inspect` and `--reproduce` commands in `bombadil.log` with the
-same workspace and local endpoints. The separate `--wrong-log` run passes only
-when the intended property has a violation.
+with Chromium. The browser runner verifies that it and its fixture server load
+the same candidate installation. It binds the server and debugging port to
+loopback and stops both child processes. Use `bombadil browser inspect` to open
+the saved trace offline. Rerun the driver with a fresh output directory for a
+new exploration. Exact replay with `--reproduce` requires a live dashboard,
+browser debugging endpoint and matching initial fixture state. The
+`--wrong-log` run passes only when the intended property has a violation.
 
 Compare typed JSON fields and list order, bytes where encoding is part of the
 output, and physical paths resolved by published receipts. Only normalize

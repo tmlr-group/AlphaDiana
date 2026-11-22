@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill evaluation schemas
 
 The schema reference defines the evaluation files and structured results that

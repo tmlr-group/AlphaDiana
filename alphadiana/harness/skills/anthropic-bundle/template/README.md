@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Agent Skills template
 
 The sample SKILL.md provides the metadata and instruction structure for a new

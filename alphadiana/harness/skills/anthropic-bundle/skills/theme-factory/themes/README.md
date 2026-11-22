@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Theme definitions
 
 Each theme reference provides the colors and fonts to apply to an artifact.

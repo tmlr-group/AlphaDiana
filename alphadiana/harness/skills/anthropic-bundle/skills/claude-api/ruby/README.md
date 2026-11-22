@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with Ruby
 
 The upstream Ruby examples describe supported requests and client usage. Start

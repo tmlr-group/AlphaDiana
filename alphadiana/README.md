@@ -2,19 +2,19 @@
 
 | Owner | Responsibility |
 | --- | --- |
-| `api.py`, `command_api.py` | Supported Python composition and command boundary |
-| `workflows/`, `workflows/setup/` | Execution, campaign/config orchestration and explicit built-in composition |
-| `services/evaluation/` | Evaluation job and sandbox lifecycle, analysis workers and dashboard provider |
-| `services/research/` | Research workspace operations and workspace help |
-| `results/review/` | Source-linked review, immutable cases and shared workspace storage |
-| `benchmarks/`, `data_preprocess/` | Evaluation contracts versus dataset construction |
-| `harness/`, `integrations/apollo/` | Agents, native runtime/capture evidence and optional Apollo adapter |
-| `scorer/` | Score semantics and answer normalization |
-| `measurement/` | Observations, request/evidence measurement and metric registry |
-| `results/` | Persistence, artifacts, readers, probability primitives and statistics |
-| `analysis/` | Saved-evidence analysis and reports |
-| `harness/environments/` | Evaluation-specific session, sandbox and subject container policy |
-| `harness/native_program/` | Candidate-only evaluation process policy and evidence transport |
+| [`api.py`](api.py), [`command_api.py`](command_api.py) | Supported Python composition and command boundary |
+| [`workflows/`](workflows/README.md), [`workflows/setup/`](workflows/setup/README.md) | Execution, campaign/config orchestration and explicit built-in composition |
+| [`services/evaluation/`](services/evaluation/README.md) | Evaluation job and sandbox lifecycle, analysis workers and dashboard provider |
+| [`services/research/`](services/research/README.md) | Research workspace operations and workspace help |
+| [`results/review/`](results/review/README.md) | Source-linked review, immutable cases and shared workspace storage |
+| [`benchmarks/`](benchmarks/README.md), [`data_preprocess/`](data_preprocess/README.md) | Evaluation contracts versus dataset construction |
+| [`harness/`](harness/README.md), [`integrations/apollo/`](integrations/apollo/README.md) | Agents, native runtime/capture evidence and optional Apollo adapter |
+| [`scorer/`](scorer/README.md) | Score semantics and answer normalization |
+| [`measurement/`](measurement/README.md) | Observations, request/evidence measurement and metric registry |
+| [`results/`](results/README.md) | Persistence, artifacts, readers, probability primitives and statistics |
+| [`analysis/`](analysis/README.md) | Saved-evidence analysis and reports |
+| [`harness/environments/`](harness/environments/README.md) | Evaluation-specific session, sandbox and subject container policy |
+| [`harness/native_program/`](harness/native_program/README.md) | Candidate-only evaluation process policy and evidence transport |
 
 Each capability owns its registry. `workflows/setup/components.py` composes
 built-ins explicitly. The public `ad.*` factories and installed provider protocol
@@ -22,18 +22,21 @@ remain unchanged; optional Apollo is never needed merely to import Diana.
 
 ## Path migration
 
-Bio task, score and knowledge-graph contracts live in `benchmarks/bio/`.
-Saved Bio evidence readers live in `results/bio/`. Direct baselines live in
-`harness/direct_bio/`, the single-cell MCP server in `harness/pi/`, and the
-Apollo score importer in `integrations/apollo/`.
+Bio task, score and knowledge-graph contracts live in
+[`benchmarks/bio/`](benchmarks/bio/README.md). Saved Bio evidence readers live
+in [`results/bio/`](results/bio/README.md). Direct baselines live in
+[`harness/direct_bio/`](harness/direct_bio/README.md), the single-cell MCP server
+in [`harness/pi/`](harness/pi/README.md), and the Apollo score importer in
+[`integrations/apollo/`](integrations/apollo/README.md).
 
-Evaluation implementation imports move from `alphadiana.evaluation_service`
-to `alphadiana.services.evaluation` with the same module names. Use the
-owner paths for new code. The published Core GUI provider
-(`alphadiana.evaluation_service.api`), Core GUI launcher workspace operations
-(`alphadiana.research.governance`), public review types and documented Bio
-entry points still resolve through compatibility modules. The dashboard
-model lookup also accepts pickles that name `alphadiana.evaluation_service.models`.
+Use [`alphadiana.services.evaluation`](services/evaluation/README.md) for new
+evaluation code. The
+[evaluation compatibility imports](services/_compat/evaluation_service/README.md)
+support Core GUI, older endpoint checks and historical dashboard model names.
+The [research compatibility imports](services/_compat/research/README.md)
+support the Core GUI launcher and workspace browser check. The
+[review Python API](../docs/native-review-workspace.md) and documented Bio
+entry points also keep their historical imports.
 
 The [0.2 migration](../docs/migrations/0.2-canonical-layout.md) records the
 earlier namespace removals. Use the original approved environment to open

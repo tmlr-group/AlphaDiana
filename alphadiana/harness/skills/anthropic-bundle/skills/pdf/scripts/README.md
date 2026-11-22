@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # PDF inspection and form utilities
 
 The scripts inspect form fields and geometry, create validation overlays and

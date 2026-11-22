@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Frontend design skill
 
 The skill guides the design and implementation of web frontends. This is part

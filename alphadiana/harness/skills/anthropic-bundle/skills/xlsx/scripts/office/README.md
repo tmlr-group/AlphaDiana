@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Office package utilities
 
 The Excel skill uses this directory. Pack, unpack and validate the underlying

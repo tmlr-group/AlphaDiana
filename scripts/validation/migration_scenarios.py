@@ -1,5 +1,6 @@
 """Exercise Diana and Core entry points in one installed environment."""
 
+import hashlib
 import importlib
 import json
 import shutil
@@ -256,6 +257,11 @@ def saved_run(root: Path) -> dict:
     require(
         Path(reported_source["path"]).resolve() == derived.path, "Wrong analyzed run"
     )
+    require(
+        reported_source["sha256"]
+        == hashlib.sha256(derived.path.read_bytes()).hexdigest(),
+        "Report provenance does not describe the analyzed file",
+    )
     require(bool(report["analyses"]), "Export omitted all measurements")
     return {
         "source": source_rows,
@@ -264,6 +270,11 @@ def saved_run(root: Path) -> dict:
         "export": receipt,
         "figure_data": figure_data,
         "report_schema": report["schema_version"],
+        "report_source": {
+            **reported_source,
+            "path": derived.path.name,
+            "sha256": "verified against local source bytes",
+        },
         "analyses": report["analyses"],
     }
 

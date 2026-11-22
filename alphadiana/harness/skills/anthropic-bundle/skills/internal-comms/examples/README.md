@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Internal communications examples
 
 These example documents cover updates, newsletters, FAQs and general

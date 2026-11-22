@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill evaluation review assets
 
 The evaluation review HTML template presents cases and results for human

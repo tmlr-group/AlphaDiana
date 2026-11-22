@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill evaluation viewer
 
 The generator assembles evaluation results into the HTML viewer for review.

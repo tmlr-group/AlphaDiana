@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 
 def require_same_value(expected: object, observed: object, field: str) -> None:
@@ -73,14 +74,67 @@ def run_scenario(
     return json.loads((directory / "observations.json").read_text(encoding="utf-8"))
 
 
-def compare(base: Path, candidate: Path, output: Path, historical: Path | None) -> None:
+def wheel_package(wheel: Path) -> dict[str, bytes]:
+    """Read the Diana package payload from an expected wheel."""
+    with ZipFile(wheel) as archive:
+        files = {
+            entry.filename: archive.read(entry)
+            for entry in archive.infolist()
+            if entry.filename.startswith("alphadiana/") and not entry.is_dir()
+        }
+    if "alphadiana/__init__.py" not in files:
+        raise ValueError(f"{wheel}: missing Diana package")
+    return files
+
+
+def verify_installed_package(
+    installation: dict, expected: dict[str, bytes], label: str
+) -> None:
+    """Check actual installed file names and bytes against the selected wheel."""
+    root = Path(installation["modules"]["alphadiana"]).parent
+    paths = {
+        path.relative_to(root.parent).as_posix(): path
+        for path in root.rglob("*")
+        if path.is_file() and "__pycache__" not in path.relative_to(root).parts
+    }
+    if paths.keys() != expected.keys():
+        missing = sorted(expected.keys() - paths.keys())
+        extra = sorted(paths.keys() - expected.keys())
+        raise ValueError(
+            f"{label} wheel mismatch: missing {missing!r}, extra {extra!r}"
+        )
+    for name, content in expected.items():
+        if paths[name].read_bytes() != content:
+            raise ValueError(
+                f"{label} wheel mismatch: installed bytes differ at {name}"
+            )
+
+
+def compare(
+    base: Path,
+    candidate: Path,
+    output: Path,
+    historical: Path | None,
+    *,
+    base_wheel: Path,
+    candidate_wheel: Path,
+    historical_wheel: Path | None,
+) -> None:
     """Compare clean runs, both upgrade directions, and the optional known defect."""
     output = output.resolve()
     output.mkdir(parents=True)
     compare_status = "failed"
     try:
+        base_package = wheel_package(base_wheel)
+        candidate_package = wheel_package(candidate_wheel)
+        if base_package == candidate_package:
+            raise ValueError(
+                "Specify different Diana wheel payloads for migration validation"
+            )
         before = run_scenario(base, output / "base", "migration")
+        verify_installed_package(before["installation"], base_package, "base")
         after = run_scenario(candidate, output / "candidate", "migration")
+        verify_installed_package(after["installation"], candidate_package, "candidate")
         if before["installation"]["prefix"] == after["installation"]["prefix"]:
             raise ValueError("The two interpreters must use distinct installations")
         require_same_value(
@@ -129,8 +183,11 @@ def compare(base: Path, candidate: Path, output: Path, historical: Path | None) 
                 before["behavior"]["rubrics"], opened["rubrics"], f"reopen_{owner}"
             )
 
-        if historical is not None:
+        if historical is not None and historical_wheel is not None:
             known = run_scenario(historical, output / "historical", "timeout")
+            verify_installed_package(
+                known["installation"], wheel_package(historical_wheel), "historical"
+            )
             require_same_value(
                 {"score_status": "valid_scored", "score": 0.0, "correct": False},
                 known["timeout"],
@@ -152,6 +209,13 @@ def compare(base: Path, candidate: Path, output: Path, historical: Path | None) 
             "input": "constructed CPU fixtures",
             "suites": ["saved_results", "core_cli", "core_gui", "sqlite_reopen"],
             "historical_control": historical is not None,
+            "wheels": {
+                "base": str(base_wheel.resolve()),
+                "candidate": str(candidate_wheel.resolve()),
+                "historical": str(historical_wheel.resolve())
+                if historical_wheel
+                else None,
+            },
             "status": compare_status,
         }
         (output / "comparison.json").write_text(
@@ -163,15 +227,32 @@ def main() -> int:
     """Run a migration comparison and retain evidence in a fresh output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-python", type=Path, required=True)
+    parser.add_argument("--base-wheel", type=Path, required=True)
     parser.add_argument("--candidate-python", type=Path, required=True)
+    parser.add_argument("--candidate-wheel", type=Path, required=True)
     parser.add_argument("--historical-python", type=Path)
+    parser.add_argument("--historical-wheel", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if bool(args.historical_python) != bool(args.historical_wheel):
+        parser.error("Pass --historical-python and --historical-wheel together")
     try:
         compare(
-            args.base_python, args.candidate_python, args.output, args.historical_python
+            args.base_python,
+            args.candidate_python,
+            args.output,
+            args.historical_python,
+            base_wheel=args.base_wheel,
+            candidate_wheel=args.candidate_wheel,
+            historical_wheel=args.historical_wheel,
         )
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        BadZipFile,
+        subprocess.TimeoutExpired,
+    ) as error:
         print(str(error), file=sys.stderr)
         return 1
     print(f"Migration comparison passed. Evidence: {args.output.resolve()}")

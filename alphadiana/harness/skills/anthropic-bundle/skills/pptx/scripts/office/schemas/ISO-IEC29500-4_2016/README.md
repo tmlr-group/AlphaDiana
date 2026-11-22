@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # ISO Office Open XML schemas
 
 The PowerPoint skill uses this directory. The XSDs define WordprocessingML,

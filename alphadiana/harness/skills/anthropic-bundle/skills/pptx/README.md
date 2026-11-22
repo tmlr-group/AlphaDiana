@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # PowerPoint skill
 
 The skill and editing guides describe presentation creation and manipulation.

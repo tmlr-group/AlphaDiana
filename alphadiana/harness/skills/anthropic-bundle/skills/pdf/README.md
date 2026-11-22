@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # PDF skill
 
 The skill and references describe PDF document operations and forms. The

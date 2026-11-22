@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # ECMA Open Packaging Conventions
 
 The PowerPoint skill uses this directory. XSDs cover package content types,

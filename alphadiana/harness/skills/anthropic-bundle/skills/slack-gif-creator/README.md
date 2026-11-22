@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Slack GIF skill
 
 The skill describes how to create compact animated GIFs for Slack. This is

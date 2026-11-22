@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with C#
 
 The upstream C# examples describe supported requests and client usage. Start

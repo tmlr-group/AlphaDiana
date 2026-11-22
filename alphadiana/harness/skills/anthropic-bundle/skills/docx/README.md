@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Word document skill
 
 The skill explains document editing, comments and tracked changes. The scripts

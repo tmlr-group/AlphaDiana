@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Procedural art templates
 
 The JavaScript generator and viewer HTML provide a starting point for an

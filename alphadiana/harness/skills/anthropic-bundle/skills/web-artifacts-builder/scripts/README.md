@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Web artifact starter and bundler
 
 The scripts initialize and bundle web artifacts. The archive supplies the UI

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Bundled upstream skills
 
 Each child has its own skill entry and supporting assets. Follow that entry

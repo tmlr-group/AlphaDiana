@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with Go
 
 The upstream Go examples describe supported requests and client usage. Start

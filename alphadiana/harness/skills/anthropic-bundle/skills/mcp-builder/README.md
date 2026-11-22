@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # MCP server building skill
 
 The skill organizes the reference and tooling used to design and evaluate an

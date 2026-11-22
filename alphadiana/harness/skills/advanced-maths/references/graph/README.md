@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Graph references
 
 Topic notes cover graph representations, traversal, spanning trees, flow and

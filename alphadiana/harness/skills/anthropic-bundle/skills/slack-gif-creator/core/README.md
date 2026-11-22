@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # GIF rendering utilities
 
 Frame composition, timing helpers and validation support the GIF builder. This

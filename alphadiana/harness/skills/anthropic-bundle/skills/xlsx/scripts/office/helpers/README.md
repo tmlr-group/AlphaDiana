@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Office XML edit helpers
 
 The Excel skill uses this directory. These tools merge adjacent runs and

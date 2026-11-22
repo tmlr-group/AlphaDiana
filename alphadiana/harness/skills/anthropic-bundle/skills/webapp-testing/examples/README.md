@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Browser test examples
 
 Examples show console capture, element discovery and interaction with a local

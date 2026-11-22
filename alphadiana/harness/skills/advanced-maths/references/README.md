@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Mathematics references
 
 The indexes group reference notes by topic and describe the upstream material.

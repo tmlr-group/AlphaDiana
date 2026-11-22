@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # MCP development references
 
 Reference material covers server implementation in Node and Python, tool

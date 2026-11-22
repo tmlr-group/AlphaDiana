@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Artifact theme skill
 
 The skill and showcase describe palette and typography selections for

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Word comment XML templates
 
 The XML parts supply comment, ID and people records for the document-editing

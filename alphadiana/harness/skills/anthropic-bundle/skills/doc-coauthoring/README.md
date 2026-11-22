@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Document coauthoring skill
 
 The skill guides writers from document context and draft through reader

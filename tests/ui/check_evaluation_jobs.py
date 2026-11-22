@@ -6,6 +6,7 @@ import os
 import socket
 import subprocess
 import sys
+import sysconfig
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -180,6 +181,14 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--wrong-log", action="store_true")
     args = parser.parse_args()
+    diana_origin = Path(alphadiana.__file__).resolve()
+    site_packages = Path(sysconfig.get_path("purelib")).resolve()
+    if not (
+        sys.flags.isolated
+        and sys.prefix != sys.base_prefix
+        and diana_origin.is_relative_to(site_packages)
+    ):
+        parser.error("Run this file with the candidate wheel's Python and -I")
     output = args.output.resolve()
     output.mkdir(parents=True)
     root = output / "results"
@@ -204,6 +213,7 @@ def main() -> None:
         str(root),
         str(config),
         str(port),
+        str(diana_origin),
     ]
     with process(server, output / "server.log", env) as child:
         rows = wait_for(f"{base}/api/jobs", child)
@@ -305,11 +315,15 @@ def main() -> None:
         with process(server, output / "reopen.log", env) as child:
             reopened = wait_for(f"{base}/api/jobs/{job_id}", child)
         if reopened != job:
-            raise RuntimeError(f"Reopened job differs from the drained job: {reopened!r}")
+            raise RuntimeError(
+                f"Reopened job differs from the drained job: {reopened!r}"
+            )
         (output / "reopened_job.json").write_text(
             json.dumps(reopened, indent=2) + "\n", encoding="utf-8"
         )
-    print(f"Diana loaded from {alphadiana.__file__}. Browser evidence: {output}")
+    print(
+        f"Driver and server loaded Diana from {diana_origin}. Browser evidence: {output}"
+    )
 
 
 if __name__ == "__main__":

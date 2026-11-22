@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Canvas design skill
 
 The skill defines a workflow for authoring static artwork. Its font files
