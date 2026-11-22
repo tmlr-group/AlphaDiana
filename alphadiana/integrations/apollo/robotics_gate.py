@@ -197,10 +197,16 @@ def check_recipe_summary(summary: dict, *, driver: str, concurrent: bool) -> Non
             f"Agent recipe episode_timeout_s must be {AGENT_EPISODE_CLOCK_S} "
             f"(found {summary.get('episode_timeout_s')!r})"
         )
-    if concurrent and summary.get("policy_lifecycle") != "external":
+    # Same rule as the worker's slot check, which also decides ``vla_free``.
+    if (
+        concurrent
+        and summary.get("policy_lifecycle") != "external"
+        and summary.get("vla_free") is not True
+    ):
         raise ValueError(
             "Concurrent episodes require the shared external VLA service "
-            "(deployment.options.lifecycle: external)"
+            "(deployment.options.lifecycle: external) or an agent with no VLA "
+            "(no deployment and no policy)"
         )
 
 
@@ -255,7 +261,9 @@ def _run_gpus(config: dict, environ, launch_path: str) -> list[int]:
     return [int(value)]
 
 
-def reportable_provenance(config: dict, *, driver: str, concurrent: bool, recipe_env=None) -> dict:
+def reportable_provenance(
+    config: dict, *, driver: str, concurrent: bool, recipe_env=None
+) -> dict:
     """Run every gate check; return the run-level provenance or raise."""
     from .robotics_worker import code_identity
 
@@ -274,7 +282,9 @@ def reportable_provenance(config: dict, *, driver: str, concurrent: bool, recipe
         image_sha256=launch["image_sha256"],
         gpus=_run_gpus(config, os.environ, launch["path"]),
     )
-    checked = recipe_check(config["python_executable"], config["config_paths"], recipe_env)
+    checked = recipe_check(
+        config["python_executable"], config["config_paths"], recipe_env
+    )
     for path, summary in checked["recipes"].items():
         try:
             check_recipe_summary(summary, driver=driver, concurrent=concurrent)
