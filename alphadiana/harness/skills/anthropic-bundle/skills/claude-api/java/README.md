@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with Java
 
 The upstream Java examples describe supported requests and client usage. Start

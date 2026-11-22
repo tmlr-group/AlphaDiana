@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # PowerPoint utilities
 
 The utilities create slides and thumbnails and clean presentation files. The

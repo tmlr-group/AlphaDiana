@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Local server test helper
 
 The server helper owns setup and cleanup around a browser test command. This

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Shared Claude API references
 
 These notes explain agent design, supported services, error codes and common

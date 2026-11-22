@@ -30,7 +30,12 @@ from alphadiana.harness.environments.container_runtime import (
     PodmanError,
     podman_proxy_env,
 )
-from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
+from alphadiana.harness.base import (
+    Agent,
+    AgentResponse,
+    copy_runtime_skill_folder,
+    resolve_runtime_skill_folder,
+)
 from alphadiana.harness.proxies.logprob_capture import (
     extract_openai_logprob_records,
     finalize_logprob_capture,
@@ -1226,7 +1231,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,
@@ -1414,7 +1419,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,

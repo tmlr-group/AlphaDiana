@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Web artifact skill
 
 The skill describes how to create and package a web artifact from the bundled

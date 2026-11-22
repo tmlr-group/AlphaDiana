@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,9 @@ from alphadiana.benchmarks.base import BenchmarkTask
 
 if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
+
+_BUNDLED_SKILLS = Path(__file__).resolve().with_name("skills")
+_DIRECTORY_GUIDE_MARKER = b"<!-- Diana repository directory guide -->\n"
 
 
 @dataclass
@@ -87,5 +91,23 @@ def resolve_runtime_skill_folder(raw: Any) -> str | None:
         return text
     if "/" in text or os.path.exists(text):
         return str(Path(text).resolve())
-    pkg_root = Path(__file__).resolve().parent  # bundled harness skills
-    return str(pkg_root / "skills" / text)
+    return str(_BUNDLED_SKILLS / text)
+
+
+def is_runtime_skill_file(path: Path) -> bool:
+    """Keep directory guides out of evaluation inputs for Diana's bundled skills."""
+    if path.name != "README.md" or not path.parent.resolve().is_relative_to(_BUNDLED_SKILLS):
+        return True
+    with path.open("rb") as stream:
+        return stream.read(len(_DIRECTORY_GUIDE_MARKER)) != _DIRECTORY_GUIDE_MARKER
+
+
+def copy_runtime_skill_folder(source: str, destination: str) -> None:
+    """Copy a skill tree while keeping the bundled subject inputs stable."""
+    def ignore(directory: str, names: list[str]) -> list[str]:
+        guide = Path(directory) / "README.md"
+        if "README.md" in names and guide.is_file() and not is_runtime_skill_file(guide):
+            return ["README.md"]
+        return []
+
+    shutil.copytree(source, destination, ignore=ignore)

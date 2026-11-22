@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Canvas typefaces
 
 These font binaries support canvas rendering. The accompanying OFL texts

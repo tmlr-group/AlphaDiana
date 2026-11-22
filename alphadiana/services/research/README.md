@@ -1,9 +1,9 @@
 # Research workspace operations
 
-The service composes workspace, evidence, experiment, observation and delivery
-operations. Shared review persistence comes from results/review. Operator help
-lives under skills.
+Start with the [research workspace guide](../../../docs/native-research-workspace.md)
+to reach the workspace from Core GUI or Python.
 
-- [`service.py`](service.py)
-- [`governance.py`](governance.py)
-- [`skills`](skills/)
+- [`service.py`](service.py) dispatches research workspace operations.
+- [`governance.py`](governance.py) owns backup and restore.
+- [Review storage](../../results/review/README.md) owns shared SQLite persistence.
+- [Workspace skills](skills/README.md) provide help for the product assistant.

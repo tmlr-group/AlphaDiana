@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Brand guidelines skill
 
 The skill provides the upstream brand colors and typography used when styling

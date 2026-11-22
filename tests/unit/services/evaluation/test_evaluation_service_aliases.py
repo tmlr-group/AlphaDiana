@@ -2,9 +2,9 @@
 
 import importlib
 import pickle
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -92,6 +92,7 @@ assert 'alphaapollo' not in sys.modules
 assert 'alphahebe' not in sys.modules
 """,
         ],
+        check=False,
         capture_output=True,
         text=True,
         timeout=10,
@@ -102,11 +103,23 @@ assert 'alphahebe' not in sys.modules
 
 def test_legacy_workspace_entry_points_export_current_types():
     from alphadiana.research.governance import GovernanceWorkspace
+    from alphadiana.research.service import ResearchService
 
     from alphadiana.results import review
     from alphadiana.review import ReviewConflict, ReviewWorkspace
-    from alphadiana.services.research import governance
+    from alphadiana.services.research import governance, service
 
     assert GovernanceWorkspace is governance.GovernanceWorkspace
+    assert ResearchService is service.ResearchService
     assert ReviewConflict is review.ReviewConflict
     assert ReviewWorkspace is review.ReviewWorkspace
+
+
+def test_legacy_endpoint_validation_imports_current_service():
+    from alphadiana.evaluation_service.models import CreateJobRequest
+    from alphadiana.evaluation_service.service import DashboardService
+
+    from alphadiana.services.evaluation import models, service
+
+    assert CreateJobRequest is models.CreateJobRequest
+    assert DashboardService is service.DashboardService

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Web application testing skill
 
 The skill describes browser-based tests against a local application. The

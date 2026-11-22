@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Algorithmic art skill
 
 The skill and its viewer templates generate and display seeded procedural art.

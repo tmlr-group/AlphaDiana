@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # ISO Office Open XML schemas
 
 The Word skill uses this directory. The XSDs define WordprocessingML,

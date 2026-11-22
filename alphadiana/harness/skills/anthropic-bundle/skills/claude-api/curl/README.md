@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with curl
 
 The upstream curl examples describe supported requests and client usage. Start

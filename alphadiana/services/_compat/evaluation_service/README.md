@@ -1,7 +1,7 @@
 # Published evaluation imports
 
-Core GUI loads the provider through api.py. The models module also resolves
-previously serialized model class names.
+- [`api.py`](api.py) exposes the provider loaded by Core GUI.
+- [`models.py`](models.py) resolves historical dashboard model names.
+- [`service.py`](service.py) keeps older endpoint validation scripts working.
 
-- [`api.py`](api.py)
-- [`models.py`](models.py)
+Use the [evaluation implementation](../../evaluation/README.md) for new code.

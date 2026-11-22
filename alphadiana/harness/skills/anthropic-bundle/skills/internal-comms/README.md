@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Internal communications skill
 
 The skill routes common internal communications to examples for their intended

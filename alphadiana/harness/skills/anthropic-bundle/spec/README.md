@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Agent Skills specification
 
 This document defines the upstream skill format implemented by this bundle.

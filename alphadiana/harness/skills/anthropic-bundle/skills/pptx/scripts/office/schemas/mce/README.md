@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Markup compatibility schema
 
 The PowerPoint skill uses this directory. The XSD describes the Open XML

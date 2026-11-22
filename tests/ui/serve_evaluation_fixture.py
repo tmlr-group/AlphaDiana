@@ -6,10 +6,18 @@ from pathlib import Path
 import uvicorn
 from alphacore_gui.evaluation import app
 
+import alphadiana
+
 
 def main() -> None:
     """Start the installed GUI on loopback with a worker that waits for cancellation."""
-    root, configs, port = sys.argv[1:]
+    root, configs, port, expected_origin = sys.argv[1:]
+    actual_origin = Path(alphadiana.__file__).resolve()
+    if actual_origin != Path(expected_origin):
+        raise RuntimeError(
+            f"Fixture server loaded Diana from {actual_origin}, expected {expected_origin}"
+        )
+    print(f"Fixture server loaded Diana from {actual_origin}", flush=True)
     application = app.create_app(results_dir=Path(root), configs_dir=Path(configs))
     manager = application.state.service.job_manager
 

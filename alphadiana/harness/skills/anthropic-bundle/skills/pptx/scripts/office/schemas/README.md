@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Office XML schema families
 
 The PowerPoint skill uses this directory. The child directories hold ISO

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Office package validators
 
 The PowerPoint skill uses this directory. The validators check package

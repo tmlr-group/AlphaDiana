@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Spreadsheet skill
 
 The skill guides workbook creation, editing and verification. Utilities handle

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # ECMA packaging schemas
 
 The PowerPoint skill uses this directory. The edition directory holds the Open

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Microsoft Office schema extensions
 
 The Word skill uses this directory. The XSDs define Microsoft Word markup

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude plugin metadata
 
 The marketplace manifest describes the bundled skill collections and the paths

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill evaluation roles
 
 Grader, comparator and analyzer instructions define the roles used to assess

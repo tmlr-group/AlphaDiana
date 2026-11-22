@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with PHP
 
 The upstream PHP examples describe supported requests and client usage. Start

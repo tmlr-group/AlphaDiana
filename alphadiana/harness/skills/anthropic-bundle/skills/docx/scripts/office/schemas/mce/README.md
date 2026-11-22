@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Markup compatibility schema
 
 The Word skill uses this directory. The XSD describes the Open XML

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Claude API with Python
 
 The upstream Python examples describe supported requests and client usage.

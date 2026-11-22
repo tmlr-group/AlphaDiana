@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # ECMA Open Packaging Conventions
 
 The Word skill uses this directory. XSDs cover package content types, core

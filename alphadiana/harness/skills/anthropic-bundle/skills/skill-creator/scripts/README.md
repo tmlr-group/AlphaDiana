@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Skill evaluation and packaging tools
 
 These scripts validate, compare, report and package skill revisions. This is

@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Spreadsheet utilities
 
 The recalculation command updates workbook formulas and checks output. The

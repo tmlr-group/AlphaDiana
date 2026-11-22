@@ -1,3 +1,5 @@
+<!-- Diana repository directory guide -->
+
 # Word document utilities
 
 The change and comment commands update Word files. The Office helpers and XML
