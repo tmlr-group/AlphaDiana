@@ -33,6 +33,9 @@ HuggingFace-backed loaders fetch through `load_dataset_with_retry()` in `alphadi
 
 ## Registered benchmarks and default scorers
 
+For Bio inputs, start with the [knowledge-graph artifact guide](bio-knowledge-graphs.md)
+or the [saved STATE readout precheck](bio-state-readout-precheck.md).
+
 A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(config: dict) -> list[BenchmarkTask]`, and may override `default_scorer()` (the base default is `exact_match`). Registrations use either an explicit `BenchmarkRegistry.register(<name>, <cls>)` call or the `register_benchmark(<name>)` decorator.
 
 | `benchmark.name` | Default scorer | Source / shape |

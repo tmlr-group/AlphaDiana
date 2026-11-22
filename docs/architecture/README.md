@@ -67,6 +67,7 @@ For module ownership, see the [analysis map](../../alphadiana/analysis/README.md
 
 ## Next steps
 
+- [Command provider API](command-api.md) — entry points used by the Core CLI.
 - [Engine & Runner](./engine-and-runner.md) — lifecycle, concurrency, and checkpointing.
 - [Registries](./registries.md) — the complete live component inventory.
 - [Sandboxes & Isolation](./sandboxes.md) — session contracts and backend boundaries.

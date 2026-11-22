@@ -35,8 +35,9 @@ evaluation code. The
 support Core GUI, older endpoint checks and historical dashboard model names.
 The [research compatibility imports](services/_compat/research/README.md)
 support the Core GUI launcher and workspace browser check. The
-[review Python API](../docs/native-review-workspace.md) and documented Bio
-entry points also keep their historical imports.
+[review Python API](../docs/workspaces/native-review-workspace.md) and
+[Bio compatibility entry points](services/_compat/bio/README.md) also keep
+their historical imports.
 
 The [0.2 migration](../docs/migrations/0.2-canonical-layout.md) records the
 earlier namespace removals. Use the original approved environment to open

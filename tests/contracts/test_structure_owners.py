@@ -142,6 +142,19 @@ def test_public_review_exports_use_the_saved_review_owner():
     assert review.ReviewConflict is saved_review.ReviewConflict
 
 
+def test_legacy_bio_import_loads_the_canonical_contract():
+    from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot as LegacySnapshot
+
+    from alphadiana.benchmarks.bio.knowledge_graph import KnowledgeGraphSnapshot
+
+    assert LegacySnapshot is KnowledgeGraphSnapshot
+    namespace = importlib.import_module("alphadiana.bio")
+    assert any(
+        Path(path).parts[-3:] == ("services", "_compat", "bio")
+        for path in namespace.__path__
+    )
+
+
 def test_saved_review_does_not_depend_on_research_operations():
     owner = Path(__file__).parents[2] / "alphadiana" / "results" / "review"
     research_modules = ("alphadiana.services.research", "alphadiana.research")

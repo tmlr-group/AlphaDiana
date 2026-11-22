@@ -70,7 +70,7 @@ that AlphaDiana wheel with the current source. The checkout's
 AlphaCore 0.1.1. [Source requirements](../../pyproject.toml)
 
 Continue to [offline Quickstart](offline-quick-start.md). For a real endpoint,
-see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../dashboard.md#install).
+see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../workspaces/dashboard.md#install).
 
 ### Installer contract checks
 

@@ -1,6 +1,6 @@
 # Saved review workspace
 
-Follow the [review workspace example](../../../docs/native-review-workspace.md)
+Follow the [review workspace example](../../../docs/workspaces/native-review-workspace.md)
 to open saved run evidence or freeze a regression case.
 
 - [`workspace.py`](workspace.py) implements rubric, decision and case operations.

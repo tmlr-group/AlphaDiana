@@ -1,6 +1,18 @@
 """AlphaDiana: composable execution, measurement, and evidence analysis."""
 
 from importlib import import_module
+from importlib.machinery import ModuleSpec
+from importlib.util import module_from_spec
+from pathlib import Path
+from sys import modules
+
+# Old imports and `python -m alphadiana.bio.…` resolve only to the compatibility
+# package. Register its search path without importing the application services.
+_bio_spec = ModuleSpec("alphadiana.bio", loader=None, is_package=True)
+_bio_spec.submodule_search_locations = [
+    str(Path(__file__).with_name("services") / "_compat" / "bio")
+]
+bio = modules.setdefault(_bio_spec.name, module_from_spec(_bio_spec))
 
 __version__ = "0.2.3"
 __all__ = [

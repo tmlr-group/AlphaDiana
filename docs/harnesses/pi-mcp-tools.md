@@ -217,10 +217,10 @@ is opened read-only, and tool arguments have no file paths or column selectors.
 - Clustering scores use the saved `obs["leiden"]` and `obsm["X_emb"]` by default.
   `--cluster-key` and `--cluster-embedding` select other saved assignments and
   representations. The tool returns only the six BioLLM scores. The standalone
-  [clustering workflow](../biollm-clustering.md) creates the assignments and UMAP.
+  [clustering workflow](../analysis/biollm-clustering.md) creates the assignments and UMAP.
 
 Each input may contain up to 4,096 uniquely identified cells and 512 components
 in each selected representation. The Pi session still enforces its request,
 result and deadline limits. Use the existing Python and CLI analysis interfaces
 for larger inputs and the full pertpy and BioLLM reports, including the
-[batch-evaluation workflow](../biollm-batch.md).
+[batch-evaluation workflow](../analysis/biollm-batch.md).

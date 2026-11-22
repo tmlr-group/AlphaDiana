@@ -164,7 +164,7 @@ flowchart TB
    measurements depend on the harness evidence. Reopen saved runs to analyze,
    compare, or export them through the Python API, CLI, or dashboard.
    [Python API and analysis](docs/getting-started/python-api.md) ·
-   [Dashboard](docs/dashboard.md)
+   [Dashboard](docs/workspaces/dashboard.md)
 
 ## Install
 

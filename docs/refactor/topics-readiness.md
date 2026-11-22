@@ -34,10 +34,10 @@ The upstream worker contract separates summaries, embeddings, fitted clusters,
 generated names, serving assignments and display coordinates. Its publication
 and recovery responsibilities must remain distinct in an integration.
 
-Diana's [failure annotations](../alphadiana/analysis/failure_annotations.py) use
+Diana's [failure annotations](../../alphadiana/analysis/failure_annotations.py) use
 overlapping SD/RC/TE/VF/OR categories supported by source quotes.
-[Insight claims](../alphadiana/analysis/insights/claims.py) use denominator ledgers
-and falsifiers; [case selectors](../alphadiana/analysis/insights/cases.py) preserve
+[Insight claims](../../alphadiana/analysis/insights/claims.py) use denominator ledgers
+and falsifiers; [case selectors](../../alphadiana/analysis/insights/cases.py) preserve
 regression, rescue and operational-error anchors. Missing annotations remain
 missing. The archived keyword baseline is not the production comparison method.
 
@@ -74,7 +74,7 @@ not an upstream author endorsement or measured semantic-quality result.
 
 ## Constructed contract fixture
 
-[`topics-contract.json`](../tests/fixtures/topics-contract.json) is hand-authored.
+[`topics-contract.json`](../../tests/fixtures/topics-contract.json) is hand-authored.
 Its memberships and coordinates test identity, state accounting and recovery
 expectations only. They provide no semantic clustering evidence and request no
 provider, embedding, gate or service.

@@ -195,7 +195,7 @@ def test_inventory_matches_registry_and_generic_fallback_for_new_harness(tmp_pat
     from alphadiana.workflows.setup.components import AgentRegistry, load_builtin_agents
 
     load_builtin_agents()
-    inventory = Path("docs/workflow-observability.md").read_text(encoding="utf-8")
+    inventory = Path("docs/workflows/workflow-observability.md").read_text(encoding="utf-8")
     for name in AgentRegistry.list():
         if AgentRegistry.get(name).__module__.startswith("alphadiana.harness."):
             assert f"| `{name}` |" in inventory

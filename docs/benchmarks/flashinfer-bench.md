@@ -1,7 +1,7 @@
 # FlashInfer-Bench Direct baseline (#148)
 
 Status: real A100-1 Direct and Pi GEMM diagnostics have run. See the
-[November 13 live record](flashinfer-bench-a100-20261113.md) for measured settings,
+[November 13 live record](../validation/flashinfer-bench-a100-20261113.md) for measured settings,
 official GPU outcomes and ten-definition acceptance status. The issue remains
 open; CPU fixture passes are not kernel correctness/performance results.
 
@@ -336,7 +336,7 @@ dataset or its full coverage. The scorer's source parser rejects both truncated
 responses without executing or substituting reasoning. Total completion usage was
 8228 tokens. **At this initial phase, no generated kernel had been executed and
 no official GPU score existed.** The subsequent real evaluation is recorded in
-[the live handoff](flashinfer-bench-a100-20261113.md).
+[the live handoff](../validation/flashinfer-bench-a100-20261113.md).
 The 4096-token template remains unqualified for this model's default thinking;
 these two samples do not establish whether a different frozen setting would work.
 
@@ -346,7 +346,7 @@ not replaced. No model service was changed, no extra GPU was allocated, and the
 test-only local SSH forwards were closed after the requests.
 
 Compact identities, commands, dependency inventory and evidence hashes are in
-[`flashinfer-bench-validation-20261113.json`](flashinfer-bench-validation-20261113.json).
+[`flashinfer-bench-validation-20261113.json`](../validation/flashinfer-bench-validation-20261113.json).
 Raw local responses/JUnit live under `.venv/live-probe-20261113-run2/` and
 `.venv/linux-evidence-20261113/`; remote CPU evidence is under
 `A100-1:/data/tian/diana-flashinfer-148-20261113/cpu/` (moved from the original
