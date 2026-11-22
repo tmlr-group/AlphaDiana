@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 _BUNDLED_SKILLS = Path(__file__).resolve().with_name("skills")
-_DIRECTORY_GUIDE_MARKER = b"<!-- Diana repository directory guide -->\n"
+_DIRECTORY_GUIDE_MARKER = b"<!-- Diana repository directory guide -->"
 
 
 @dataclass
@@ -94,12 +94,16 @@ def resolve_runtime_skill_folder(raw: Any) -> str | None:
     return str(_BUNDLED_SKILLS / text)
 
 
-def is_runtime_skill_file(path: Path) -> bool:
+def is_runtime_skill_file(path: Path, *, content: bytes | None = None) -> bool:
     """Keep directory guides out of evaluation inputs for Diana's bundled skills."""
     if path.name != "README.md" or not path.parent.resolve().is_relative_to(_BUNDLED_SKILLS):
         return True
-    with path.open("rb") as stream:
-        return stream.read(len(_DIRECTORY_GUIDE_MARKER)) != _DIRECTORY_GUIDE_MARKER
+    limit = len(_DIRECTORY_GUIDE_MARKER) + 2
+    if content is None:
+        with path.open("rb") as stream:
+            content = stream.read(limit)
+    first_line = content[:limit].partition(b"\n")[0].removesuffix(b"\r")
+    return first_line != _DIRECTORY_GUIDE_MARKER
 
 
 def copy_runtime_skill_folder(source: str, destination: str) -> None:

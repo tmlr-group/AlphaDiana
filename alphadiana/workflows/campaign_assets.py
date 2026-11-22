@@ -12,7 +12,7 @@ from pathlib import Path
 
 from alphacore.storage import read_bytes
 
-from alphadiana.harness.base import resolve_runtime_skill_folder
+from alphadiana.harness.base import is_runtime_skill_file, resolve_runtime_skill_folder
 
 SNAPSHOT_KEY = "_campaign_skill_snapshot"
 MAX_ASSET_BYTES = 64 * 1024 * 1024
@@ -56,6 +56,8 @@ def freeze_agent_assets(config: dict) -> None:
             path = Path(directory) / name
             relative = path.relative_to(root).as_posix()
             content = read_bytes(root, relative, limit=MAX_ASSET_BYTES)
+            if not is_runtime_skill_file(path, content=content):
+                continue
             total += len(content)
             if total > MAX_ASSET_BYTES or len(files) >= MAX_ASSET_FILES:
                 raise ValueError("Campaign input assets exceed 64 MiB or 4096 files")

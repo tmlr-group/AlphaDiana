@@ -34,9 +34,10 @@ The system prompt must instruct the model to consult the skill — neither harne
 ## Directory guides
 
 READMEs marked as Diana repository directory guides support source navigation.
-OpenCode and ZeroClaw exclude these guides when staging Diana's bundled skill
-files. The skill entry points and upstream reference READMEs remain available
-to the subject. Custom skill folders keep their own files.
+OpenCode, ZeroClaw and campaign planning exclude these guides when staging
+Diana's bundled skill files. The skill entry points and upstream reference
+READMEs remain available to the subject. Custom skill folders keep their own
+files.
 
 Start new directory-only guides in this tree with
 `<!-- Diana repository directory guide -->` on the first line.
