@@ -12,6 +12,7 @@ const MAX_TOKENIZER_DELAY_MS = 60_000;
 // One tokenizer attempt that exceeds this (runtime_settings.tokenize_timeout_s) is
 // retried as transient. Caller cancellation still stops it and is never retried.
 const DEFAULT_TOKENIZER_ATTEMPT_MS = 60_000;
+const DEFAULT_TOKENIZER_RETRIES = 2;
 
 class TokenizationError extends Error {}
 
@@ -115,7 +116,7 @@ export async function preparePayload(payload, context, settings, kind, signal) {
   }
   const { counts, attempts } = await tokenize(new URL("/tokenize", model.baseUrl), {
     method: "POST", headers, body: JSON.stringify(body),
-  }, settings.transient_retries ?? 0, signal,
+  }, settings.tokenize_retries ?? DEFAULT_TOKENIZER_RETRIES, signal,
   settings.tokenize_timeout_s == null ? DEFAULT_TOKENIZER_ATTEMPT_MS
     : Math.ceil(settings.tokenize_timeout_s * 1000));
   const { count, max_model_len: capacity } = counts ?? {};
