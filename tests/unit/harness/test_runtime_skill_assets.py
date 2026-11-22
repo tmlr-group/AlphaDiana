@@ -6,6 +6,7 @@ from unittest import mock
 
 from alphadiana.harness import base
 from alphadiana.harness.zeroclaw.agent import ZeroClawAgent
+from alphadiana.workflows import campaign_assets
 
 
 def test_copy_bundled_skill_keeps_upstream_reference_readmes(tmp_path):
@@ -46,3 +47,33 @@ def test_zeroclaw_uploads_only_bundled_skill_inputs():
     assert bundle + "SKILL.md" in paths
     assert bundle + "references/INDEX-LOCAL.md" in paths
     assert not any(name.endswith("/README.md") for name in paths)
+
+
+def test_bundled_guide_marker_recognizes_crlf(tmp_path, monkeypatch):
+    monkeypatch.setattr(base, "_BUNDLED_SKILLS", tmp_path)
+    guide = tmp_path / "README.md"
+    guide.write_bytes(b"<!-- Diana repository directory guide -->\r\n\r\n# Guide\r\n")
+
+    assert not base.is_runtime_skill_file(guide)
+
+
+def test_campaign_materializes_the_same_skill_files_as_direct_staging(tmp_path):
+    agent_config = {"skill_folder": "advanced-maths"}
+    campaign_assets.freeze_agent_assets(agent_config)
+    config = SimpleNamespace(
+        agent_config=agent_config, output_dir=tmp_path, run_id="run"
+    )
+    campaign_assets.materialize_agent_assets(config)
+
+    direct = tmp_path / "direct"
+    source = base.resolve_runtime_skill_folder("advanced-maths")
+    base.copy_runtime_skill_folder(source, str(direct))
+
+    def files(root):
+        return {
+            path.relative_to(root): path.read_bytes()
+            for path in root.rglob("*")
+            if path.is_file()
+        }
+
+    assert files(Path(agent_config["skill_folder"])) == files(direct)
