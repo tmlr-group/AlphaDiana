@@ -328,11 +328,56 @@ def test_concurrent_slots_require_the_shared_external_vla():
         worker._check_slot(_apollo_config(19113, "external"), slot, True)
 
 
-def test_concurrent_slots_admit_an_agent_without_a_vla():
-    slot = {"index": 0, "gpu": 0, "worker_port": 19200}
+def _recipe_without_deployment(driver, policy):
+    """A recipe as Apollo parses it, with no deployment resource."""
     config = _apollo_config(19200, None)
+    config.environment.options["backend"]["options"].update(
+        enable_depth=False, enable_calibration=True
+    )
+    config.evaluation_profile = SimpleNamespace(
+        benchmark="robodojo", episode_timeout_s=6000
+    )
     config.deployment = None
-    worker._check_slot(config, slot, True)
+    config.driver = SimpleNamespace(type=driver)
+    config.policy = None if policy is None else SimpleNamespace(type=policy)
+    config.execution = SimpleNamespace(concurrency=1, resume=False)
+    config.runtimes = {}
+    return config
+
+
+@pytest.mark.parametrize(
+    ("driver", "policy", "admitted"),
+    [
+        ("agent", None, True),
+        ("agent", "robodojo_openpi", False),
+        ("direct", "robodojo_openpi", False),
+    ],
+)
+def test_without_a_deployment_only_an_agent_with_no_vla_runs_concurrently(
+    driver, policy, admitted, monkeypatch, tmp_path
+):
+    """The slot check and the reportable gate apply Apollo's own definition."""
+    config_module = pytest.importorskip("alphaapollo.workflows.config")
+    robotics_module = pytest.importorskip("alphaapollo.workflows.robotics")
+    config = _recipe_without_deployment(driver, policy)
+    monkeypatch.setattr(config_module, "compose_config_mapping", lambda path: {})
+    monkeypatch.setattr(
+        robotics_module, "parse_robotics_run_config", lambda *a, **k: config
+    )
+    path = tmp_path / "recipe.yaml"
+    path.write_text("")
+    summary = worker.recipe_summary(str(path))
+    slot = {"index": 0, "gpu": 0, "worker_port": 19200}
+    worker._check_slot(config, slot, False)
+    gate.check_recipe_summary(summary, driver=driver, concurrent=False)
+    if admitted:
+        worker._check_slot(config, slot, True)
+        gate.check_recipe_summary(summary, driver=driver, concurrent=True)
+        return
+    with pytest.raises(ValueError, match="shared external VLA"):
+        worker._check_slot(config, slot, True)
+    with pytest.raises(ValueError, match="shared external VLA"):
+        gate.check_recipe_summary(summary, driver=driver, concurrent=True)
 
 
 @pytest.mark.parametrize(
@@ -672,6 +717,16 @@ def test_gate_accepts_a_verified_run_and_records_provenance(gate_inputs):
     recipe = provenance["recipes"]["/r.yaml"]
     assert recipe["runtimes"]["planner"]["model"] == "qwen3.8-27b-fp8"
     assert recipe["observation_mode"] == "rgb+calibration"
+
+
+def test_gate_accepts_concurrent_episodes_of_an_agent_without_a_vla(
+    gate_inputs, monkeypatch
+):
+    config, _, _, checked = gate_inputs
+    checked["recipes"]["/r.yaml"].update(policy_lifecycle=None, vla_free=True)
+    monkeypatch.setattr(gate, "recipe_check", lambda *a: checked)
+    provenance = gate.reportable_provenance(config, driver="agent", concurrent=True)
+    assert provenance["recipes"]["/r.yaml"]["policy_lifecycle"] is None
 
 
 def _mutate(gate_inputs, monkeypatch, case):
