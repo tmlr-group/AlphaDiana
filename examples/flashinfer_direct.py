@@ -37,9 +37,14 @@ def recipe(config: ExperimentConfig, model_revision: str):
         run_id=config.run_id,
         output_dir=config.output_dir,
         max_concurrent=config.max_concurrent,
+        redo_all=config.redo_all,
+        sandbox_retries=config.sandbox_retries,
         num_samples=config.num_samples,
         task_retries=config.task_retries,
+        task_retry_on_recoverable_only=config.task_retry_on_recoverable_only,
         strict_report=config.strict_report,
+        strict_isolation=config.strict_isolation,
+        metrics=config.metrics,
         metadata=metadata,
     )
     components = {
