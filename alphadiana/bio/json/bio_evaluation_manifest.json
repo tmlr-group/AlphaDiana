@@ -1,0 +1,530 @@
+{
+  "$defs": {
+    "BioManifestTask": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BioMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evaluator": {
+          "discriminator": {
+            "mapping": {
+              "constructed_fixture": "#/$defs/FixtureEvaluator",
+              "protected": "#/$defs/ProtectedEvaluator"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FixtureEvaluator"
+            },
+            {
+              "$ref": "#/$defs/ProtectedEvaluator"
+            }
+          ],
+          "title": "Evaluator"
+        },
+        "mcp_tool_grants": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Mcp Tool Grants",
+          "type": "array"
+        },
+        "precheck_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContentReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "precheck_spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContentReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "public": {
+          "$ref": "#/$defs/BioPublicTask"
+        }
+      },
+      "required": [
+        "public",
+        "evaluator"
+      ],
+      "title": "BioManifestTask",
+      "type": "object"
+    },
+    "BioMethod": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Sha256"
+        },
+        "control_cells": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Cells"
+        },
+        "control_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Digest"
+        },
+        "control_label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Label"
+        },
+        "feature_axis_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Axis Digest"
+        },
+        "feature_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Ids"
+        },
+        "kind": {
+          "enum": [
+            "baseline",
+            "state",
+            "gears",
+            "agent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_spec_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Spec Digest"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "precheck_decision_json": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Decision Json"
+        },
+        "precheck_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precheck Digest"
+        },
+        "predicted_cells_per_candidate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Cells Per Candidate"
+        },
+        "readout_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readout Sha256"
+        },
+        "source_revision": {
+          "minLength": 1,
+          "title": "Source Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "source_revision"
+      ],
+      "title": "BioMethod",
+      "type": "object"
+    },
+    "BioPublicTask": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Candidate Ids",
+          "type": "array"
+        },
+        "cell_context": {
+          "minLength": 1,
+          "title": "Cell Context",
+          "type": "string"
+        },
+        "dataset_id": {
+          "minLength": 1,
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "official_split": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Official Split",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "score_direction": {
+          "const": "higher_is_better",
+          "default": "higher_is_better",
+          "title": "Score Direction",
+          "type": "string"
+        },
+        "source_revision": {
+          "minLength": 1,
+          "title": "Source Revision",
+          "type": "string"
+        },
+        "split_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Split Digest",
+          "type": "string"
+        },
+        "target_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Target Ids",
+          "type": "array"
+        },
+        "task_package_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Task Package Digest",
+          "type": "string"
+        },
+        "train_examples": {
+          "items": {
+            "$ref": "#/$defs/TrainExample"
+          },
+          "minItems": 1,
+          "title": "Train Examples",
+          "type": "array"
+        },
+        "train_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Train Ids",
+          "type": "array"
+        },
+        "unit_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "unsupported_candidate_ids": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Unsupported Candidate Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "unit_id",
+        "dataset_id",
+        "source_revision",
+        "official_split",
+        "split_digest",
+        "task_package_digest",
+        "cell_context",
+        "candidate_ids",
+        "target_ids",
+        "train_ids",
+        "train_examples"
+      ],
+      "title": "BioPublicTask",
+      "type": "object"
+    },
+    "BoundFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Path"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "BoundFile",
+      "type": "object"
+    },
+    "ContentReference": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "json",
+          "enum": [
+            "json",
+            "npz"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reference_path"
+      ],
+      "title": "ContentReference",
+      "type": "object"
+    },
+    "FixtureEvaluator": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "constructed_fixture",
+          "title": "Kind",
+          "type": "string"
+        },
+        "labels": {
+          "$ref": "#/$defs/BoundFile"
+        },
+        "synthetic": {
+          "const": true,
+          "title": "Synthetic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "synthetic",
+        "labels"
+      ],
+      "title": "FixtureEvaluator",
+      "type": "object"
+    },
+    "ProtectedEvaluator": {
+      "additionalProperties": false,
+      "properties": {
+        "freeze_root": {
+          "title": "Freeze Root",
+          "type": "string"
+        },
+        "kind": {
+          "const": "protected",
+          "title": "Kind",
+          "type": "string"
+        },
+        "ledger_root": {
+          "title": "Ledger Root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "freeze_root",
+        "ledger_root"
+      ],
+      "title": "ProtectedEvaluator",
+      "type": "object"
+    },
+    "TrainExample": {
+      "additionalProperties": false,
+      "properties": {
+        "mean_diff": {
+          "title": "Mean Diff",
+          "type": "number"
+        },
+        "pert": {
+          "minLength": 1,
+          "title": "Pert",
+          "type": "string"
+        },
+        "pheno": {
+          "minLength": 1,
+          "title": "Pheno",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pert",
+        "pheno",
+        "mean_diff"
+      ],
+      "title": "TrainExample",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/BioManifestTask"
+      },
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tasks"
+  ],
+  "title": "BioManifest",
+  "type": "object"
+}

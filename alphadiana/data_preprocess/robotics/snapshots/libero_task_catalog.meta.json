@@ -1,0 +1,13 @@
+{
+  "protocol": {
+    "benchmark": "libero",
+    "name": "harness_task_catalog",
+    "version": 1
+  },
+  "row_count": 130,
+  "sha256": "ddbbc4449a670057f6e02f90f873cc39bbec1cd58065e46df651b9f377eca767",
+  "upstream_pins": {
+    "libero": "8f1084e3132a39270c3a13ebe37270a43ece2a01",
+    "vla-evaluation-harness": "5cf77e86884d3efa2a398c55343338dd6701c748"
+  }
+}

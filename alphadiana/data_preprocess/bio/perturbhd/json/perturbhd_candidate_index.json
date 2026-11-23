@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "CandidateIndexRow": {
+      "additionalProperties": false,
+      "properties": {
+        "pert": {
+          "pattern": "^\\S+$",
+          "title": "Pert",
+          "type": "string"
+        },
+        "pheno": {
+          "pattern": "^\\S+$",
+          "title": "Pheno",
+          "type": "string"
+        },
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "position",
+        "pert",
+        "pheno"
+      ],
+      "title": "CandidateIndexRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/CandidateIndexRow"
+      },
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "unit_id",
+    "rows"
+  ],
+  "title": "PerturbHDCandidateIndex",
+  "type": "object"
+}

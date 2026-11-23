@@ -1,0 +1,106 @@
+# Pinned native EvoX tasks
+
+This package evaluates complete Python programs with pinned original EvoX /
+SkyDiscover verifiers. It does not implement optimization, promotion, artifact
+mutation, or the EvoX paper's search budgets. Runtime-sensitive scores include
+RPC and platform overhead and are not paper-hardware comparisons.
+
+## Ownership
+
+| Module | Responsibility |
+| --- | --- |
+| `catalog.py` | Catalog-relative assets, exact provenance validation, Circle Packing preparation CLI. |
+| `benchmark.py` | Public prompt and seed, private scorer binding, public-only agent projection. |
+| `scorer.py` | Trusted original verifier imports, candidate RPC proxy, score/error attribution. |
+| `_codec.py` | Fixed data-only wire types; copied into the untrusted candidate process. |
+| `alphadiana.harness.native_program` | Candidate-only isolation, bounded RPC and owned process cleanup. |
+
+Candidate code never runs in the verifier process. The public task has no gold,
+private metadata, attachments, catalog paths, evaluator locations or private
+labels. The full task remains available only to the trusted scorer/results side.
+Only explicitly public prompts, seed bytes, function interfaces, dependency
+requirements and helper basenames reach the agent.
+
+Original verifier imports temporarily change process-global Python import state,
+working directory and environment. The scorer serializes this region and the
+benchmark requires `max_concurrent: 1`; a thread lock alone would not protect
+unrelated harness threads from the temporary working directory.
+
+## Catalog API
+
+`load_catalog_task(catalog_path, task_id, authority="search")` supports all prepared
+task families without a hardcoded ID list. It resolves paths relative to the
+catalog, including helpers, private data, ARC support and authority-specific
+bindings. Catalog schema version is `1`, with a nonempty `tasks` list and unique
+task IDs. Existing absolute-path prepared catalogs remain supported.
+
+The registered benchmark/scorer key is `evox_native`. Benchmark configuration
+accepts exactly one of these forms (never both):
+
+```python
+{"catalog": "/absolute/catalog.json", "task_id": "circle_packing_square", "authority": "search"}
+{"task": prepared_task_mapping, "authority": "search"}
+```
+
+The direct mapping form treats relative paths as relative to the current working
+directory; use the catalog form for portable files. Scorer configuration is
+`{"native": {"python": "/absolute/environment/bin/python", ...}}`, optionally with
+`runtime_identity`. Setup performs the real isolation preflight, freezes its
+identity, and rejects any supplied mismatch. Scoring rechecks the identity and all
+task digests. Scorer teardown closes its runtime-owned private process registry.
+
+The source checkout must be clean and at the exact 40-character Git commit.
+Prompts, seeds, evaluator trees, public helpers and external data have independent
+SHA-256 bindings. The Git revision does not cover external prepared datasets.
+Catalogs contain private scorer bindings and must not be supplied as agent input.
+
+## Preparation without execution
+
+The preparation helper currently supports only the original Circle Packing
+directory. Other prepared task catalogs are accepted by the loader; their data
+and interfaces must be prepared separately without reducing original cases.
+
+```sh
+python -m alphacore_cli.evaluation.evox_catalog \
+  --repository /absolute/clean/SkyDiscover \
+  --revision EXACT_40_CHARACTER_COMMIT \
+  --task circle_packing_square \
+  --output /absolute/new/catalog.json
+```
+
+Preparation performs no download, model call, candidate execution or verifier
+execution/edit. It checks interfaces with AST, reads original requirements, hashes
+assets, rejects symlinks/oversized trees, and exclusively publishes a new catalog
+outside the source checkout. It never overwrites existing output.
+
+## Scoring contract
+
+The agent must return exact complete Python source in `AgentResponse.answer`,
+without Markdown fences. The scorer does not extract or repair source. Invalid
+Python can be an attributable candidate failure; transport, private-data,
+provenance or runtime failures raise `EvoXEvaluationError` (`verifier_error`) and
+must not become a measured zero.
+
+Scores come from the original finite `combined_score`. Correctness denotes
+original feasibility/validity, not objective optimality. ARC search/promotion use
+training pass@2; `final_held_out` uses its separately prepared original private
+evaluation binding and is not search feedback.
+Every `final_held_out` request requires an explicit, nonempty corresponding mode
+binding. Base evaluator fallback is allowed only for search/promotion.
+
+Candidate arguments are call-by-value snapshots: only explicit returned arrays,
+tensors, tables and topologies reach verification. PRISM Model references resolve
+to unchanged original input objects. The wire codec accepts no pickle, arbitrary
+constructor, executable source or import path from candidate output.
+
+This unit was migrated from AlphaHebe commit
+`af51334e63cbc09cca8f70ca6516509b0976c89d`. Original evaluator assets are not vendored.
+# Supervising an evaluator worker
+
+`EvoXNativeScorer.setup` accepts an optional `control_root` path alongside `native`
+and `runtime_identity`. A supervisor that can terminate the scorer worker must
+retain this private registry and call
+`alphadiana.harness.native_program.cleanup_native_processes(control_root)` in its
+own cleanup path. The runtime registers exact process creation identities before
+candidate import, including candidates that detach on macOS. The registry path
+is not part of the public runtime identity, and candidate processes cannot read it.

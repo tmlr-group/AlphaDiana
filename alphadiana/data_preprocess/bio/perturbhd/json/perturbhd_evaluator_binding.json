@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evaluator_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Contract Digest",
+      "type": "string"
+    },
+    "grading_config_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Grading Config Digest",
+      "type": "string"
+    },
+    "image_reference": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Image Reference",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "evaluator_contract_digest",
+    "grading_config_digest",
+    "image_reference"
+  ],
+  "title": "PerturbHDEvaluatorBinding",
+  "type": "object"
+}

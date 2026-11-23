@@ -1,0 +1,60 @@
+{
+  "schema": "diana.issue-139.baseline.v1",
+  "baseline_revision": "5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b",
+  "observed_repository_heads": {
+    "diana": "5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b",
+    "hebe": "73004115955d4d0a4f2658f9645e46715564100f",
+    "apollo": "2ceca8e2ce64db943518c937cc22ac49afd6cc4f",
+    "core": "b39f0292ee856bc3b6271a20bd077606386066cc"
+  },
+  "scope": "S1/S2 source baseline; not a replacement canonical combination or full acceptance",
+  "approved_combination": "626-training-cleanup",
+  "approved_manifest_sha256": "a67fcf52841dfbb8152ad0b5e12c8624c418275676133bce5c81de7fae812696",
+  "focused_source_baseline": {
+    "scope": "Focused source baseline only; fixture capture, no actual model/native container",
+    "python": "3.13.18 (main, Oct 26 2026, 13:59:02) [Clang 23.1.3 ]",
+    "selection": [
+      "tests/api/test_composable_api.py",
+      "tests/api/test_rescore_validity.py",
+      "tests/harness/test_native_api.py",
+      "tests/harness/test_deepseek_training.py",
+      "tests/harness/test_pi_training.py",
+      "-k",
+      "not endpoint and not routes_real_container and not process_cleanup"
+    ],
+    "installed_versions": {
+      "alphacore": "0.1.0",
+      "alphacore-cli": "0.1.0",
+      "alphacore-gui": "0.1.0",
+      "alphaapollo": "3.1.0.dev0",
+      "alphadiana": "0.1.1"
+    },
+    "installed_files_unchanged": true,
+    "exit_code": 0,
+    "status": "passed",
+    "pytest": {
+      "tests": 87,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "evidence": [
+    {
+      "workspace_relative_path": ".refactor/evidence/diana-139/source-baseline-py313/report.json",
+      "sha256": "1762ab7c01425cbe12ccc80f5fa3d36a03db210676d17bfc195f678a5ee7c4cb"
+    },
+    {
+      "workspace_relative_path": ".refactor/evidence/diana-139/20261104T102430923345Z-s1-focused-source-baseline-py313/result.json",
+      "sha256": "da438166151ba3f1873909a4748f3bfcea2a8ba3d15519c07ddcfc0817b312c4"
+    },
+    {
+      "workspace_relative_path": ".refactor/evidence/diana-package/full-installed-py310/report.json",
+      "sha256": "b68f2356ab47b69cd431c00c6695b0d0cc302075c41c951362bcf4a205b5433e"
+    },
+    {
+      "workspace_relative_path": ".refactor/evidence/diana-package/full-installed-py313/report.json",
+      "sha256": "582ecb0e63a5dd629a3483931d57c75bd7690ebdc79e602b590fa22ffdb7fc58"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Direct pi0.5 VLA-only reference on the RoboDojo Fast subset (robodojo_fast10_v1:
+# group 1, T3/T5/T6/T8/T10, layouts 0 and 1). Apollo runs the native episodes from
+# its recipe AlphaApollo examples/robotics/configs/runs/robodojo_fast10_direct.yaml,
+# with ALPHAAPOLLO_ROBODOJO_DATASET pointing at a dataset prepared by
+# prepare_robodojo(fast=True, eval_seed=1). Each task's two layouts run in order in
+# one worker; max_concurrent sets the number of task workers (at most 5).
+run_id: robodojo_fast10_direct
+agent:
+  name: direct_vla
+  version: "0.1"
+  config:
+    apollo_config: "${APOLLO_FAST10_DIRECT_RECIPE}"
+    python_executable: "${APOLLO_PYTHON}"
+    # Whole-batch bound in seconds; native step limits end each episode.
+    timeout: 28800
+benchmark:
+  name: robodojo
+  config:
+    panel: fast10
+scorer:
+  name: native_episode
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+redo_all: true
+output_dir: results
+strict_report: true
