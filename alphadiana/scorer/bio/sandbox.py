@@ -83,7 +83,14 @@ class PodmanEvaluationSandbox:
             payload = json.dumps(request, allow_nan=False, separators=(",", ":")).encode()
         except (TypeError, ValueError):
             raise EvaluationSandboxError("evaluator request is not valid JSON") from None
-        if len(payload) > self.max_input_bytes:
+        return self.run_bytes(payload)
+
+    def run_bytes(self, payload: bytes) -> Mapping[str, object]:
+        """Execute a pre-serialized UTF-8 JSON request payload without re-encoding."""
+        if not isinstance(payload, (bytes, bytearray)):
+            raise TypeError("evaluator request payload must be bytes")
+        data = bytes(payload)
+        if len(data) > self.max_input_bytes:
             raise EvaluationSandboxError("evaluator request exceeds size limit")
         container_name = f"alphaapollo-bio-grader-{uuid.uuid4().hex}"
         command = list(self.command(container_name=container_name))
@@ -98,7 +105,7 @@ class PodmanEvaluationSandbox:
             )
             assert process.stdin is not None and process.stdout is not None
             output = _bounded_exchange(
-                process, payload, self.timeout_seconds, self.max_output_bytes
+                process, data, self.timeout_seconds, self.max_output_bytes
             )
         except (OSError, subprocess.SubprocessError):
             raise EvaluationSandboxUnavailable(

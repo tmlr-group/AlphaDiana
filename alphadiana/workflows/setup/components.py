@@ -85,6 +85,7 @@ def load_builtin_sandboxes() -> None:
 
 def load_builtin_metrics() -> None:
     import alphadiana.measurement.observations  # noqa: F401
+    import alphadiana.scorer.bio.profile_registry
 
 
 def register_builtin_components() -> None:
