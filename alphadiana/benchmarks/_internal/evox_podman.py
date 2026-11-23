@@ -24,7 +24,9 @@ class PodmanEvaluator(ContainerizedEvaluator):
         )
 
     def _build_image(self):
-        result = self._podman("build", "--quiet", "--pull=false", self.benchmark_dir, timeout=600)
+        result = self._podman(
+            "build", "--quiet", "--pull=false", self.benchmark_dir, timeout=600
+        )
         lines = result.stdout.strip().splitlines()
         if not lines:
             raise RuntimeError("Podman did not return an evaluator image ID")
@@ -54,7 +56,8 @@ class PodmanEvaluator(ContainerizedEvaluator):
             arguments = ["exec"]
             for key, value in self.env_vars.items():
                 arguments.extend(["--env", f"{key}={value}"])
-            arguments.extend([self.container_id, "/benchmark/evaluate.sh", candidate, mode])
+            arguments.append(self.container_id)
+            arguments.extend(self._evaluation_command(candidate, mode))
             try:
                 process = self._podman(*arguments, timeout=self.config.timeout)
             except subprocess.TimeoutExpired:
@@ -64,7 +67,10 @@ class PodmanEvaluator(ContainerizedEvaluator):
                 # a result, not an injection failure eligible for another run.
                 return EvaluationResult(
                     metrics={"error": 0.0},
-                    artifacts={"stderr": error.stderr or "", "exit_code": str(error.returncode)},
+                    artifacts={
+                        "stderr": error.stderr or "",
+                        "exit_code": str(error.returncode),
+                    },
                 )
             result = self._parse_output(process.stdout)
             if process.stderr.strip():
@@ -72,6 +78,9 @@ class PodmanEvaluator(ContainerizedEvaluator):
             return result
         finally:
             self._cleanup("exec", self.container_id, "rm", "-f", candidate)
+
+    def _evaluation_command(self, candidate, mode):
+        return ["/benchmark/evaluate.sh", candidate, mode]
 
     def _cleanup(self, *arguments):
         try:
