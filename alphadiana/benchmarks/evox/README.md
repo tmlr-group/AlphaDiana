@@ -73,6 +73,32 @@ execution/edit. It checks interfaces with AST, reads original requirements, hash
 assets, rejects symlinks/oversized trees, and exclusively publishes a new catalog
 outside the source checkout. It never overwrites existing output.
 
+## ARC-AGI-2 catalogs
+
+Prepare a complete split or repeat `--task` to select exact official task IDs.
+Use a clean SkyDiscover checkout and a separate clean ARC-AGI-2 checkout. Pass
+the full commit of each checkout and a fresh output directory outside both.
+
+```sh
+python -m alphadiana.benchmarks.evox.arc_catalog \
+  --repository /absolute/SkyDiscover --revision "$SKYDISCOVER_REVISION" \
+  --arc-repository /absolute/ARC-AGI-2 --arc-revision "$ARC_AGI_2_REVISION" \
+  --split evaluation --output /absolute/new/arc-evaluation
+```
+
+Use the generated `catalog.json` and the original eight-character task ID with
+`evox_native`. The catalog records both source revisions and the original ARC
+file digest for each task. Preparation uses SkyDiscover's original prompt
+formatter and preserves the training pairs and test inputs and outputs. It
+does not run models or evaluators.
+
+The search and promotion authorities use the original training objective with
+no test solutions mounted. The `final_held_out` authority scores the exact
+Python program supplied to it with SkyDiscover's original post-discovery
+pass@2 evaluator. Keep the catalog and protected data outside all candidate
+workspaces and run that authority after selection. The benchmark's public task
+contains the original training prompt and seed program.
+
 ## Scoring contract
 
 The agent must return exact complete Python source in `AgentResponse.answer`,
