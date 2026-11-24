@@ -13,6 +13,16 @@ from alphadiana.scorer.bio.profile_metrics import (
 )
 from alphadiana.scorer.bio.profile_models import ProfileSubmission
 
+from .linear_baseline import (
+    DEFAULT_LINEAR_PCA_DIM,
+    DEFAULT_LINEAR_RIDGE_LAMBDA,
+    GeneEmbeddingResult,
+    LinearAdditiveFitResult,
+    compute_linear_additive_predictions,
+    compute_pca_gene_embedding,
+    fit_linear_additive_baseline,
+)
+
 
 def compute_cell_mean_predictions(
     ctrl_mean: np.ndarray | Iterable[float],
@@ -148,9 +158,16 @@ def check_cell_mean_metric_validity(
 
 
 __all__ = [
+    "DEFAULT_LINEAR_PCA_DIM",
+    "DEFAULT_LINEAR_RIDGE_LAMBDA",
     "CellMeanValidityReport",
+    "GeneEmbeddingResult",
+    "LinearAdditiveFitResult",
     "build_baseline_submission",
     "check_cell_mean_metric_validity",
     "compute_cell_mean_predictions",
+    "compute_linear_additive_predictions",
+    "compute_pca_gene_embedding",
     "compute_train_mean_predictions",
+    "fit_linear_additive_baseline",
 ]
