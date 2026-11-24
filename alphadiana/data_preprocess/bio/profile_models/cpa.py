@@ -1,33 +1,27 @@
-"""Item 5: CPA adapter using train-only PCA gene embeddings ``E[gene]``.
+"""Item 5 CPA (genetic) adapter using train-only PCA gene embeddings ``E[gene]``.
 
-Upstream ``cpa-tools==0.8.8`` (``theislab/cpa``) learns a discrete lookup table
-``nn.Embedding(n_perts, n_latent)`` inside ``PerturbationNetwork``, which cannot
-generalize to unseen single-gene perturbations held out by ``ProfileSplitManifest``.
-
-Adaptation relative to upstream CPA (zero modifications to upstream code):
-1. Construct a frozen ``nn.Embedding`` table populated with the centered
-   train-only PCA gene embedding ``E_centered[gene]`` (zero vector for any gene
-   absent from ``E``, per Decision D2) and pass it via ``CPAModule``'s built-in
-   ``drug_embeddings`` argument, which activates upstream
-   ``PerturbationNetwork.pert_transformation = nn.Linear(K, n_latent)``.
-2. Set ``doser_type="linear"`` (no per-perturbation learned dose parameters) with
-   ``dose_val = "0.0"`` for control cells and ``"1.0"`` for single-gene
-   perturbations, and ``recon_loss="gauss"`` (``is_count_data=False``) for
-   ``log1p``-normalized expression profiles.
-3. At prediction time for any unseen perturbation ``p``, compute
-   ``z_pert = pert_transformation(E_centered[gene])`` (or ``pert_transformation(0)``
-   when ``gene`` is absent from ``E``), add it to the encoded basal latent states
-   of the exact control cell set ``train_data.ctrl_cells``, decode via
-   ``CPAModule.generative(z)["px"].loc``, and average across control cells.
-
-All results from this adapter are labeled **not paper-comparable**.
-Heavy ML dependencies (``cpa``, ``scvi-tools``, ``torch``, ``anndata``) are
-imported lazily inside :meth:`fit` so core ``alphadiana`` stays dependency-free.
+Adapts upstream ``cpa-tools==0.8.8`` without modifying upstream code:
+- Replaces CPA's discrete learned perturbation lookup table with frozen centered
+  train-only PCA gene embeddings ``E_centered[gene]`` (``K=10``) passed via
+  ``CPAModule.drug_embeddings``, activating upstream
+  ``PerturbationNetwork.pert_transformation = nn.Linear(K, n_latent)``.
+- Registers ``pert_network.pert_transformation`` into ``optimizer_autoencoder``
+  via a PyTorch Lightning callback before the first training step (upstream
+  ``cpa-tools==0.8.8`` ``CPATrainingPlan.configure_optimizers`` omits
+  ``pert_transformation``) and verifies that its weights update during ``fit()``.
+- Uses ``doser_type="linear"`` (no per-perturbation learned dose parameters;
+  control cells receive dose 0 so ``z_pert = 0``, perturbed cells receive dose 1)
+  and ``recon_loss="gauss"`` for ``log1p``-normalized expression profiles.
+- Perturbed genes absent from ``E`` fall back to the zero vector of centered
+  embeddings (per D2), decoded through ``pert_transformation(0)``.
+- Because upstream CPA does not define unseen-gene perturbation prediction, all
+  results from this adapter MUST be labeled ``not paper-comparable``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -43,16 +37,18 @@ from .spec import ProfileModelSpec
 
 
 class CpaGeneEmbeddingPredictor:
-    """CPA (genetic) adapter implementing :class:`ProfilePredictor` with ``E[gene]``."""
+    """``ProfilePredictor`` wrapping upstream ``cpa.CPA`` with PCA gene embeddings."""
 
-    def __init__(self, gene_embedding: GeneEmbeddingResult | None = None) -> None:
-        self._gene_embedding = gene_embedding
-        self._model = None
+    def __init__(self, *, gene_embedding: GeneEmbeddingResult | None = None) -> None:
+        self._gene_embedding: GeneEmbeddingResult | None = gene_embedding
+        self._model: Any = None
         self._z_basal_ctrl: np.ndarray | None = None
+        self._eval_gene_names: tuple[str, ...] | None = None
         self._decode_batch_size: int = 512
-        self._n_genes: int | None = None
         self._train_missing_embedding_count: int = 0
         self._last_predict_fallback_perturbations: tuple[str, ...] = ()
+        self._pert_transformation_weight_delta_l2: float | None = None
+        self._pert_transformation_bias_delta_l2: float | None = None
 
     @property
     def gene_embedding(self) -> GeneEmbeddingResult | None:
@@ -66,20 +62,40 @@ class CpaGeneEmbeddingPredictor:
     def last_predict_fallback_perturbations(self) -> tuple[str, ...]:
         return self._last_predict_fallback_perturbations
 
+    @property
+    def pert_transformation_weight_delta_l2(self) -> float | None:
+        return self._pert_transformation_weight_delta_l2
+
+    @property
+    def pert_transformation_bias_delta_l2(self) -> float | None:
+        return self._pert_transformation_bias_delta_l2
+
     def _resolve_gene_embedding(
         self, train_data: TrainOnlyProfileData, spec: ProfileModelSpec
     ) -> GeneEmbeddingResult:
         if spec.gene_embedding_digest is None:
             raise ValueError("CpaGeneEmbeddingPredictor requires spec.gene_embedding_digest")
 
+        pca_dim = int(spec.hyperparameters.get("pca_dim", DEFAULT_LINEAR_PCA_DIM))
+        include_control = bool(spec.hyperparameters.get("include_control_in_pca", True))
+        use_raw_axis = (
+            train_data.embedding_gene_names is not None
+            and train_data.embedding_train_profiles is not None
+            and train_data.embedding_ctrl_mean is not None
+            and train_data.embedding_gene_axis_digest is not None
+        )
+        if use_raw_axis:
+            expected_gene_names = train_data.embedding_gene_names
+            expected_axis_digest = train_data.embedding_gene_axis_digest
+        else:
+            expected_gene_names = train_data.eval_gene_names
+            expected_axis_digest = train_data.gene_axis_digest
+
         if self._gene_embedding is None:
-            pca_dim = int(spec.hyperparameters.get("pca_dim", DEFAULT_LINEAR_PCA_DIM))
-            include_control = bool(spec.hyperparameters.get("include_control_in_pca", True))
-            if (
-                train_data.embedding_gene_names is not None
-                and train_data.embedding_train_profiles is not None
-                and train_data.embedding_ctrl_mean is not None
-            ):
+            if use_raw_axis:
+                assert train_data.embedding_train_profiles is not None
+                assert train_data.embedding_gene_names is not None
+                assert train_data.embedding_ctrl_mean is not None
                 emb = compute_pca_gene_embedding(
                     train_data.embedding_train_profiles,
                     gene_names=train_data.embedding_gene_names,
@@ -87,6 +103,8 @@ class CpaGeneEmbeddingPredictor:
                     n_components=pca_dim,
                     include_control=include_control,
                     allowed_train_perturbations=train_data.train_perturbation_ids,
+                    train_data_digest=train_data.train_data_digest,
+                    split_manifest_digest=train_data.split_manifest_digest,
                 )
             else:
                 emb = compute_pca_gene_embedding(
@@ -96,15 +114,59 @@ class CpaGeneEmbeddingPredictor:
                     n_components=pca_dim,
                     include_control=include_control,
                     allowed_train_perturbations=train_data.train_perturbation_ids,
+                    train_data_digest=train_data.train_data_digest,
+                    split_manifest_digest=train_data.split_manifest_digest,
                 )
             self._gene_embedding = emb
 
-        if self._gene_embedding.digest != spec.gene_embedding_digest:
+        emb = self._gene_embedding
+        emb.verify_digest()
+
+        if tuple(emb.train_perturbation_ids) != tuple(train_data.train_perturbation_ids):
+            raise ValueError(
+                "gene_embedding.train_perturbation_ids does not match "
+                "train_data.train_perturbation_ids (provenance/leakage guard)"
+            )
+        if emb.train_data_digest is None or emb.train_data_digest != train_data.train_data_digest:
+            raise ValueError(
+                "gene_embedding.train_data_digest is missing or does not match "
+                f"train_data.train_data_digest: {emb.train_data_digest!r} != {train_data.train_data_digest!r}"
+            )
+        if (
+            emb.split_manifest_digest is None
+            or emb.split_manifest_digest != train_data.split_manifest_digest
+        ):
+            raise ValueError(
+                "gene_embedding.split_manifest_digest is missing or does not match "
+                f"train_data.split_manifest_digest: {emb.split_manifest_digest!r} != "
+                f"{train_data.split_manifest_digest!r}"
+            )
+        if emb.gene_names != expected_gene_names or emb.embedding_gene_axis_digest != expected_axis_digest:
+            raise ValueError(
+                "gene_embedding gene axis does not match train_data embedding axis: "
+                f"{emb.embedding_gene_axis_digest!r} != {expected_axis_digest!r}"
+            )
+        if emb.n_components != pca_dim:
+            raise ValueError(
+                f"gene_embedding.n_components ({emb.n_components}) != spec pca_dim ({pca_dim})"
+            )
+        if emb.include_control != include_control:
+            raise ValueError(
+                f"gene_embedding.include_control ({emb.include_control}) != "
+                f"spec include_control_in_pca ({include_control})"
+            )
+        spec_emb_axis = spec.hyperparameters.get("embedding_gene_axis_digest")
+        if spec_emb_axis is not None and spec_emb_axis != emb.embedding_gene_axis_digest:
+            raise ValueError(
+                "spec.hyperparameters['embedding_gene_axis_digest'] does not match "
+                "gene_embedding.embedding_gene_axis_digest"
+            )
+        if emb.digest != spec.gene_embedding_digest:
             raise ValueError(
                 "gene_embedding.digest does not match spec.gene_embedding_digest: "
-                f"{self._gene_embedding.digest} != {spec.gene_embedding_digest}"
+                f"{emb.digest} != {spec.gene_embedding_digest}"
             )
-        return self._gene_embedding
+        return emb
 
     def fit(self, train_data: TrainOnlyProfileData, spec: ProfileModelSpec) -> None:
         if spec.family != "cpa":
@@ -112,6 +174,10 @@ class CpaGeneEmbeddingPredictor:
         if spec.dataset_id != train_data.dataset_id:
             raise ValueError(
                 f"spec.dataset_id ({spec.dataset_id!r}) != train_data.dataset_id ({train_data.dataset_id!r})"
+            )
+        if spec.split_manifest_digest != train_data.split_manifest_digest:
+            raise ValueError(
+                "spec.split_manifest_digest does not match train_data.split_manifest_digest"
             )
         if spec.train_data_digest != train_data.train_data_digest:
             raise ValueError("spec.train_data_digest does not match train_data.train_data_digest")
@@ -129,9 +195,37 @@ class CpaGeneEmbeddingPredictor:
         import anndata as ad
         import cpa
         import pandas as pd
+        import pytorch_lightning as pl
         import scvi
         import torch
         from torch import nn
+
+        class _RegisterPertTransformationCallback(pl.Callback):
+            """Include pert_transformation in optimizer_autoencoder before training begins."""
+
+            def __init__(self) -> None:
+                self.registered_param_count = 0
+
+            def on_train_start(self, trainer: Any, pl_module: Any) -> None:
+                proj = getattr(pl_module.module.pert_network, "pert_transformation", None)
+                if proj is None:
+                    raise RuntimeError("CPA pert_network is missing pert_transformation layer")
+                if not trainer.optimizers:
+                    raise RuntimeError("CPA trainer has no configured optimizers")
+                opt_ae = trainer.optimizers[0]
+                existing = {
+                    id(param)
+                    for group in opt_ae.param_groups
+                    for param in group["params"]
+                }
+                extra = [
+                    param
+                    for param in proj.parameters()
+                    if param.requires_grad and id(param) not in existing
+                ]
+                if extra:
+                    opt_ae.param_groups[0]["params"].extend(extra)
+                    self.registered_param_count = len(extra)
 
         hp = spec.hyperparameters
         n_latent = int(hp.get("n_latent", 128))
@@ -254,6 +348,13 @@ class CpaGeneEmbeddingPredictor:
             drug_embeddings=drug_embeddings,
             seed=seed,
         )
+
+        proj = model.module.pert_network.pert_transformation
+        proj_weight_before = proj.weight.detach().cpu().clone()
+        proj_bias_before = proj.bias.detach().cpu().clone() if proj.bias is not None else None
+        emb_weight_before = model.module.pert_network.pert_embedding.weight.detach().cpu().clone()
+
+        register_proj_cb = _RegisterPertTransformationCallback()
         model.train(
             max_epochs=max_epochs,
             use_gpu=use_gpu,
@@ -263,7 +364,34 @@ class CpaGeneEmbeddingPredictor:
             save_path=False,
             check_val_every_n_epoch=check_val_every_n_epoch,
             early_stopping_patience=early_stopping_patience,
+            callbacks=[register_proj_cb],
         )
+
+        # Verify frozen PCA embedding stayed unchanged and pert_transformation actually trained.
+        emb_delta = float(
+            torch.linalg.norm(
+                model.module.pert_network.pert_embedding.weight.detach().cpu() - emb_weight_before
+            ).item()
+        )
+        if emb_delta != 0.0:
+            raise RuntimeError(
+                f"frozen PCA drug_embeddings weight changed during CPA training (delta={emb_delta})"
+            )
+        weight_delta = float(
+            torch.linalg.norm(proj.weight.detach().cpu() - proj_weight_before).item()
+        )
+        bias_delta = (
+            float(torch.linalg.norm(proj.bias.detach().cpu() - proj_bias_before).item())
+            if proj.bias is not None and proj_bias_before is not None
+            else 0.0
+        )
+        if max_epochs > 0 and weight_delta <= 0.0:
+            raise RuntimeError(
+                "CPA pert_transformation weights did not update during training; "
+                "refusing to report an unlearned random projection"
+            )
+        self._pert_transformation_weight_delta_l2 = weight_delta
+        self._pert_transformation_bias_delta_l2 = bias_delta
 
         # Precompute basal latent representations for the exact control cell set.
         model.module.eval()
@@ -278,14 +406,15 @@ class CpaGeneEmbeddingPredictor:
                     device=device,
                 )
                 if model.module.variational:
-                    _, z_basal = model.module.encoder(x_batch)
+                    qz, _ = model.module.encoder(x_batch)
+                    z_b = qz.loc
                 else:
-                    z_basal = model.module.encoder(x_batch)
-                z_chunks.append(z_basal.detach().cpu().numpy().astype(np.float32, copy=False))
+                    z_b = model.module.encoder(x_batch)
+                z_chunks.append(z_b.detach().cpu().numpy().astype(np.float32, copy=False))
 
-        self._model = model
         self._z_basal_ctrl = np.vstack(z_chunks)
-        self._n_genes = len(train_data.eval_gene_names)
+        self._model = model
+        self._eval_gene_names = train_data.eval_gene_names
 
     def predict(self, perturbation_ids: Sequence[str]) -> dict[str, np.ndarray]:
         if self._model is None or self._z_basal_ctrl is None or self._gene_embedding is None:
@@ -295,13 +424,15 @@ class CpaGeneEmbeddingPredictor:
 
         import torch
 
-        module = self._model.module
-        module.eval()
-        device = next(module.parameters()).device
+        model = self._model
+        model.module.eval()
+        device = next(model.module.parameters()).device
+        pert_transform = model.module.pert_network.pert_transformation
         k_dim = self._gene_embedding.n_components
+        zero_emb = np.zeros(k_dim, dtype=np.float32)
 
-        z_basal_tensor = torch.as_tensor(self._z_basal_ctrl, dtype=torch.float32, device=device)
-        n_ctrl = z_basal_tensor.shape[0]
+        n_ctrl = self._z_basal_ctrl.shape[0]
+        n_genes = len(self._eval_gene_names or ())
 
         predictions: dict[str, np.ndarray] = {}
         fallbacks: list[str] = []
@@ -310,26 +441,25 @@ class CpaGeneEmbeddingPredictor:
                 gene = extract_single_gene(pert)
                 vec = self._gene_embedding.lookup(gene, centered=True)
                 if vec is None:
-                    e_vec = np.zeros((1, k_dim), dtype=np.float32)
+                    emb_vec = zero_emb
                     fallbacks.append(pert)
                 else:
-                    e_vec = vec.astype(np.float32, copy=False)[None, :]
+                    emb_vec = vec.astype(np.float32, copy=False)
+                z_pert = pert_transform(
+                    torch.as_tensor(emb_vec, dtype=torch.float32, device=device).unsqueeze(0)
+                )  # (1, n_latent)
 
-                e_tensor = torch.as_tensor(e_vec, dtype=torch.float32, device=device)
-                # Matches PerturbationNetwork.forward for doser_type='linear' with dosage=1.0.
-                z_pert = module.pert_network.pert_transformation(e_tensor)  # (1, n_latent)
-
-                sum_profile = np.zeros(self._n_genes, dtype=np.float64)
+                sum_pred = np.zeros(n_genes, dtype=np.float64)
                 for start in range(0, n_ctrl, self._decode_batch_size):
-                    z_batch = z_basal_tensor[start : start + self._decode_batch_size] + z_pert
-                    px = module.generative(z_batch)["px"]
-                    loc = px.loc.detach().cpu().numpy().astype(np.float64, copy=False)
-                    sum_profile += loc.sum(axis=0)
-
-                pred_mean = sum_profile / float(n_ctrl)
-                if not np.all(np.isfinite(pred_mean)):
-                    raise ValueError(f"CPA prediction for {pert!r} contains non-finite values")
-                predictions[pert] = pred_mean
+                    z_b = torch.as_tensor(
+                        self._z_basal_ctrl[start : start + self._decode_batch_size],
+                        dtype=torch.float32,
+                        device=device,
+                    )
+                    gen_out = model.module.generative(z_b + z_pert)
+                    px_loc = gen_out["px"].loc.detach().cpu().numpy().astype(np.float64, copy=False)
+                    sum_pred += px_loc.sum(axis=0)
+                predictions[pert] = sum_pred / float(n_ctrl)
 
         self._last_predict_fallback_perturbations = tuple(fallbacks)
         return predictions
