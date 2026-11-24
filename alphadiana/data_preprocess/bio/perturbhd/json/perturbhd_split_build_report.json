@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "SplitManifestEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_source": {
+          "enum": [
+            "official",
+            "artifact-derived",
+            "imported"
+          ],
+          "title": "Evidence Source",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "member_count": {
+          "exclusiveMinimum": 0,
+          "title": "Member Count",
+          "type": "integer"
+        },
+        "membership_match": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Membership Match"
+        },
+        "reference_manifest_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Manifest Digest"
+        },
+        "test_count": {
+          "exclusiveMinimum": 0,
+          "title": "Test Count",
+          "type": "integer"
+        },
+        "train_count": {
+          "exclusiveMinimum": 0,
+          "title": "Train Count",
+          "type": "integer"
+        },
+        "unit_id": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "val_count": {
+          "exclusiveMinimum": 0,
+          "title": "Val Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unit_id",
+        "manifest_digest",
+        "member_count",
+        "train_count",
+        "val_count",
+        "test_count",
+        "evidence_source"
+      ],
+      "title": "SplitManifestEvidence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "analysis_archive_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Analysis Archive Digest"
+    },
+    "errors": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "manifests": {
+      "items": {
+        "$ref": "#/$defs/SplitManifestEvidence"
+      },
+      "title": "Manifests",
+      "type": "array"
+    },
+    "missing_evidence": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Missing Evidence",
+      "type": "array"
+    },
+    "reference_split_build_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Split Build Digest"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "source_verification_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Verification Report Digest"
+    },
+    "split_generation_receipt_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split Generation Receipt Digest"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "source_registry_digest",
+    "manifests"
+  ],
+  "title": "PerturbHDSplitBuildReport",
+  "type": "object"
+}

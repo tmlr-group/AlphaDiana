@@ -1,0 +1,53 @@
+{
+  "liberopro": {
+    "vla_eval": {
+      "revision": "5cf77e86884d3efa2a398c55343338dd6701c748"
+    },
+    "libero": {
+      "revision": "13613f0cc90e3869b157d34f7a88e7d6041cd423"
+    },
+    "robosuite": {
+      "version": "1.4.0"
+    },
+    "mujoco": {
+      "version": "2.3.7"
+    },
+    "openpi_client": {
+      "version": "0.1.0"
+    }
+  },
+  "robocasa": {
+    "vla_eval": {
+      "revision": "5cf77e86884d3efa2a398c55343338dd6701c748"
+    },
+    "robocasa": {
+      "revision": "b4684e6ee37d377cc392e98302a6b916d588b415"
+    },
+    "robosuite": {
+      "revision": "5ce6643f3092639d08f7b0f90ed1c6a84f50552c"
+    },
+    "mujoco": {
+      "version": "3.3.1"
+    },
+    "openpi_client": {
+      "version": "0.1.0"
+    }
+  },
+  "robocasa_issue613": {
+    "vla_eval": {
+      "revision": "5cf77e86884d3efa2a398c55343338dd6701c748"
+    },
+    "robocasa": {
+      "revision": "921c9a5736a8d0ea5589657898aadcfa55a6a195"
+    },
+    "robosuite": {
+      "revision": "5ce6643f3092639d08f7b0f90ed1c6a84f50552c"
+    },
+    "mujoco": {
+      "version": "3.3.1"
+    },
+    "openpi_client": {
+      "version": "0.1.0"
+    }
+  }
+}

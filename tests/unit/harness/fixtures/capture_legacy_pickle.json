@@ -1,0 +1,145 @@
+{
+  "source_revision": "7ac819221b49d831e7439b6d67c6793536313a67",
+  "source_sha256": "e96e779b505511cf3caf8a54be633893943216cdde4eb7e4145f5f64b3a0218a",
+  "pickle_sha256": "cfb31d89b2f3dd56d018e94fbaf2f52555d3d48972af9aa562958cadfeeb54e1",
+  "pickle_base64": "gASVqgIAAAAAAACMJWFscGhhZGlhbmEuaGFybmVzcy5faW50ZXJuYWwudHJhaW5pbmeUjA9UcmFpbmluZ0NhcHR1cmWUk5QpgZRdlCiMB3JvdW5kLTGUjAZ0YXNrLWGUSwCMCWF0dGVtcHQtMZRoAIwOUG9saWN5SWRlbnRpdHmUk5QpgZRdlCiMQGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWGUaAxoDGViaACMDU1vZGVsSWRlbnRpdHmUk5QpgZRdlCiMCmZpeHR1cmUtdjGUjApyZXZpc2lvbi0xlGgMaAxlYmgAjAlUb2tlblR1cm6Uk5QpgZRdlChLAUsCSwOHlEsLSwyGlEsBSwGGlEe/uZmZmZmZmke/yZmZmZmZmoaUZWKFlIwDZW9zlH2UKIwNcHJvbXB0X3Rva2Vuc5RLA4wRY29tcGxldGlvbl90b2tlbnOUSwKMDHRvdGFsX3Rva2Vuc5RLBXWMAJSMCGRlY2xhcmVklClOfZQojAh0YXNrX2lkc5RdlGgGYYwKZ3JvdXBfc2l6ZZRLAYwObWF4X25ld190b2tlbnOUSwOMC3RlbXBlcmF0dXJllEc/8AAAAAAAAIwEc2VlZJRLEXVoIWViaACMDVRyYWluaW5nQmF0Y2iUk5QpgZRdlChoAIwMU2FtcGxpbmdQbGFulJOUKYGUXZQoaAVoCmgGhZRLAUsDRz/wAAAAAAAASxFoD4wLcHVibGlzaGVkLTGUjANzZnSUfZSMD2VuYWJsZV90aGlua2luZ5SJc2ViaACMDlRyYWluaW5nU2FtcGxllJOUKYGUXZQoaAVoBksAaApoFYWURz/gAAAAAAAATmghTmghaCFOZWKFlGVihpQu",
+  "capture": {
+    "schema": "alphadiana.native-training.v1",
+    "harness": "",
+    "tokens_native": true,
+    "trajectory_complete": true,
+    "round_id": "round-1",
+    "task_id": "task-a",
+    "sample_index": 0,
+    "attempt_id": "attempt-1",
+    "policy": {
+      "weights_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokenizer_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "chat_template_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "model_identity": {
+      "model_name": "fixture-v1",
+      "model_revision": "revision-1",
+      "tokenizer_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "chat_template_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "turns": [
+      {
+        "prompt_token_ids": [
+          1,
+          2,
+          3
+        ],
+        "response_token_ids": [
+          11,
+          12
+        ],
+        "response_mask": [
+          1,
+          1
+        ],
+        "behavior_log_probs": [
+          -0.1,
+          -0.2
+        ]
+      }
+    ],
+    "termination_reason": "eos",
+    "usage": {
+      "prompt_tokens": 3,
+      "completion_tokens": 2,
+      "total_tokens": 5
+    },
+    "policy_publication": "",
+    "policy_attestation": "declared",
+    "calls": [],
+    "evidence_refs": {},
+    "sampling_plan": {
+      "task_ids": [
+        "task-a"
+      ],
+      "group_size": 1,
+      "max_new_tokens": 3,
+      "temperature": 1.0,
+      "seed": 17
+    },
+    "sampling_plan_details": {
+      "task_ids": [
+        "task-a"
+      ],
+      "group_size": 1,
+      "max_new_tokens": 3,
+      "temperature": 1.0,
+      "seed": 17
+    }
+  },
+  "batch": {
+    "schema": "alphadiana.native-training-batch.v1",
+    "plan": {
+      "round_id": "round-1",
+      "policy": {
+        "weights_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "tokenizer_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "chat_template_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "task_ids": [
+        "task-a"
+      ],
+      "group_size": 1,
+      "max_new_tokens": 3,
+      "temperature": 1.0,
+      "seed": 17,
+      "model_identity": {
+        "model_name": "fixture-v1",
+        "model_revision": "revision-1",
+        "tokenizer_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "chat_template_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "policy_publication": "published-1",
+      "algorithm": "sft",
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "samples": [
+      {
+        "round_id": "round-1",
+        "task_id": "task-a",
+        "sample_index": 0,
+        "policy": {
+          "weights_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "tokenizer_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "chat_template_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "turns": [
+          {
+            "prompt_token_ids": [
+              1,
+              2,
+              3
+            ],
+            "response_token_ids": [
+              11,
+              12
+            ],
+            "response_mask": [
+              1,
+              1
+            ],
+            "behavior_log_probs": [
+              -0.1,
+              -0.2
+            ]
+          }
+        ],
+        "reward": 0.5,
+        "success": null,
+        "attempt_id": "",
+        "usage": null,
+        "termination_reason": "",
+        "policy_attestation": "",
+        "evidence_refs": null
+      }
+    ]
+  }
+}

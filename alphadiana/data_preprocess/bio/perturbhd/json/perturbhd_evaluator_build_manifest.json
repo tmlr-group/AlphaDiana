@@ -1,0 +1,69 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "candidate_index_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Candidate Index Digest",
+      "type": "string"
+    },
+    "effects_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Effects Digest",
+      "type": "string"
+    },
+    "evaluator_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Contract Digest",
+      "type": "string"
+    },
+    "labels_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Labels Digest",
+      "type": "string"
+    },
+    "row_count": {
+      "exclusiveMinimum": 0,
+      "title": "Row Count",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "split_manifest_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Split Manifest Digest",
+      "type": "string"
+    },
+    "task_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Task Contract Digest",
+      "type": "string"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "unit_id",
+    "task_contract_digest",
+    "candidate_index_digest",
+    "split_manifest_digest",
+    "source_registry_digest",
+    "evaluator_contract_digest",
+    "effects_digest",
+    "labels_digest",
+    "row_count"
+  ],
+  "title": "PerturbHDEvaluatorBuildManifest",
+  "type": "object"
+}

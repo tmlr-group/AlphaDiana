@@ -1,0 +1,3 @@
+Implement solve(problem) so it returns the same integer as the reference implementation while minimizing runtime.
+
+Category: test_optimization
