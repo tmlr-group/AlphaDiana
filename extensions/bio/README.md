@@ -9,4 +9,4 @@ companion, and Bio recipes keep their original component keys.
 - [Bio benchmarks](docs/benchmarks/README.md)
 - [Saved-evidence analysis](docs/analysis/README.md)
 - [Registration entry point](src/alphadiana_bio/registration.py)
-- [Legacy imports and module commands](src/alphadiana/bio/README.md)
+- [Legacy imports and module commands](src/alphadiana_bio/_diana/bio/README.md)

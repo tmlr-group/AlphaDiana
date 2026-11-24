@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from pathlib import Path
+from importlib.resources import files
 
 from alphadiana.benchmarks.bio.knowledge_graph import SCHEMA_MODELS as KG_SCHEMA_MODELS
 from alphadiana.benchmarks.bio.manifest import BioManifest
@@ -11,7 +11,7 @@ from alphadiana.benchmarks.bio.score_artifact import SCHEMA_MODELS
 
 def snapshots():
     roots = {
-        Path(__file__).with_name("json"): {
+        files("alphadiana.bio").joinpath("json"): {
             **SCHEMA_MODELS,
             **KG_SCHEMA_MODELS,
             "bio_evaluation_manifest": BioManifest,

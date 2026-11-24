@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 
 from .base import RoboticsBenchmark
 
-from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
+from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.registry import register_benchmark
 
 

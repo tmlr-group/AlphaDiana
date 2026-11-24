@@ -9,6 +9,7 @@ import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from importlib.resources import files
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -127,13 +128,8 @@ def test_source_registry_pins_observed_raw_bytes(
 
 
 def test_source_registry_rejects_duplicate_json_keys() -> None:
-    payload = (
-        Path(__file__).parents[5]
-        / "alphadiana"
-        / "data_preprocess"
-        / "bio"
-        / "perturbhd"
-        / "source_registry_v1.json"
+    payload = files("alphadiana.data_preprocess.bio.perturbhd").joinpath(
+        "source_registry_v1.json"
     ).read_bytes()
     duplicated = payload.replace(
         b'"schema_version": 1,',

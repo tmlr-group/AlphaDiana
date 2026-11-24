@@ -26,12 +26,11 @@ remain unchanged; optional Apollo is never needed merely to import Diana.
 
 ## Path migration
 
-The [Bio extension](../extensions/bio/README.md) owns the task, score and knowledge-graph contracts in
-[`benchmarks/bio/`](../extensions/bio/src/alphadiana/benchmarks/bio/README.md). Saved Bio evidence readers live
-in [`results/bio/`](../extensions/bio/src/alphadiana/results/bio/README.md). Direct baselines live in
-[`harness/direct_bio/`](../extensions/bio/src/alphadiana/harness/direct_bio/README.md), the single-cell MCP server
-in [`harness/pi/`](harness/pi/README.md), and the Apollo score importer in
-[`integrations/apollo/`](integrations/apollo/README.md).
+The [Bio extension](../extensions/bio/README.md) owns task and score contracts,
+saved evidence, [the Pi Bio tool](../extensions/bio/src/alphadiana_bio/_diana/harness/pi/README.md)
+and [the Apollo score importer](../extensions/bio/src/alphadiana_bio/_diana/integrations/apollo/README.md).
+The [robotics extension](../extensions/robotics/README.md) owns robot task
+catalogs and episode-specific harnesses.
 
 Use [`alphadiana.services.evaluation`](services/evaluation/README.md) for new
 evaluation code. The
@@ -40,7 +39,7 @@ support Core GUI, older endpoint checks and historical dashboard model names.
 The [research compatibility imports](services/_compat/research/README.md)
 support the Core GUI launcher and workspace browser check. The
 [review Python API](../docs/workspaces/native-review-workspace.md) and
-[Bio compatibility entry points](../extensions/bio/src/alphadiana/bio/README.md) also keep
+[Bio compatibility entry points](../extensions/bio/src/alphadiana_bio/_diana/bio/README.md) also keep
 their historical imports.
 
 The [0.2 migration](../docs/migrations/0.2-canonical-layout.md) records the

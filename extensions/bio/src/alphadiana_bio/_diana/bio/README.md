@@ -7,3 +7,5 @@ the Pi tool server and the example workflow.
 - [`example.py`](example.py)
 - [`knowledge_graph.py`](knowledge_graph.py)
 - [`observations.py`](observations.py)
+
+[Packaged schemas](json/README.md) use the existing resource path.

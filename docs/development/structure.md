@@ -9,7 +9,7 @@ convention. [Public package map](https://github.com/tmlr-group/AlphaDiana/blob/5
 
 | Preference | How to check it |
 | --- | --- |
-| Control reading entropy. | Give sibling directories the same level of responsibility. Use task-oriented names such as `results/review` and `integrations/apollo`. Record the first useful file, any wrong turns and the final owner for the same lookup before and after a move. |
+| Control reading entropy. | Give sibling directories the same level of responsibility. Use task-oriented names such as `results/review` and `harness/apollo`. Record the first useful file, any wrong turns and the final owner for the same lookup before and after a move. |
 | Document every tracked directory. | Add a `README.md` that explains what the directory owns, what it produces or stores, and where to start. Link a few actual entry points, artifacts or subdirectories. Keep summaries next to the files they describe and preserve upstream resource instructions. |
 | Put a rule with its owner. | Look up the type, persistence or action in the owning package. Trace real callers to that package. Capabilities should run without importing the caller that composes them. |
 | Keep interfaces small. | Ask what a caller must supply and know about ordering, errors and cleanup. Reuse a supported entry point. Keep an older public import when a consumer uses it. Test that both imports resolve to the same implementation. |

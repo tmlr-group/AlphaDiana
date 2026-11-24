@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
+from importlib.resources import files
 
 import numpy as np
 import pytest
@@ -28,13 +28,9 @@ def _valid_predictions() -> dict[str, list[float]]:
 
 
 def test_gene_axis_digest_matches_state_models_convention() -> None:
-    mapping_path = (
-        Path(__file__).resolve().parents[4]
-        / "alphadiana"
-        / "data_preprocess"
-        / "bio"
-        / "public_mappings"
-        / "sha256-e6573937495f66aaf442fc056560bc7635eaa41799cfd57cfa7ee8d70c0761ec.json"
+    mapping_path = files("alphadiana.data_preprocess.bio").joinpath(
+        "public_mappings",
+        "sha256-e6573937495f66aaf442fc056560bc7635eaa41799cfd57cfa7ee8d70c0761ec.json",
     )
     payload = json.loads(mapping_path.read_text(encoding="utf-8"))
     digest = compute_gene_axis_digest(payload["gene_axis"])

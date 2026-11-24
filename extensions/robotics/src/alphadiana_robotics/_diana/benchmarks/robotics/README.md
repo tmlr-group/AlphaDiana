@@ -3,13 +3,13 @@
 `benchmark.py` registers `libero`, `liberopro`, `robocasa` and `robodojo`.
 Registration imports no simulator or policy. Catalog loading uses prepared
 resources and the existing CPU-only protocol helpers. Configuration and execution are described in
-[docs/benchmarks/robotics.md](../../../../docs/benchmarks/robotics.md).
+[docs/benchmarks/robotics.md](../../../../../docs/benchmarks/robotics.md).
 
 `robodojo.py` registers `robodojo`: it loads a frozen prepared native panel,
 checks its row/sidecar identities and selects one fresh layout-zero case per
 task in its evaluation group. Optional preparation packages are loaded only
 when reading that dataset; no simulator or policy package is imported. See the
-[Apollo integration](../../../../../../alphadiana/integrations/apollo/README.md#robodojo-native-cases)
+[Apollo integration](../../../../../../../alphadiana/integrations/apollo/README.md#robodojo-native-cases)
 for the paired Direct/Agent execution and evidence-scoring contracts.
 
 Task IDs include the seed, the episode number, and for RoboCasa the scene split.
@@ -63,7 +63,7 @@ checkout:
 from pathlib import Path
 from alphadiana.benchmarks.robotics._catalogs import sync_legacy_views
 
-views = Path("alphadiana/benchmarks/robotics")
+views = Path("extensions/robotics/src/alphadiana_robotics/_diana/benchmarks/robotics")
 sync_legacy_views(views)  # Writes only the two named compatibility catalogs.
 sync_legacy_views(views, check=True)
 ```
@@ -86,4 +86,4 @@ simulator assets. The separately provisioned [LIBERO-Pro](https://github.com/Zxy
 and [RoboCasa](https://github.com/robocasa/robocasa) code and assets retain their
 own upstream terms; the catalog license does not grant rights to those assets.
 
-Native parallel execution is described in [Direct VLA through Apollo](../../../../../../docs/migrations/direct-vla-native-harness.md).
+Native parallel execution is described in [Direct VLA through Apollo](../../../../../../../docs/migrations/direct-vla-native-harness.md).

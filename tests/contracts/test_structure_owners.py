@@ -158,9 +158,25 @@ def test_legacy_bio_import_loads_the_canonical_contract():
     assert LegacySnapshot is KnowledgeGraphSnapshot
     namespace = importlib.import_module("alphadiana.bio")
     assert any(
-        Path(path).parts[-2:] == ("alphadiana", "bio")
+        Path(path).parts[-2:] == ("_diana", "bio")
         for path in namespace.__path__
     )
+
+
+@pytest.mark.parametrize(("name", "owner"), (
+    ("apollo_artifact", "integrations.apollo.bio_artifact"),
+    ("celloracle_artifact", "harness.direct_bio.celloracle_artifact"),
+    ("content", "benchmarks.bio.content"),
+    ("gears_artifact", "harness.direct_bio.gears_artifact"),
+    ("gwas_prior", "harness.direct_bio.gwas_prior"),
+    ("manifest", "benchmarks.bio.manifest"),
+    ("materialization", "results.bio.materialization"),
+))
+def test_main_legacy_bio_module_aliases(name, owner):
+    old = importlib.import_module(f"alphadiana.bio.{name}")
+    assert old is importlib.import_module(f"alphadiana.{owner}")
+    if name == "manifest":
+        assert pickle.loads(b"calphadiana.bio.manifest\nBioManifest\n.") is old.BioManifest
 
 
 def test_legacy_bio_is_discoverable_before_importing_diana():
