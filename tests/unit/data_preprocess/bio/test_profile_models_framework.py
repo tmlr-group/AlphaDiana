@@ -196,6 +196,162 @@ def test_train_only_loader_refuses_val_test_ids_and_digest_tracks_selection(tmp_
     )
     assert one_fewer_ctrl.train_data_digest != full_train.train_data_digest
 
+    # Relabeling fixed training rows from [A, A, B] to [A, B, B] changes train_data_digest (P2 fix).
+    pert_a, pert_b = train_perts[0], train_perts[1]
+    fixed_x = np.array(
+        [
+            [1.0] * len(gene_names),  # ctrl
+            [2.0] * len(gene_names),  # train row 1
+            [4.0] * len(gene_names),  # train row 2
+            [6.0] * len(gene_names),  # train row 3
+        ],
+        dtype=np.float64,
+    )
+    data_aab = select_train_only_cells(
+        x_matrix=fixed_x,
+        obs_perturbations=["ctrl", pert_a, pert_a, pert_b],
+        gene_names=gene_names,
+        manifest=manifest,
+        control_token="ctrl",
+        requested_train_perturbations=[pert_a, pert_b],
+    )
+    data_abb = select_train_only_cells(
+        x_matrix=fixed_x,
+        obs_perturbations=["ctrl", pert_a, pert_b, pert_b],
+        gene_names=gene_names,
+        manifest=manifest,
+        control_token="ctrl",
+        requested_train_perturbations=[pert_a, pert_b],
+    )
+    assert not np.allclose(data_aab.train_profiles[pert_a], data_abb.train_profiles[pert_a])
+    assert data_aab.train_data_digest != data_abb.train_data_digest
+
+
+def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import h5py
+    from scipy import sparse
+
+    _h5ad_path, adata, manifest, _gene_names = _build_synthetic_anndata(tmp_path)
+    # Write both a dense and a CSR H5AD with an ancillary layers["counts"] matrix.
+    adata.layers["counts"] = adata.X * 10.0
+    dense_path = tmp_path / "with_layers_dense.h5ad"
+    adata.write_h5ad(dense_path)
+
+    csr_adata = adata.copy()
+    csr_adata.X = sparse.csr_matrix(adata.X)
+    csr_adata.layers["counts"] = sparse.csr_matrix(adata.X * 10.0)
+    csr_path = tmp_path / "with_layers_csr.h5ad"
+    csr_adata.write_h5ad(csr_path)
+
+    obs_cond = adata.obs["condition"].astype(str).to_numpy()
+    allowed_set = set(manifest.perturbations_for("train")) | {"ctrl"}
+    heldout_rows = {idx for idx, label in enumerate(obs_cond.tolist()) if label not in allowed_set}
+    assert heldout_rows
+
+    orig_file_cls = h5py.File
+
+    def _verify_file(path: Path, *, is_csr: bool) -> None:
+        accessed_top_keys: list[str] = []
+        read_dense_rows: set[int] = set()
+        read_csr_slices: list[tuple[int, int]] = []
+
+        if is_csr:
+            with orig_file_cls(path, "r") as raw_f:
+                indptr_ref = np.asarray(raw_f["X"]["indptr"][:], dtype=np.int64)
+            heldout_csr_ranges = [
+                (int(indptr_ref[r]), int(indptr_ref[r + 1]))
+                for r in heldout_rows
+                if int(indptr_ref[r + 1]) > int(indptr_ref[r])
+            ]
+        else:
+            heldout_csr_ranges = []
+
+        class _TrackingDataset:
+            def __init__(self, inner: h5py.Dataset, path_name: str) -> None:
+                self._inner = inner
+                self._path_name = path_name
+
+            def __getattr__(self, item: str):
+                return getattr(self._inner, item)
+
+            def __getitem__(self, key):
+                if self._path_name == "/X":
+                    row_sel = key[0] if isinstance(key, tuple) else key
+                    if isinstance(row_sel, slice):
+                        read_dense_rows.update(range(row_sel.start or 0, row_sel.stop))
+                    else:
+                        read_dense_rows.update(int(i) for i in np.asarray(row_sel).tolist())
+                elif self._path_name in ("/X/data", "/X/indices"):
+                    assert isinstance(key, slice)
+                    read_csr_slices.append((key.start or 0, key.stop))
+                return self._inner[key]
+
+        class _TrackingGroup:
+            def __init__(self, inner: h5py.Group) -> None:
+                self._inner = inner
+
+            def __getattr__(self, item: str):
+                return getattr(self._inner, item)
+
+            def __contains__(self, item: str) -> bool:
+                return item in self._inner
+
+            def __getitem__(self, key: str):
+                val = self._inner[key]
+                if isinstance(val, h5py.Dataset):
+                    return _TrackingDataset(val, val.name)
+                if isinstance(val, h5py.Group):
+                    return _TrackingGroup(val)
+                return val
+
+        class _TrackingFile:
+            def __init__(self, *args, **kwargs) -> None:
+                self._inner = orig_file_cls(*args, **kwargs)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                self._inner.close()
+
+            def __getitem__(self, key):
+                if isinstance(key, str):
+                    accessed_top_keys.append(key)
+                    if key == "layers":
+                        raise AssertionError("train-only loader must never open /layers")
+                val = self._inner[key]
+                if isinstance(val, h5py.Dataset):
+                    return _TrackingDataset(val, val.name)
+                if isinstance(val, h5py.Group):
+                    return _TrackingGroup(val)
+                return val
+
+        monkeypatch.setattr(h5py, "File", _TrackingFile)
+        monkeypatch.setattr(h5py, "Dataset", (h5py.Dataset, _TrackingDataset))
+        monkeypatch.setattr(h5py, "Group", (h5py.Group, _TrackingGroup))
+        try:
+            loaded = load_train_only_h5ad(path, manifest)
+        finally:
+            monkeypatch.undo()
+
+        assert "layers" not in accessed_top_keys
+        assert set(loaded.train_perturbation_ids) == set(manifest.perturbations_for("train"))
+        if is_csr:
+            assert read_csr_slices
+            for s0, s1 in read_csr_slices:
+                for h0, h1 in heldout_csr_ranges:
+                    assert s1 <= h0 or s0 >= h1, (
+                        f"CSR slice [{s0}, {s1}) overlapped held-out range [{h0}, {h1})"
+                    )
+        else:
+            assert read_dense_rows
+            assert read_dense_rows.isdisjoint(heldout_rows)
+
+    _verify_file(dense_path, is_csr=False)
+    _verify_file(csr_path, is_csr=True)
+
 
 def test_dummy_predictor_runs_end_to_end_through_submission_and_entrypoint(tmp_path: Path) -> None:
     h5ad_path, adata, manifest, gene_names = _build_synthetic_anndata(tmp_path)

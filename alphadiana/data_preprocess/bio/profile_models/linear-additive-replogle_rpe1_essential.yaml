@@ -8,7 +8,7 @@ model_spec:
   evaluator_contract_digest: sha256:94c030a4156d74dc8ce6d80023ab92560136ad9b7a88d1a75ba86462f2a13486
   family: linear_additive
   gene_axis_digest: sha256:bb46733cdd1fc9b536d3ae9b5abfcb46442eb408866ca849b1fa19dd81630fd1
-  gene_embedding_digest: sha256:e251505917a9fb7fb86e27814af8908fc9f672eb3a446827d3880f87055d4626
+  gene_embedding_digest: sha256:3773ede241a290060d21b73b48af125cc6398cbe35c89b8ccd0919d6547dbf36
   hyperparameters:
     default_ridge_lambda: 0.1
     embedding_gene_axis_digest: sha256:b3baf89d05e329f87a4c11b443d6ec57daffe99c354a68f8e91881175c78d93b
@@ -40,10 +40,10 @@ model_spec:
   license_disposition: apache-2.0
   schema_version: 1
   split_manifest_digest: sha256:31a974116cf5e4a491ba39ac81a57cd8cc6fb3ea403163894108e69927b4fb89
-  train_data_digest: sha256:2c5676c871324eb966c6a5d3a9717fa7dfa7a242acab477d63eb1eeeb6a8a2de
+  train_data_digest: sha256:094f72110ff20633509be4d9378df7f61b888ca445834be8a349b4fd4aadebbe
   training_seed: 0
   upstream_commit: 4307ea05
   upstream_package: alphadiana.data_preprocess.bio.profile.linear_baseline
   upstream_version: 0.2.3
-model_spec_digest: sha256:8975094611150e35b8434d040ebffafb46805d34e74ef5577e0e633e01d24817
+model_spec_digest: sha256:7fb618447c11026f40432292ac93c9bd686f4f70d704851112571799597d5ceb
 schema_version: 1

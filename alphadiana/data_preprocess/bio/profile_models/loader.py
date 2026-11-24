@@ -306,6 +306,12 @@ def select_train_only_cells(
         + b"|"
         + np.ascontiguousarray(train_orig_indices, dtype="<i8").tobytes()
     ).hexdigest()
+    train_cell_labels_hash = hashlib.sha256(
+        json.dumps(train_cell_labels, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()
+    train_perturbation_cell_counts = {
+        pert: len(pert_to_rows[pert]) for pert in selected_train_perts
+    }
 
     eval_ctrl_sha = _hash_sparse_or_dense_matrix(x_eval[ctrl_local_rows])
     eval_train_sha = _hash_sparse_or_dense_matrix(x_eval[train_local_rows])
@@ -318,6 +324,8 @@ def select_train_only_cells(
             "control_token": control_token,
             "gene_axis_digest": gene_axis_digest,
             "train_perturbation_ids": list(selected_train_perts),
+            "train_perturbation_cell_counts": train_perturbation_cell_counts,
+            "train_cell_labels_sha256": f"sha256:{train_cell_labels_hash}",
             "n_ctrl_cells": int(ctrl_local_rows.size),
             "n_train_cells": int(train_local_rows.size),
             "obs_index_sha256": f"sha256:{obs_index_hash}",
@@ -381,6 +389,185 @@ def select_train_only_cells(
     )
 
 
+def _decode_hdf5_str_array(raw: np.ndarray) -> np.ndarray:
+    arr = np.asarray(raw)
+    if arr.dtype.kind == "S":
+        return np.asarray([val.decode("utf-8") for val in arr.tolist()], dtype=object)
+    if arr.dtype == object:
+        return np.asarray(
+            [val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val) for val in arr.tolist()],
+            dtype=object,
+        )
+    return np.asarray([str(val) for val in arr.tolist()], dtype=object)
+
+
+def _decode_categorical_codes(categories: np.ndarray, codes: np.ndarray) -> np.ndarray:
+    cats = _decode_hdf5_str_array(categories)
+    code_arr = np.asarray(codes, dtype=np.int64)
+    if np.all(code_arr >= 0):
+        return cats[code_arr]
+    out = np.empty(code_arr.shape[0], dtype=object)
+    valid = code_arr >= 0
+    out[valid] = cats[code_arr[valid]]
+    out[~valid] = "nan"
+    return out
+
+
+def _read_hdf5_table_column(h5file: Any, group_name: str, col_name: str) -> np.ndarray:
+    """Read a single ``obs`` or ``var`` column directly from HDF5 without opening other groups."""
+    import h5py
+
+    grp = h5file[group_name]
+    if isinstance(grp, h5py.Dataset):
+        if grp.dtype.names is None or col_name not in grp.dtype.names:
+            raise KeyError(f"column {col_name!r} not found in HDF5 {group_name!r}")
+        return _decode_hdf5_str_array(grp[col_name][:])
+
+    if col_name not in grp:
+        raise KeyError(f"column {col_name!r} not found in HDF5 {group_name!r}")
+
+    elem = grp[col_name]
+    if isinstance(elem, h5py.Group):
+        enc = elem.attrs.get("encoding-type", "")
+        if isinstance(enc, bytes):
+            enc = enc.decode("utf-8")
+        if enc == "categorical" or ("categories" in elem and "codes" in elem):
+            return _decode_categorical_codes(elem["categories"][:], elem["codes"][:])
+        raise ValueError(f"unsupported HDF5 group encoding {enc!r} for {group_name}/{col_name}")
+
+    # Legacy AnnData categorical via HDF5 object reference attribute.
+    if "categories" in elem.attrs:
+        cat_ref = elem.attrs["categories"]
+        return _decode_categorical_codes(h5file[cat_ref][:], elem[:])
+
+    # Legacy AnnData categorical via __categories subgroup.
+    if "__categories" in grp and col_name in grp["__categories"]:
+        return _decode_categorical_codes(grp["__categories"][col_name][:], elem[:])
+
+    return _decode_hdf5_str_array(elem[:])
+
+
+def _contiguous_row_runs(sorted_rows: np.ndarray) -> list[tuple[int, int]]:
+    if sorted_rows.size == 0:
+        return []
+    breaks = np.flatnonzero(np.diff(sorted_rows) != 1) + 1
+    starts = np.concatenate(([0], breaks))
+    ends = np.concatenate((breaks, [sorted_rows.size]))
+    return [
+        (int(sorted_rows[s]), int(sorted_rows[e - 1]) + 1)
+        for s, e in zip(starts, ends, strict=True)
+    ]
+
+
+def _read_hdf5_selected_x_rows(h5file: Any, keep_rows: np.ndarray) -> Any:
+    """Read strictly ``keep_rows`` from ``/X`` without accessing ``/layers`` or held-out rows."""
+    import h5py
+    from scipy import sparse
+
+    x_node = h5file["X"]
+    runs = _contiguous_row_runs(keep_rows)
+
+    if isinstance(x_node, h5py.Dataset):
+        if x_node.ndim != 2:
+            raise ValueError(f"expected 2-D /X dataset; got shape {x_node.shape}")
+        n_cols = int(x_node.shape[1])
+        out = np.empty((keep_rows.size, n_cols), dtype=x_node.dtype)
+        # Batch strictly increasing row indices into HDF5 hyperslab selections so
+        # scattered train rows stay fast while never selecting held-out rows.
+        chunk_rows = 8192
+        for start in range(0, keep_rows.size, chunk_rows):
+            stop = min(start + chunk_rows, keep_rows.size)
+            batch_rows = keep_rows[start:stop]
+            if batch_rows.size > 0 and int(batch_rows[-1]) - int(batch_rows[0]) + 1 == batch_rows.size:
+                out[start:stop] = x_node[int(batch_rows[0]) : int(batch_rows[-1]) + 1, :]
+            else:
+                out[start:stop] = x_node[batch_rows, :]
+        return out
+
+    if not isinstance(x_node, h5py.Group):
+        raise TypeError(f"unsupported /X HDF5 node type: {type(x_node).__name__}")
+
+    enc = x_node.attrs.get("encoding-type", "")
+    if isinstance(enc, bytes):
+        enc = enc.decode("utf-8")
+    shape = tuple(int(v) for v in x_node.attrs["shape"])
+    n_obs, n_vars = shape
+
+    if enc == "csr_matrix":
+        indptr = np.asarray(x_node["indptr"][:], dtype=np.int64)
+        data_ds = x_node["data"]
+        indices_ds = x_node["indices"]
+        data_chunks: list[np.ndarray] = []
+        index_chunks: list[np.ndarray] = []
+        row_lengths: list[np.ndarray] = []
+        for r0, r1 in runs:
+            row_lengths.append(np.diff(indptr[r0 : r1 + 1]))
+            p0 = int(indptr[r0])
+            p1 = int(indptr[r1])
+            if p1 > p0:
+                data_chunks.append(np.asarray(data_ds[p0:p1]))
+                index_chunks.append(np.asarray(indices_ds[p0:p1]))
+        all_lengths = (
+            np.concatenate(row_lengths) if row_lengths else np.empty(0, dtype=np.int64)
+        )
+        new_indptr = np.empty(keep_rows.size + 1, dtype=np.int64)
+        new_indptr[0] = 0
+        np.cumsum(all_lengths, out=new_indptr[1:])
+        data_all = (
+            np.concatenate(data_chunks)
+            if data_chunks
+            else np.empty(0, dtype=data_ds.dtype)
+        )
+        indices_all = (
+            np.concatenate(index_chunks)
+            if index_chunks
+            else np.empty(0, dtype=indices_ds.dtype)
+        )
+        return sparse.csr_matrix(
+            (data_all, indices_all, new_indptr),
+            shape=(keep_rows.size, n_vars),
+        )
+
+    if enc == "csc_matrix":
+        indptr = np.asarray(x_node["indptr"][:], dtype=np.int64)
+        data_ds = x_node["data"]
+        indices_ds = x_node["indices"]
+        row_map = np.full(n_obs, -1, dtype=np.int64)
+        row_map[keep_rows] = np.arange(keep_rows.size, dtype=np.int64)
+        col_data: list[np.ndarray] = []
+        col_indices: list[np.ndarray] = []
+        col_counts = np.zeros(n_vars, dtype=np.int64)
+        for col in range(n_vars):
+            p0 = int(indptr[col])
+            p1 = int(indptr[col + 1])
+            if p1 == p0:
+                continue
+            rows_c = np.asarray(indices_ds[p0:p1], dtype=np.int64)
+            mapped = row_map[rows_c]
+            mask = mapped >= 0
+            if np.any(mask):
+                col_indices.append(mapped[mask])
+                col_data.append(np.asarray(data_ds[p0:p1])[mask])
+                col_counts[col] = int(np.count_nonzero(mask))
+        new_indptr = np.empty(n_vars + 1, dtype=np.int64)
+        new_indptr[0] = 0
+        np.cumsum(col_counts, out=new_indptr[1:])
+        data_all = (
+            np.concatenate(col_data) if col_data else np.empty(0, dtype=data_ds.dtype)
+        )
+        indices_all = (
+            np.concatenate(col_indices)
+            if col_indices
+            else np.empty(0, dtype=indices_ds.dtype)
+        )
+        return sparse.csc_matrix(
+            (data_all, indices_all, new_indptr),
+            shape=(keep_rows.size, n_vars),
+        ).tocsr()
+
+    raise ValueError(f"unsupported /X HDF5 encoding-type: {enc!r}")
+
+
 def load_train_only_h5ad(
     h5ad_path: Path,
     manifest: ProfileSplitManifest,
@@ -392,10 +579,11 @@ def load_train_only_h5ad(
 ) -> TrainOnlyProfileData:
     """Read an H5AD file and return strictly train-split + control data per ``manifest``.
 
-    Uses backed read to index ONLY train + control cell rows before reading expression
-    values into memory, so val/test/combinatorial cells never enter the training matrix.
+    Reads ONLY the perturbation label column, ``var/gene_name``, and selected train
+    plus control rows of ``/X`` directly through HDF5 so ancillary matrices such as
+    ``/layers`` and held-out val/test/combinatorial rows are never read into memory.
     """
-    import anndata as ad  # lazy optional scientific dependency
+    import h5py  # lazy optional scientific dependency
 
     if manifest.dataset_id == "norman_k562":
         obs_col = "condition"
@@ -410,34 +598,33 @@ def load_train_only_h5ad(
             eval_gene_names if eval_gene_names is not None else default_state_gene_axis()
         )
 
-    backed = ad.read_h5ad(Path(h5ad_path), backed="r")
-    try:
-        obs_pert_all = backed.obs[obs_col].astype(str).to_numpy()
-        gene_names = [str(g) for g in backed.var["gene_name"].tolist()]
+    train_allowed_set = set(manifest.perturbations_for("train"))
+    forbidden_heldout = (
+        set(manifest.perturbations_for("val"))
+        | set(manifest.perturbations_for("test"))
+        | set(manifest.combinatorial_perturbations)
+    )
+    if requested_train_perturbations is not None:
+        req_set = set(requested_train_perturbations)
+        leaked = sorted(req_set & forbidden_heldout)
+        if leaked:
+            raise ValueError(
+                "refused val/test/combinatorial perturbation IDs in train-only loader: "
+                f"{leaked[:5]} (total={len(leaked)})"
+            )
+        unknown = sorted(req_set - train_allowed_set)
+        if unknown:
+            raise ValueError(
+                "refused non-train perturbation IDs in train-only loader: "
+                f"{unknown[:5]} (total={len(unknown)})"
+            )
+        active_train = req_set
+    else:
+        active_train = train_allowed_set
 
-        train_allowed_set = set(manifest.perturbations_for("train"))
-        forbidden_heldout = (
-            set(manifest.perturbations_for("val"))
-            | set(manifest.perturbations_for("test"))
-            | set(manifest.combinatorial_perturbations)
-        )
-        if requested_train_perturbations is not None:
-            req_set = set(requested_train_perturbations)
-            leaked = sorted(req_set & forbidden_heldout)
-            if leaked:
-                raise ValueError(
-                    "refused val/test/combinatorial perturbation IDs in train-only loader: "
-                    f"{leaked[:5]} (total={len(leaked)})"
-                )
-            unknown = sorted(req_set - train_allowed_set)
-            if unknown:
-                raise ValueError(
-                    "refused non-train perturbation IDs in train-only loader: "
-                    f"{unknown[:5]} (total={len(unknown)})"
-                )
-            active_train = req_set
-        else:
-            active_train = train_allowed_set
+    with h5py.File(Path(h5ad_path), "r") as h5file:
+        obs_pert_all = _read_hdf5_table_column(h5file, "obs", obs_col)
+        gene_names = _read_hdf5_table_column(h5file, "var", "gene_name").tolist()
 
         keep_rows = np.flatnonzero(
             np.asarray(
@@ -448,11 +635,8 @@ def load_train_only_h5ad(
         if keep_rows.size == 0:
             raise ValueError(f"no train or control cells found in {h5ad_path}")
 
-        sub = backed[keep_rows].to_memory()
-        x_mem = sub.X
+        x_mem = _read_hdf5_selected_x_rows(h5file, keep_rows)
         obs_mem = obs_pert_all[keep_rows]
-    finally:
-        backed.file.close()
 
     return select_train_only_cells(
         x_matrix=x_mem,
