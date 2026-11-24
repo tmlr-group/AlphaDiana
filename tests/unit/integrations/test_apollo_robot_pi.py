@@ -528,10 +528,9 @@ def test_process_pi_must_be_the_pinned_version(tmp_path, harness):
 
 def test_pinned_pi_version_is_the_image_lock():
     import json
+    from importlib.resources import files
 
-    lock = (
-        Path(robot_pi.__file__).parents[2] / "harness/_native/deploy/package-lock.json"
-    )
+    lock = files("alphadiana.harness._native").joinpath("deploy/package-lock.json")
     packages = json.loads(lock.read_text())["packages"]
     agent = packages["node_modules/@earendil-works/pi-coding-agent"]
     assert pinned_pi_version() == agent["version"]

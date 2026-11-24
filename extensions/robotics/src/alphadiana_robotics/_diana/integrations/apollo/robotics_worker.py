@@ -371,6 +371,31 @@ def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
                 entry["version"] = importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError:
                 pass
+        if name == "alphadiana":
+            # The main and companion wheels share import names, but source
+            # checkouts keep the executing robotics files in a separate tree.
+            robotics = Path(__file__).resolve().parents[2]
+            if robotics != directory:
+                robotics_checkout = robotics.parent
+                robotics_commit = git(robotics_checkout, "rev-parse", "HEAD")
+                if robotics_commit is not None:
+                    status = git(
+                        robotics_checkout, "status", "--porcelain", "--untracked-files=all", "--", "."
+                    )
+                    entry["commit"] = commit or robotics_commit
+                    entry["dirty"] = (
+                        entry.get("dirty", False)
+                        or status is None
+                        or bool(status)
+                        or (commit is not None and commit != robotics_commit)
+                    )
+                elif commit is not None:
+                    entry["dirty"] = True
+                entry["robotics_path"] = str(robotics)
+            try:
+                entry["robotics_version"] = importlib.metadata.version("alphadiana-robotics")
+            except importlib.metadata.PackageNotFoundError:
+                pass
         identities[name] = entry
     return identities
 

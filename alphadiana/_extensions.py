@@ -2,6 +2,7 @@
 
 from importlib import import_module
 from importlib.util import find_spec
+from pathlib import Path
 
 _COMPONENTS = {
     "bio": {
@@ -30,6 +31,20 @@ _COMPONENTS = {
 def extension_available(name: str) -> bool:
     """Return whether the companion's registration package is importable."""
     return find_spec(f"alphadiana_{name}") is not None
+
+
+def extension_import_paths() -> list[str]:
+    """Locate separate wheel payloads for the established Diana import names."""
+    paths = []
+    for name in _COMPONENTS:
+        spec = find_spec(f"alphadiana_{name}")
+        if spec is None:
+            continue
+        for directory in spec.submodule_search_locations or ():
+            payload = Path(directory) / "_diana"
+            if payload.is_dir():
+                paths.append(str(payload))
+    return paths
 
 
 def missing_component(kind: str, key: object) -> str | None:

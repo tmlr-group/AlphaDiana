@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana-robotics"
-version = "0.2.3"
+version = "0.2.4"
 description = "Robotics evaluation extension for AlphaDiana"
 requires-python = ">=3.10"
-dependencies = ["alphadiana==0.2.3", "alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]
+dependencies = ["alphadiana==0.2.4", "alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["alphadiana", "alphadiana.*", "alphadiana_robotics"]
+include = ["alphadiana_robotics", "alphadiana_robotics.*"]
 
 [tool.setuptools.package-data]
-"alphadiana.data_preprocess.robotics" = ["UPSTREAM.md", "snapshots/*.json", "snapshots/*.jsonl", "snapshots/README.md"]
-"alphadiana.benchmarks.robotics" = ["*.jsonl", "README.md"]
-"alphadiana.harness.direct_vla" = ["runtime_reference.json"]
+"alphadiana_robotics._diana.data_preprocess.robotics" = ["UPSTREAM.md", "snapshots/*.json", "snapshots/*.jsonl", "snapshots/README.md"]
+"alphadiana_robotics._diana.benchmarks.robotics" = ["*.jsonl", "README.md"]
+"alphadiana_robotics._diana.harness.direct_vla" = ["runtime_reference.json"]

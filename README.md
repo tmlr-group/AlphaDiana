@@ -213,6 +213,7 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 ├── install/              Environment, verified wheel and optional ROCK setup
 ├── scripts/              Operator commands, preflight and validation tools
 ├── tests/                Unit, contract and integration tests plus fixtures
+├── extensions/           Optional Bio and robotics companion wheel sources
 ├── artifacts/            First-party wheel manifest and registry settings
 ├── docs/                 Guides, contracts, migration history and run evidence
 ├── .agents/              Shared development skill bindings
@@ -227,8 +228,8 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 | [`api.py`](alphadiana/api.py), [`command_api.py`](alphadiana/command_api.py) | Python factories and the provider operations used by the CLI. |
 | [`workflows/`](alphadiana/workflows/) | Configuration, dispatch, single rollouts and campaigns. |
 | [`services/`](alphadiana/services/) | Evaluation jobs and recovery, plus research workspace operations. |
-| [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Agent contract, native runtime bridges, session policy, agent skills, capture evidence and the optional AlphaApollo adapter. |
-| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Benchmark task contracts, including Bio evaluation schemas, and verifier adapters. Preprocessing builds prepared datasets and records their sources. |
+| [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Harnesses, native bridges, session policy and capture evidence. [Apollo](alphadiana/harness/apollo/README.md) is a harness. System compatibility imports live under integrations. |
+| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Built-in benchmark task contracts, verifier adapters and prepared datasets. Bio and robotics owners are under [extensions/](extensions/README.md). |
 | [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility, run statistics and source-linked review. |
 | [`measurement/`](alphadiana/measurement/), [`analysis/`](alphadiana/analysis/README.md) | Evidence and measurement contracts, analysis of saved runs and exports. |
 | [`testing/`](alphadiana/testing/) | Reusable fixtures and helpers. |

@@ -8,7 +8,7 @@ from importlib.resources import files
 
 from .base import RoboticsBenchmark
 
-from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
+from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.benchmarks.robotics._catalogs import CATALOGS, catalog_bytes
 from alphadiana.benchmarks.robotics.robodojo import (

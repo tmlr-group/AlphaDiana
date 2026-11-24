@@ -29,22 +29,29 @@ from alphadiana.workflows.setup.components import (
 )
 
 profile = sys.argv[1]
+has_bio = profile in ("bio", "upgrade")
+has_robotics = profile in ("robotics", "upgrade")
 assert Path(alphadiana.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert HarnessAgent is ApolloAgent
+public_apollo = {}
+exec("from alphadiana.integrations.apollo import *", public_apollo)
+assert public_apollo["ApolloAgent"] is HarnessAgent
+assert ("ApolloRoboticsAgent" in public_apollo) == has_robotics
 assert pickle.loads(b"calphadiana.integrations.apollo.adapter\nApolloAgent\n.") is ApolloAgent
 assert "alphaapollo" not in sys.modules
 
 register_builtin_components()
 benchmarks = BenchmarkRegistry.list()
 assert "aime" in benchmarks and "terminal_bench2" in benchmarks
-assert ("gears_perturb" in benchmarks) == (profile == "bio")
-assert ("perturbhd" in benchmarks) == (profile == "bio")
-assert ("robodojo" in benchmarks) == (profile == "robotics")
-assert ("direct_bio" in AgentRegistry.list()) == (profile == "bio")
-assert ("profile_mae" in MetricRegistry.list()) == (profile == "bio")
-assert ("apollo_robot_pi" in AgentRegistry.list()) == (profile == "robotics")
-assert ("native_episode" in ScorerRegistry.list()) == (profile == "robotics")
-assert (importlib.util.find_spec("alphadiana.bio") is not None) == (profile == "bio")
+assert ("gears_perturb" in benchmarks) == has_bio
+assert ("perturbhd" in benchmarks) == has_bio
+assert ("robodojo" in benchmarks) == has_robotics
+assert ("direct_bio" in AgentRegistry.list()) == has_bio
+assert ("profile_mae" in MetricRegistry.list()) == has_bio
+assert ("apollo_robot_pi" in AgentRegistry.list()) == has_robotics
+assert ("native_episode" in ScorerRegistry.list()) == has_robotics
+assert (importlib.util.find_spec("alphadiana.bio") is not None) == has_bio
+assert (importlib.util.find_spec("alphadiana.analysis.dialogue") is not None) == has_bio
 
 if profile == "base":
     from alphadiana.data_preprocess.command_api import available_builders
@@ -60,11 +67,16 @@ if profile == "base":
     assert example["run"](Path("fixture-result")) == {
         "records": 1, "correct": 1, "subject_calls": 1, "resume_unchanged": True,
     }
-elif profile == "bio":
+if has_bio:
     from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot as Legacy
     from alphadiana.benchmarks.bio.knowledge_graph import KnowledgeGraphSnapshot
     assert Legacy is KnowledgeGraphSnapshot
-elif profile == "robotics":
+    from importlib.resources import files
+    from alphadiana.benchmarks.bio.manifest import BioManifest
+    schema = files("alphadiana.bio").joinpath("json", "bio_evaluation_manifest.json")
+    assert json.loads(schema.read_text(encoding="utf-8")) == BioManifest.model_json_schema()
+    assert pickle.loads(b"calphadiana.bio.manifest\nBioManifest\n.") is BioManifest
+if has_robotics:
     from importlib.resources import files
     from alphadiana.benchmarks.robotics._catalogs import catalog_bytes
     from alphadiana.data_preprocess.command_api import get_builder
@@ -93,7 +105,15 @@ def verify(args) -> None:
         if overlap:
             raise ValueError(f"{first} and {second} both install: {sorted(overlap)}")
 
+    for path in args.dependency_path:
+        if not path.is_dir() or any(
+            (path / package).exists()
+            for package in ("alphadiana", "alphadiana_bio", "alphadiana_robotics")
+        ):
+            raise ValueError(f"Expected a dependency-only site directory: {path}")
     profiles = {"base": (), "bio": (args.bio,), "robotics": (args.robotics,)}
+    if args.previous_diana:
+        profiles["upgrade"] = (args.bio, args.robotics)
     env = {**os.environ, "PYTHONPATH": "", "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
     example = Path(__file__).resolve().parents[2] / "examples" / "evaluate_local.py"
     args.output.mkdir(parents=True, exist_ok=False)
@@ -107,12 +127,30 @@ def verify(args) -> None:
             check=True, env=env,
         )
         python = venv / "bin" / "python"
-        with (scratch / "install.log").open("w") as log:
-            subprocess.run(
-                [python, "-m", "pip", "install", "--ignore-installed", "--no-deps",
-                 args.core, args.cli, args.diana, *companions],
-                check=True, env=env, stdout=log, stderr=subprocess.STDOUT,
+        if args.dependency_path:
+            site_dir = Path(subprocess.check_output(
+                [python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                env=env, text=True,
+            ).strip())
+            (site_dir / "wheel-check-dependencies.pth").write_text(
+                "".join(f"{path}\n" for path in args.dependency_path), encoding="utf-8"
             )
+        with (scratch / "install.log").open("w") as log:
+            pip = [python, "-m", "pip", "install", "--no-deps"]
+            if profile == "upgrade":
+                subprocess.run(
+                    [*pip, "--ignore-installed", args.core, args.cli, args.previous_diana],
+                    check=True, env=env, stdout=log, stderr=subprocess.STDOUT,
+                )
+                subprocess.run(
+                    [*pip, "--force-reinstall", args.diana, *companions],
+                    check=True, env=env, stdout=log, stderr=subprocess.STDOUT,
+                )
+            else:
+                subprocess.run(
+                    [*pip, "--ignore-installed", args.core, args.cli, args.diana, *companions],
+                    check=True, env=env, stdout=log, stderr=subprocess.STDOUT,
+                )
         checked = subprocess.run(
             [python, "-I", "-c", PROBE, profile, example], cwd=scratch,
             check=True, env=env, capture_output=True, text=True,
@@ -124,7 +162,7 @@ def verify(args) -> None:
         )
         (scratch / "benchmarks.txt").write_text(listing, encoding="utf-8")
         assert all(name in listing for name in inventory["benchmarks"]), inventory
-        if profile == "bio":
+        if profile in ("bio", "upgrade"):
             for module, arguments in (
                 ("alphadiana.bio.schema_export", []),
                 ("alphadiana.bio.example", ["--help"]),
@@ -139,8 +177,18 @@ def verify(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "cli", "diana", "bio", "robotics", "output"):
-        parser.add_argument(f"--{name}", type=lambda path: Path(path).resolve(), required=True)
-    verify(parser.parse_args())
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--previous-diana", type=Path, help="monolithic Diana wheel for an upgrade check")
+    parser.add_argument(
+        "--dependency-path", type=Path, action="append", default=[],
+        help="additional site directory containing dependencies only",
+    )
+    args = parser.parse_args()
+    for name, value in vars(args).items():
+        if isinstance(value, Path):
+            setattr(args, name, value.resolve())
+    args.dependency_path = [path.resolve() for path in args.dependency_path]
+    verify(args)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ installed dependencies. Run from the checkout for source tests. Add both compani
 exercise the installed namespaces before building wheels:
 
 ```sh
-export PYTHONPATH="$PWD/extensions/bio/src:$PWD/extensions/robotics/src"
+export PYTHONPATH="$PWD:$PWD/extensions/bio/src:$PWD/extensions/robotics/src"
 PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q -p no:cacheprovider tests
 python -m pytest --collect-only -q tests
 ruff check alphadiana tests install scripts
@@ -127,7 +127,9 @@ those contracts change.
 
 Build the wheels from a clean source snapshot. Set `WHEEL_DIR` to that wheel
 directory and `CORE_WHEEL` and `CLI_WHEEL` to the approved Core wheels. Use an
-interpreter with pip and the test dependencies available. Run:
+interpreter with pip and the test dependencies available, including the Bio
+and MCP libraries. Use `--dependency-path` for extra dependency-only site
+directories. Run:
 
 ```sh
 python scripts/validation/check_extension_wheels.py \
@@ -140,5 +142,6 @@ The driver checks disjoint installed files, the old Apollo serialized name, the
 installed CLI catalog and the three legacy Bio module commands. It runs a
 deterministic public example with the base alone and reads packaged robotics
 catalogs with the robotics extension. It leaves logs and the fixture results in
-the selected evidence directory. Native simulator and external model acceptance
+the selected evidence directory. Pass `--previous-diana` with a monolithic wheel to check an in-place
+upgrade to both companions. Native simulator and external model acceptance
 use their own profiles.

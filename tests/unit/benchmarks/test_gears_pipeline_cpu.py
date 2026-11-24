@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -158,14 +160,16 @@ def test_component_registration():
     assert BenchmarkRegistry.get("gears_perturb") is GearsPerturbBenchmark
     assert AgentRegistry.get("gears") is GearsAgent
     assert ScorerRegistry.get("gears_perturb") is GearsPerturbScorer
-    root = Path(__file__).resolve().parents[3]
-    components_src = (root / "alphadiana/workflows/setup/components.py").read_text(
-        encoding="utf-8"
-    )
-    scorer_reg_src = (root / "alphadiana/scorer/registry.py").read_text(encoding="utf-8")
-    assert "import alphadiana.benchmarks.gears_perturb.benchmark" in components_src
-    assert "import alphadiana.harness.gears.agent" in components_src
-    assert "import alphadiana.benchmarks.gears_perturb.scorer" in scorer_reg_src
+    code = """
+from alphadiana.workflows.setup.components import (
+    AgentRegistry, BenchmarkRegistry, ScorerRegistry, register_builtin_components,
+)
+register_builtin_components()
+assert BenchmarkRegistry.get("gears_perturb").__module__ == "alphadiana.benchmarks.gears_perturb.benchmark"
+assert AgentRegistry.get("gears").__module__ == "alphadiana.harness.gears.agent"
+assert ScorerRegistry.get("gears_perturb").__module__ == "alphadiana.benchmarks.gears_perturb.scorer"
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
 
 
 def test_gears_end_to_end_and_cell_mean_zero_delta(tmp_path: Path):

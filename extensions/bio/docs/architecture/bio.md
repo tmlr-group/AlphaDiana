@@ -87,7 +87,7 @@ unchanged by these optional transport declarations.
 and target axes, method identity and one finite score per ordered pair. The scorer
 refuses missing/repeated/reordered rows, foreign task IDs, nonfinite scores or
 undeclared method capabilities. Large expression matrices remain upstream assets.
-These contracts are packaged as JSON Schemas in `alphadiana/benchmarks/bio/json`:
+These contracts are packaged as JSON Schemas in `alphadiana/bio/json`:
 
 ```sh
 python -m alphadiana.benchmarks.bio.schema_export

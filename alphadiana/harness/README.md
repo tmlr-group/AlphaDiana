@@ -14,9 +14,9 @@ Pi, DeepSeek and other harness packages own their adapters.
 | [`apollo/agent.py`](apollo/agent.py) | Optional public Apollo execution harness |
 | `registry.py` | Agent registry state and registration decorators |
 
-`harness.capture` remains the lazy versioned reader. Version 0.2 removes
-`_internal.*` and `harness.apollo`; canonical objects have their actual module
-identity. Native bridge resources remain packaged under `_native/deploy`.
+`harness.capture` remains the lazy versioned reader. Native bridge resources
+live in `_native/deploy`. [Apollo](apollo/README.md) lives under the harness;
+its existing import and serialized names are supported by the compatibility path.
 `environments/` owns evaluation-specific session policy; reusable process,
 workspace and container mechanisms are provided by Core. `native_program/`
 owns the candidate-only evaluation protocol and trusted-verifier boundary.

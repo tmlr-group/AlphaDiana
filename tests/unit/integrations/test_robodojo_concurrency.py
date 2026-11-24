@@ -1250,6 +1250,29 @@ def test_untracked_code_in_a_package_marks_its_checkout_dirty(tmp_path, monkeypa
     assert worker.code_identity(("fakepkg_e2",))["fakepkg_e2"]["dirty"] is True
 
 
+def test_untracked_robotics_extension_code_marks_diana_dirty(tmp_path, monkeypatch):
+    from types import ModuleType
+
+    primary = tmp_path / "alphadiana" / "__init__.py"
+    companion = tmp_path / "extensions/robotics/src/alphadiana/integrations/apollo/robotics_worker.py"
+    for path in (primary, companion):
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+
+    git = ["git", "-C", str(tmp_path), "-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "init"], check=True)
+
+    package = ModuleType("alphadiana")
+    package.__file__ = str(primary)
+    monkeypatch.setitem(sys.modules, "alphadiana", package)
+    monkeypatch.setattr(worker, "__file__", str(companion))
+    assert worker.code_identity(("alphadiana",))["alphadiana"]["dirty"] is False
+    companion.with_name("untracked.py").write_text("value = 1\n")
+    assert worker.code_identity(("alphadiana",))["alphadiana"]["dirty"] is True
+
+
 def test_recipe_facts_capture_observation_and_model_settings():
     assert worker._observation({"enable_calibration": True}) == {
         "enable_depth": None,
