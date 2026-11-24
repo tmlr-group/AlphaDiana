@@ -167,7 +167,10 @@ def test_interface_order_is_part_of_digest():
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_official_bridge_uses_pinned_api_and_closes_on_error(dataset, fails):
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_official_bridge_uses_pinned_api_and_closes_on_error(
+    dataset, fails, close_fails, caplog
+):
     from unittest.mock import Mock
 
     from alphadiana.benchmarks.flashinfer_bench.runtime import OfficialRuntime
@@ -195,15 +198,20 @@ def test_official_bridge_uses_pinned_api_and_closes_on_error(dataset, fails):
         benchmark.run_all.side_effect = RuntimeError("fixture failure")
     else:
         benchmark.run_all.return_value = SimpleNamespace(traces={"kernel_00": []})
+    if close_fails:
+        benchmark.close.side_effect = RuntimeError("fixture cleanup failure")
     runtime.Benchmark = Mock(return_value=benchmark)
-    if fails:
-        with pytest.raises(RuntimeError, match="fixture failure"):
+    if fails or close_fails:
+        expected = "fixture failure" if fails else "fixture cleanup failure"
+        with pytest.raises(RuntimeError, match=expected):
             runtime.evaluate(definition, workloads, solution, str(dataset[0]))
     else:
         result = runtime.evaluate(definition, workloads, solution, str(dataset[0]))
         assert result["traces"] == [] and result["compilation_time_sec"] is None
     benchmark.run_all.assert_called_once_with(dump_traces=False, resume=False)
     benchmark.close.assert_called_once()
+    if fails and close_fails:
+        assert "fixture cleanup failure" in caplog.text
     trace_set = runtime.Benchmark.call_args.args[0]
     assert trace_set.root == dataset[0]
     assert list(trace_set.definitions) == ["kernel_00"]
@@ -396,6 +404,30 @@ def test_source_preserved_instead_of_direct_scalar_normalization():
     assert solution["spec"]["destination_passing_style"] is False
 
 
+@pytest.mark.parametrize("fenced", [False, True], ids=["raw", "fenced"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "# Example marker: ```python\n" + SOURCE,
+        '"""Example:\n```python\nrun(x)\n```\n"""\n' + SOURCE,
+        'def run(x):\n    marker = "```"\n    return x + 42\n',
+    ],
+    ids=["comment", "docstring", "string"],
+)
+def test_backticks_inside_python_are_not_markdown_fences(
+    dataset, scorer, source, fenced
+):
+    raw = f"```python\n{source}```" if fenced else source
+    response = AgentResponse(answer=raw, raw_output=raw)
+    score = scorer.score(tasks_for(dataset)[0], response)
+    assert score.correct is True and FakeRuntime.calls == 1
+    assert score.metadata["flashinfer"]["category"] == "scored"
+    solution = json.loads(response.workspace_file_contents["flashinfer/solution.json"])
+    assert solution["sources"][0]["content"] == source.rstrip()
+    assert response.workspace_file_contents["flashinfer/main.py"] == source.rstrip()
+    assert response.raw_output == raw
+
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -403,6 +435,9 @@ def test_source_preserved_instead_of_direct_scalar_normalization():
         "def bad(",
         "Here is the answer:\n```python\ndef run(x): return x\n```",
         "```python\ndef run(x): return x\n```\n```python\nx=2\n```",
+        "```python\ndef run(x): return x",
+        "```python\ndef run(x): return x\n```\nExplanation follows.",
+        'def run(:\n    marker = "```"\n',
     ],
 )
 def test_invalid_candidate_is_not_repaired(source):
@@ -769,6 +804,29 @@ def test_example_recipe_freezes_resolved_settings_without_credentials(monkeypatc
     assert FlashInferBenchmark.validate_experiment_config(frozen) == []
 
 
+def test_example_recipe_preserves_explicit_runner_settings():
+    from examples.flashinfer_direct import recipe
+
+    options = {
+        "redo_all": True,
+        "sandbox_retries": 4,
+        "task_retry_on_recoverable_only": True,
+        "strict_isolation": True,
+        "metrics": [{"name": "latency", "config": {"unit": "seconds"}}],
+    }
+    config = ExperimentConfig(
+        agent_name="direct_llm",
+        agent_version="1.0",
+        benchmark_name="flashinfer_bench",
+        scorer_name="flashinfer_bench",
+        task_retries=0,
+        **options,
+    )
+    execution, components = recipe(config, "weights-sha")
+    frozen = execution.configuration(**components)
+    assert {name: getattr(frozen, name) for name in options} == options
+
+
 @pytest.mark.parametrize(
     "fault", ["status", "solution", "workload", "speedup", "score"]
 )
@@ -913,6 +971,21 @@ def test_full_reuse_rejects_changed_protocol(dataset, reusable_smoke, change):
     with pytest.raises(ValueError):
         prepare_full_run(execution.configuration(**components), original.path)
     assert len(requests) == 10
+    assert not (original.path.parent / "full.jsonl").exists()
+
+
+def test_example_redo_all_cannot_silently_reuse_smoke(reusable_smoke):
+    from alphadiana.workflows.flashinfer import prepare_full_run
+    from examples.flashinfer_direct import recipe
+
+    config, original, requests = reusable_smoke
+    before = original.path.read_bytes()
+    config.redo_all = True
+    execution, components = recipe(config, "weights-sha")
+    with pytest.raises(ValueError, match="without redo_all"):
+        prepare_full_run(execution.configuration(**components), original.path)
+    assert len(requests) == 10
+    assert original.path.read_bytes() == before
     assert not (original.path.parent / "full.jsonl").exists()
 
 
