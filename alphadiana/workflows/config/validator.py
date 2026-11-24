@@ -1,65 +1,12 @@
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
 from pathlib import Path
 
+from alphadiana._extensions import missing_component
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
-
-
-def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
-    """Check the benchmark and agent identities before reusing saved scores."""
-    errors = []
-    try:
-        from alphadiana.results.store import ResultStore
-
-        store = ResultStore(config.output_dir, config.run_id)
-        completed = store.completed_task_ids(scorer_name=config.scorer_name)
-        previous = store.manifest_path
-        missing_identity = (
-            "PerturbHD cached scores lack original task identity; "
-            "restore the original run manifest or use a new run_id"
-        )
-        if not previous.is_file():
-            return [missing_identity] if completed else []
-        saved = json.loads(previous.read_text(encoding="utf-8"))
-        if not isinstance(saved, dict):
-            return [missing_identity]
-        current_sha = config.benchmark_config["manifest"]["sha256"]
-        recorded = saved.get("task_metadata_by_id", {})
-        if not isinstance(recorded, dict) or not completed <= recorded.keys():
-            return [missing_identity]
-        if saved.get("benchmark_name") != "perturbhd" or any(
-            not isinstance(value, dict)
-            or not isinstance(value.get("bio_manifest"), dict)
-            or value["bio_manifest"].get("sha256") != current_sha
-            for value in recorded.values()
-        ):
-            errors.append(
-                "PerturbHD manifest changed; use a new run_id instead of reusing cached scores"
-            )
-        if (
-            saved.get("agent_name") != config.agent_name
-            or saved.get("agent_version") != config.agent_version
-        ):
-            errors.append("Bio agent name or version changed; use a new run_id")
-        if config.agent_name == "pi":
-            from alphadiana.harness.pi.agent import PiAgent
-
-            if saved.get("agent_name") != "pi" or saved.get(
-                "agent_identity"
-            ) != PiAgent.configuration_identity(
-                config.agent_config,
-                environment_credentials="campaign_plan" in config.metadata,
-            ):
-                errors.append(
-                    "Pi model or tool configuration changed; use a new run_id"
-                )
-    except (ValueError, OSError, KeyError) as exc:
-        errors.append(str(exc))
-    return errors
 
 
 class ConfigValidator:
@@ -155,7 +102,10 @@ class ConfigValidator:
         try:
             benchmark_cls = BenchmarkRegistry.get(config.benchmark_name)
         except KeyError:
-            pass
+            benchmark_cls = None
+            missing = missing_component("benchmark", config.benchmark_name)
+            if missing:
+                errors.append(missing)
         else:
             validate = getattr(benchmark_cls, "validate_experiment_config", None)
             if callable(validate):
@@ -168,31 +118,9 @@ class ConfigValidator:
                 "benchmark 'imo_answerbench' must use scorer 'imo_verify'; "
                 f"got '{config.scorer_name}'"
             )
-        if config.benchmark_name in {"libero", "liberopro", "robocasa", "robodojo"}:
-            paired = {"direct_vla": "native_episode"}
-            if config.benchmark_name in {"liberopro", "robocasa", "robodojo"}:
-                paired["apollo_robotics"] = "apollo_robotics_episode"
-            if config.benchmark_name == "robodojo":
-                paired["apollo_direct_vla"] = "apollo_direct_vla_episode"
-                paired["apollo_robot_pi"] = "apollo_robotics_episode"
-                paired["apollo_robotics_replay"] = "apollo_robotics_replay_episode"
-            expected_scorer = (
-                paired.get(config.agent_name)
-                if isinstance(config.agent_name, str)
-                else None
-            )
-            if expected_scorer is None:
-                errors.append(
-                    f"benchmark '{config.benchmark_name}' must use agent 'direct_vla' "
-                    f"or a supported paired Apollo adapter {sorted(set(paired) - {'direct_vla'})}; "
-                    f"got '{config.agent_name}'"
-                )
-                expected_scorer = "native_episode"
-            if config.scorer_name != expected_scorer:
-                errors.append(
-                    f"benchmark '{config.benchmark_name}' must use scorer '{expected_scorer}'; "
-                    f"got '{config.scorer_name}'"
-                )
+        validate_selection = getattr(benchmark_cls, "validate_component_selection", None)
+        if callable(validate_selection):
+            errors.extend(validate_selection(config))
         if (
             config.benchmark_name in self.SANDBOX_REQUIRED_BENCHMARKS
             and not config.sandbox_name
@@ -404,7 +332,9 @@ class ConfigValidator:
         try:
             agent_cls = AgentRegistry.get(config.agent_name)
         except KeyError:
-            pass
+            missing = missing_component("agent", config.agent_name)
+            if missing:
+                errors.append(missing)
         else:
             if agent_cls.owns_task_runtime and config.sandbox_name:
                 errors.append(
@@ -413,8 +343,12 @@ class ConfigValidator:
                 )
             errors.extend(agent_cls.validate_experiment_config(config))
 
-        if config.benchmark_name == "perturbhd" and not errors:
-            errors.extend(validate_perturbhd_resume(config))
+        missing = missing_component("scorer", config.scorer_name)
+        if missing:
+            errors.append(missing)
+        validate_resume = getattr(benchmark_cls, "validate_resume", None)
+        if not errors and callable(validate_resume):
+            errors.extend(validate_resume(config))
 
         return errors
 

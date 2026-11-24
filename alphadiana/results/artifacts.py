@@ -373,7 +373,7 @@ class Artifacts:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "terminal_bench2_pi_harbor":
-            from alphadiana.results.pi import native_events, read_trace
+            from alphadiana.harness.pi.harbor_evidence import native_events, read_trace
 
             try:
                 native = read_trace(record, self)

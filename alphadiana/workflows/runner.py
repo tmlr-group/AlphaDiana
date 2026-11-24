@@ -512,10 +512,9 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
-            if self.config.benchmark_name == "perturbhd":
-                from alphadiana.workflows.config.validator import validate_perturbhd_resume
-
-                errors = validate_perturbhd_resume(self.config)
+            validate_resume = getattr(benchmark_cls, "validate_resume", None)
+            if callable(validate_resume):
+                errors = validate_resume(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 

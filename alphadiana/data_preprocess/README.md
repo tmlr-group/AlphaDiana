@@ -47,7 +47,7 @@ digests, catalog ordering, and private-field exclusions remain unchanged.
 
 ## Bio and formal evaluation
 
-The [Bio evaluation composition](../../docs/architecture/bio.md) connects a
+The [Bio evaluation composition](../../extensions/bio/docs/architecture/bio.md) connects a
 hash-bound PerturbHD manifest to Diana's existing Runner, direct offline methods
 and continuous Recall reports. Prepared data and protected metric semantics
 remain owned by the existing packages below.
@@ -60,7 +60,7 @@ retain their published model/image digests; including a recipe does not mean its
 GPU runtime or public assets have been installed or accepted on this machine.
 
 Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
-The [saved readout precheck](../../docs/benchmarks/bio-state-readout-precheck.md) evaluates
+The [saved readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md) evaluates
 already saved TRAIN-held-out predictions and owns the versioned decision consumed
 by Apollo. Loading a decision checks actual approved JSON/NPZ contents and bindings without
 recomputing metrics or applying the mapper. Hash-only v1 inputs require migration
@@ -85,7 +85,7 @@ generation receipts (requiring all 5 datasets at fixed `PROFILE_DEFAULT_SEEDS`
 with observed `ProfileSourceVerification` — including `extracted_h5ad_verified=True`
 for archive sources — bound onto each split manifest), `cell_mean` and
 `train_mean` baselines, and protected profile evaluator image bindings; see
-[Bio Expression-Profile Prediction](../../docs/benchmarks/bio-profile-prediction.md).
+[Bio Expression-Profile Prediction](../../extensions/bio/docs/benchmarks/bio-profile-prediction.md).
 Importing public profile contracts (`ProfileTaskPackage`,
 `ProfileEvaluatorBinding`, `ProfileSourceRegistry`) loads Pydantic data models
 only without requiring `numpy` or `scipy`.

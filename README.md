@@ -13,6 +13,8 @@ instructions, tool loop and state over the course of a task.
 
 [Workflows](#how-it-fits-together) · [Quick start](#quick-start) · [Installation](#install) · [Documentation](docs/README.md) · [Repository layout](#repository-layout) · [Website](https://alphadiana.org/) · [Paper](https://arxiv.org/abs/2610.20675)
 
+[Optional Bio and robotics extensions](extensions/README.md) · [Supported benchmarks](docs/benchmarks/README.md)
+
 ## How it fits together
 
 | Goal | Systems | What you get |

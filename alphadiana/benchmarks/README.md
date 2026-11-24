@@ -7,3 +7,7 @@ operations.
 - [`base.py`](base.py)
 - [`registry.py`](registry.py)
 - [`command_api.py`](command_api.py)
+
+[Supported benchmark suites](../../docs/benchmarks/README.md) lists the original
+configuration keys, scorers and input guides. Use [extensions](../../extensions/README.md)
+to install the existing GEARS, PerturbHD and robotics suites.

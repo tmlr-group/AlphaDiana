@@ -339,3 +339,20 @@ alphadiana report results/
 - [openclaw](../harnesses/openclaw.md) — gateway, ROCK, and Podman runtime paths.
 - [zeroclaw](../harnesses/zeroclaw.md) — sandbox/container execution and ROCK auto-deploy modes.
 - [opencode](../harnesses/opencode.md) — host, Docker, Podman, and SWE task-container modes.
+
+## Bio and robotics extensions
+
+Install the same release of Diana and its companion wheels to use their
+existing imports and benchmark keys. When the matching wheels are in your
+index or wheelhouse, the historical extras `alphadiana[bio]` and
+`alphadiana[robotics]` select the companions.
+
+To build the three wheels from a clean checkout or source export, run:
+
+```sh
+python -m pip wheel --no-deps --wheel-dir dist . ./extensions/bio ./extensions/robotics
+```
+
+Install Diana and any needed companions from that wheelhouse with the approved
+Core dependency set. See [extension owners](../../extensions/README.md) for
+their registry entry points and workload documentation.

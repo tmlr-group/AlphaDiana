@@ -590,12 +590,17 @@ def build_information_flow(
     trace = evidence.get("saved_provider_trace")
     if (isinstance(trace, dict) and trace.get("domain") == "bio"
             and not any(g.startswith("projection_failed:") for g in diagnostics)):
-        from alphadiana.results.bio.observations import inspect_bio_trace
+        from alphadiana._extensions import extension_available
 
-        try:
-            graph["inspection"] = inspect_bio_trace(trace, record.get("predicted") or {})
-        except (ValueError, TypeError, KeyError) as exc:
-            diagnostics.append(f"bio_inspection_unavailable: {exc}")
+        if extension_available("bio"):
+            from alphadiana.results.bio.observations import inspect_bio_trace
+
+            try:
+                graph["inspection"] = inspect_bio_trace(trace, record.get("predicted") or {})
+            except (ValueError, TypeError, KeyError) as exc:
+                diagnostics.append(f"bio_inspection_unavailable: {exc}")
+        else:
+            diagnostics.append("bio_inspection_unavailable: install alphadiana[bio]")
     return graph
 
 
