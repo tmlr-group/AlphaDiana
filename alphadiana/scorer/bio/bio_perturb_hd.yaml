@@ -1,0 +1,18 @@
+# Protected, aggregate-only grading for Bio ranking tasks. Runtime code builds
+# the label-bearing image and binds its digest; labels and host paths never live
+# in this packaged recipe.
+type: bio_perturb_hd
+options:
+  metrics:
+    budget_fraction: 0.05
+    fdr_target: 0.20
+  validation:
+    # One seed evaluation plus fifteen evolution rounds.
+    max_calls: 16
+  sandbox:
+    entrypoint: /opt/perturb-hd/bin/evaluate
+    timeout_seconds: 120
+    max_input_bytes: 16777216
+    max_output_bytes: 65536
+    memory: 1g
+    pids_limit: 64

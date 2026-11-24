@@ -1,0 +1,82 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "attributes": {
+      "additionalProperties": true,
+      "title": "Attributes",
+      "type": "object"
+    },
+    "causal_sign": {
+      "default": "unknown",
+      "enum": [
+        "positive",
+        "negative",
+        "unknown"
+      ],
+      "title": "Causal Sign",
+      "type": "string"
+    },
+    "directed": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Directed"
+    },
+    "edge_id": {
+      "minLength": 1,
+      "title": "Edge Id",
+      "type": "string"
+    },
+    "evidence_kind": {
+      "enum": [
+        "background",
+        "experimental_effect",
+        "unclassified"
+      ],
+      "title": "Evidence Kind",
+      "type": "string"
+    },
+    "locator": {
+      "minLength": 1,
+      "title": "Locator",
+      "type": "string"
+    },
+    "object": {
+      "minLength": 1,
+      "title": "Object",
+      "type": "string"
+    },
+    "relation": {
+      "minLength": 1,
+      "title": "Relation",
+      "type": "string"
+    },
+    "source_id": {
+      "minLength": 1,
+      "title": "Source Id",
+      "type": "string"
+    },
+    "subject": {
+      "minLength": 1,
+      "title": "Subject",
+      "type": "string"
+    }
+  },
+  "required": [
+    "edge_id",
+    "source_id",
+    "subject",
+    "relation",
+    "object",
+    "evidence_kind",
+    "locator"
+  ],
+  "title": "KGEdge",
+  "type": "object"
+}

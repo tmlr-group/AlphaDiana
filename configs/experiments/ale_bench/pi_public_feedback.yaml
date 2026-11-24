@@ -1,0 +1,55 @@
+# Build PI_HARNESS_IMAGE with Containerfile.pi on the Diana native Pi image.
+# alphadiana validate configs/experiments/ale_bench/pi_public_feedback.yaml
+# alphadiana compute configs/experiments/ale_bench/pi_public_feedback.yaml
+output_dir: ${DIANA_ALE_OUTPUT_DIR}
+max_concurrent: 40
+num_samples: 1
+task_retries: 0
+
+ale_feedback:
+  rounds: 5
+  parallel_judges: 2
+
+agent:
+  name: pi
+  version: "1.5.0"
+  config:
+    image: ${PI_HARNESS_IMAGE}
+    model: qwen3.8-27b-fp8
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    context_window: 131072
+    reasoning: medium
+    timeout: null
+    max_turns: 128
+    bash_timeout: 600
+    runtime_settings:
+      context_window: 131072
+      output_budget: remaining_context
+      reasoning: medium
+      sampling:
+        temperature: 1
+        top_p: 0.95
+        top_k: 20
+        seed: 0
+      compaction:
+        enabled: true
+        reserve_tokens: 16384
+        keep_recent_tokens: 20000
+      transient_retries: 0
+
+benchmark:
+  name: ale_bench
+  config:
+    lite_version: false
+    code_language: cpp20
+    judge_version: "202301"
+
+scorer:
+  name: ale_bench
+  config:
+    evaluation_mode: private
+    record_case_results: true
+    num_workers: 8
+    session_duration_seconds: 86400
+    reuse_containers: true
