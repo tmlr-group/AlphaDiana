@@ -41,7 +41,7 @@ def _make_synthetic_dataset(seed: int = 7, n_genes: int = 30, n_perts: int = 24)
     return manifest, gene_names, ctrl_mean, profiles
 
 
-def test_pca_embedding_is_train_only_deterministic_and_rejects_heldout_ids() -> None:
+def test_pca_embedding_is_train_only_deterministic_and_requires_allowlist() -> None:
     manifest, gene_names, ctrl_mean, all_profiles = _make_synthetic_dataset()
     train_perts = manifest.perturbations_for("train")
     val_perts = manifest.perturbations_for("val")
@@ -49,6 +49,31 @@ def test_pca_embedding_is_train_only_deterministic_and_rejects_heldout_ids() -> 
 
     train_only = {p: all_profiles[p] for p in train_perts}
     reversed_train_only = {p: all_profiles[p] for p in reversed(train_perts)}
+
+    # Omitting allowed_train_perturbations or passing None/empty is strictly rejected (P1 guard).
+    with pytest.raises(TypeError):
+        compute_pca_gene_embedding(  # type: ignore[call-arg]
+            train_only,
+            gene_names=gene_names,
+            ctrl_mean=ctrl_mean,
+            n_components=10,
+        )
+    with pytest.raises(TypeError, match="allowed_train_perturbations"):
+        compute_pca_gene_embedding(
+            train_only,
+            gene_names=gene_names,
+            ctrl_mean=ctrl_mean,
+            n_components=10,
+            allowed_train_perturbations=None,  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="must not be empty"):
+        compute_pca_gene_embedding(
+            train_only,
+            gene_names=gene_names,
+            ctrl_mean=ctrl_mean,
+            n_components=10,
+            allowed_train_perturbations=[],
+        )
 
     emb1 = compute_pca_gene_embedding(
         train_only,
@@ -67,6 +92,18 @@ def test_pca_embedding_is_train_only_deterministic_and_rejects_heldout_ids() -> 
     assert emb1.embeddings.shape == (len(gene_names), 10)
     assert emb1.digest == emb2.digest
     assert np.array_equal(emb1.embeddings, emb2.embeddings)
+    emb1.verify_digest()
+
+    # Passing a ProfileSplitManifest directly binds split_manifest_digest and rejects held-out IDs.
+    emb_manifest = compute_pca_gene_embedding(
+        train_only,
+        gene_names=gene_names,
+        ctrl_mean=ctrl_mean,
+        n_components=10,
+        allowed_train_perturbations=manifest,
+    )
+    assert emb_manifest.split_manifest_digest == manifest.digest
+    emb_manifest.verify_digest()
 
     # Leakage guard: any val or test perturbation ID must fail immediately.
     leaked_val = {**train_only, val_perts[0]: all_profiles[val_perts[0]]}
@@ -76,7 +113,7 @@ def test_pca_embedding_is_train_only_deterministic_and_rejects_heldout_ids() -> 
             gene_names=gene_names,
             ctrl_mean=ctrl_mean,
             n_components=10,
-            allowed_train_perturbations=train_perts,
+            allowed_train_perturbations=manifest,
         )
 
     leaked_test = {**train_only, test_perts[0]: all_profiles[test_perts[0]]}
@@ -96,10 +133,11 @@ def test_pca_embedding_is_train_only_deterministic_and_rejects_heldout_ids() -> 
             gene_names=gene_names,
             ctrl_mean=ctrl_mean,
             n_components=10,
+            allowed_train_perturbations=train_perts,
         )
 
 
-def test_bilateral_formula_matches_closed_form_and_handles_cross_axis_and_fallback() -> None:
+def test_bilateral_formula_matches_closed_form_and_exact_train_mean_fallback() -> None:
     manifest, raw_genes, ctrl_mean, all_profiles = _make_synthetic_dataset()
     train_perts = manifest.perturbations_for("train")
     test_perts = manifest.perturbations_for("test")
@@ -109,14 +147,15 @@ def test_bilateral_formula_matches_closed_form_and_handles_cross_axis_and_fallba
     eval_idx = np.arange(15)
 
     train_raw = {p: all_profiles[p] for p in train_perts}
-    train_eval = {p: all_profiles[p][eval_idx] for p in train_perts}
+    # Deliberately reverse insertion order to verify bit-for-bit order invariance vs train_mean.
+    train_eval = {p: all_profiles[p][eval_idx] for p in reversed(train_perts)}
 
     emb = compute_pca_gene_embedding(
         train_raw,
         gene_names=raw_genes,
         ctrl_mean=ctrl_mean,
         n_components=10,
-        allowed_train_perturbations=train_perts,
+        allowed_train_perturbations=manifest,
     )
 
     target_perts = [*test_perts, "UNSEEN_MISSING_GENE+ctrl"]
@@ -127,7 +166,7 @@ def test_bilateral_formula_matches_closed_form_and_handles_cross_axis_and_fallba
         gene_embedding=emb,
         eval_gene_names=eval_genes,
         ridge_lambda=lam,
-        allowed_train_perturbations=train_perts,
+        allowed_train_perturbations=manifest,
     )
 
     # Check shape, finiteness, and submission validation on the eval gene axis.
@@ -140,16 +179,20 @@ def test_bilateral_formula_matches_closed_form_and_handles_cross_axis_and_fallba
     )
     assert sub.n_genes == len(eval_genes)
 
-    # Missing gene falls back exactly to train_mean (intercept b).
+    # Missing gene falls back bit-for-bit identically to compute_train_mean_predictions (P3 fix).
     tm = compute_train_mean_predictions(train_eval, target_perts)
     assert "UNSEEN_MISSING_GENE+ctrl" in fit.target_fallback_perturbations
-    assert np.allclose(fit.predictions["UNSEEN_MISSING_GENE+ctrl"], tm["UNSEEN_MISSING_GENE+ctrl"], atol=0.0)
+    assert np.array_equal(fit.intercept, tm["UNSEEN_MISSING_GENE+ctrl"])
+    assert np.array_equal(
+        fit.predictions["UNSEEN_MISSING_GENE+ctrl"],
+        tm["UNSEEN_MISSING_GENE+ctrl"],
+    )
 
     # Verify exact closed-form bilateral ridge equation:
     # W = (G^T G + lam I)^(-1) G^T (Y_train - b) P (P^T P + lam I)^(-1)
     sorted_train = sorted(train_perts)
     y_all = np.column_stack([train_eval[p] for p in sorted_train])
-    b = y_all.mean(axis=1)
+    b = np.mean(np.vstack([train_eval[p] for p in sorted_train]), axis=0)
     g_mat = emb.subset(eval_genes)
     emb_cols = []
     p_rows = []
@@ -174,13 +217,42 @@ def test_bilateral_formula_matches_closed_form_and_handles_cross_axis_and_fallba
         gene_embedding=emb,
         eval_gene_names=eval_genes,
         ridge_lambda=1e12,
-        allowed_train_perturbations=train_perts,
+        allowed_train_perturbations=manifest,
     )
     for p in target_perts:
         assert np.allclose(huge_lam_preds[p], tm[p], atol=1e-6)
 
 
-def test_linear_fit_rejects_mismatched_or_leaked_train_profiles() -> None:
+def test_zero_ridge_lambda_handles_rank_deficient_and_constant_profiles() -> None:
+    manifest, raw_genes, _, _ = _make_synthetic_dataset()
+    train_perts = manifest.perturbations_for("train")
+    test_perts = manifest.perturbations_for("test")
+
+    # Constant profiles yield zero-rank centered PCA matrix and singular Gram matrices.
+    const_vec = np.full(len(raw_genes), 1.5, dtype=np.float64)
+    const_train = {p: const_vec.copy() for p in train_perts}
+    emb_const = compute_pca_gene_embedding(
+        const_train,
+        gene_names=raw_genes,
+        ctrl_mean=const_vec,
+        n_components=10,
+        allowed_train_perturbations=manifest,
+    )
+    fit_zero = fit_linear_additive_baseline(
+        const_train,
+        test_perts,
+        gene_embedding=emb_const,
+        eval_gene_names=raw_genes,
+        ridge_lambda=0.0,
+        allowed_train_perturbations=manifest,
+    )
+    assert np.all(np.isfinite(fit_zero.weights))
+    assert np.allclose(fit_zero.weights, 0.0)
+    for p in test_perts:
+        assert np.array_equal(fit_zero.predictions[p], const_vec)
+
+
+def test_linear_fit_rejects_omitted_allowlist_and_leaked_train_profiles() -> None:
     manifest, raw_genes, ctrl_mean, all_profiles = _make_synthetic_dataset()
     train_perts = manifest.perturbations_for("train")
     val_perts = manifest.perturbations_for("val")
@@ -191,8 +263,16 @@ def test_linear_fit_rejects_mismatched_or_leaked_train_profiles() -> None:
         gene_names=raw_genes,
         ctrl_mean=ctrl_mean,
         n_components=10,
-        allowed_train_perturbations=train_perts,
+        allowed_train_perturbations=manifest,
     )
+
+    with pytest.raises(TypeError):
+        fit_linear_additive_baseline(  # type: ignore[call-arg]
+            train_only,
+            val_perts,
+            gene_embedding=emb,
+            eval_gene_names=raw_genes,
+        )
 
     with pytest.raises(ValueError, match="non-train perturbation IDs"):
         compute_linear_additive_predictions(
@@ -200,5 +280,5 @@ def test_linear_fit_rejects_mismatched_or_leaked_train_profiles() -> None:
             val_perts,
             gene_embedding=emb,
             eval_gene_names=raw_genes,
-            allowed_train_perturbations=train_perts,
+            allowed_train_perturbations=manifest,
         )
