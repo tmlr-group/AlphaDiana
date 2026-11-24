@@ -1,0 +1,309 @@
+"""Unit tests for Item 2: ProfileModelSpec, ProfilePredictor, train-only loader, and E2E flow."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import pytest
+from pydantic import ValidationError
+
+from alphadiana.data_preprocess.bio.profile import (
+    PROFILE_EVALUATOR_CONTRACT_DIGEST,
+    build_profile_task_package,
+    build_protected_profile_bundle,
+    generate_single_gene_split,
+)
+from alphadiana.data_preprocess.bio.profile_models import (
+    ProfileModelSpec,
+    ProfilePredictor,
+    TrainMeanDummyPredictor,
+    load_profile_model_spec,
+    load_train_only_h5ad,
+    save_profile_model_spec,
+    select_train_only_cells,
+)
+from alphadiana.scorer.bio import (
+    FinalProfileEvaluationBundle,
+    ProfileSubmission,
+    TestOnceLedger,
+    ValidationBudget,
+    evaluate_profile_validation,
+    load_packaged_profile_grading_config,
+    select_de_genes,
+)
+from alphadiana.scorer.bio.profile_entrypoint import (
+    evaluate_profile_request,
+)
+from alphadiana.scorer.bio.profile_entrypoint import (
+    main as entrypoint_main,
+)
+
+
+def _build_synthetic_anndata(tmp_path: Path, seed: int = 123):
+    rng = np.random.default_rng(seed)
+    n_genes = 25
+    gene_names = [f"GENE{i:03d}" for i in range(n_genes)]
+    perts = [f"GENE{i:03d}+ctrl" for i in range(18)]
+    doubles = ["GENE000+GENE001"]
+
+    rows: list[np.ndarray] = []
+    obs_cond: list[str] = []
+    ctrl_base = rng.uniform(1.0, 3.0, size=n_genes)
+
+    # 8 control cells
+    for _ in range(8):
+        rows.append(np.maximum(ctrl_base + rng.normal(scale=0.1, size=n_genes), 0.0))
+        obs_cond.append("ctrl")
+
+    # 5 cells per single perturbation + 4 cells for one double perturbation
+    for idx, p in enumerate(perts):
+        shift = rng.normal(scale=0.4, size=n_genes)
+        shift[idx % n_genes] += 1.5
+        for _ in range(5):
+            rows.append(np.maximum(ctrl_base + shift + rng.normal(scale=0.1, size=n_genes), 0.0))
+            obs_cond.append(p)
+
+    for _ in range(4):
+        rows.append(np.maximum(ctrl_base + rng.normal(scale=0.3, size=n_genes), 0.0))
+        obs_cond.append(doubles[0])
+
+    x = np.vstack(rows).astype(np.float64)
+    adata = ad.AnnData(
+        X=x,
+        obs=pd.DataFrame({"condition": obs_cond}),
+        var=pd.DataFrame({"gene_name": gene_names}),
+    )
+    h5ad_path = tmp_path / "norman_synth.h5ad"
+    adata.write_h5ad(h5ad_path)
+
+    manifest = generate_single_gene_split(
+        dataset_id="norman_k562",
+        conditions=obs_cond,
+        seed=42,
+    )
+    return h5ad_path, adata, manifest, gene_names
+
+
+def _sample_spec(train_data) -> ProfileModelSpec:
+    return ProfileModelSpec(
+        id="dummy-train-mean-norman_k562",
+        family="dummy",
+        dataset_id="norman_k562",
+        upstream_package="alphadiana",
+        upstream_version="0.2.3",
+        upstream_commit="4307ea05",
+        hyperparameters={"mode": "train_mean", "k": 10},
+        training_seed=0,
+        split_manifest_digest=train_data.split_manifest_digest,
+        gene_axis_digest=train_data.gene_axis_digest,
+        gene_embedding_digest=None,
+        train_data_digest=train_data.train_data_digest,
+        evaluator_contract_digest=PROFILE_EVALUATOR_CONTRACT_DIGEST,
+        license_disposition="apache-2.0",
+        compute={"device": "cpu", "wall_seconds": 0.01},
+    )
+
+
+def test_profile_model_spec_strict_schema_digest_stability_and_roundtrip(tmp_path: Path) -> None:
+    h5ad_path, _, manifest, _ = _build_synthetic_anndata(tmp_path)
+    train_data = load_train_only_h5ad(h5ad_path, manifest)
+
+    spec1 = _sample_spec(train_data)
+    spec2 = _sample_spec(train_data)
+    assert spec1.model_spec_digest == spec2.model_spec_digest
+    assert spec1.model_spec_digest.startswith("sha256:") and len(spec1.model_spec_digest) == 71
+
+    # Changing any field changes model_spec_digest.
+    spec_diff = spec1.model_copy(update={"training_seed": 1})
+    assert spec_diff.model_spec_digest != spec1.model_spec_digest
+
+    # Extra fields and NaN values are forbidden.
+    payload = spec1.model_dump(mode="json")
+    with pytest.raises(ValidationError):
+        ProfileModelSpec.model_validate({**payload, "unexpected_extra": 123})
+    with pytest.raises((ValidationError, ValueError)):
+        ProfileModelSpec.model_validate({**payload, "hyperparameters": {"bad": float("nan")}})
+
+    # YAML and JSON round-trip + tamper detection.
+    yaml_path = tmp_path / "spec.yaml"
+    json_path = tmp_path / "spec.json"
+    d_yaml = save_profile_model_spec(spec1, yaml_path)
+    d_json = save_profile_model_spec(spec1, json_path)
+    assert d_yaml == d_json == spec1.model_spec_digest
+    assert load_profile_model_spec(yaml_path) == spec1
+    assert load_profile_model_spec(json_path) == spec1
+
+    tampered = tmp_path / "tampered.json"
+    doc = spec1.to_spec_document()
+    doc["model_spec_digest"] = "sha256:" + "0" * 64
+    tampered.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="model_spec_digest mismatch"):
+        load_profile_model_spec(tampered)
+
+
+def test_train_only_loader_refuses_val_test_ids_and_digest_tracks_selection(tmp_path: Path) -> None:
+    h5ad_path, adata, manifest, gene_names = _build_synthetic_anndata(tmp_path)
+    train_perts = manifest.perturbations_for("train")
+    val_perts = manifest.perturbations_for("val")
+    test_perts = manifest.perturbations_for("test")
+    combos = manifest.combinatorial_perturbations
+
+    full_train = load_train_only_h5ad(h5ad_path, manifest)
+    assert set(full_train.train_perturbation_ids) == set(train_perts)
+    assert set(full_train.train_cell_perturbations) == set(train_perts)
+    assert not (set(full_train.train_cell_perturbations) & set(val_perts))
+    assert not (set(full_train.train_cell_perturbations) & set(test_perts))
+    assert not (set(full_train.train_cell_perturbations) & set(combos))
+
+    # Refuses val, test, and combinatorial IDs explicitly.
+    for forbidden in (val_perts[0], test_perts[0], combos[0], "UNKNOWN_GENE+ctrl"):
+        with pytest.raises(ValueError, match="refused"):
+            load_train_only_h5ad(
+                h5ad_path,
+                manifest,
+                requested_train_perturbations=[*train_perts, forbidden],
+            )
+        with pytest.raises(ValueError, match="refused"):
+            select_train_only_cells(
+                x_matrix=adata.X,
+                obs_perturbations=adata.obs["condition"].tolist(),
+                gene_names=gene_names,
+                manifest=manifest,
+                control_token="ctrl",
+                requested_train_perturbations=[*train_perts, forbidden],
+            )
+
+    # Digest changes when cell selection changes (subset of train perturbations or dropped ctrl cell).
+    subset_train = load_train_only_h5ad(
+        h5ad_path,
+        manifest,
+        requested_train_perturbations=train_perts[:-1],
+    )
+    assert subset_train.train_data_digest != full_train.train_data_digest
+
+    # Dropping one control cell changes train_data_digest.
+    one_fewer_ctrl = select_train_only_cells(
+        x_matrix=adata.X[1:],
+        obs_perturbations=adata.obs["condition"].tolist()[1:],
+        gene_names=gene_names,
+        manifest=manifest,
+        control_token="ctrl",
+    )
+    assert one_fewer_ctrl.train_data_digest != full_train.train_data_digest
+
+
+def test_dummy_predictor_runs_end_to_end_through_submission_and_entrypoint(tmp_path: Path) -> None:
+    h5ad_path, adata, manifest, gene_names = _build_synthetic_anndata(tmp_path)
+    train_data = load_train_only_h5ad(h5ad_path, manifest)
+    spec = _sample_spec(train_data)
+
+    predictor = TrainMeanDummyPredictor()
+    assert isinstance(predictor, ProfilePredictor)
+    predictor.fit(train_data, spec)
+
+    config = load_packaged_profile_grading_config()
+    obs_cond = adata.obs["condition"].astype(str).to_numpy()
+    ctrl_cells = adata.X[obs_cond == "ctrl"]
+    ctrl_mean = ctrl_cells.mean(axis=0)
+    assert np.allclose(train_data.ctrl_mean, ctrl_mean, atol=1e-12)
+
+    train_mean = np.mean([train_data.train_profiles[p] for p in train_data.train_perturbation_ids], axis=0)
+
+    def _make_bundle_and_pkg(split: str):
+        pkg = build_profile_task_package(
+            manifest=manifest,
+            gene_names=gene_names,
+            split=split,  # type: ignore[arg-type]
+            de_exclude_dropouts=False,
+        )
+        true_profiles = {}
+        de_indices = {}
+        for p in pkg.evaluation_index:
+            p_cells = adata.X[obs_cond == p]
+            true_profiles[p] = p_cells.mean(axis=0)
+            de_indices[p] = select_de_genes(
+                ctrl_cells,
+                p_cells,
+                top_k=pkg.top_k_de,
+                method="ttest",
+                exclude_dropouts=False,
+            ).tolist()
+        bundle = build_protected_profile_bundle(
+            package=pkg,
+            ctrl_mean=ctrl_mean,
+            train_mean=train_mean,
+            true_profiles=true_profiles,
+            de_indices=de_indices,
+            config=config,
+        )
+        return pkg, bundle
+
+    # Validation path through evaluate_profile_validation + ValidationBudget(max_calls=16).
+    val_pkg, val_bundle = _make_bundle_and_pkg("val")
+    val_preds = predictor.predict(val_pkg.evaluation_index)
+    val_sub = ProfileSubmission.validate(
+        val_preds,
+        val_pkg.evaluation_index,
+        gene_axis_digest=train_data.gene_axis_digest,
+        expected_gene_axis_digest=val_pkg.gene_axis_digest,
+        expected_n_genes=val_pkg.n_genes,
+    )
+    budget = ValidationBudget(limit=16)
+    val_resp = evaluate_profile_validation(
+        lambda req: evaluate_profile_request(val_bundle, req),
+        budget,
+        val_sub,
+    )
+    assert val_resp.aggregates["validation"] == val_resp.baselines["train_mean"]
+
+    # CLI profile_entrypoint.main path + FinalProfileEvaluationBundle / TestOnceLedger.
+    test_pkg, test_bundle = _make_bundle_and_pkg("test")
+    bundle_path = tmp_path / "test.evaluator-bundle.json"
+    bundle_path.write_text(json.dumps(test_bundle), encoding="utf-8")
+
+    def _cli_runner(req: dict[str, object]) -> dict[str, object]:
+        stdin_buf = io.StringIO(json.dumps(req, allow_nan=False))
+        stdout_buf = io.StringIO()
+        rc = entrypoint_main(bundle_path=bundle_path, stdin=stdin_buf, stdout=stdout_buf)
+        assert rc == 0
+        return json.loads(stdout_buf.getvalue())
+
+    test_preds = predictor.predict(test_pkg.evaluation_index)
+    test_sub = ProfileSubmission.validate(
+        test_preds,
+        test_pkg.evaluation_index,
+        gene_axis_digest=train_data.gene_axis_digest,
+        expected_gene_axis_digest=test_pkg.gene_axis_digest,
+        expected_n_genes=test_pkg.n_genes,
+    )
+    final_eval = FinalProfileEvaluationBundle(
+        runner=_cli_runner,
+        ledger=TestOnceLedger(tmp_path / "ledger"),
+        scope=f"{test_pkg.digest}+{spec.model_spec_digest}",
+        evaluation_index=test_pkg.evaluation_index,
+        gene_axis_digest=test_pkg.gene_axis_digest,
+        n_genes=test_pkg.n_genes,
+    )
+    result = final_eval.evaluate(initial=test_sub, final=test_sub)
+    assert result.final == result.baselines["train_mean"]
+    assert abs(result.final.pds - 0.5) < 1e-12
+
+
+def test_packaged_profile_model_specs_validate_and_match_contract() -> None:
+    spec_dir = (
+        Path(__file__).resolve().parents[4]
+        / "alphadiana"
+        / "data_preprocess"
+        / "bio"
+        / "profile_models"
+    )
+    yaml_files = sorted(spec_dir.glob("*.yaml"))
+    for spec_path in yaml_files:
+        spec = load_profile_model_spec(spec_path)
+        assert spec.evaluator_contract_digest == PROFILE_EVALUATOR_CONTRACT_DIGEST
+
