@@ -70,3 +70,23 @@ def test_scgen_adapter_conforms_to_protocol_and_imports_lazily(tmp_path: Path) -
     )
     with pytest.raises(ValueError, match="train_data_digest"):
         predictor.fit(train_data, bad_digest_spec)
+
+
+def test_packaged_scgen_norman_spec_persists_d1_disposition() -> None:
+    from alphadiana.data_preprocess.bio.profile_models import load_profile_model_spec
+
+    spec_path = (
+        Path(__file__).resolve().parents[4]
+        / "alphadiana"
+        / "data_preprocess"
+        / "bio"
+        / "profile_models"
+        / "scgen-latent-mean-shift-norman_k562.yaml"
+    )
+    spec = load_profile_model_spec(spec_path)
+    assert spec.family == "scgen"
+    assert spec.hyperparameters["not_paper_comparable"] is True
+    assert spec.hyperparameters["unseen_gene_disposition"] == "not_applicable"
+    reason = spec.hyperparameters["unseen_gene_disposition_reason"]
+    assert isinstance(reason, str) and "D1" in reason and "unseen" in reason
+
