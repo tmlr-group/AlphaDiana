@@ -18,7 +18,7 @@ estimates and rolling-log observations must not become complete measured totals.
 | `studio_llm` | Frozen Studio asset manifest, actual request/response and streamed usage through Core generation | Provider usage when retained | One generation per task; skill availability, loading and supplied bytes remain separate provenance |
 | `pi` | Native Podman boundary: projected messages, response JSON; optional native training capture | Reported native totals | Timeout may retain no interactions; training capture is optional |
 | `deepseek_harness` | Same shared Podman boundary; DeepSeek event projection | Reported native totals | Same limits; raw streaming chunks are not separate model calls |
-| `gears` | [GEARS adapter](../../alphadiana/harness/gears/agent.py) retains the prediction artifact reference and run metadata | Unavailable | The benchmark scorer produces the score from the saved prediction artifact |
+| `gears` | [GEARS adapter](../../extensions/bio/src/alphadiana/harness/gears/agent.py) retains the prediction artifact reference and run metadata | Unavailable | The benchmark scorer produces the score from the saved prediction artifact |
 | `openclaw` | `openclaw/agent.py`: request/messages, selected session, workspace and gateway artifacts | Response usage or verified selected-session usage | Different execution modes retain different evidence |
 | `opencode` | `opencode/agent.py`: tool/message projection, native JSONL and prompt artifacts | Verified native step records where retained | Session/task matching required; no token estimate fallback |
 | `zeroclaw` | `zeroclaw/agent.py`, `zeroclaw/trace.py`: projected events, native IDs/timestamps, native log | Provider totals if supplied; rolling native usage is partial | Event IDs are not provider tool-call IDs; log completeness unproven |
@@ -134,4 +134,4 @@ Observed timing/path diagnostics do not certify an incomplete workflow critical
 path. Arbitrary native log formats still need evidence adapters and captured
 fixtures; the common-contract registry test is not full native-runtime coverage.
 
-The [observability checkpoints](../validation/workflow-observability-history.md) record earlier runs and provider-capture validation. The [saved Bio inspection guide](workflow-bio-inspection.md) explains how to read retained provider evidence.
+The [observability checkpoints](../validation/workflow-observability-history.md) record earlier runs and provider-capture validation. The [saved Bio inspection guide](../../extensions/bio/docs/workflows/workflow-bio-inspection.md) explains how to read retained provider evidence.

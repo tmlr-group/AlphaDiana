@@ -1,7 +1,5 @@
-# Reusable test inputs
+# Test subjects in the installed package
 
-Fixtures provide deterministic model responses and Bio task inputs for local
-integration and acceptance checks.
-
-- [`bio_pi_fixture.py`](bio_pi_fixture.py)
-- [`native_model_fixture.py`](native_model_fixture.py)
+[Native model fixture](native_model_fixture.py) supplies deterministic model
+responses for local tests. The [Bio extension](../../extensions/bio/README.md)
+owns the separate Bio fixture.

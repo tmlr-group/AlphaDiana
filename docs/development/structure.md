@@ -38,3 +38,10 @@ for transactions and `results/review/workspace.py` for decisions.
 Core loads the provider through `alphadiana.evaluation_service.api`. The
 implementation lives in `services/evaluation/api.py`. Research consumes the
 shared store and review contracts from `results/review`.
+
+## Workload and format ownership
+
+A named benchmark belongs in the benchmark catalog. Bio and robotics keep
+their established configuration keys and ship specialized implementations in
+companion wheels. Shared result code owns persistence and reuse. A native
+format reader sits with the harness that emits it and can run offline.

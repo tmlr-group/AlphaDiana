@@ -1,12 +1,10 @@
 """AlphaDiana: composable execution, measurement, and evidence analysis."""
 
+from pkgutil import extend_path
+
 from importlib import import_module
-from pathlib import Path
 
-# Let Python discover the historical Bio package in the compatibility directory.
-# Keep the regular package path first so current modules take precedence.
-__path__.append(str(Path(__file__).with_name("services") / "_compat"))
-
+__path__ = extend_path(__path__, __name__)
 __version__ = "0.2.3"
 __all__ = [
     "AgentSpec",

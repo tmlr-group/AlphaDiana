@@ -1,6 +1,5 @@
-# Optional external adapters
+# System compatibility imports
 
-Integration packages translate another Alpha system's runtime or artifacts to
-Diana contracts. Apollo currently owns the adapter in this directory.
-
-- [`apollo`](apollo/)
+The [Apollo harness](../harness/apollo/README.md) implements execution.
+[Legacy Apollo imports](apollo/README.md) keep existing consumers and saved
+Python objects readable.

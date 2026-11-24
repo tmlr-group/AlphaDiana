@@ -1,0 +1,11 @@
+# AlphaDiana robotics extension
+
+This package owns native robotics benchmarks, dataset preparation, episode
+execution and scoring. Build `alphadiana-robotics` with the matching Diana
+version. The existing `alphadiana[robotics]` extra selects the companion.
+Registered benchmark, agent and scorer keys remain available with it installed.
+
+- [Robotics benchmarks and runtime requirements](docs/benchmarks/robotics.md)
+- [Prepared sources and catalogs](src/alphadiana/data_preprocess/robotics/README.md)
+- [Direct VLA harness](src/alphadiana/harness/direct_vla/README.md)
+- [Registration entry point](src/alphadiana_robotics/registration.py)

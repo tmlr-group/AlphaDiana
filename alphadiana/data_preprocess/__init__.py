@@ -5,7 +5,11 @@ small datasets and debugging. General entry points live in flat ``prepare_*.py``
 modules; benchmark-specific robotics preparers live under ``robotics/``.
 """
 
+from pkgutil import extend_path
+
 from importlib import import_module
+
+__path__ = extend_path(__path__, __name__)
 
 # Inventory-only adapters must not initialize unrelated prepared-dataset I/O.
 # The public exports retain their original owners and identities.

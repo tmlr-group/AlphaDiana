@@ -1,6 +1,8 @@
 """Versioned public dataset-builder catalog for interaction clients."""
 from importlib import import_module
 
+from alphadiana._extensions import extension_available
+
 from .core import ExistingPolicy, OutputFormat
 from .io import default_root
 
@@ -23,11 +25,14 @@ _BUILDERS = {"math.prepare": "alphadiana.data_preprocess.math.prepare",
 
 
 def available_builders() -> tuple[str, ...]:
-    return tuple(_BUILDERS)
+    robotics = extension_available("robotics")
+    return tuple(name for name in _BUILDERS if robotics or not name.startswith("robotics."))
 
 
 def get_builder(name: str):
     """Return one canonical builder's public operations and catalog constants."""
     if name not in _BUILDERS:
         raise ValueError(f"Unknown dataset builder: {name}")
+    if name.startswith("robotics.") and not extension_available("robotics"):
+        raise ValueError(f"Dataset builder '{name}' requires the alphadiana[robotics] extension")
     return import_module(_BUILDERS[name])

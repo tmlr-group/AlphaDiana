@@ -11,7 +11,7 @@ Pi, DeepSeek and other harness packages own their adapters.
 | `capture/records.py` | Policy/model/sampling identities and unchanged capture schema |
 | `capture/producer.py`, `endpoint.py` | Real native evidence collection and endpoint checks |
 | `capture/legacy_batches.py` | Existing legacy batch projection; not a training engine |
-| `../integrations/apollo/adapter.py` | Optional public Apollo execution adapter |
+| [`apollo/agent.py`](apollo/agent.py) | Optional public Apollo execution harness |
 | `registry.py` | Agent registry state and registration decorators |
 
 `harness.capture` remains the lazy versioned reader. Version 0.2 removes

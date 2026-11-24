@@ -8,3 +8,6 @@ inputs. Child directories own domain-specific saved evidence.
 - [`artifacts.py`](artifacts.py)
 - [`statistics.py`](statistics.py)
 - [`review`](review/)
+
+For Pi on Harbor, the [Pi harness evidence reader](../harness/pi/harbor_evidence.py)
+decodes the native trial. Results owns canonical persistence and reuse.

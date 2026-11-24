@@ -12,7 +12,7 @@ import pytest
 
 REMOVED = (
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
-    "alphadiana.harness._internal", "alphadiana.harness.apollo",
+    "alphadiana.harness._internal",
     "alphadiana.workflows.components", "alphadiana.workflows.observations",
     "alphadiana.analysis.scripts", "alphadiana._cli_compat",
 )
@@ -29,7 +29,7 @@ def test_removed_namespace_fails_explicitly(name):
     "harness.capture.records", "harness.capture.endpoint", "harness.capture.producer",
     "harness.capture.legacy_batches", "harness._native.configuration",
     "harness._native.invocation", "harness._native.evidence", "harness._native.process",
-    "harness._native.container_runtime", "integrations.apollo.adapter",
+    "harness._native.container_runtime", "harness.apollo.agent",
     "workflows.setup.components", "measurement.observations",
 ])
 def test_canonical_module_does_not_register_legacy_alias(name):
@@ -43,6 +43,14 @@ def test_canonical_pickle_names_and_public_capture():
     from alphadiana.harness.capture.records import PolicyIdentity
     from alphadiana.integrations.apollo import ApolloAgent
 
+    from alphadiana.harness.apollo import ApolloAgent as CanonicalApolloAgent
+    from alphadiana.harness.apollo import agent
+    from alphadiana.integrations.apollo import adapter
+
+    assert CanonicalApolloAgent is ApolloAgent
+    assert adapter is agent
+    assert pickle.loads(b"calphadiana.integrations.apollo.adapter\nApolloAgent\n.") is ApolloAgent
+    assert agent.__file__.endswith("harness/apollo/agent.py")
     assert ApolloAgent.__module__ == "alphadiana.integrations.apollo.adapter"
     assert TrainingCapture.__module__ == "alphadiana.harness.capture.records"
     value = PolicyIdentity("a" * 64, "b" * 64, "c" * 64)
@@ -150,7 +158,7 @@ def test_legacy_bio_import_loads_the_canonical_contract():
     assert LegacySnapshot is KnowledgeGraphSnapshot
     namespace = importlib.import_module("alphadiana.bio")
     assert any(
-        Path(path).parts[-3:] == ("services", "_compat", "bio")
+        Path(path).parts[-2:] == ("alphadiana", "bio")
         for path in namespace.__path__
     )
 

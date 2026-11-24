@@ -1,5 +1,9 @@
 """Optional Apollo evaluation adapter, loaded without importing Apollo itself."""
 
+from pkgutil import extend_path
+
+__path__ = extend_path(__path__, __name__)
+
 __all__ = [
     "ApolloAgent", "ApolloExecutionError", "ApolloRoboticsAgent",
     "ApolloRoboticsScorer", "ApolloRoboticsExecutionError",

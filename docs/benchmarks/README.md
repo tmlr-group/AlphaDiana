@@ -33,8 +33,8 @@ HuggingFace-backed loaders fetch through `load_dataset_with_retry()` in `alphadi
 
 ## Registered benchmarks and default scorers
 
-For Bio inputs, start with the [knowledge-graph artifact guide](bio-knowledge-graphs.md)
-or the [saved STATE readout precheck](bio-state-readout-precheck.md).
+For Bio inputs, start with the [knowledge-graph artifact guide](../../extensions/bio/docs/benchmarks/bio-knowledge-graphs.md)
+or the [saved STATE readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md).
 
 A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(config: dict) -> list[BenchmarkTask]`, and may override `default_scorer()` (the base default is `exact_match`). Registrations use either an explicit `BenchmarkRegistry.register(<name>, <cls>)` call or the `register_benchmark(<name>)` decorator.
 
@@ -154,9 +154,9 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
-- [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
-- [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
-- [Bio Expression-Profile Prediction (`bio_profile_pred`)](./bio-profile-prediction.md)
+- [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md)
+- [GEARS Perturbation (`gears_perturb`)](../../extensions/bio/docs/benchmarks/gears-perturb.md)
+- [Bio Expression-Profile Prediction (`bio_profile_pred`)](../../extensions/bio/docs/benchmarks/bio-profile-prediction.md)
 
 ## ALE-Bench submission evidence
 
@@ -182,3 +182,11 @@ Scored results are written by `ResultStore` (`alphadiana/results/store.py`): one
 
 For the fixed mesh-repair and warehouse-routing task packs with raw metric feedback,
 see [Math optimization](math-optimization.md).
+
+## Companion wheels
+
+[Bio](../../extensions/bio/README.md) registers `gears_perturb` and `perturbhd`.
+[Robotics](../../extensions/robotics/README.md) registers `libero`, `liberopro`,
+`robocasa` and `robodojo`. Install the matching companion to run these
+existing configurations. Running `alphadiana list-benchmarks` reports suites
+available in the active installation.

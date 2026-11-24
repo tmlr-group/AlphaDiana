@@ -6,6 +6,9 @@ Start with the [system flows](../README.md#how-it-fits-together) for a
 [AlphaHebe evidence](../README.md#supply-evidence-to-alphahebe). This index
 follows an evaluation from setup through scoring, analysis, and extension.
 
+The [benchmark catalog](benchmarks/README.md) shows the built-in suites and
+the [extensions](../extensions/README.md) that supply Bio and robotics.
+
 The directory READMEs route readers to [analysis](analysis/README.md),
 [workspaces](workspaces/README.md), [workflows](workflows/README.md) and
 [harnesses](harnesses/README.md). Use [validation records](validation/README.md)
@@ -49,8 +52,8 @@ and request or token evidence, see [observability](architecture/observability.md
   default scorers and benchmark-specific guides. Start there for AIME, GPQA,
   HLE, IMO-AnswerBench, MMMU-Pro, SWE-bench and Terminal-Bench 2.
 - [Math optimization](benchmarks/math-optimization.md),
-  [native EvoX](benchmarks/evox-native.md), [robotics](benchmarks/robotics.md)
-  and [Bio evaluation](architecture/bio.md) cover specialized data, environment
+  [native EvoX](benchmarks/evox-native.md), [robotics](../extensions/robotics/docs/benchmarks/robotics.md)
+  and [Bio evaluation](../extensions/bio/docs/architecture/bio.md) cover specialized data, environment
   and verifier requirements.
 - [Preset map](../configs/README.md), [experiment provenance](../configs/experiments/README.md)
   and [API acceptance configs](../configs/acceptance/api/README.md) help find
@@ -73,14 +76,14 @@ and request or token evidence, see [observability](architecture/observability.md
 | Score authorized AlphaApollo captures for AlphaHebe SFT | [Training export example](https://github.com/tmlr-group/AlphaApollo/blob/main/examples/training_export/README.md) |
 | Reopen or rescore existing records | [Reopen and rescore](getting-started/python-api.md#reopen-and-rescore) |
 | Compare runs, export figures or extend measurements | [Analysis guides](analysis/README.md), [built-in measurements](getting-started/python-api.md#built-in-measurements), [analysis implementation](../alphadiana/analysis/README.md) |
-| Measure energy distance between groups of cells | [Pertpy energy distance](analysis/pertpy-energy-distance.md) |
+| Measure energy distance between groups of cells | [Pertpy energy distance](../extensions/bio/docs/analysis/pertpy-energy-distance.md) |
 | Label saved behavior using an explicit analysis model | [Optional model judgments](getting-started/python-api.md#optional-model-judgments) |
 | Launch and monitor jobs or inspect records in a browser | [Evaluation dashboard](workspaces/dashboard.md), [workspace guide index](workspaces/README.md) |
 | Review source-linked outputs and freeze regression cases | [Review workspace](workspaces/native-review-workspace.md), [research workspace](workspaces/native-research-workspace.md) |
 | Inspect native observations, tool calls, and execution timing | [Workflow observability](workflows/workflow-observability.md), [observation lifecycle](workspaces/native-observation-lifecycle.md) |
 | Set up optional storage or inspect its validation scope | [Optional engine](workspaces/native-optional-engine.md), [beta acceptance](validation/native-beta-acceptance.md) |
-| Test energy distance or compare sample-level expression | [Pertpy statistical tests](analysis/pertpy-statistics.md) |
-| Cluster a saved BioLLM embedding and reopen its UMAP | [BioLLM clustering report](analysis/biollm-clustering.md) |
+| Test energy distance or compare sample-level expression | [Pertpy statistical tests](../extensions/bio/docs/analysis/pertpy-statistics.md) |
+| Cluster a saved BioLLM embedding and reopen its UMAP | [BioLLM clustering report](../extensions/bio/docs/analysis/biollm-clustering.md) |
 
 When comparing runs, check the number of planned and valid scored samples,
 recorded isolation and evidence coverage. Token, tool and probability
@@ -94,7 +97,7 @@ measurements depend on what the selected runtime actually captured.
 | Add a benchmark or harness | [New benchmark](contribution/new-benchmark.md), [new harness](contribution/new-harness.md), [engineering conventions](contribution/engineering-conventions.md) |
 | Embed the CLI's provider operations or native execution | [Command API](architecture/command-api.md), [native harness API](architecture/native-harness-api.md) |
 | Consume capture and training trajectory evidence | [Native capture API](harnesses/native-capture-api.md), [Pi training contract](harnesses/pi-training.md) |
-| Integrate Bio STATE preflight | [Saved readout precheck](benchmarks/bio-state-readout-precheck.md) |
+| Integrate Bio STATE preflight | [Saved readout precheck](../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md) |
 | Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
 
 ## Migrations and historical records

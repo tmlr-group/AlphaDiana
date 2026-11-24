@@ -19,3 +19,14 @@ below.
 | Dated FlashInfer reports, macOS FP8 and workflow acceptance receipts | [Validation records](../validation/README.md) |
 | Command provider API | [Architecture](../architecture/command-api.md) |
 | Topics readiness assessment | [Refactor records](../refactor/README.md) |
+
+## Harness ownership and optional benchmark providers
+
+- [Apollo harness](../../alphadiana/harness/apollo/README.md) owns text execution.
+  The former `alphadiana.integrations.apollo.adapter` path resolves to the same
+  class. Existing serialized names still resolve.
+- [Pi–Harbor evidence reader](../../alphadiana/harness/pi/harbor_evidence.py)
+  decodes saved Pi artifacts for the unchanged result and graph APIs.
+- [Bio](../../extensions/bio/README.md) and [robotics](../../extensions/robotics/README.md)
+  share the existing Diana import paths when the matching companion wheel is
+  installed. Existing YAML presets keep their component keys.
