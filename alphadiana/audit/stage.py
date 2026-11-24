@@ -359,6 +359,9 @@ class _AuditRun:
         feedback = {}
         previous = {}
         unresolved = False
+        # The first valid finding fixes this direction's requirement; later
+        # fixes repair the probe for it and may not switch to another one.
+        pinned = None
         # A probe that does not compile tells nothing about any subject. Its
         # fixes draw on max_compile_fixes before the direction's test repairs.
         attempts_left = self.config.max_probe_repairs + 1
@@ -372,6 +375,10 @@ class _AuditRun:
                 attachments["feedback.json"] = json.dumps(feedback).encode()
             if covered:
                 attachments["covered.json"] = json.dumps(covered).encode()
+            if pinned is not None:
+                attachments["direction.json"] = json.dumps(
+                    {"requirement": pinned}
+                ).encode()
             problem = (
                 "Use upstream-auditor.md hunt/challenge/validated-regression procedure for a bounded sequential "
                 "API correctness audit. Infrastructure adaptations: Diana executes your C++ independently and "
@@ -385,7 +392,11 @@ class _AuditRun:
                 "declarations. "
                 "Produce a small meaningful standalone C++ probe.cc (including all necessary headers), "
                 "and finding.json with string fields requirement, expected, scope and status "
-                "(suspected_violation or no_finding). Test observable contract behavior with explicit checks: "
+                "(suspected_violation or no_finding). status is only your expectation: Diana decides the "
+                "outcome from the reference and candidate executions. "
+                "If direction.json exists, this direction is fixed to its requirement: copy that "
+                "requirement exactly into finding.json and keep probing it. "
+                "Test observable contract behavior with explicit checks: "
                 "return exit code 1 with a diagnostic on a violated expectation, and 0 on success. "
                 "Do not use aborting assert(); crashes are inconclusive, not a completed test verdict. "
                 "Do not run C++ in this model session, access network or inspect outside the workspace. "
@@ -419,10 +430,17 @@ class _AuditRun:
                     raise ValueError("Invalid finding status")
                 if not probe or not probe.strip():
                     raise ValueError("Missing probe.cc")
+                if pinned is not None and claimed["requirement"].strip() != pinned:
+                    raise ValueError(
+                        "requirement_changed: this direction is fixed to "
+                        "direction.json's requirement"
+                    )
             except (ValueError, TypeError) as exc:
                 feedback = {"artifact_error": str(exc)}
                 self.current["attempts"].append(feedback)
                 continue
+            if pinned is None:
+                pinned = claimed["requirement"].strip()
             index = len(self.current["attempts"])
             compiled = self.compile_probe(probe, index)
             if not compiled.passed:
@@ -456,10 +474,16 @@ class _AuditRun:
                 }
             )
             ref, cand = pair["reference"], pair["candidate"]
+            # Executions decide; the model's claimed status is only recorded,
+            # and only a probe the reference passes can judge that claim.
+            self.current["attempts"][-1]["claim_matches_execution"] = (
+                (claimed["status"] == "no_finding") == (cand.status == "passed")
+                if ref.status == "passed"
+                else None
+            )
             if (
                 ref.status == "passed"
                 and cand.status == "passed"
-                and claimed["status"] == "no_finding"
                 and result.finish_reason in ("stop", "completed")
             ):
                 return ("unresolved" if unresolved else "passed"), claimed, probe

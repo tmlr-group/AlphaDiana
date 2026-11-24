@@ -689,3 +689,41 @@ def test_uncompiled_probe_never_reaches_reference_or_candidate(tmp_path, monkeyp
     )
     execute(tmp_path, cfg, [bad, bad], monkeypatch)
     assert runs == []
+
+
+def test_execution_decides_even_when_model_claims_a_violation(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, probe_sessions=1)
+    (final, _), _, instances, _, scores = execute(
+        tmp_path,
+        cfg,
+        [response({"probe.cc": "p0", "finding.json": finding()})],
+        monkeypatch,
+    )
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and len(instances) == 1 and not scores
+    assert audit["versions"][0]["attempts"][0]["claim_matches_execution"] is False
+
+
+def test_direction_keeps_its_first_requirement(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    outputs = [
+        response({"probe.cc": "bad probe", "finding.json": finding()}),
+        response({"probe.cc": "p0", "finding.json": passing("something else")}),
+        response({"probe.cc": "p0", "finding.json": passing("fresh requirement")}),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=1, max_probe_repairs=1
+    )
+    (final, _), _, instances, inputs, _ = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    attempts = audit["versions"][0]["attempts"]
+    assert "direction.json" not in inputs[0].attachments
+    assert json.loads(inputs[1].attachments["direction.json"]) == {
+        "requirement": "Delete removes key"
+    }
+    assert "requirement_changed" in attempts[1]["artifact_error"]
+    # The switched requirement covers nothing; a fresh direction is reissued.
+    assert "direction.json" not in inputs[2].attachments
+    assert audit["outcome"] == "no_finding" and len(instances) == 3
+    assert attempts[-1]["claimed"]["requirement"] == "fresh requirement"
