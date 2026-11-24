@@ -61,8 +61,7 @@ python -m pip check
 ```
 
 If a requirement has changed, select a reviewed provider combination and resolve
-the ordinary dependencies for that source revision before continuing. The current
-The AlphaDiana 0.2.3 release declared `alphacore>=0.1.4,<0.2`. The November 15
+the ordinary dependencies for that source revision before continuing. The AlphaDiana 0.2.3 release declared `alphacore>=0.1.4,<0.2`. The November 15
 approved bundle supplies AlphaCore 0.1.4 and the separately validated
 AlphaDiana 0.2.1 wheel. Installing this checkout in editable mode replaces
 that AlphaDiana wheel with the current source. The checkout's

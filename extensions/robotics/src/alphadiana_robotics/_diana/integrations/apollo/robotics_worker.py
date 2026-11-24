@@ -351,6 +351,44 @@ def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
         )
         return done.stdout.strip() if done.returncode == 0 else None
 
+    def checkout(directory):
+        entry = {"path": str(directory)}
+        commit = git(directory, "rev-parse", "HEAD")
+        if commit is not None:
+            status = git(
+                directory, "status", "--porcelain", "--untracked-files=all", "--", "."
+            )
+            entry.update(commit=commit, dirty=status is None or bool(status))
+        return entry
+
+    def robotics_sources(base):
+        from alphadiana.data_preprocess.robotics import protocols
+
+        # A runner can launch this file in another interpreter. The worker
+        # script and the package the child imports can come from different trees.
+        roots = dict.fromkeys((
+            Path(__file__).resolve().parents[2],
+            Path(protocols.__file__).resolve().parents[3],
+        ))
+        try:
+            distribution = importlib.metadata.distribution("alphadiana-robotics")
+        except importlib.metadata.PackageNotFoundError:
+            distribution = None
+        installed = (
+            Path(distribution.locate_file("alphadiana_robotics/_diana")).resolve()
+            if distribution is not None else None
+        )
+        sources = []
+        for directory in roots:
+            if directory == base:
+                continue
+            source_root = directory.parent if directory.name == "_diana" else directory
+            identity = checkout(source_root)
+            if "commit" not in identity and directory == installed:
+                identity["version"] = distribution.version
+            sources.append(identity)
+        return sources
+
     identities = {}
     for name in names:
         try:
@@ -359,43 +397,16 @@ def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
             identities[name] = None
             continue
         directory = Path(module.__file__).resolve().parent
-        entry = {"path": str(directory)}
-        commit = git(directory, "rev-parse", "HEAD")
-        if commit is not None:
-            status = git(
-                directory, "status", "--porcelain", "--untracked-files=all", "--", "."
-            )
-            entry.update(commit=commit, dirty=status is None or bool(status))
-        else:
+        entry = checkout(directory)
+        if "commit" not in entry:
             try:
                 entry["version"] = importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError:
                 pass
         if name == "alphadiana":
-            # The main and companion wheels share import names, but source
-            # checkouts keep the executing robotics files in a separate tree.
-            robotics = Path(__file__).resolve().parents[2]
-            if robotics != directory:
-                robotics_checkout = robotics.parent
-                robotics_commit = git(robotics_checkout, "rev-parse", "HEAD")
-                if robotics_commit is not None:
-                    status = git(
-                        robotics_checkout, "status", "--porcelain", "--untracked-files=all", "--", "."
-                    )
-                    entry["commit"] = commit or robotics_commit
-                    entry["dirty"] = (
-                        entry.get("dirty", False)
-                        or status is None
-                        or bool(status)
-                        or (commit is not None and commit != robotics_commit)
-                    )
-                elif commit is not None:
-                    entry["dirty"] = True
-                entry["robotics_path"] = str(robotics)
-            try:
-                entry["robotics_version"] = importlib.metadata.version("alphadiana-robotics")
-            except importlib.metadata.PackageNotFoundError:
-                pass
+            sources = robotics_sources(directory)
+            if sources:
+                entry["robotics_sources"] = sources
         identities[name] = entry
     return identities
 
