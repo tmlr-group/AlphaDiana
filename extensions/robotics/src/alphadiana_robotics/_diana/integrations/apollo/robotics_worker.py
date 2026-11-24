@@ -366,26 +366,34 @@ def code_identity(names=("alphaapollo", "alphacore", "alphadiana")) -> dict:
 
         # A runner can launch this file in another interpreter. The worker
         # script and the package the child imports can come from different trees.
-        roots = dict.fromkeys((
-            Path(__file__).resolve().parents[2],
-            Path(protocols.__file__).resolve().parents[3],
-        ))
-        try:
-            distribution = importlib.metadata.distribution("alphadiana-robotics")
-        except importlib.metadata.PackageNotFoundError:
-            distribution = None
-        installed = (
-            Path(distribution.locate_file("alphadiana_robotics/_diana")).resolve()
-            if distribution is not None else None
-        )
+        worker_file = Path(__file__).resolve()
+        protocol_file = Path(protocols.__file__).resolve()
+        roots = {}
+        for directory, origin in (
+            (worker_file.parents[2], worker_file),
+            (protocol_file.parents[3], protocol_file),
+        ):
+            roots.setdefault(directory, set()).add(origin)
+
         sources = []
-        for directory in roots:
+        for directory, origins in roots.items():
             if directory == base:
                 continue
             source_root = directory.parent if directory.name == "_diana" else directory
             identity = checkout(source_root)
-            if "commit" not in identity and directory == installed:
-                identity["version"] = distribution.version
+            if "commit" not in identity and source_root.name == "alphadiana_robotics":
+                # Look up metadata beside the files. The parent's wheel is
+                # typically outside the child interpreter's sys.path.
+                for distribution in importlib.metadata.distributions(
+                    name="alphadiana-robotics", path=[str(source_root.parent)],
+                ):
+                    owned_files = {
+                        Path(distribution.locate_file(path)).resolve()
+                        for path in distribution.files or ()
+                    }
+                    if origins <= owned_files:
+                        identity["version"] = distribution.version
+                        break
             sources.append(identity)
         return sources
 
