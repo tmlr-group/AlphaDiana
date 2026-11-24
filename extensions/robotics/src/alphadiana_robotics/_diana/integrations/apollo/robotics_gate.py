@@ -212,7 +212,7 @@ def check_recipe_summary(summary: dict, *, driver: str, concurrent: bool) -> Non
 
 def check_code(identities: dict) -> dict:
     """Every Git checkout that runs must be clean; installed wheels keep a version."""
-    for name, entry in identities.items():
+    def require_comparable(name, entry):
         if entry is None:
             raise ValueError(f"{name} is not importable by the episode interpreter")
         if "commit" in entry and entry.get("dirty") is not False:
@@ -222,6 +222,11 @@ def check_code(identities: dict) -> dict:
             )
         if "commit" not in entry and not entry.get("version"):
             raise ValueError(f"{name} has neither a Git commit nor a package version")
+
+    for name, entry in identities.items():
+        require_comparable(name, entry)
+        for source in entry.get("robotics_sources", ()):
+            require_comparable(f"{name} robotics extension", source)
     return identities
 
 

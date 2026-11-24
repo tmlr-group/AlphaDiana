@@ -1250,12 +1250,15 @@ def test_untracked_code_in_a_package_marks_its_checkout_dirty(tmp_path, monkeypa
     assert worker.code_identity(("fakepkg_e2",))["fakepkg_e2"]["dirty"] is True
 
 
-def test_untracked_robotics_extension_code_marks_diana_dirty(tmp_path, monkeypatch):
+def test_reportability_checks_worker_and_imported_robotics_checkouts(tmp_path, monkeypatch):
     from types import ModuleType
 
+    from alphadiana.data_preprocess.robotics import protocols
+
     primary = tmp_path / "alphadiana" / "__init__.py"
-    companion = tmp_path / "extensions/robotics/src/alphadiana/integrations/apollo/robotics_worker.py"
-    for path in (primary, companion):
+    script = tmp_path / "runner/alphadiana_robotics/_diana/integrations/apollo/robotics_worker.py"
+    child = tmp_path / "child/alphadiana_robotics/_diana/data_preprocess/robotics/protocols/__init__.py"
+    for path in (primary, script, child):
         path.parent.mkdir(parents=True)
         path.write_text("")
 
@@ -1267,10 +1270,29 @@ def test_untracked_robotics_extension_code_marks_diana_dirty(tmp_path, monkeypat
     package = ModuleType("alphadiana")
     package.__file__ = str(primary)
     monkeypatch.setitem(sys.modules, "alphadiana", package)
-    monkeypatch.setattr(worker, "__file__", str(companion))
-    assert worker.code_identity(("alphadiana",))["alphadiana"]["dirty"] is False
-    companion.with_name("untracked.py").write_text("value = 1\n")
-    assert worker.code_identity(("alphadiana",))["alphadiana"]["dirty"] is True
+    monkeypatch.setattr(worker, "__file__", str(script))
+    monkeypatch.setattr(protocols, "__file__", str(child))
+
+    identity = worker.code_identity(("alphadiana",))
+    assert gate.check_code(identity) == identity
+    sources = {source["path"]: source for source in identity["alphadiana"]["robotics_sources"]}
+    assert set(sources) == {str(script.parents[3]), str(child.parents[4])}
+
+    child.with_name("untracked.py").write_text("value = 1\n")
+    with pytest.raises(ValueError, match="child.*uncommitted changes"):
+        gate.check_code(worker.code_identity(("alphadiana",)))
+
+    import importlib.metadata
+
+    def no_diana_metadata(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    exported = tmp_path.parent / "source-export" / "alphadiana"
+    exported.mkdir(parents=True)
+    package.__file__ = str(exported / "__init__.py")
+    monkeypatch.setattr(importlib.metadata, "version", no_diana_metadata)
+    with pytest.raises(ValueError, match="alphadiana has neither a Git commit nor a package version"):
+        gate.check_code(worker.code_identity(("alphadiana",)))
 
 
 def test_recipe_facts_capture_observation_and_model_settings():
