@@ -49,9 +49,11 @@ Configuration/context preparation failures abort the session and cannot publish
 partial text as a valid answer.
 Before each generation or compaction request, `/tokenize` uses the same
 `transient_retries` setting as its own retry limit; tokenizer attempts do not
-consume assistant turns. Only transient connection failures and HTTP
-408/429/500/502/503/504 are retried. Cancellation stops a pending tokenizer
-request or its retry wait. A server `Retry-After` above 60 seconds stops that
+consume assistant turns. Only transient connection failures, HTTP
+408/429/500/502/503/504 and an attempt that exceeds its timeout are retried. Each
+attempt times out after the optional `runtime_settings.tokenize_timeout_s`
+(default 60 seconds). Cancellation stops a pending tokenizer request or its retry
+wait and is never retried. A server `Retry-After` above 60 seconds stops that
 request instead of retrying early. `runtime_budgets[].tokenize_attempts` records
 the number of tokenizer attempts for a successfully prepared request.
 After a transient generation failure, Pi retries the incomplete model turn

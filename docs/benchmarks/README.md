@@ -156,6 +156,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [EvoX native tasks](./evox-native.md)
 - [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
 - [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
+- [Bio Expression-Profile Prediction (`bio_profile_pred`)](./bio-profile-prediction.md)
 
 ## ALE-Bench submission evidence
 

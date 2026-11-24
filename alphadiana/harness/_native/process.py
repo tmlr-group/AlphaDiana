@@ -46,8 +46,18 @@ def run_native(
     input_text: str | None = None,
     lease_dir: Path | None = None,
     sandbox_profile: str | None = None,
+    terminate_grace_s: float | None = None,
+    on_start=None,
+    on_terminate=None,
 ) -> subprocess.CompletedProcess[str] | None:
-    """Execute a native command; optionally exchange a JSON request/response."""
+    """Execute a native command; optionally exchange a JSON request/response.
+
+    ``terminate_grace_s`` is how long the leader may run after SIGTERM before
+    final cleanup. By default each platform keeps its own cleanup policy.
+    ``on_start(process)`` sees the started leader; ``on_terminate(process)``
+    replaces the SIGTERM-and-grace step, before the group and marked
+    descendants are killed as usual.
+    """
     if sys.platform == "darwin":
         from .macos_process import run_native as run_macos
 
@@ -60,6 +70,9 @@ def run_native(
             input_text=input_text,
             lease_dir=lease_dir,
             sandbox_profile=sandbox_profile,
+            terminate_grace_s=terminate_grace_s,
+            on_start=on_start,
+            on_terminate=on_terminate,
         )
     if sandbox_profile is not None:
         raise ValueError("Native sandbox profiles require macOS")
@@ -78,6 +91,8 @@ def run_native(
         lease = None
         result = None
         try:
+            if on_start is not None:
+                on_start(process)
             if lease_dir is not None:
                 lease = lease_dir / f"{process.pid}.json"
                 try:
@@ -100,11 +115,14 @@ def run_native(
             # Preserve the existing command lifecycle, including descendants
             # that outlive their leader or ignore SIGTERM.
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=10)
+                if on_terminate is not None:
+                    on_terminate(process)
+                else:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=10 if terminate_grace_s is None else terminate_grace_s)
             except subprocess.TimeoutExpired:
                 pass
             finally:

@@ -7,11 +7,14 @@ Pi final-message extraction follows the role/content approach in Diana PR #78
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -22,7 +25,7 @@ PHASE = "initialization"
 
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
-    if not isinstance(value, dict) or set(value) != {
+    if not isinstance(value, dict) or set(value) - {"tokenize_timeout_s"} != {
         "context_window",
         "output_budget",
         "sampling",
@@ -101,6 +104,13 @@ def validate_pi_runtime_settings(value, config):
         or not 0 <= value["transient_retries"] <= 10
     ):
         raise ValueError("transient_retries must be an integer from0 to10")
+    timeout = value.get("tokenize_timeout_s")
+    if timeout is not None and (
+        type(timeout) not in (int, float)
+        or not math.isfinite(timeout)
+        or not 0 < timeout <= (2**31 - 1) / 1000
+    ):
+        raise ValueError("tokenize_timeout_s must be a positive number of seconds")
     return value
 
 
@@ -137,6 +147,47 @@ def text_blocks(content, kind="text"):
         for block in content
         if isinstance(block, dict) and block.get("type") == kind
     )
+
+
+class PiContextExhausted(RuntimeError):
+    """A counted prompt no longer fits although shared compaction is enabled.
+
+    Reported as the method's own context stop (AlphaDiana#332).
+    """
+
+    def __init__(self, context_exhaustion, model_input, retry_policy):
+        super().__init__(
+            "Pi prompt exhausted the context window after compaction; "
+            "no partial answer accepted"
+        )
+        self.context_exhaustion = context_exhaustion
+        self.model_input = model_input
+        self.retry_policy = retry_policy
+
+
+def _context_exhaustion(stderr, runtime_settings):
+    """The auditable exhaustion record, or None when compaction is not enabled."""
+    compaction = (runtime_settings or {}).get("compaction") or {}
+    if compaction.get("enabled") is not True:
+        return None
+    records = [
+        line.removeprefix("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+        for line in stderr.splitlines()
+        if line.startswith("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+    ]
+    try:
+        record = json.loads(records[-1])
+    except (IndexError, ValueError):
+        return None
+    window = runtime_settings["context_window"]
+    count = record.get("prompt_tokens") if isinstance(record, dict) else None
+    if (
+        type(count) is not int
+        or record.get("context_window") != window
+        or count < window
+    ):
+        return None
+    return {"prompt_tokens": count, "context_window": window, "compaction": dict(compaction)}
 
 
 class PiThinkingBudgetRuntimeError(ValueError):
@@ -216,8 +267,68 @@ def validate_pi_progress_logging(config, harness="pi"):
     return enabled
 
 
+def _socket_route(path):
+    """Serve one mounted host unix socket on this container's own loopback.
+
+    An isolated container has no network; Pi and its extension still speak HTTP.
+    """
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(64)
+
+    def pipe(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for side in (source, target):
+                try:
+                    side.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def serve():
+        while True:
+            client, _ = listener.accept()
+            try:
+                upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                upstream.connect(path)
+            except OSError:
+                client.close()
+                continue
+            for pair in ((client, upstream), (upstream, client)):
+                threading.Thread(target=pipe, args=pair, daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def _isolated_routes(request):
+    """Point the model and tool endpoints at the container-local socket routes."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    isolation = request["isolation"]
+    config = dict(request["config"])
+    base = urlsplit(config["api_base"])
+    port = _socket_route(isolation["model_socket"])
+    config["api_base"] = urlunsplit(base._replace(scheme="http", netloc=f"127.0.0.1:{port}"))
+    request = {**request, "config": config}
+    if request.get("tool_session") is not None:
+        port = _socket_route(isolation["tool_socket"])
+        request["tool_session"] = {
+            **request["tool_session"],
+            "endpoint": f"http://127.0.0.1:{port}",
+        }
+    return request
+
+
 def pi_run(request):
     global PHASE
+    isolated = request.get("isolation") is not None
+    if isolated:
+        request = _isolated_routes(request)
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
     progress_logging = validate_pi_progress_logging(config)
@@ -231,7 +342,8 @@ def pi_run(request):
         "id": config["model"],
         "name": config["model"],
         "reasoning": bool(config.get("reasoning")),
-        "input": ["text"],
+        # Without "image" Pi drops every image block before the model request.
+        "input": list(config.get("input_modalities", ["text"])),
         "contextWindow": config.get("context_window", 128000),
         "maxTokens": config["context_window"]
         if runtime_settings
@@ -277,6 +389,18 @@ def pi_run(request):
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
         )
+    if "transient_retry" in config:
+        # Pi retries 429/5xx and transport errors at the agent turn: delays are
+        # base * 2^(attempt-1), capped. The SDK's own retries are disabled so
+        # this one policy is the whole budget and every retry is a Pi event.
+        retry = config["transient_retry"]
+        settings["retry"] = {
+            "enabled": True,
+            "maxRetries": retry["max_retries"],
+            "baseDelayMs": int(retry["base_delay_s"] * 1000),
+            "maxAgentDelayMs": int(retry["max_delay_s"] * 1000),
+            "provider": {"maxRetries": 0},
+        }
     training = config.get("training")
     if training is not None and training.get("enabled", True):
         # Compaction makes additional model calls and rewrites context outside
@@ -321,8 +445,12 @@ def pi_run(request):
                 "providers": {
                     "diana": {
                         "baseUrl": config["api_base"],
-                        "api": "openai-completions",
-                        "apiKey": "$DIANA_MODEL_API_KEY",
+                        "api": config.get("model_api", "openai-completions"),
+                        # Isolated: the per-task proxy token, never a model key,
+                        # and nothing in the environment that bash inherits.
+                        "apiKey": config["api_key"]
+                        if isolated
+                        else "$DIANA_MODEL_API_KEY",
                         "models": [model],
                     }
                 }
@@ -334,8 +462,9 @@ def pi_run(request):
         "PI_CODING_AGENT_DIR": str(home),
         "PI_OFFLINE": "1",
         "PI_TELEMETRY": "0",
-        "DIANA_MODEL_API_KEY": config.get("api_key", "keyless"),
     }
+    if not isolated:
+        environment["DIANA_MODEL_API_KEY"] = config.get("api_key", "keyless")
     command = [
         config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"),
         "--mode",
@@ -471,7 +600,24 @@ export default function(pi) {{
                 env=environment,
                 cwd=request.get("work_dir"),
                 timeout=timeout,
+                events_path=request.get("events_path"),
             )
+        elif request.get("events_path"):
+            # Pi writes each JSONL event straight into the host-visible trace, so
+            # an episode stopped from outside still leaves its trajectory.
+            with open(request["events_path"], "w", encoding="utf-8") as events:
+                process = subprocess.run(
+                    command,
+                    input=request["problem"],
+                    env=environment,
+                    text=True,
+                    stdout=events,
+                    stderr=subprocess.PIPE,
+                    cwd=request.get("work_dir"),
+                    check=True,
+                    timeout=timeout,
+                )
+            process.stdout = Path(request["events_path"]).read_text(encoding="utf-8")
         else:
             process = subprocess.run(
                 command,
@@ -494,7 +640,15 @@ export default function(pi) {{
         delivery_file.unlink(missing_ok=True)
         if runtime_extension is not None:
             runtime_extension.unlink(missing_ok=True)
-    if "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr:
+    if "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr:
+        exhaustion = _context_exhaustion(process.stderr, runtime_settings)
+        if exhaustion is not None:
+            PHASE = "context_exhausted"
+            raise PiContextExhausted(exhaustion, model["input"], settings.get("retry"))
+    if (
+        "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr
+        or "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr
+    ):
         PHASE = "tokenize"
         raise RuntimeError(
             "Pi tokenizer preparation failed; no partial answer accepted"
@@ -539,19 +693,7 @@ export default function(pi) {{
     if final.get("stopReason") in failed_stops:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
-    usage = {}
-    for message in assistants:
-        values = message.get("usage", {})
-        if "input" in values or "output" in values:
-            usage["prompt_tokens"] = (
-                usage.get("prompt_tokens", 0)
-                + values.get("input", 0)
-                + values.get("cacheRead", 0)
-                + values.get("cacheWrite", 0)
-            )
-            usage["completion_tokens"] = usage.get("completion_tokens", 0) + values.get(
-                "output", 0
-            )
+    usage = _pi_usage(assistants)
     return {
         "answer": text_blocks(final.get("content", [])),
         "trajectory": pi_messages(
@@ -566,6 +708,13 @@ export default function(pi) {{
         ),
         "response_json": {
             "native_events": events,
+            "model_input": model["input"],
+            "retry_policy": settings.get("retry"),
+            "transient_retries": [
+                event
+                for event in events
+                if event.get("type") in {"auto_retry_start", "auto_retry_end"}
+            ],
             **(
                 {
                     "runtime_budgets": [
@@ -591,6 +740,64 @@ export default function(pi) {{
         ],
         "token_usage": usage,
         "finish_reason": "length" if budget else final.get("stopReason"),
+    }
+
+
+def _pi_usage(assistants):
+    usage = {}
+    for message in assistants:
+        values = message.get("usage", {})
+        if "input" in values or "output" in values:
+            usage["prompt_tokens"] = (
+                usage.get("prompt_tokens", 0)
+                + values.get("input", 0)
+                + values.get("cacheRead", 0)
+                + values.get("cacheWrite", 0)
+            )
+            usage["completion_tokens"] = usage.get("completion_tokens", 0) + values.get(
+                "output", 0
+            )
+    return usage
+
+
+def pi_trace_projection(path):
+    """The committed trajectory and token usage in a Pi JSONL events trace.
+
+    Read on the host after a run that never returned, for example one stopped
+    when its episode ended. A last line cut by that stop is skipped.
+    """
+    messages = []
+    with open(path, encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if '"message_end"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                isinstance(event, dict)
+                and event.get("type") == "message_end"
+                and isinstance(event.get("message"), dict)
+            ):
+                messages.append(event["message"])
+    failed_stops = {"error", "aborted"}
+    assistants = [m for m in messages if m.get("role") == "assistant"]
+    completed = [m for m in assistants if m.get("stopReason") not in failed_stops]
+    abandoned = {id(m) for m in assistants} - {id(m) for m in completed}
+    return {
+        "trajectory": pi_messages([m for m in messages if id(m) not in abandoned]),
+        "reasoning_trajectory": [
+            {
+                "role": "assistant",
+                "type": "reasoning",
+                "content": text_blocks(m.get("content", []), "thinking"),
+            }
+            for m in completed
+            if text_blocks(m.get("content", []), "thinking")
+        ],
+        "token_usage": _pi_usage(assistants),
+        "messages": len(messages),
     }
 
 
@@ -925,8 +1132,30 @@ def deepseek_run(request):
     }
 
 
+# Credentials of this request, redacted from any diagnostic text it prints.
+_SECRETS: list[str] = []
+
+
+def _diagnostic_message(exc: BaseException, limit: int = 500) -> str:
+    text = str(exc)
+    for secret in _SECRETS:
+        text = text.replace(secret, "<redacted>")
+    text = re.sub(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}", "<redacted>", text)
+    return text[:limit]
+
+
 def main():
     request = json.load(sys.stdin)
+    config = request.get("config") or {}
+    _SECRETS.extend(
+        value
+        for value in (
+            config.get("api_key"),
+            (request.get("tool_session") or {}).get("key"),
+            os.environ.get("DIANA_MODEL_API_KEY"),
+        )
+        if isinstance(value, str) and value
+    )
     Path(os.environ["HOME"]).mkdir(parents=True, exist_ok=True)
     attachments = Path(request.get("input_dir", "/input")) / "attachments"
     if attachments.exists():
@@ -941,8 +1170,19 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        diagnostic = {"error": type(exc).__name__, "stage": PHASE}
+        diagnostic = {
+            "error": type(exc).__name__,
+            "stage": PHASE,
+            # Truncated, with this request's credentials redacted.
+            "message": _diagnostic_message(exc),
+        }
         if isinstance(exc, PiThinkingBudgetRuntimeError):
             diagnostic["pi_version"] = exc.version
+        if isinstance(exc, PiContextExhausted):
+            diagnostic.update(
+                context_exhaustion=exc.context_exhaustion,
+                model_input=exc.model_input,
+                retry_policy=exc.retry_policy,
+            )
         print(json.dumps(diagnostic), file=sys.stderr)
         sys.exit(1)

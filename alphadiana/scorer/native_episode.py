@@ -86,14 +86,21 @@ def validate_official_exclusion(task, response) -> dict:
     native outcome must carry the exclusion with the same authority fields a
     scored RoboDojo episode would, or the record stays a runtime error.
     """
-    from alphadiana.data_preprocess.robotics.protocols import robodojo_official
+    from alphadiana.data_preprocess.robotics.protocols import (
+        robodojo_fast5x50,
+        robodojo_official,
+    )
 
     result = response.response_json
     episode = task.metadata.get("robotics", {})
     _validate_identity(episode, result)
     if episode.get("benchmark") != "robodojo":
         raise ValueError("An official exclusion is a RoboDojo outcome")
-    if episode.get("protocol") != robodojo_official.PROTOCOL:
+    # The Fast official-loop diagnostic scores official streams by the same rule.
+    if episode.get("protocol") not in (
+        robodojo_official.PROTOCOL,
+        robodojo_fast5x50.PROTOCOL,
+    ):
         raise ValueError("An official exclusion needs the official RoboDojo panel")
     if (
         result.get("completed") is True
@@ -184,6 +191,14 @@ def _validate_case_layout(episode, result):
         or actual["reset_seed"] != actual["layout_id"]
     ):
         raise ValueError("Native RoboDojo selected layout is invalid")
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_fast10
+
+    # A Fast case names one exact scene; a native replacement layout is not it.
+    if (
+        episode.get("protocol") == robodojo_fast10.PROTOCOL
+        and actual["layout_id"] != expected["layout_id"]
+    ):
+        raise ValueError("Native RoboDojo replaced the Fast case's frozen layout")
 
 
 def _excluded_score(result) -> ScoreResult:
@@ -212,11 +227,12 @@ class NativeEpisodeScorer(Scorer):
     name = "native_episode"
 
     def rescore(self, task, response, *, artifacts) -> ScoreResult:
-        """Give no credit to an episode that never completed.
+        """Keep an episode that never completed unscored.
 
-        Its record keeps the runtime error, so it stays unscored; only a
-        record that claims an outcome is validated again. A verified official
-        exclusion keeps its own distinct unscored outcome.
+        Its record keeps the runtime error. An incomplete episode is
+        infrastructure-invalid, not a measured failure, so it never becomes
+        ``correct=False``; only a record that claims an outcome is validated
+        again. A verified official exclusion keeps its own unscored outcome.
         """
         if response.answer is None and (
             response.finish_reason == OFFICIAL_EXCLUSION_REASON
@@ -224,11 +240,15 @@ class NativeEpisodeScorer(Scorer):
             return self.score(task, response)
         if response.answer is None:
             return ScoreResult(
-                correct=False,
-                score=0.0,
+                correct=None,
+                score=None,
                 expected=True,
                 predicted=None,
-                rationale="Native episode did not complete; its runtime error is kept.",
+                rationale=(
+                    "Native episode did not complete: infrastructure-invalid and "
+                    "unscored; its runtime error is kept."
+                ),
+                metadata={"infra_invalid": True},
             )
         return self.score(task, response)
 

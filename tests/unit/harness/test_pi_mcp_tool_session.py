@@ -667,6 +667,143 @@ assert.deepEqual(handlers.get('tool_result')({{details: error.details}}), {{isEr
         assert owner.receipt()["registration_request_bytes"] == 390
 
 
+@pytest.mark.skipif(not NODE, reason="Node is required to run the actual extension")
+def test_extension_keeps_listed_native_tools_and_windows_old_images(settings, tmp_path):
+    settings.update(native_tools=["bash"], image_history_messages=1)
+    with session(settings, ["echo", "fail"]) as owner:
+        client = owner.stage(tmp_path)
+        assert client["native_tools"] == ["bash"]
+        result = subprocess.run(
+            [
+                NODE,
+                "--input-type=module",
+                "-e",
+                f"""
+import assert from 'node:assert/strict';
+import register from {json.dumps(Path(client["extension_path"]).as_uri())};
+const tools = new Map(), handlers = new Map(); let active = [];
+await register({{registerTool: t => tools.set(t.name, t),
+  setActiveTools: names => active = names, getActiveTools: () => active,
+  getAllTools: () => [...tools.values()],
+  on: (name, handler) => handlers.set(name, handler)}});
+await handlers.get('session_start')();
+assert.deepEqual(active, ['echo', 'fail', 'bash']);
+const image = {{type: 'image', data: 'AAAA', mimeType: 'image/png'}};
+const out = handlers.get('context')({{messages: [
+  {{role: 'user', content: [{{type: 'text', text: 'task'}}, image]}},
+  {{role: 'assistant', content: [{{type: 'text', text: 'look'}}]}},
+  {{role: 'toolResult', content: [image]}},
+]}});
+assert.deepEqual(out.messages[0].content[1], {{type: 'text', text: '[earlier image omitted]'}});
+assert.deepEqual(out.messages[2].content[0], image);
+""",
+            ],
+            env={**os.environ, "DIANA_MCP_TOOL_SESSION": json.dumps(client)},
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required to run the actual extension")
+def test_extension_nudges_a_turn_without_a_tool_call_until_the_limit(settings, tmp_path):
+    settings.update(continue_nudges=2)
+    with session(settings, ["echo", "fail"]) as owner:
+        client = owner.stage(tmp_path)
+        assert client["continue_nudges"] == 2
+        result = subprocess.run(
+            [
+                NODE,
+                "--input-type=module",
+                "-e",
+                f"""
+import assert from 'node:assert/strict';
+import register from {json.dumps(Path(client["extension_path"]).as_uri())};
+const tools = new Map(), handlers = new Map(); let active = []; const sent = [];
+await register({{registerTool: t => tools.set(t.name, t),
+  setActiveTools: names => active = names, getActiveTools: () => active,
+  getAllTools: () => [...tools.values()],
+  sendUserMessage: (text, options) => sent.push([text, options]),
+  on: (name, handler) => handlers.set(name, handler)}});
+await handlers.get('session_start')();
+const end = stopReason => handlers.get('agent_end')({{messages: [
+  {{role: 'user', content: 'task'}},
+  {{role: 'assistant', content: [{{type: 'thinking', thinking: 'hm'}}], stopReason}}]}});
+await end('stop');                     // reasoning only, no tool call: nudge 1
+await end('stop');                     // nudge 2 (consecutive limit)
+await end('stop');                     // limit reached: the run may end
+assert.equal(sent.length, 2);
+assert.equal(sent[0][1].deliverAs, 'followUp');
+assert.match(sent[0][0], /call finish when the task is done/);
+await tools.get('echo').execute('pi-1', {{text: 'act'}});   // a tool call resets the count
+await end('stop');
+assert.equal(sent.length, 3);
+await end('aborted');                  // aborts and errors are never nudged
+assert.equal(sent.length, 3);
+""",
+            ],
+            env={**os.environ, "DIANA_MCP_TOOL_SESSION": json.dumps(client)},
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+        nudges = owner.receipt()["continue_nudges"]
+        assert [n["consecutive"] for n in nudges] == [1, 2, 1]
+        assert [n["after_calls"] for n in nudges] == [0, 0, 1]
+        assert owner.record_nudge({"consecutive": 3, "after_calls": 1})[0] == 400
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required to run the actual extension")
+def test_extension_never_nudges_after_the_episode_ended(settings, tmp_path):
+    settings.update(continue_nudges=5)
+    with session(settings, ["echo", "fail"]) as owner:
+        client = owner.stage(tmp_path)
+        result = subprocess.run(
+            [
+                NODE,
+                "--input-type=module",
+                "-e",
+                f"""
+import assert from 'node:assert/strict';
+import register from {json.dumps(Path(client["extension_path"]).as_uri())};
+const tools = new Map(), handlers = new Map(); let active = []; const sent = [];
+await register({{registerTool: t => tools.set(t.name, t),
+  setActiveTools: names => active = names, getActiveTools: () => active,
+  getAllTools: () => [...tools.values()],
+  sendUserMessage: text => sent.push(text),
+  on: (name, handler) => handlers.set(name, handler)}});
+await handlers.get('session_start')();
+// The served episode reports its end in the tool result payload.
+await tools.get('echo').execute('pi-1', {{text: JSON.stringify({{environment_terminated: true}})}});
+await handlers.get('agent_end')({{messages: [{{role: 'assistant', content: [], stopReason: 'stop'}}]}});
+assert.equal(sent.length, 0);
+""",
+            ],
+            env={**os.environ, "DIANA_MCP_TOOL_SESSION": json.dumps(client)},
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+        assert owner.receipt().get("continue_nudges", []) == []
+
+
+@pytest.mark.parametrize("nudges", [-1, 21, True, 1.5])
+def test_invalid_continue_nudges_are_refused(nudges):
+    from alphadiana.harness.pi.tool_session import validate_tool_session
+
+    with pytest.raises(ValueError, match="continue_nudges"):
+        validate_tool_session(
+            {
+                "server": {"command": sys.executable},
+                "tool_ids": ["echo"],
+                "continue_nudges": nudges,
+            }
+        )
+
+
 @pytest.mark.parametrize(
     "credential_name", ["API_KEY", "GITHUB_TOKEN", "provider_token"]
 )

@@ -40,6 +40,7 @@ Refactored registry additions:
 | `direct_vla` | Shared response/record/graph contract | No representative native result located; user confirms none exists |
 | `apollo_direct_vla` | Shared response/record/graph contract | No representative native result located; no VLA service started |
 | `apollo_robotics` | Shared response/record/graph contract | No representative native result located; no robot episode executed |
+| `apollo_robot_pi` | Served Apollo robotics episode and Pi evidence | Native runner evidence where retained | Requires the robotics extension and the configured served runtime |
 
 All entries share Runner admission/solve boundaries, `AgentResponse`, result
 storage, and final scoring. New registered harnesses automatically inherit those

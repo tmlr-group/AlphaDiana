@@ -223,3 +223,226 @@ def test_installed_pi_compacts_with_native_summary_budget(tmp_path, monkeypatch)
     budgets = {r.get("max_tokens", r.get("max_completion_tokens")) for r in summaries}
     assert budgets and all(0 < budget <= 32000 for budget in budgets), budgets
     assert result["answer"] == "0" and result["finish_reason"] == "stop"
+
+
+@pytest.mark.parametrize(
+    "modalities, expected",
+    [(None, ["text"]), (["text", "image"], ["text", "image"])],
+)
+def test_model_entry_declares_the_configured_input_modalities(
+    tmp_path, monkeypatch, modalities, expected
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def native(*args, **kwargs):
+        home = tmp_path / ".pi" / "agent"
+        model = json.loads((home / "models.json").read_text())["providers"]["diana"]["models"][0]
+        assert model["input"] == expected
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    settings = config(**({} if modalities is None else {"input_modalities": modalities}))
+    validate_config(settings)
+    result = bridge.pi_run({"config": settings, "problem": "fixture"})
+    # The entry actually used is reported, so callers can refuse a text-only run.
+    assert result["response_json"]["model_input"] == expected
+
+
+@pytest.mark.parametrize("modalities", [["image"], ["text", "text"], ["text", "audio"], "text"])
+def test_invalid_input_modalities_fail_before_launch(modalities):
+    with pytest.raises(ValueError, match="input_modalities"):
+        validate_config(config(input_modalities=modalities))
+
+
+def test_transient_retry_sets_pis_turn_retry_and_reports_each_retry(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def native(*args, **kwargs):
+        settings = json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text())
+        # 5, 10, 20 s, each capped at 30 s; no hidden SDK-level retries.
+        assert settings["retry"] == {
+            "enabled": True,
+            "maxRetries": 3,
+            "baseDelayMs": 5000,
+            "maxAgentDelayMs": 30000,
+            "provider": {"maxRetries": 0},
+        }
+        events = [
+            {"type": "auto_retry_start", "attempt": 1, "maxAttempts": 3, "delayMs": 5000,
+             "errorMessage": "502 Bad Gateway"},
+            {"type": "auto_retry_end", "success": True, "attempt": 1},
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "ok"}],
+                    "stopReason": "stop",
+                },
+            },
+        ]
+        return SimpleNamespace(stderr="", stdout="\n".join(json.dumps(e) for e in events))
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    settings = config(transient_retry={"max_retries": 3, "base_delay_s": 5, "max_delay_s": 30})
+    validate_config(settings)
+    result = bridge.pi_run({"config": settings, "problem": "fixture"})
+    retries = result["response_json"]["transient_retries"]
+    assert [r["type"] for r in retries] == ["auto_retry_start", "auto_retry_end"]
+    assert result["response_json"]["retry_policy"]["baseDelayMs"] == 5000
+
+
+@pytest.mark.parametrize(
+    "retry",
+    [
+        {"max_retries": 3, "base_delay_s": 5},
+        {"max_retries": 11, "base_delay_s": 5, "max_delay_s": 30},
+        {"max_retries": 3, "base_delay_s": 0, "max_delay_s": 30},
+        {"max_retries": 3, "base_delay_s": 40, "max_delay_s": 30},
+    ],
+)
+def test_invalid_transient_retry_fails_before_launch(retry):
+    with pytest.raises(ValueError, match="transient_retry"):
+        validate_config(config(transient_retry=retry))
+
+
+def test_transient_retry_overrides_the_runtime_retry_delays(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    seen = {}
+
+    def native(*args, **kwargs):
+        seen.update(json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text()))
+        return SimpleNamespace(
+            stderr="",
+            stdout=json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "stopReason": "stop",
+                    },
+                }
+            ),
+        )
+
+    monkeypatch.setattr(bridge.subprocess, "run", native)
+    monkeypatch.setattr(bridge, "_pi_sdk_root", lambda executable: tmp_path)
+    settings = config(
+        context_window=131072,
+        reasoning="medium",
+        transient_retry={"max_retries": 3, "base_delay_s": 5, "max_delay_s": 30},
+        runtime_settings={
+            "context_window": 131072,
+            "output_budget": "remaining_context",
+            "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+            "reasoning": "medium",
+            "compaction": {"enabled": True, "reserve_tokens": 16384, "keep_recent_tokens": 20000},
+            "transient_retries": 3,
+        },
+    )
+    settings.pop("max_tokens")
+    validate_config(settings)
+    bridge.pi_run({"config": settings, "problem": "fixture"})
+    assert seen["retry"]["baseDelayMs"] == 5000 and seen["retry"]["maxRetries"] == 3
+    assert seen["compaction"] == {"enabled": True, "reserveTokens": 16384, "keepRecentTokens": 20000}
+    with pytest.raises(ValueError, match="transient_retry"):
+        validate_config({**settings, "transient_retry": {**settings["transient_retry"], "max_retries": 2}})
+
+
+def test_bridge_failure_diagnostic_carries_a_redacted_message(tmp_path, monkeypatch):
+    import io
+    import subprocess
+    import sys
+
+    request = {
+        "harness": "pi",
+        "problem": "fixture",
+        "config": {**config(), "api_key": "sk-request-secret-123"},
+    }
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(request)))
+
+    def fail(_request):
+        raise ValueError("Cannot reach model with key sk-request-secret-123 at /opt/pi")
+
+    monkeypatch.setattr(bridge, "pi_run", fail)
+    monkeypatch.setattr(bridge, "_SECRETS", [])
+    with pytest.raises(ValueError) as caught:
+        bridge.main()  # main records this request's credentials before failing
+    message = bridge._diagnostic_message(caught.value)
+    assert message == "Cannot reach model with key <redacted> at /opt/pi"
+    # The script's own guard prints that message in its final diagnostic line.
+    result = subprocess.run(
+        [sys.executable, bridge.__file__],
+        input=json.dumps({"harness": "pi", "problem": "x", "config": {"api_key": "sk-abcdefgh12345"}}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        timeout=60,
+    )
+    diagnostic = json.loads(result.stderr.strip().splitlines()[-1])
+    assert result.returncode == 1 and diagnostic["stage"] == "initialization"
+    assert diagnostic["message"] and "sk-abcdefgh12345" not in diagnostic["message"]
+
+
+_EXHAUSTED_STDERR = (
+    'DIANA_RUNTIME_CONTEXT_EXHAUSTED {"prompt_tokens": 131500, "context_window": 131072}\n'
+    "DIANA_RUNTIME_FAILURE context_exhausted\n"
+)
+
+
+@pytest.mark.parametrize(
+    "enabled, stderr, expected",
+    [
+        (True, _EXHAUSTED_STDERR, "exhausted the context window after compaction"),
+        (False, _EXHAUSTED_STDERR, "tokenizer preparation failed"),
+        (True, "DIANA_RUNTIME_FAILURE context_exhausted\n", "tokenizer preparation failed"),
+        (True, "DIANA_RUNTIME_FAILURE tokenize\n", "tokenizer preparation failed"),
+    ],
+)
+def test_context_exhaustion_after_compaction_is_its_own_stop(
+    tmp_path, monkeypatch, enabled, stderr, expected
+):
+    """AlphaDiana#332: only a counted overflow with compaction enabled is the method's stop."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(
+        bridge.subprocess, "run", lambda *a, **k: SimpleNamespace(stderr=stderr, stdout="")
+    )
+    monkeypatch.setattr(bridge, "_pi_sdk_root", lambda executable: tmp_path)
+    compaction = {"enabled": enabled, "reserve_tokens": 16384, "keep_recent_tokens": 20000}
+    settings = config(
+        context_window=131072,
+        reasoning="medium",
+        runtime_settings={
+            "context_window": 131072,
+            "output_budget": "remaining_context",
+            "sampling": {"temperature": 1, "top_p": 0.95, "seed": 0},
+            "reasoning": "medium",
+            "compaction": compaction,
+            "transient_retries": 3,
+        },
+    )
+    settings.pop("max_tokens")
+    with pytest.raises(RuntimeError, match=expected) as caught:
+        bridge.pi_run({"config": settings, "problem": "fixture"})
+    exhausted = isinstance(caught.value, bridge.PiContextExhausted)
+    assert exhausted is (expected.startswith("exhausted"))
+    assert bridge.PHASE == ("context_exhausted" if exhausted else "tokenize")
+    if exhausted:
+        assert caught.value.context_exhaustion == {
+            "prompt_tokens": 131500,
+            "context_window": 131072,
+            "compaction": compaction,
+        }

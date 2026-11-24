@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const { default: runtimeExtension, preparePayload } = await import(pathToFileURL(process.argv[2]));
@@ -21,10 +22,10 @@ const status = (code, retryAfter = "0") => new Response(null, {
 
 function fetchFixture(t, responses) {
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async () => {
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
     const response = responses[calls++];
     assert.ok(response, "unexpected additional tokenizer request");
-    return response();
+    return response(init);
   });
   return () => calls;
 }
@@ -36,6 +37,25 @@ test("retries transient HTTP and transport failures, preserving each request bud
   assert.equal(prepared.max_tokens, 131072 - 281);
   assert.equal(prepared.seed, 0);
   assert.equal(payload.max_tokens, 2000);
+});
+
+// A pending network request keeps Node alive until the attempt signal aborts it.
+const pendingFetch = ({ signal }) => delay(10_000, undefined, { signal });
+
+test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, async (t) => {
+  const requests = fetchFixture(t, [pendingFetch, valid]);
+  const prepared = await preparePayload(payload, context, { ...settings, tokenize_timeout_s: 0.05 },
+    "generation", new AbortController().signal);
+  assert.equal(requests(), 2);
+  assert.equal(prepared.max_tokens, 131072 - 281);
+});
+
+test("repeated attempt timeouts stop at the retry budget", { timeout: 3000 }, async (t) => {
+  const requests = fetchFixture(t, [pendingFetch, pendingFetch]);
+  await assert.rejects(preparePayload(payload, context,
+    { ...settings, transient_retries: 1, tokenize_timeout_s: 0.05 }, "generation"),
+    /attempt timed out after 50 ms/);
+  assert.equal(requests(), 2);
 });
 
 test("transient HTTP never exceeds the configured retry budget", async (t) => {
@@ -63,6 +83,57 @@ for (const [name, response, expected] of [
     assert.equal(requests(), 1);
   });
 }
+
+test("a prompt beyond the context window is exhaustion, not a tokenizer failure", async (t) => {
+  const requests = fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  await assert.rejects(preparePayload(payload, context, settings, "generation"),
+    (error) => error.message === "Prompt of 131500 tokens exhausts the 131072-token context window"
+      && error.prompt_tokens === 131500 && error.context_window === 131072);
+  assert.equal(requests(), 1);
+});
+
+test("only a generation request reports context exhaustion as its own stage", {
+  skip: !process.env.ALPHAHEBE_TEST_PI_SDK, timeout: 5000,
+}, async (t) => {
+  const handlers = new Map();
+  await runtimeExtension({ on: (name, handler) => handlers.set(name, handler) }, settings,
+    process.env.ALPHAHEBE_TEST_PI_SDK);
+  const written = [];
+  t.mock.method(process.stderr, "write", (text) => { written.push(String(text)); return true; });
+  fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  await assert.rejects(handlers.get("before_provider_request")({ payload }, context), /exhausts/);
+  t.mock.restoreAll();
+  assert.deepEqual(written, [
+    'DIANA_RUNTIME_CONTEXT_EXHAUSTED {"prompt_tokens":131500,"context_window":131072}\n',
+    "DIANA_RUNTIME_FAILURE context_exhausted\n",
+  ]);
+});
+
+test("a compaction summary beyond the window keeps the tokenizer stage", {
+  skip: !process.env.ALPHAHEBE_TEST_PI_SDK, timeout: 5000,
+}, async (t) => {
+  const handlers = new Map();
+  await runtimeExtension({ on: (name, handler) => handlers.set(name, handler) }, settings,
+    process.env.ALPHAHEBE_TEST_PI_SDK);
+  const written = [];
+  t.mock.method(process.stderr, "write", (text) => { written.push(String(text)); return true; });
+  fetchFixture(t, [() => Response.json({ count: 131500, max_model_len: 262144 })]);
+  const model = { ...context.model, id: "fixture", name: "fixture", provider: "fixture",
+    maxTokens: 131072, reasoning: true, input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const result = await handlers.get("session_before_compact")({
+    preparation: { firstKeptEntryId: "kept", messagesToSummarize: [
+      { role: "user", content: "Public fixture history", timestamp: 0 } ],
+      turnPrefixMessages: [], isSplitTurn: false, tokensBefore: 125000,
+      fileOps: { read: new Set(), written: new Set(), edited: new Set() },
+      settings: { enabled: true, reserveTokens: 16384, keepRecentTokens: 20000 } },
+    signal: new AbortController().signal,
+  }, { ...context, model });
+  t.mock.restoreAll();
+  assert.deepEqual(result, { cancel: true });
+  assert.deepEqual(written.filter((line) => line.startsWith("DIANA_RUNTIME_")),
+    ["DIANA_RUNTIME_FAILURE tokenize\n"]);
+});
 
 for (const stage of ["headers", "body"]) {
   test(`cancellation interrupts tokenizer before ${stage} finish`, { timeout: 3000 }, async () => {
