@@ -7,16 +7,18 @@ Anders (2025), *Nature Methods* (``const-ae/linear_perturbation_prediction-Paper
     Y_hat = b + G @ W @ P^T
 
 where:
-- ``b`` is ``train_mean`` (row-wise mean of training-set perturbation profiles on
+- ``b`` is ``train_mean`` (canonical mean of training-set perturbation profiles on
   the evaluation gene axis), so ``W = 0`` or missing-embedding fallback reduces
-  identically to Diana's ``train_mean`` baseline;
+  bit-for-bit identically to Diana's ``train_mean`` baseline;
 - ``E`` is a deterministic low-rank PCA gene embedding (default ``K = 10``) built
   strictly from train-split perturbation pseudobulks (and optionally control mean)
   on a train-only measured gene axis (either the evaluation gene axis or the raw
   QC/normalized full gene axis);
 - ``G = E[eval_gene_names]`` is the output gene embedding on the evaluation axis;
 - ``P = E[perturbed_gene]`` is the input perturbation gene embedding;
-- ``W = (G^T G + lambda I)^(-1) G^T (Y_train - b) P (P^T P + lambda I)^(-1)``.
+- ``W = (G^T G + lambda I)^(-1) G^T (Y_train - b) P (P^T P + lambda I)^(-1)``
+  for ``lambda > 0``, and the minimum-norm least-squares solution
+  ``G^+ (Y_train - b) (P^T)^+`` for ``lambda = 0``.
 """
 
 from __future__ import annotations
@@ -29,7 +31,12 @@ import numpy as np
 
 from alphadiana.scorer.bio.profile_models import compute_gene_axis_digest
 
-from .contracts import canonical_digest, classify_perturbation, extract_single_gene
+from .contracts import (
+    ProfileSplitManifest,
+    canonical_digest,
+    classify_perturbation,
+    extract_single_gene,
+)
 
 DEFAULT_LINEAR_PCA_DIM = 10
 DEFAULT_LINEAR_RIDGE_LAMBDA = 0.1
@@ -51,12 +58,55 @@ def _as_real_finite_1d(value: np.ndarray | Iterable[float], label: str) -> np.nd
     return arr
 
 
+def _validate_optional_digest(value: str | None, label: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.startswith("sha256:") or len(value) != 71:
+        raise ValueError(f"{label} must be a sha256:<64-hex> digest string; got {value!r}")
+    return value
+
+
+def _resolve_allowed_train_perturbations(
+    allowed_train_perturbations: Sequence[str] | ProfileSplitManifest,
+) -> tuple[set[str], str | None]:
+    """Validate and resolve the required train-split perturbation allowlist."""
+    if isinstance(allowed_train_perturbations, ProfileSplitManifest):
+        return (
+            set(allowed_train_perturbations.perturbations_for("train")),
+            allowed_train_perturbations.digest,
+        )
+    if allowed_train_perturbations is None or isinstance(
+        allowed_train_perturbations, (str, bytes, Mapping)
+    ):
+        raise TypeError(
+            "allowed_train_perturbations is required and must be a non-empty sequence "
+            "of train perturbation IDs or a ProfileSplitManifest"
+        )
+    allowed_list = list(allowed_train_perturbations)
+    if not allowed_list:
+        raise ValueError("allowed_train_perturbations must not be empty")
+    allowed_set: set[str] = set()
+    for pert in allowed_list:
+        if not isinstance(pert, str) or not pert:
+            raise TypeError("allowed_train_perturbations entries must be non-empty strings")
+        if classify_perturbation(pert) != "single":
+            raise ValueError(
+                "allowed_train_perturbations must contain single-gene perturbations only; "
+                f"got {pert!r}"
+            )
+        allowed_set.add(pert)
+    return allowed_set, None
+
+
 def _validate_train_perturbation_keys(
     keys: Iterable[str],
     *,
-    allowed_train_perturbations: Sequence[str] | None,
+    allowed_train_perturbations: Sequence[str] | ProfileSplitManifest,
     label: str,
-) -> tuple[str, ...]:
+) -> tuple[tuple[str, ...], set[str], str | None]:
+    allowed_set, manifest_digest = _resolve_allowed_train_perturbations(
+        allowed_train_perturbations
+    )
     ordered = tuple(sorted(keys))
     if not ordered:
         raise ValueError(f"{label} must not be empty")
@@ -65,17 +115,21 @@ def _validate_train_perturbation_keys(
             raise ValueError(
                 f"{label} must contain single-gene perturbations only; got {pert!r}"
             )
-    if allowed_train_perturbations is not None:
-        if isinstance(allowed_train_perturbations, (str, bytes)):
-            raise TypeError("allowed_train_perturbations must be a sequence of strings")
-        allowed_set = set(allowed_train_perturbations)
-        disallowed = sorted(set(ordered) - allowed_set)
-        if disallowed:
-            raise ValueError(
-                f"{label} contains non-train perturbation IDs (leakage guard): "
-                f"{disallowed[:5]} (total disallowed={len(disallowed)})"
-            )
-    return ordered
+    disallowed = sorted(set(ordered) - allowed_set)
+    if disallowed:
+        raise ValueError(
+            f"{label} contains non-train perturbation IDs (leakage guard): "
+            f"{disallowed[:5]} (total disallowed={len(disallowed)})"
+        )
+    return ordered, allowed_set, manifest_digest
+
+
+def compute_canonical_train_mean(ordered_vectors: Sequence[np.ndarray]) -> np.ndarray:
+    """Canonical reduction shared by ``train_mean`` and the linear baseline intercept."""
+    if not ordered_vectors:
+        raise ValueError("ordered_vectors must not be empty")
+    matrix = np.vstack(ordered_vectors)  # (n_train, n_genes) C-contiguous
+    return np.mean(matrix, axis=0)
 
 
 def _canonicalize_svd_signs(u: np.ndarray) -> np.ndarray:
@@ -86,6 +140,34 @@ def _canonicalize_svd_signs(u: np.ndarray) -> np.ndarray:
         if out[idx, col] < 0.0:
             out[:, col] *= -1.0
     return out
+
+
+def _compute_gene_embedding_digest(
+    *,
+    embeddings: np.ndarray,
+    n_components: int,
+    include_control: bool,
+    embedding_gene_axis_digest: str,
+    train_perturbation_ids: Sequence[str],
+    train_data_digest: str | None = None,
+    split_manifest_digest: str | None = None,
+) -> str:
+    raw_bytes = np.ascontiguousarray(embeddings, dtype="<f8").tobytes()
+    embeddings_sha256 = f"sha256:{hashlib.sha256(raw_bytes).hexdigest()}"
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "method": "train_pseudobulk_pca_v1",
+        "n_components": int(n_components),
+        "include_control": bool(include_control),
+        "embedding_gene_axis_digest": embedding_gene_axis_digest,
+        "train_perturbation_ids": list(train_perturbation_ids),
+        "embeddings_sha256": embeddings_sha256,
+    }
+    if train_data_digest is not None:
+        payload["train_data_digest"] = train_data_digest
+    if split_manifest_digest is not None:
+        payload["split_manifest_digest"] = split_manifest_digest
+    return canonical_digest(payload)
 
 
 @dataclass(frozen=True)
@@ -101,9 +183,37 @@ class GeneEmbeddingResult:
     train_perturbation_ids: tuple[str, ...]
     digest: str
     _gene_to_index: Mapping[str, int]
+    train_data_digest: str | None = None
+    split_manifest_digest: str | None = None
 
     def __contains__(self, gene: object) -> bool:
         return isinstance(gene, str) and gene in self._gene_to_index
+
+    def compute_expected_digest(self) -> str:
+        """Recompute the canonical digest from stored fields and embedding bytes."""
+        return _compute_gene_embedding_digest(
+            embeddings=self.embeddings,
+            n_components=self.n_components,
+            include_control=self.include_control,
+            embedding_gene_axis_digest=self.embedding_gene_axis_digest,
+            train_perturbation_ids=self.train_perturbation_ids,
+            train_data_digest=self.train_data_digest,
+            split_manifest_digest=self.split_manifest_digest,
+        )
+
+    def verify_digest(self) -> None:
+        """Verify that ``digest`` and ``embedding_gene_axis_digest`` match stored values."""
+        expected_axis = compute_gene_axis_digest(self.gene_names)
+        if self.embedding_gene_axis_digest != expected_axis:
+            raise ValueError(
+                "gene_embedding.embedding_gene_axis_digest does not match gene_names: "
+                f"{self.embedding_gene_axis_digest} != {expected_axis}"
+            )
+        expected = self.compute_expected_digest()
+        if self.digest != expected:
+            raise ValueError(
+                f"gene_embedding.digest integrity check failed: {self.digest} != {expected}"
+            )
 
     def lookup(self, gene: str, *, centered: bool = False) -> np.ndarray | None:
         idx = self._gene_to_index.get(gene)
@@ -160,13 +270,17 @@ def compute_pca_gene_embedding(
     train_pseudobulk: Mapping[str, np.ndarray | Iterable[float]],
     *,
     gene_names: Sequence[str],
+    allowed_train_perturbations: Sequence[str] | ProfileSplitManifest,
     ctrl_mean: np.ndarray | Iterable[float] | None = None,
     n_components: int = DEFAULT_LINEAR_PCA_DIM,
     include_control: bool = True,
-    allowed_train_perturbations: Sequence[str] | None = None,
+    train_data_digest: str | None = None,
+    split_manifest_digest: str | None = None,
 ) -> GeneEmbeddingResult:
     """Compute a leakage-free PCA gene embedding ``E`` from train-split pseudobulk data.
 
+    Requires ``allowed_train_perturbations`` (a manifest-derived train-split allowlist
+    or :class:`ProfileSplitManifest`) so held-out perturbations cannot enter PCA.
     Forms the ``(n_genes, n_conditions)`` matrix from training perturbation mean
     profiles (and ``ctrl_mean`` when ``include_control=True``), column-centers it
     to match R's ``prcomp`` / ``irlba::prcomp_irlba``, computes exact thin SVD,
@@ -177,14 +291,30 @@ def compute_pca_gene_embedding(
     if not isinstance(include_control, bool):
         raise TypeError("include_control must be a bool")
 
+    validated_train_digest = _validate_optional_digest(train_data_digest, "train_data_digest")
+    validated_split_digest = _validate_optional_digest(
+        split_manifest_digest, "split_manifest_digest"
+    )
+
     ordered_genes = tuple(gene_names)
     embedding_gene_axis_digest = compute_gene_axis_digest(ordered_genes)
     n_genes = len(ordered_genes)
 
-    train_perts = _validate_train_perturbation_keys(
+    train_perts, _, manifest_digest = _validate_train_perturbation_keys(
         train_pseudobulk.keys(),
         allowed_train_perturbations=allowed_train_perturbations,
         label="train_pseudobulk",
+    )
+    if (
+        manifest_digest is not None
+        and validated_split_digest is not None
+        and manifest_digest != validated_split_digest
+    ):
+        raise ValueError(
+            "split_manifest_digest does not match allowed_train_perturbations.digest"
+        )
+    resolved_split_digest = (
+        manifest_digest if manifest_digest is not None else validated_split_digest
     )
 
     columns: list[np.ndarray] = []
@@ -222,18 +352,14 @@ def compute_pca_gene_embedding(
     embeddings.setflags(write=False)
     centered_mean.setflags(write=False)
 
-    raw_bytes = np.ascontiguousarray(embeddings, dtype="<f8").tobytes()
-    embeddings_sha256 = f"sha256:{hashlib.sha256(raw_bytes).hexdigest()}"
-    digest = canonical_digest(
-        {
-            "schema_version": 1,
-            "method": "train_pseudobulk_pca_v1",
-            "n_components": n_components,
-            "include_control": include_control,
-            "embedding_gene_axis_digest": embedding_gene_axis_digest,
-            "train_perturbation_ids": list(train_perts),
-            "embeddings_sha256": embeddings_sha256,
-        }
+    digest = _compute_gene_embedding_digest(
+        embeddings=embeddings,
+        n_components=n_components,
+        include_control=include_control,
+        embedding_gene_axis_digest=embedding_gene_axis_digest,
+        train_perturbation_ids=train_perts,
+        train_data_digest=validated_train_digest,
+        split_manifest_digest=resolved_split_digest,
     )
 
     return GeneEmbeddingResult(
@@ -246,6 +372,8 @@ def compute_pca_gene_embedding(
         train_perturbation_ids=train_perts,
         digest=digest,
         _gene_to_index={gene: idx for idx, gene in enumerate(ordered_genes)},
+        train_data_digest=validated_train_digest,
+        split_manifest_digest=resolved_split_digest,
     )
 
 
@@ -255,8 +383,8 @@ def fit_linear_additive_baseline(
     *,
     gene_embedding: GeneEmbeddingResult,
     eval_gene_names: Sequence[str],
+    allowed_train_perturbations: Sequence[str] | ProfileSplitManifest,
     ridge_lambda: float = DEFAULT_LINEAR_RIDGE_LAMBDA,
-    allowed_train_perturbations: Sequence[str] | None = None,
 ) -> LinearAdditiveFitResult:
     """Fit Ahlmann-Eltze et al. (2025) bilateral ridge baseline and predict profiles."""
     if isinstance(ridge_lambda, bool) or not isinstance(ridge_lambda, (int, float)):
@@ -271,29 +399,45 @@ def fit_linear_additive_baseline(
     eval_gene_axis_digest = compute_gene_axis_digest(ordered_eval_genes)
     n_eval_genes = len(ordered_eval_genes)
 
-    train_perts = _validate_train_perturbation_keys(
+    train_perts, allowed_set, manifest_digest = _validate_train_perturbation_keys(
         train_eval_profiles.keys(),
         allowed_train_perturbations=allowed_train_perturbations,
         label="train_eval_profiles",
     )
+    gene_embedding.verify_digest()
+    emb_disallowed = sorted(set(gene_embedding.train_perturbation_ids) - allowed_set)
+    if emb_disallowed:
+        raise ValueError(
+            "gene_embedding contains non-train perturbation IDs (leakage guard): "
+            f"{emb_disallowed[:5]} (total disallowed={len(emb_disallowed)})"
+        )
+    if (
+        manifest_digest is not None
+        and gene_embedding.split_manifest_digest is not None
+        and gene_embedding.split_manifest_digest != manifest_digest
+    ):
+        raise ValueError(
+            "gene_embedding.split_manifest_digest does not match allowed_train_perturbations.digest"
+        )
     if set(train_perts) != set(gene_embedding.train_perturbation_ids):
         raise ValueError(
             "train_eval_profiles keys must exactly match gene_embedding.train_perturbation_ids "
             "to prevent split mismatch or leakage"
         )
 
-    all_train_cols: list[np.ndarray] = []
+    all_train_rows: list[np.ndarray] = []
     for pert in train_perts:
         vec = _as_real_finite_1d(train_eval_profiles[pert], f"train_eval_profiles[{pert!r}]")
         if vec.shape[0] != n_eval_genes:
             raise ValueError(
                 f"train_eval_profiles[{pert!r}] length ({vec.shape[0]}) != n_eval_genes ({n_eval_genes})"
             )
-        all_train_cols.append(vec)
+        all_train_rows.append(vec)
 
-    # Intercept b = train_mean over all training perturbations so W=0 equals train_mean.
-    y_train_all = np.column_stack(all_train_cols)  # (n_eval_genes, n_train)
-    intercept = np.mean(y_train_all, axis=1)
+    # Intercept b = canonical train_mean over all training perturbations so W=0 and
+    # missing-gene fallback match compute_train_mean_predictions bit-for-bit.
+    intercept = compute_canonical_train_mean(all_train_rows)
+    y_train_all = np.column_stack(all_train_rows)  # (n_eval_genes, n_train)
 
     g_mat = gene_embedding.subset(ordered_eval_genes)  # (n_eval_genes, K)
     k_dim = gene_embedding.n_components
@@ -311,13 +455,19 @@ def fit_linear_additive_baseline(
         y_centered = y_train_all[:, embedded_train_indices] - intercept[:, None]
         p_mat = np.vstack(p_train_rows)  # (n_train_emb, K)
 
-        eye_k = np.eye(k_dim, dtype=np.float64)
-        a_lhs = g_mat.T @ g_mat + lam * eye_k
-        b_lhs = p_mat.T @ p_mat + lam * eye_k
-        rhs = g_mat.T @ y_centered @ p_mat  # (K, K)
-        # Solve A_lhs @ W @ B_lhs = rhs  <=>  W = solve(A_lhs, rhs) @ inv(B_lhs)
-        left_solved = np.linalg.solve(a_lhs, rhs)
-        weights = np.linalg.solve(b_lhs.T, left_solved.T).T
+        if lam > 0.0:
+            eye_k = np.eye(k_dim, dtype=np.float64)
+            a_lhs = g_mat.T @ g_mat + lam * eye_k
+            b_lhs = p_mat.T @ p_mat + lam * eye_k
+            rhs = g_mat.T @ y_centered @ p_mat  # (K, K)
+            # Solve A_lhs @ W @ B_lhs = rhs  <=>  W = solve(A_lhs, rhs) @ inv(B_lhs)
+            left_solved = np.linalg.solve(a_lhs, rhs)
+            weights = np.linalg.solve(b_lhs.T, left_solved.T).T
+        else:
+            # Minimum-norm bilateral least squares: W = G^+ (Y_train - b) (P^T)^+
+            # Safely handles rank-deficient or constant training profiles without LinAlgError.
+            left_ls = np.linalg.lstsq(g_mat, y_centered, rcond=None)[0]  # (K, n_train_emb)
+            weights = np.linalg.lstsq(p_mat, left_ls.T, rcond=None)[0].T  # (K, K)
     else:
         weights = np.zeros((k_dim, k_dim), dtype=np.float64)
 
@@ -358,8 +508,8 @@ def compute_linear_additive_predictions(
     *,
     gene_embedding: GeneEmbeddingResult,
     eval_gene_names: Sequence[str],
+    allowed_train_perturbations: Sequence[str] | ProfileSplitManifest,
     ridge_lambda: float = DEFAULT_LINEAR_RIDGE_LAMBDA,
-    allowed_train_perturbations: Sequence[str] | None = None,
 ) -> dict[str, np.ndarray]:
     """Compute Ahlmann-Eltze et al. (2025) bilateral linear/additive predictions."""
     return fit_linear_additive_baseline(
@@ -367,8 +517,8 @@ def compute_linear_additive_predictions(
         perturbation_ids,
         gene_embedding=gene_embedding,
         eval_gene_names=eval_gene_names,
-        ridge_lambda=ridge_lambda,
         allowed_train_perturbations=allowed_train_perturbations,
+        ridge_lambda=ridge_lambda,
     ).predictions
 
 
@@ -377,6 +527,7 @@ __all__ = [
     "DEFAULT_LINEAR_RIDGE_LAMBDA",
     "GeneEmbeddingResult",
     "LinearAdditiveFitResult",
+    "compute_canonical_train_mean",
     "compute_linear_additive_predictions",
     "compute_pca_gene_embedding",
     "fit_linear_additive_baseline",
