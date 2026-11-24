@@ -174,6 +174,27 @@ def verify(args) -> None:
         print(json.dumps(inventory))
 
 
+    if "upgrade" in profiles:
+        runner = args.output / "robotics/env/bin/python"
+        child = args.output / "upgrade/env/bin/python"
+        worker = subprocess.check_output(
+            [runner, "-I", "-c", "from alphadiana.integrations.apollo import robotics_worker; "
+             "print(robotics_worker.__file__)"],
+            env=env, text=True,
+        ).strip()
+        subprocess.run(
+            [child, "-I", "-c",
+             "import runpy, sys; "
+             "from alphadiana.integrations.apollo.robotics_gate import check_code; "
+             "worker = runpy.run_path(sys.argv[1]); "
+             "identity = worker['code_identity'](('alphadiana',)); "
+             "assert len(check_code(identity)['alphadiana']['robotics_sources']) == 2",
+             worker],
+            cwd=args.output, check=True, env=env,
+        )
+        print("Separate installed robotics worker and child sources verified.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "cli", "diana", "bio", "robotics", "output"):
