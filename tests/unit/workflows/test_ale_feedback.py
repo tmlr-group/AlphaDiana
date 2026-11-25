@@ -336,7 +336,8 @@ def test_retry_public_and_private_judges_without_restarting_pi(
     assert len(run.bridge_requests) == 5
     assert run.public_calls == [run.sources[0]] * 3 + run.sources
     assert report["selected_round"] == 2
-    assert [a["judge_result"] for a in report["rounds"][0]["public_attempts"]] == [
+    assert "public_attempts" not in report["rounds"][0]
+    assert [a["judge_result"] for a in report["public_attempts"]["1"]] == [
         "INTERNAL_ERROR",
         "INTERNAL_ERROR",
         "INTERNAL_ERROR",
@@ -381,7 +382,7 @@ def test_ordinary_verdict_and_transport_error_are_not_retried(protocol, monkeypa
                 protocol.task,
                 "src",
                 split="public",
-                report={},
+                attempts=[],
                 cancel_event=None,
             )
             is result
@@ -396,7 +397,7 @@ def test_ordinary_verdict_and_transport_error_are_not_retried(protocol, monkeypa
             protocol.task,
             "src",
             split="private",
-            report={},
+            attempts=[],
             cancel_event=None,
         )
 
@@ -416,7 +417,9 @@ def test_cancel_during_retry_skips_next_judge(protocol, monkeypatch):
     feedback = ALEFeedback(run.config)
     with pytest.raises(RuntimeError, match="cancelled during public retry"):
         feedback.solve(
-            run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task),
+            run.agent,
+            run.task,
+            ale.ALEBenchBenchmark().public_task(run.task),
             cancel_event=cancel,
         )
     assert waits == [1]
