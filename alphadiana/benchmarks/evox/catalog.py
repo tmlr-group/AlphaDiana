@@ -235,9 +235,14 @@ def _asset_paths(task, base):
             value["data_files"] = {
                 path(key): digest for key, digest in value["data_files"].items()
             }
-        for key in ("DATA_ROOT", "ARC_TASK_FILE"):
-            if key in value.get("evaluator_env", {}):
-                value["evaluator_env"][key] = path(value["evaluator_env"][key])
+        env = value.get("evaluator_env", {})
+        if "DATA_ROOT" in env:
+            env["DATA_ROOT"] = path(env["DATA_ROOT"])
+        if "ARC_TASK_FILE" in env and env["ARC_TASK_FILE"] not in (
+            "training",
+            "evaluation",
+        ):
+            env["ARC_TASK_FILE"] = path(env["ARC_TASK_FILE"])
 
     binding(task)
     bindings = task.get("mode_bindings", {})

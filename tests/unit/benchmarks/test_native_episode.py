@@ -147,3 +147,234 @@ def test_explicit_source_revision_is_bound_on_native_rescore(native_case):
     )
     with pytest.raises(ValueError, match="source_revision"):
         NativeEpisodeScorer().score(task, response)
+
+
+@pytest.fixture
+def official_dojo_case():
+    """An official-panel align_blocks episode and its three native outcomes."""
+    from alphadiana.data_preprocess.robotics.protocols import robodojo_official
+    from alphadiana.data_preprocess.robotics.protocols.robodojo_panel import REVISION
+
+    case = robodojo_official.case_spec(
+        robodojo_official.TASK_NAMES.index("align_blocks"), 0, 0
+    )
+    assert case["task"] == "align_blocks"
+    task = BenchmarkTask(
+        "robodojo-official-exclusion",
+        "Synthetic fixture, not a simulator capture",
+        True,
+        {
+            "robotics": {
+                "benchmark": "robodojo",
+                "suite": "robodojo",
+                "task_name": "align_blocks",
+                "seed": 0,
+                "episode_index": 0,
+                "horizon": robodojo_official.TASK_HORIZONS["align_blocks"],
+                "protocol": robodojo_official.PROTOCOL,
+                "harness_revision": REVISION,
+                "case": dict(case),
+            }
+        },
+    )
+    identity = {
+        "schema_version": 2,
+        "benchmark": "robodojo",
+        "suite": "robodojo",
+        "task_name": "align_blocks",
+        "episode_index": 0,
+        "seed": 0,
+        "protocol": robodojo_official.PROTOCOL,
+        "case": dict(case),
+        "actual_case": dict(case),
+        "action_count": 20,
+        "inference_count": 3,
+        "wall_seconds": 4.5,
+    }
+    measured_failure = {
+        **identity,
+        "completed": True,
+        "success": False,
+        "stop_reason": "native_terminal",
+        "error": None,
+        "native_outcome": {
+            "status": "native_completed",
+            "complete": True,
+            "valid_for_success_rate": True,
+            "native_success": False,
+            "native_control_steps": 20,
+            "native_step_limit": task.metadata["robotics"]["horizon"],
+            "score": 0.2,
+            "layout_id": case["layout_id"],
+            "reason": "terminal",
+            "metric_authority": "vla-evaluation-harness",
+            "harness_revision": REVISION,
+        },
+    }
+    exclusion = {
+        **identity,
+        "completed": False,
+        "success": None,
+        "stop_reason": "error",
+        "error": "Native episode is incomplete or invalid; excluded from success rate",
+        "native_outcome": {
+            **measured_failure["native_outcome"],
+            "status": "native_unstable_excluded",
+            "native_unstable": True,
+            "valid_for_success_rate": False,
+        },
+    }
+    runtime_error = {
+        **identity,
+        "completed": False,
+        "success": None,
+        "stop_reason": "error",
+        "error": "episode did not finalize before the batch ended",
+        "evidence_path": None,
+    }
+    return task, measured_failure, exclusion, runtime_error
+
+
+def _dojo_response(result, *, finish_reason=None, answer="unset"):
+    response = AgentResponse(
+        answer=result.get("success") if answer == "unset" else answer,
+        response_json=dict(result),
+        finish_reason=finish_reason
+        if finish_reason is not None
+        else result["stop_reason"],
+    )
+    return response
+
+
+def test_official_exclusion_scores_as_unscored_outside_the_denominator(
+    official_dojo_case,
+):
+    task, _, exclusion, _ = official_dojo_case
+    response = _dojo_response(
+        exclusion, finish_reason="native_unstable_excluded", answer=None
+    )
+    score = NativeEpisodeScorer().score(task, response)
+    assert score.correct is None
+    assert score.score is None
+    assert score.predicted is None
+    assert score.metadata["native_official_exclusion"] is True
+    assert score.metadata["native_score"] == 0.2
+    # Rescoring keeps the exclusion instead of converting it into anything else.
+    rescored = NativeEpisodeScorer().rescore(task, response, artifacts=None)
+    assert (rescored.correct, rescored.score) == (None, None)
+    assert rescored.metadata["native_official_exclusion"] is True
+
+
+def test_exclusion_failure_and_runtime_error_stay_distinguishable(official_dojo_case):
+    task, measured_failure, exclusion, runtime_error = official_dojo_case
+    scorer = NativeEpisodeScorer()
+
+    failure = scorer.score(task, _dojo_response(measured_failure, answer=False))
+    assert (failure.correct, failure.score) == (False, 0.2)
+    assert failure.metadata["stop_reason"] == "native_terminal"
+
+    excluded = scorer.score(
+        task,
+        _dojo_response(
+            exclusion, finish_reason="native_unstable_excluded", answer=None
+        ),
+    )
+    assert (excluded.correct, excluded.score) == (None, None)
+    assert excluded.metadata["native_official_exclusion"] is True
+
+    errored = scorer.rescore(
+        task, _dojo_response(runtime_error, answer=None), artifacts=None
+    )
+    # An incomplete episode is infrastructure-invalid: unscored, never a
+    # measured failure, and still distinct from an official exclusion.
+    assert (errored.correct, errored.score) == (None, None)
+    assert errored.rationale.startswith("Native episode did not complete")
+    assert errored.metadata == {"infra_invalid": True}
+    assert "native_official_exclusion" not in errored.metadata
+
+
+@pytest.mark.parametrize(
+    "change,match",
+    [
+        (
+            {"native_outcome": {"status": "native_completed"}},
+            "incomplete or inconsistent",
+        ),
+        ({"native_outcome": None}, "incomplete or inconsistent"),
+        ({"completed": True, "success": False}, "scored outcome"),
+        ({"stop_reason": "native_terminal"}, "scored outcome"),
+        ({"inference_count": 0}, "policy inference"),
+        ({"action_count": 999}, "incomplete or inconsistent"),
+        ({"case": None}, "scheduled case"),
+        ({"protocol": "apollo_robodojo_panel60_v2"}, "scheduled case"),
+    ],
+)
+def test_unverified_exclusion_claims_are_rejected(official_dojo_case, change, match):
+    task, _, exclusion, _ = official_dojo_case
+    response = _dojo_response(
+        {**exclusion, **change}, finish_reason="native_unstable_excluded", answer=None
+    )
+    with pytest.raises(ValueError, match=match):
+        NativeEpisodeScorer().score(task, response)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"native_unstable": False},
+        {"valid_for_success_rate": True},
+        {"complete": False},
+        {"harness_revision": "edited"},
+        {"native_step_limit": 199},
+        {"native_control_steps": 19},
+    ],
+)
+def test_inconsistent_native_exclusion_evidence_is_rejected(official_dojo_case, change):
+    task, _, exclusion, _ = official_dojo_case
+    result = {
+        **exclusion,
+        "native_outcome": {**exclusion["native_outcome"], **change},
+    }
+    response = _dojo_response(
+        result, finish_reason="native_unstable_excluded", answer=None
+    )
+    with pytest.raises(ValueError, match="incomplete or inconsistent"):
+        NativeEpisodeScorer().score(task, response)
+
+
+def test_exclusion_is_refused_outside_the_official_panel(official_dojo_case):
+    task, _, exclusion, _ = official_dojo_case
+    response = _dojo_response(
+        exclusion, finish_reason="native_unstable_excluded", answer=None
+    )
+    task.metadata["robotics"]["protocol"] = "apollo_robodojo_panel60_v2"
+    with pytest.raises(ValueError, match="official RoboDojo panel"):
+        NativeEpisodeScorer().score(task, response)
+    task.metadata["robotics"]["protocol"] = response.response_json["protocol"]
+    task.metadata["robotics"]["benchmark"] = "liberopro"
+    response.response_json["benchmark"] = "liberopro"
+    with pytest.raises(ValueError, match="RoboDojo outcome"):
+        NativeEpisodeScorer().score(task, response)
+
+
+@pytest.mark.parametrize(
+    "protocol,accepted",
+    [("robodojo_fast5x50_officialloop_v1", True), ("robodojo_fast10_v1", False)],
+)
+def test_fast_official_loop_keeps_the_official_exclusion_rule(
+    official_dojo_case, protocol, accepted
+):
+    task, _, exclusion, _ = official_dojo_case
+    response = _dojo_response(
+        exclusion, finish_reason="native_unstable_excluded", answer=None
+    )
+    task.metadata["robotics"]["protocol"] = protocol
+    response.response_json["protocol"] = protocol
+    if accepted:
+        score = NativeEpisodeScorer().score(task, response)
+        assert (score.correct, score.score) == (None, None)
+        assert score.metadata["native_official_exclusion"] is True
+    else:
+        # Fast counts support-arm instability as an ordinary result.
+        with pytest.raises(ValueError, match="official RoboDojo panel"):
+            NativeEpisodeScorer().score(task, response)

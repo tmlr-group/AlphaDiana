@@ -1,24 +1,33 @@
 {
   "$defs": {
-    "EvidenceFile": {
+    "ContentReference": {
       "additionalProperties": false,
       "properties": {
+        "format": {
+          "default": "json",
+          "enum": [
+            "json",
+            "npz"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
         "path": {
           "minLength": 1,
           "title": "Path",
           "type": "string"
         },
-        "sha256": {
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "title": "Sha256",
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
           "type": "string"
         }
       },
       "required": [
         "path",
-        "sha256"
+        "reference_path"
       ],
-      "title": "EvidenceFile",
+      "title": "ContentReference",
       "type": "object"
     },
     "StateReadoutBinding": {
@@ -122,7 +131,7 @@
       "type": "array"
     },
     "mapper": {
-      "$ref": "#/$defs/EvidenceFile"
+      "$ref": "#/$defs/ContentReference"
     },
     "metric": {
       "default": "macro_spearman",
@@ -152,7 +161,7 @@
     "predictions": {
       "anyOf": [
         {
-          "$ref": "#/$defs/EvidenceFile"
+          "$ref": "#/$defs/ContentReference"
         },
         {
           "type": "null"
@@ -168,9 +177,22 @@
       "title": "Profile",
       "type": "string"
     },
+    "profile_reference": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Reference"
+    },
     "schema_version": {
-      "const": 1,
-      "default": 1,
+      "const": 2,
+      "default": 2,
       "title": "Schema Version",
       "type": "integer"
     },
@@ -180,7 +202,7 @@
       "type": "string"
     },
     "selection_lock": {
-      "$ref": "#/$defs/EvidenceFile"
+      "$ref": "#/$defs/ContentReference"
     },
     "selection_locked_before_validation": {
       "const": true,
@@ -209,7 +231,7 @@
     "targets": {
       "anyOf": [
         {
-          "$ref": "#/$defs/EvidenceFile"
+          "$ref": "#/$defs/ContentReference"
         },
         {
           "type": "null"

@@ -239,3 +239,18 @@ def test_concurrent_jobs_capture_only_their_own_worker_logs():
     finally:
         for handler in handlers:
             log.removeHandler(handler)
+
+
+@pytest.mark.parametrize("mode", ["headers", "dribble"])
+def test_disabled_deadlines_allow_delayed_stream(provider, mode):
+    provider.mode = mode
+    config = agent_config(provider, stream=True)
+    config.update(request_timeout=None, stream_total_timeout=None)
+    agent = DirectLLMAgent()
+    agent.setup(config)
+    try:
+        response = agent.solve(BenchmarkTask("no-deadline", "1+1", "2"))
+        assert response.finish_reason == "stop"
+        assert response.raw_output == "2"
+    finally:
+        agent.teardown()

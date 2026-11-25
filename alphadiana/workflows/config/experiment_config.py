@@ -242,6 +242,7 @@ class ExperimentConfig:
     metadata: dict = field(default_factory=dict)
     metrics: list[dict] = field(default_factory=list)
     audit: AuditConfig = field(default_factory=AuditConfig)
+    ale_feedback: dict | None = None
 
     def __post_init__(self):
         self.audit = AuditConfig.parse(self.audit)
@@ -306,4 +307,5 @@ class ExperimentConfig:
             metadata=data.get("metadata", {}),
             metrics=data.get("metrics", []),
             audit=data.get("audit", {}),
+            ale_feedback=data.get("ale_feedback"),
         )

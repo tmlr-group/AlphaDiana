@@ -62,14 +62,36 @@ GPU runtime or public assets have been installed or accepted on this machine.
 Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
 The [saved readout precheck](../../docs/bio-state-readout-precheck.md) evaluates
 already saved TRAIN-held-out predictions and owns the versioned decision consumed
-by Apollo. Loading a decision performs only identity/digest admission checks.
+by Apollo. Loading a decision checks actual approved JSON/NPZ contents and bindings without
+recomputing metrics or applying the mapper. Hash-only v1 inputs require migration
+to version 2 reference bindings.
 The full raw PerturbHD reconstruction requires its recorded scientific runtime
 and explicitly available upstream assets. `perturbhd-conformance` preserves the
 existing pinned comparison environment; it must be installed independently when
 its exact versions conflict with another analysis environment.
 
-`alphadiana.scorer.bio` owns aggregate ranking evaluation and protected test-once
-budgets. `alphadiana.scorer.formal` resolves prepared answer grader IDs, with
+`alphadiana.scorer.bio` owns aggregate ranking evaluation, parallel
+expression-profile prediction grading (`bio_profile_pred`), and protected
+test-once budgets. `alphadiana.data_preprocess.bio.profile` owns the pinned
+5-dataset source registry (`replogle_k562_essential`, `replogle_rpe1_essential`,
+`nadig_hepg2`, `nadig_jurkat`, and `norman_k562`), `verify_profile_dataset_source`
+(verifying raw `.h5ad` or `norman.zip` byte sizes and SHA-256 digests on single
+`O_NOFOLLOW` file descriptors, plus both the zipped `perturb_processed.h5ad`
+stream and the extracted `.h5ad` file against `inner_h5ad_sha256`, recording
+`extracted_h5ad_verified=True`), fixed-seed single-gene splits matching
+`cell-gears==0.1.2` (`seed=42`, with Norman double perturbations retained in
+`combinatorial_perturbation_ids` for future combinatorial splits), split
+generation receipts (requiring all 5 datasets at fixed `PROFILE_DEFAULT_SEEDS`
+with observed `ProfileSourceVerification` — including `extracted_h5ad_verified=True`
+for archive sources — bound onto each split manifest), `cell_mean` and
+`train_mean` baselines, and protected profile evaluator image bindings; see
+[Bio Expression-Profile Prediction](../../docs/benchmarks/bio-profile-prediction.md).
+Importing public profile contracts (`ProfileTaskPackage`,
+`ProfileEvaluatorBinding`, `ProfileSourceRegistry`) loads Pydantic data models
+only without requiring `numpy` or `scipy`.
+Existing PerturbHD ranking task artifacts (`perturbhd/json/*`,
+`public_mappings/*`) and digests remain untouched. `alphadiana.scorer.formal`
+resolves prepared answer grader IDs, with
 `alphadiana.scorer.math` implementing formal mathematical policies. These retain
 separate protocol identities from Diana's existing `numeric` and `exact_match`
 scorers and Apollo's online voting policies. Validating a public task DTO does not

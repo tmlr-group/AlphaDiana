@@ -1,12 +1,14 @@
 """Constructed publisher-format fixtures; no biological efficacy assertions."""
 
-import hashlib
 import json
 
 import pytest
 
-from alphadiana.bio.knowledge_graph import KGSource, KnowledgeGraphSnapshot
-from alphadiana.bio.score_artifact import BoundFile
+from alphadiana.bio.knowledge_graph import (
+    KGFileReference,
+    KGSource,
+    KnowledgeGraphSnapshot,
+)
 from alphadiana.data_preprocess.bio.prepare_knowledge_graph import (
     _json_events,
     prepare_snapshot,
@@ -14,8 +16,11 @@ from alphadiana.data_preprocess.bio.prepare_knowledge_graph import (
 
 
 def bind(path):
-    return BoundFile(
-        path=str(path), sha256="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    reference = path.with_name(path.name + ".approved")
+    reference.write_bytes(path.read_bytes())
+    return KGFileReference(
+        path=str(path),
+        reference_path=str(reference),
     )
 
 
@@ -115,11 +120,11 @@ def test_publisher_formats_preserve_source_evidence(tmp_path, sid, fmt, files):
         assert len(result["edges"]) == 1
         edge = result["edges"][0]
         assert edge["source_id"] == sid and edge["causal_sign"] == "unknown"
-        assert edge["locator"] and result["snapshot_digest"] == ref.sha256
+        assert edge["locator"] and edge["edge_id"].startswith(sid + "/")
+        assert graph.lookup("A")["source_revisions"] == {sid: src.revision}
         assert result["sources"][0]["coverage"] == "subset"
-        assert result["sources"][0]["input_digests"] == {
-            k: v.sha256 for k, v in src.inputs.items()
-        }
+        assert result["sources"][0]["input_roles"] == sorted(src.inputs)
+        assert result["sources"][0]["revision"] == src.revision
         assert "inputs" not in result["sources"][0]
         if fmt == "hetionet_json":
             assert edge["locator"] == "graph:edge:1"
@@ -184,13 +189,13 @@ def test_sources_never_join_on_similar_names(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "failure", ["digest", "symlink", "header", "budget", "trailing", "identity"]
+    "failure", ["content", "symlink", "header", "budget", "trailing", "identity"]
 )
 def test_failed_preparation_never_publishes_a_manifest(tmp_path, failure):
     src = source(tmp_path)
-    if failure in {"digest", "symlink"}:
+    if failure in {"content", "symlink"}:
         path = tmp_path / "pertkge-process"
-        if failure == "digest":
+        if failure == "content":
             path.write_text("tampered\tx\ty\n")
         else:
             path.rename(tmp_path / "target")
@@ -216,14 +221,54 @@ def test_failed_preparation_never_publishes_a_manifest(tmp_path, failure):
     assert not (out / "manifest.json").exists()
 
 
-def test_database_digest_is_enforced_and_private_copy_survives_replacement(tmp_path):
+def test_database_content_is_enforced_and_private_copy_survives_replacement(tmp_path):
     ref = prepare_snapshot([source(tmp_path)], base=tmp_path, out=tmp_path / "snapshot")
     db = tmp_path / "snapshot" / "graph.sqlite3"
     with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
         db.write_bytes(b"changed after admission")
         assert len(graph.lookup("A")["nodes"]) == 1
-    with pytest.raises(ValueError, match="digest"):
+    with pytest.raises(ValueError, match="content differs"):
         KnowledgeGraphSnapshot(ref, base=tmp_path)
+
+
+def test_equal_bytes_do_not_replace_sqlite_structure_checks(tmp_path):
+    import sqlite3
+
+    ref = prepare_snapshot([source(tmp_path)], base=tmp_path, out=tmp_path / "snapshot")
+    for name in ("graph.sqlite3", "graph.reference.sqlite3"):
+        path = tmp_path / "snapshot" / name
+        path.chmod(0o600)
+        path.write_bytes(b"matching bytes, invalid database")
+    with pytest.raises(sqlite3.DatabaseError):
+        KnowledgeGraphSnapshot(ref, base=tmp_path)
+
+
+def test_large_node_input_does_not_leave_a_stale_deduplication_entry(
+    tmp_path, monkeypatch
+):
+    from alphadiana.bio.knowledge_graph import KGNode
+    from alphadiana.data_preprocess.bio import prepare_knowledge_graph as module
+
+    original = module._rows
+    seen = []
+
+    def rows(*args):
+        for item in original(*args):
+            if isinstance(item, KGNode) and item.raw_id == "A":
+                seen.append(True)
+                attributes = (
+                    {"score": 2, "padding": "x" * 70000}
+                    if len(seen) == 2
+                    else {"score": 1}
+                )
+                item = item.model_copy(update={"attributes": attributes})
+            yield item
+
+    monkeypatch.setattr(module, "_rows", rows)
+    src = source(tmp_path, files={"process": "A\tPPI\tB\n" * 3})
+    ref = prepare_snapshot([src], base=tmp_path, out=tmp_path / "snapshot")
+    with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
+        assert graph.lookup("A")["nodes"][0]["attributes"]["score"] == 1
 
 
 def test_incremental_json_handles_large_records_without_truncation(tmp_path):
@@ -338,3 +383,45 @@ def test_publisher_names_can_vary_for_the_same_stable_id(tmp_path):
         edges = graph.query([matches[0]["node_id"]])["edges"]
         assert len(edges) == 4
         assert {e["attributes"]["x_name"] for e in edges} == {"FHIP2A", "FAM160B1"}
+
+
+def test_prepare_open_lookup_and_query_do_not_compute_sha256(tmp_path, monkeypatch):
+    import hashlib
+
+    def unexpected_hash(*args, **kwargs):
+        pytest.fail("KG preparation and queries must not compute SHA-256")
+
+    monkeypatch.setattr(hashlib, "sha256", unexpected_hash)
+    src = source(tmp_path)
+    out = tmp_path / "snapshot"
+    ref = prepare_snapshot([src], base=tmp_path, out=out)
+    assert set(ref.model_dump()) == {"path", "reference_path"}
+    manifest = json.loads((out / "manifest.json").read_bytes())
+    assert manifest["schema_version"] == 2
+    assert "sha256" not in json.dumps(manifest)
+    with KnowledgeGraphSnapshot(ref, base=tmp_path) as graph:
+        match = graph.lookup("A")
+        result = graph.query([match["nodes"][0]["node_id"]])
+        assert result["edges"] and result["schema_version"] == 2
+        assert result["sources"][0]["revision"] == src.revision
+        assert "sha256" not in json.dumps(result)
+
+
+def test_legacy_manifest_with_approvals_reads_without_rebuilding_database(tmp_path):
+    out = tmp_path / "snapshot"
+    ref = prepare_snapshot([source(tmp_path)], base=tmp_path, out=out)
+    manifest = json.loads((out / "manifest.json").read_bytes())
+    manifest.update(schema_version=1, preparation_revision="bio-kg-curation-v1")
+    old_id = "sha256:" + "a" * 64
+    manifest["database"]["sha256"] = old_id
+    manifest["sources"][0]["inputs"]["process"]["sha256"] = old_id
+    for path in (out / "manifest.json", out / "manifest.reference.json"):
+        path.chmod(0o600)
+        path.write_text(json.dumps(manifest))
+    with KnowledgeGraphSnapshot(
+        {**ref.model_dump(), "sha256": old_id}, base=tmp_path
+    ) as graph:
+        node = graph.lookup("A")["nodes"][0]["node_id"]
+        assert graph.query([node])["edges"]
+    with pytest.raises(ValueError, match="reference_path"):
+        KnowledgeGraphSnapshot({"path": ref.path, "sha256": old_id}, base=tmp_path)

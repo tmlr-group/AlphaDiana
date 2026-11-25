@@ -6,18 +6,36 @@ owns source-specific parsing; this module does not fetch data or access labels.
 
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import sqlite3
-import stat
 import tempfile
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
 
+from alphadiana.bio.content import ContentReference
 from alphadiana.bio.score_artifact import BoundFile, Name, Strict
+
+
+class KGFileReference(Strict):
+    """Independent input and approval paths for a KG artifact."""
+
+    path: Name
+    reference_path: Name
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_reference(cls, value):
+        if isinstance(value, ContentReference):
+            value = value.model_dump()
+        if isinstance(value, dict) and value.get("format") == "json":
+            value = {key: item for key, item in value.items() if key != "format"}
+        if isinstance(value, BoundFile):
+            value = value.model_dump()
+        if isinstance(value, dict) and "sha256" in value:
+            return {key: item for key, item in value.items() if key != "sha256"}
+        return value
 
 
 class KGSource(Strict):
@@ -35,7 +53,7 @@ class KGSource(Strict):
         "pertkge_tsv",
         "vcworld_json",
     ]
-    inputs: dict[str, BoundFile] = Field(min_length=1)
+    inputs: dict[str, KGFileReference] = Field(min_length=1)
     evidence_kind: Literal["background", "experimental_effect", "unclassified"] = (
         "background"
     )
@@ -99,12 +117,14 @@ class KGEdge(Strict):
 
 
 class KGSnapshotManifest(Strict):
-    schema_version: Literal[1] = 1
-    database: BoundFile
+    schema_version: Literal[1, 2] = 1
+    database: KGFileReference
     sources: tuple[KGSource, ...] = Field(min_length=1)
     node_count: int = Field(ge=1)
     edge_count: int = Field(ge=1)
-    preparation_revision: Literal["bio-kg-curation-v1"] = "bio-kg-curation-v1"
+    preparation_revision: Literal["bio-kg-curation-v1", "bio-kg-curation-v2"] = (
+        "bio-kg-curation-v1"
+    )
 
     @model_validator(mode="after")
     def unique_sources(self):
@@ -114,42 +134,28 @@ class KGSnapshotManifest(Strict):
 
 
 def admit_file(
-    path: Path, destination: Path, expected_sha256: str, *, limit: int
+    path: Path, destination: Path, reference_path: Path, *, limit: int
 ) -> None:
-    """Copy one regular descriptor and validate the actual copied bytes."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise ValueError("KG input must be a regular file")
-        digest = hashlib.sha256()
-        size = 0
-        with (
-            os.fdopen(descriptor, "rb", closefd=False) as source,
-            destination.open("xb") as target,
-        ):
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                size += len(chunk)
-                if size > limit:
-                    raise ValueError("KG input exceeds its byte budget")
-                digest.update(chunk)
-                target.write(chunk)
-        if "sha256:" + digest.hexdigest() != expected_sha256:
-            raise ValueError("KG input digest mismatch")
-        destination.chmod(0o400)
-    finally:
-        os.close(descriptor)
+    """Admit exact source contents; parsers/SQLite own semantic validation."""
+    from .content import copy_approved_file
+
+    copy_approved_file(path, reference_path, destination, limit=limit)
 
 
 class KnowledgeGraphSnapshot:
     """One privately admitted database; close it after the owning task/service."""
 
     def __init__(
-        self, manifest: BoundFile, *, base: Path, max_database_bytes: int = 8 * 1024**3
+        self,
+        manifest: KGFileReference | BoundFile | ContentReference | dict,
+        *,
+        base: Path,
+        max_database_bytes: int = 8 * 1024**3,
     ):
         if type(max_database_bytes) is not int or max_database_bytes < 1:
             raise ValueError("KG database byte budget must be a positive integer")
-        payload = manifest.read(base)
-        self.manifest_digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+        manifest = KGFileReference.model_validate(manifest)
+        payload = ContentReference(**manifest.model_dump()).read(base)
         self.manifest = KGSnapshotManifest.model_validate_json(payload)
         self._temporary = tempfile.TemporaryDirectory(prefix="diana-kg-")
         self._db = None
@@ -160,7 +166,7 @@ class KnowledgeGraphSnapshot:
             admit_file(
                 directory / self.manifest.database.path,
                 target,
-                self.manifest.database.sha256,
+                directory / self.manifest.database.reference_path,
                 limit=max_database_bytes,
             )
             self._db = sqlite3.connect(
@@ -218,7 +224,9 @@ class KnowledgeGraphSnapshot:
         return {
             "nodes": [json.loads(r[0]) for r in rows[:limit]],
             "truncated": len(rows) > limit,
-            "snapshot_digest": self.manifest_digest,
+            "source_revisions": {
+                s.source_id: s.revision for s in self.manifest.sources
+            },
         }
 
     def query(
@@ -309,9 +317,7 @@ class KnowledgeGraphSnapshot:
             for n in sorted(seen)
         ]
         return {
-            "schema_version": 1,
-            "snapshot_digest": self.manifest_digest,
-            "database_digest": self.manifest.database.sha256,
+            "schema_version": 2,
             "nodes": nodes,
             "edges": [edges[k] for k in sorted(edges)],
             "missing_node_ids": missing,
@@ -330,7 +336,7 @@ class KnowledgeGraphSnapshot:
             "sources": [
                 {
                     **s.model_dump(mode="json", exclude={"inputs"}),
-                    "input_digests": {k: v.sha256 for k, v in s.inputs.items()},
+                    "input_roles": sorted(s.inputs),
                 }
                 for s in self.manifest.sources
             ],

@@ -10,10 +10,10 @@ import argparse
 import bz2
 import csv
 import gzip
-import hashlib
 import io
 import json
 import math
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -26,12 +26,12 @@ from alphacore.storage import atomic_json
 
 from alphadiana.bio.knowledge_graph import (
     KGEdge,
+    KGFileReference,
     KGNode,
     KGSnapshotManifest,
     KGSource,
     admit_file,
 )
-from alphadiana.bio.score_artifact import BoundFile, canonical_digest
 
 
 def _name(value):
@@ -134,7 +134,9 @@ class _JSONStream:
                 if end < len(self.buffer) and self.buffer[end] not in " \t\r\n,:]}":
                     # raw_decode accepts the numeric prefix of "1.2e" or "1.".
                     # Refill before accepting it as a complete scalar token.
-                    raise json.JSONDecodeError("incomplete KG JSON token", self.buffer, end)
+                    raise json.JSONDecodeError(
+                        "incomplete KG JSON token", self.buffer, end
+                    )
                 self.position = end
                 return value
             except json.JSONDecodeError:
@@ -176,7 +178,7 @@ def _json_events(path):
         while data.peek() != "}":
             key = data.value()
             if not isinstance(key, str):
-                raise ValueError("KG JSON object requires named keys")
+                raise ValueError("KG JSON object requires named keys")  # noqa: TRY004 -- invalid file content
             data.take(":")
             if key in {"nodes", "edges", "links"}:
                 for row in data.array():
@@ -368,7 +370,7 @@ def prepare_snapshot(
     max_input_bytes: int = 4 * 1024**3,
     max_edges: int = 20_000_000,
     max_nodes: int = 2_000_000,
-) -> BoundFile:
+) -> KGFileReference:
     """Publish a new snapshot once; incomplete preparation never has a manifest."""
     if any(
         type(v) is not int or v < 1 for v in (max_input_bytes, max_edges, max_nodes)
@@ -387,8 +389,7 @@ def prepare_snapshot(
     db.execute("PRAGMA cache_size=-65536")
     edge_count = 0
     node_count = 0
-    # Only fingerprints of the 128 most recent node inputs are retained. Graph
-    # files repeat hub nodes on many edges; identical reapplication is idempotent.
+    # Keep bounded actual JSON values for recent repeated hub-node inputs.
     recent_nodes = OrderedDict()
     try:
         db.executescript("""CREATE TABLE nodes (node_id TEXT PRIMARY KEY,raw_id TEXT NOT NULL,name TEXT NOT NULL,payload TEXT NOT NULL);
@@ -403,16 +404,17 @@ def prepare_snapshot(
                         source.source_id + "-" + role + "".join(Path(ref.path).suffixes)
                     )
                     admit_file(
-                        base / ref.path, target, ref.sha256, limit=max_input_bytes
+                        base / ref.path,
+                        target,
+                        base / ref.reference_path,
+                        limit=max_input_bytes,
                     )
                     paths[role] = target
                 for item in _rows(source, paths):
                     if isinstance(item, KGNode):
                         value = item.model_dump(mode="json")
-                        fingerprint = hashlib.sha256(
-                            json.dumps(value, sort_keys=True, allow_nan=False).encode()
-                        ).digest()
-                        if recent_nodes.get(item.node_id) == fingerprint:
+                        node_input = json.dumps(value, sort_keys=True, allow_nan=False)
+                        if recent_nodes.get(item.node_id) == node_input:
                             recent_nodes.move_to_end(item.node_id)
                             continue
                         old = db.execute(
@@ -451,8 +453,11 @@ def prepare_snapshot(
                             "INSERT OR REPLACE INTO nodes VALUES (?,?,?,?)",
                             (item.node_id, item.raw_id, value["name"], raw),
                         )
-                        recent_nodes[item.node_id] = fingerprint
-                        recent_nodes.move_to_end(item.node_id)
+                        if len(node_input) <= 65536:
+                            recent_nodes[item.node_id] = node_input
+                            recent_nodes.move_to_end(item.node_id)
+                        else:
+                            recent_nodes.pop(item.node_id, None)
                         if len(recent_nodes) > 128:
                             recent_nodes.popitem(last=False)
                     else:
@@ -463,8 +468,9 @@ def prepare_snapshot(
                                 "KG edge budget exceeded; no graph was published"
                             )
                         edge = KGEdge(
-                            edge_id=canonical_digest(
-                                [source.source_id, source.revision, locator]
+                            edge_id="/".join(
+                                quote(part, safe="")
+                                for part in (source.source_id, source.revision, locator)
                             ),
                             source_id=source.source_id,
                             subject=a,
@@ -487,22 +493,24 @@ def prepare_snapshot(
         db.commit()
         count = db.execute("SELECT count(*) FROM nodes").fetchone()[0]
         db.close()
-        h = hashlib.sha256()
-        with (out / "graph.sqlite3").open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                h.update(chunk)
-        digest = "sha256:" + h.hexdigest()
+        shutil.copyfile(out / "graph.sqlite3", out / "graph.reference.sqlite3")
+        (out / "graph.reference.sqlite3").chmod(0o400)
         manifest = KGSnapshotManifest(
-            database=BoundFile(path="graph.sqlite3", sha256=digest),
+            schema_version=2,
+            preparation_revision="bio-kg-curation-v2",
+            database=KGFileReference(
+                path="graph.sqlite3",
+                reference_path="graph.reference.sqlite3",
+            ),
             sources=parsed,
             node_count=count,
             edge_count=edge_count,
         )
+        atomic_json(out / "manifest.reference.json", manifest.model_dump(mode="json"))
         atomic_json(out / "manifest.json", manifest.model_dump(mode="json"))
-        payload = (out / "manifest.json").read_bytes()
-        return BoundFile(
+        return KGFileReference(
             path=str((out / "manifest.json").resolve()),
-            sha256="sha256:" + hashlib.sha256(payload).hexdigest(),
+            reference_path=str((out / "manifest.reference.json").resolve()),
         )
     except BaseException:
         db.close()
