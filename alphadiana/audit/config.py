@@ -56,6 +56,8 @@ class AuditConfig:
         if not isinstance(self.agent_config, dict):
             raise TypeError("audit.agent_config must be a mapping")
         if self.enabled:
+            if "runtime_settings" in self.agent_config:
+                raise ValueError("audit request budgets cannot use runtime_settings")
             from alphadiana.harness._native.configuration import validate_config
 
             if self.agent_config.get("runtime", "podman") != "podman":
@@ -92,6 +94,10 @@ def validate_audit_run(config) -> list[str]:
     if not config.audit.enabled:
         return []
     errors = []
+    if config.ale_feedback is not None:
+        errors.append("audit cannot be combined with ale_feedback")
+    if "runtime_settings" in config.agent_config:
+        errors.append("audit repair request budgets cannot use solver runtime_settings")
     if (
         config.scorer_name != "skysynth_kvstore"
         or config.benchmark_name != "skysynth_kvstore"
