@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import ClassVar
 
+import pytest
+
 from alphadiana.audit.config import AuditConfig
 from alphadiana.audit.evidence import ExecutionEvidence, RegressionEvidence
 from alphadiana.audit.kvstore import CompileRun, RegressionRun
@@ -148,7 +150,7 @@ def install_agent(monkeypatch, outputs):
     return instances, inputs
 
 
-def execute(tmp_path, config, outputs, monkeypatch, focus=None):
+def execute(tmp_path, config, outputs, monkeypatch, focus=None, solver_config=None):
     from alphadiana.audit.stage import AuditStage
 
     instances, inputs = install_agent(monkeypatch, outputs)
@@ -160,7 +162,10 @@ def execute(tmp_path, config, outputs, monkeypatch, focus=None):
         return ScoreResult(True, 1.0, "initial", "passed")
 
     stage = AuditStage(
-        config, verifier=Verifier(), solver_name="pi", solver_config=CONFIG
+        config,
+        verifier=Verifier(),
+        solver_name="pi",
+        solver_config=solver_config or CONFIG,
     )
     initial = response({"candidate.cc": "defective"})
     audited = task()
@@ -188,7 +193,10 @@ def finding():
     )
 
 
-def test_repair_rescores_new_digest_and_runs_fresh_audit(tmp_path, monkeypatch):
+@pytest.mark.parametrize("tool_capped", [False, True])
+def test_repair_rescores_new_digest_and_runs_fresh_audit(
+    tmp_path, monkeypatch, tool_capped
+):
     outputs = [
         response({"probe.cc": "probe", "finding.json": finding()}),
         response({"mutant.cc": "independent mutant"}),
@@ -214,9 +222,21 @@ def test_repair_rescores_new_digest_and_runs_fresh_audit(tmp_path, monkeypatch):
         calls_per_session=2,
         probe_sessions=1,
     )
+    solver_config = {
+        **CONFIG,
+        **({"max_turns": 3, "max_tool_calls": 1} if tool_capped else {}),
+    }
+    original_config = dict(solver_config)
     (final, score), store, instances, inputs, scores = execute(
-        tmp_path, cfg, outputs, monkeypatch
+        tmp_path, cfg, outputs, monkeypatch, solver_config=solver_config
     )
+    assert solver_config == original_config
+    if tool_capped:
+        from alphadiana.harness._native.configuration import validate_config
+
+        validate_config(instances[2].config)
+        assert instances[2].config["max_turns"] == 3
+        assert instances[2].config["max_tool_calls"] == 1
     audit = final.metadata["audit"]
     assert audit["outcome"] == "no_finding" and audit["finished"]
     assert [v["candidate_digest"] for v in audit["versions"]] == [
