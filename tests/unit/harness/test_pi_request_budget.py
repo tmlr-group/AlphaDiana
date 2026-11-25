@@ -206,3 +206,61 @@ def test_omitted_request_budget_preserves_compaction_and_retry(
     else:
         assert settings["compaction"] == bridge.pi_compaction_settings(32768)
         assert "retry" not in settings
+
+
+@pytest.mark.skipif(
+    not __import__("os").environ.get("ALPHADIANA_PI_BIN"),
+    reason="Requires ALPHADIANA_PI_BIN for real Pi with a deterministic HTTP fixture",
+)
+@pytest.mark.parametrize("cap, tool_cap", [(None, None), (1, None), (2, None), (2, 1)])
+def test_real_pi_bridge_opt_in_and_default_behavior(
+    tmp_path, monkeypatch, capsys, cap, tool_cap
+):
+    import io
+    import os
+
+    from alphadiana.testing.native_model_fixture import model_server
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    with model_server(shell_command="printf RETAINED > result.txt") as (
+        endpoint,
+        requests,
+    ):
+        config = {
+            "model": "fixture",
+            "api_base": endpoint.replace("host.containers.internal", "127.0.0.1"),
+            "api_key": "keyless",
+            "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+            "timeout": 30,
+            "reasoning": "off",
+            "model_compat": {
+                "thinkingFormat": "qwen-chat-template",
+                "supportsDeveloperRole": False,
+            },
+        }
+        if cap is not None:
+            config.update(max_model_calls=cap, output_files=["result.txt"])
+        if tool_cap is not None:
+            config.update(max_tool_calls=tool_cap, max_turns=3)
+        request = {
+            "harness": "pi",
+            "config": config,
+            "problem": "Run the shell task.",
+            "work_dir": str(tmp_path),
+            "input_dir": str(tmp_path / "input"),
+        }
+        monkeypatch.setattr(bridge.sys, "stdin", io.StringIO(json.dumps(request)))
+        bridge.main()
+        result = json.loads(capsys.readouterr().out)
+        assert len(requests) == (1 if cap == 1 else 2)
+        assert result["finish_reason"] == ("length" if cap == 1 else "stop")
+        if cap is None:
+            assert "model_call_budget" not in result["response_json"]
+            assert "workspace_file_contents" not in result
+        else:
+            assert result["workspace_file_contents"] == {"result.txt": "RETAINED"}
+            assert result["response_json"]["model_call_budget"]["started_calls"] == len(
+                requests
+            )
+        if tool_cap:
+            assert result["response_json"]["tool_budget"]["admitted"] == 1
