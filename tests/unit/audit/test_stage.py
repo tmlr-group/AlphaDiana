@@ -73,6 +73,12 @@ class Verifier:
             ok, "" if ok else "error: x was not declared", log, {log: "{}"}
         )
 
+    def compile_candidate(self, t, candidate, *, timeout_sec, prefix):
+        self.compiled.append(candidate)
+        ok = "does not compile" not in candidate
+        log = prefix + "/compile.json"
+        return CompileRun(ok, "" if ok else "error: unordered_set", log, {log: "{}"})
+
     def regression(self, t, candidate, probe, mutant, *, timeout_sec, prefix):
         ref = self.run(
             t,
@@ -727,3 +733,53 @@ def test_direction_keeps_its_first_requirement(tmp_path, monkeypatch):
     assert "direction.json" not in inputs[2].attachments
     assert audit["outcome"] == "no_finding" and len(instances) == 3
     assert attempts[-1]["claimed"]["requirement"] == "fresh requirement"
+
+
+def test_repair_that_does_not_compile_gets_compiler_feedback(tmp_path, monkeypatch):
+    outputs = [
+        response({"probe.cc": "probe", "finding.json": finding()}),
+        response({"mutant.cc": "independent mutant"}),
+        response({"candidate.cc": "repaired does not compile"}),
+        response({"candidate.cc": "repaired"}),
+        response({"probe.cc": "new probe", "finding.json": passing("API")}),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=1, max_compile_fixes=1
+    )
+    (final, _), _, instances, inputs, scores = execute(
+        tmp_path, cfg, outputs, monkeypatch
+    )
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and len(instances) == 5
+    # Only the compiling repair becomes a version and is scored.
+    assert scores == ["repaired"]
+    assert audit["versions"][1]["candidate_digest"] == digest("repaired")
+    checks = audit["versions"][0]["repair_compile_checks"]
+    assert [c["compiled"] for c in checks] == [False, True]
+    fix = inputs[3]
+    assert fix.attachments["candidate.cc"] == b"repaired does not compile"
+    assert (
+        "unordered_set" in json.loads(fix.attachments["feedback.json"])["compile_error"]
+    )
+    assert "fix only the compiler errors" in fix.problem
+
+
+def test_repair_still_not_compiling_is_kept_and_scored(tmp_path, monkeypatch):
+    outputs = [
+        response({"probe.cc": "probe", "finding.json": finding()}),
+        response({"mutant.cc": "independent mutant"}),
+        response({"candidate.cc": "repaired does not compile"}),
+    ]
+    cfg = AuditConfig(
+        enabled=True, agent_config=CONFIG, probe_sessions=1, max_compile_fixes=0
+    )
+    (final, _), _, instances, _, scores = execute(tmp_path, cfg, outputs, monkeypatch)
+    audit = final.metadata["audit"]
+    assert len(instances) == 3 and scores == ["repaired does not compile"]
+    assert audit["versions"][1]["candidate_digest"] == digest(
+        "repaired does not compile"
+    )
+    assert (audit["outcome"], audit["reason"]) == (
+        "inconclusive",
+        "repair_did_not_pass_retained_regression",
+    )

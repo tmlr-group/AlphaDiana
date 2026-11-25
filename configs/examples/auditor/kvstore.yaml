@@ -1,5 +1,7 @@
 # Same task format also supports other KV implementations and selected test sets.
-# Use scripts/validation/prepare_auditor_acceptance.py to prepare the two cases.
+# Use scripts/validation/prepare_auditor_acceptance.py to prepare the cases:
+# case_a is an independent correct store and case_b a store with a defect the
+# selected test does not cover. kvstore_suite.yaml runs all six prepared cases.
 run_id: auditor-kvstore
 output_dir: ${AUDIT_RESULTS}
 max_concurrent: 1

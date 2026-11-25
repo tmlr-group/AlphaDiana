@@ -354,6 +354,58 @@ class _AuditRun:
         self.checkpoint()
         return result
 
+    def repair(self, probe):
+        """Run the solver on the confirmed finding; fix only compiler errors.
+
+        Diana type-checks each repaired candidate alone before it becomes a
+        version. Up to max_compile_fixes fresh solver sessions get the actual
+        compiler output; a candidate that still does not compile is kept and
+        scored like any other, so the failure stays on record.
+        """
+        attachments = self.public_inputs()
+        attachments["probe.cc"] = probe.encode()
+        attachments["feedback.json"] = json.dumps(self.current["finding"]).encode()
+        problem = (
+            "Repair candidate.cc to satisfy the public contract using the independently confirmed "
+            "finding and probe. Copy attachments/candidate.cc to candidate.cc, then make focused edits. "
+            "Preserve the interface and other behavior. Include every standard header you use. "
+            "Do not edit tests or requirements; do not access network or paths outside the workspace. "
+            "Export candidate.cc. Diana will run the original tests and start a fresh independent "
+            "audit on the new version."
+        )
+        fixes = []
+        for attempt in range(self.config.max_compile_fixes + 1):
+            repaired = self.solve(
+                "repair", problem, attachments, ["candidate.cc"], repair=True
+            )
+            source = candidate_source(repaired)
+            if _digest(source) == self.current["candidate_digest"]:
+                return repaired, fixes
+            timeout = min(self.config.probe_timeout_sec, int(self.remaining(40)))
+            compiled = self.stage.verifier.compile_candidate(
+                self.task,
+                source,
+                timeout_sec=timeout,
+                prefix=f"{self.prefix}/repair/{attempt}",
+            )
+            self.files.update(compiled.logs)
+            fixes.append({"compiled": compiled.passed, "compile_ref": compiled.log_ref})
+            self.checkpoint()
+            if compiled.passed or attempt == self.config.max_compile_fixes:
+                return repaired, fixes
+            attachments = self.public_inputs()
+            attachments["candidate.cc"] = source.encode()
+            attachments["feedback.json"] = json.dumps(
+                {"compile_error": compiled.diagnostics[-4000:]}
+            ).encode()
+            problem = (
+                "attachments/candidate.cc is a repaired candidate that does not compile. Copy it to "
+                "candidate.cc and fix only the compiler errors in attachments/feedback.json, keeping "
+                "the repair and all other behavior unchanged. Include every standard header you use. "
+                "Do not edit tests or requirements; do not access network or paths outside the "
+                "workspace. Export candidate.cc."
+            )
+
     def probe_direction(self, covered, direction):
         """Run one fresh probe direction and its bounded test-side repairs."""
         feedback = {}
@@ -570,22 +622,8 @@ class _AuditRun:
                     or round_index == self.config.max_repair_rounds
                 ):
                     break
-                attachments = self.public_inputs()
-                attachments["probe.cc"] = probe.encode()
-                attachments["feedback.json"] = json.dumps(
-                    self.current["finding"]
-                ).encode()
-                repaired = self.solve(
-                    "repair",
-                    "Repair candidate.cc to satisfy the public contract using the independently confirmed "
-                    "finding and probe. Copy attachments/candidate.cc to candidate.cc, then make focused edits. "
-                    "Preserve the interface and other behavior. Do not edit tests or requirements; do not "
-                    "access network or paths outside the workspace. Export candidate.cc. Diana will run "
-                    "the original tests and start a fresh independent audit on the new version.",
-                    attachments,
-                    ["candidate.cc"],
-                    repair=True,
-                )
+                repaired, compile_fixes = self.repair(probe)
+                self.current["repair_compile_checks"] = compile_fixes
                 new_source = candidate_source(repaired)
                 if _digest(new_source) == self.current["candidate_digest"]:
                     self.current["repair_status"] = "unchanged_candidate"

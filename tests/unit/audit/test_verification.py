@@ -246,6 +246,15 @@ def test_real_reference_object_isolation_and_regression():
         prefix="broken",
     )
     assert not broken.passed and "out_of_scope" in broken.diagnostics
+    built = verifier.compile_candidate(t, candidate, timeout_sec=30, prefix="cand")
+    assert built.passed, built.diagnostics
+    unbuilt = verifier.compile_candidate(
+        t,
+        candidate.replace("#include <unordered_set>\n", ""),
+        timeout_sec=30,
+        prefix="cand-broken",
+    )
+    assert not unbuilt.passed and "unordered_set" in unbuilt.diagnostics
     probe = (Path(__file__).parent / "fixtures/delete_probe.cc").read_text()
     result = verifier.regression(
         t,
