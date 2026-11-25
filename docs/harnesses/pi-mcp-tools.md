@@ -74,6 +74,16 @@ bind each service to public artifacts and the scheduled task; a tool-name grant
 does not authorize private evaluator data. A session ID alone is not an artifact
 or scientific-input identity check.
 
+For public workspace tools, an operator may explicitly set
+`tool_session.allow_candidate_extensions: true`. This requires Pi in a
+network-isolated Podman container, an explicit `max_calls` equal to
+`agent.config.max_tool_calls`, and empty `native_tools` and `files` lists.
+The host enforces the grant catalog and dispatch budget. Pi starts with built-in
+tools disabled. Diana checks the host call ledger against the retained Pi
+trajectory before accepting the response. Use providers whose complete allowed
+surface is safe to expose to candidate code inside a public task. The default
+keeps candidate extensions and MCP tool sessions separate.
+
 The provider loads its configuration and validates actual data contents: task
 membership, ordered axes, shapes, finite values and applicable numerical checks.
 For task-specific JSON configuration, supply an independently approved expected

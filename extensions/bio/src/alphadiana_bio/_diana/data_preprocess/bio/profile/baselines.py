@@ -13,6 +13,17 @@ from alphadiana.scorer.bio.profile_metrics import (
 )
 from alphadiana.scorer.bio.profile_models import ProfileSubmission
 
+from .linear_baseline import (
+    DEFAULT_LINEAR_PCA_DIM,
+    DEFAULT_LINEAR_RIDGE_LAMBDA,
+    GeneEmbeddingResult,
+    LinearAdditiveFitResult,
+    compute_canonical_train_mean,
+    compute_linear_additive_predictions,
+    compute_pca_gene_embedding,
+    fit_linear_additive_baseline,
+)
+
 
 def compute_cell_mean_predictions(
     ctrl_mean: np.ndarray | Iterable[float],
@@ -33,9 +44,11 @@ def compute_train_mean_predictions(
     if isinstance(train_profiles, Mapping):
         if not train_profiles:
             raise ValueError("train_profiles must not be empty")
-        matrix = np.vstack(
-            [_as_real_finite_1d(vec, "train_profiles entry") for vec in train_profiles.values()]
-        )
+        ordered_vectors = [
+            _as_real_finite_1d(train_profiles[key], "train_profiles entry")
+            for key in sorted(train_profiles)
+        ]
+        mean_vec = compute_canonical_train_mean(ordered_vectors)
     else:
         raw = np.asarray(train_profiles)
         if raw.ndim != 2 or raw.shape[0] == 0 or raw.shape[1] == 0:
@@ -47,9 +60,9 @@ def compute_train_mean_predictions(
         matrix = raw.astype(np.float64, copy=False)
         if not np.all(np.isfinite(matrix)):
             raise ValueError("train_profiles contains non-finite values")
+        mean_vec = np.mean(matrix, axis=0)
     if isinstance(perturbation_ids, (str, bytes)) or not perturbation_ids:
         raise ValueError("perturbation_ids must be a non-empty sequence of strings")
-    mean_vec = np.mean(matrix, axis=0)
     return {pert: mean_vec.copy() for pert in perturbation_ids}
 
 
@@ -148,9 +161,16 @@ def check_cell_mean_metric_validity(
 
 
 __all__ = [
+    "DEFAULT_LINEAR_PCA_DIM",
+    "DEFAULT_LINEAR_RIDGE_LAMBDA",
     "CellMeanValidityReport",
+    "GeneEmbeddingResult",
+    "LinearAdditiveFitResult",
     "build_baseline_submission",
     "check_cell_mean_metric_validity",
     "compute_cell_mean_predictions",
+    "compute_linear_additive_predictions",
+    "compute_pca_gene_embedding",
     "compute_train_mean_predictions",
+    "fit_linear_additive_baseline",
 ]

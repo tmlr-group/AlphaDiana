@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
 
-from alphadiana.benchmarks import ale_bench as ale
+from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness._native import invocation
 from alphadiana.harness.pi.agent import PiAgent
@@ -53,6 +53,8 @@ def protocol(monkeypatch, tmp_path):
         sources=sources,
         scores=[1, 9, 9, 5, 3],
         faulty_round=None,
+        public_errors=0,
+        private_errors=0,
         bridge_finish="completed",
         bridge_answer="",
         attachment_timeout=False,
@@ -72,14 +74,20 @@ def protocol(monkeypatch, tmp_path):
             assert options["code_language"] == "cpp20"
             index = sources.index(source)
             result = self.result(50, state.scores[index], f"fixture-round-{index + 1}")
-            if state.faulty_round == index + 1:
+            if (
+                len(state.public_calls) <= state.public_errors
+                or state.faulty_round == index + 1
+            ):
                 result.case_results[0].judge_result.value = "INTERNAL_ERROR"
             return result
 
         def private_eval(self, source, **options):
             state.private_calls.append(source)
             assert options["judge_version"] == "202301"
-            return self.result(3, 100, "private-case-marker"), 10, 1234
+            result = self.result(3, 100, "private-case-marker")
+            if len(state.private_calls) <= state.private_errors:
+                result.overall_judge_result.value = "INTERNAL_ERROR"
+            return result, 10, 1234
 
         @staticmethod
         def result(count, score, feedback):
@@ -285,7 +293,11 @@ def test_no_candidate_has_no_public_or_private_eval(protocol):
     assert run.public_calls == run.private_calls == []
 
 
-def test_infrastructure_error_keeps_partial_source_and_stops_rounds(protocol):
+def test_infrastructure_error_keeps_partial_source_and_stops_rounds(
+    protocol, monkeypatch
+):
+    waits = []
+    monkeypatch.setattr("alphadiana.workflows.ale_feedback.time.sleep", waits.append)
     run = protocol
     run.faulty_round = 2
     feedback = ALEFeedback(run.config)
@@ -295,14 +307,124 @@ def test_infrastructure_error_keeps_partial_source_and_stops_rounds(protocol):
         )
     partial = raised.value.partial_response
     assert len(run.bridge_requests) == 2
-    assert run.public_calls == run.sources[:2]
+    assert waits == [1, 5, 10]
+    assert run.public_calls == run.sources[:1] + [run.sources[1]] * 4
     assert run.private_calls == []
     assert partial.workspace_file_contents == {
         "round-1/solution.cpp": run.sources[0],
         "round-2/solution.cpp": run.sources[1],
     }
     assert "selected_round" not in partial.metadata["ale_feedback"]
-    assert run.closed_sessions == 2
+    assert run.closed_sessions == 5
+
+
+@pytest.mark.parametrize("private_errors", [2, 4])
+def test_retry_public_and_private_judges_without_restarting_pi(
+    protocol, monkeypatch, private_errors
+):
+    run = protocol
+    run.public_errors = 3
+    run.private_errors = private_errors
+    waits = []
+    monkeypatch.setattr("alphadiana.workflows.ale_feedback.time.sleep", waits.append)
+    feedback = ALEFeedback(run.config)
+    response = feedback.solve(
+        run.agent, run.task, ale.ALEBenchBenchmark().public_task(run.task)
+    )
+    report = response.metadata["ale_feedback"]
+    assert waits == [1, 5, 10]
+    assert len(run.bridge_requests) == 5
+    assert run.public_calls == [run.sources[0]] * 3 + run.sources
+    assert report["selected_round"] == 2
+    assert "public_attempts" not in report["rounds"][0]
+    assert [a["judge_result"] for a in report["public_attempts"]["1"]] == [
+        "INTERNAL_ERROR",
+        "INTERNAL_ERROR",
+        "INTERNAL_ERROR",
+        "ACCEPTED",
+    ]
+    scorer = ale.ALEBenchScorer()
+    scorer.setup(run.config.scorer_config)
+    waits.clear()
+    if private_errors == 4:
+        with pytest.raises(ale.ALEBenchEvaluationError) as raised:
+            feedback.score_final(scorer, run.task, response)
+        assert raised.value.partial_response is response
+        assert report["judge_error"]["evaluation_mode"] == "private"
+        assert waits == [1, 5, 10]
+    else:
+        assert (
+            feedback.score_final(scorer, run.task, response).metadata["performance"]
+            == 1234
+        )
+        assert waits == [1, 5]
+    assert len(run.bridge_requests) == 5
+    assert report["selected_round"] == 2
+    assert len(report["private_attempts"]) == len(waits) + 1
+    assert run.private_calls == [run.sources[1]] * (len(waits) + 1)
+
+
+def test_ordinary_verdict_and_transport_error_are_not_retried(protocol, monkeypatch):
+    feedback = ALEFeedback(protocol.config)
+
+    def unexpected_delay(_seconds):
+        pytest.fail("unexpected retry")
+
+    monkeypatch.setattr(
+        "alphadiana.workflows.ale_feedback.time.sleep", unexpected_delay
+    )
+    result = SimpleNamespace(metadata={"judge_result": "TIME_LIMIT_EXCEEDED"})
+    for verdict in ("TIME_LIMIT_EXCEEDED", "WRONG_ANSWER", "COMPILATION_ERROR"):
+        result.metadata["judge_result"] = verdict
+        assert (
+            feedback._judge(
+                lambda *_: result,
+                protocol.task,
+                "src",
+                split="public",
+                attempts=[],
+                cancel_event=None,
+            )
+            is result
+        )
+
+    def transport_error(*_):
+        raise ale.ALEBenchEvaluationError("connection lost")
+
+    with pytest.raises(ale.ALEBenchEvaluationError, match="connection lost"):
+        feedback._judge(
+            transport_error,
+            protocol.task,
+            "src",
+            split="private",
+            attempts=[],
+            cancel_event=None,
+        )
+
+
+def test_cancel_during_retry_skips_next_judge(protocol, monkeypatch):
+    run = protocol
+    run.public_errors = 1
+    cancel = threading.Event()
+    waits = []
+
+    def cancel_in_wait(seconds):
+        waits.append(seconds)
+        cancel.set()
+        return True
+
+    monkeypatch.setattr(cancel, "wait", cancel_in_wait)
+    feedback = ALEFeedback(run.config)
+    with pytest.raises(RuntimeError, match="cancelled during public retry"):
+        feedback.solve(
+            run.agent,
+            run.task,
+            ale.ALEBenchBenchmark().public_task(run.task),
+            cancel_event=cancel,
+        )
+    assert waits == [1]
+    assert run.public_calls == run.sources[:1]
+    assert len(run.bridge_requests) == 1
 
 
 def test_cancellation_between_rounds_starts_no_additional_episode(protocol):
