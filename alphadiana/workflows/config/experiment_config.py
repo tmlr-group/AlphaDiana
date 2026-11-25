@@ -10,6 +10,8 @@ from typing import Any
 
 import yaml
 
+from alphadiana.audit.config import AuditConfig
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -239,9 +241,11 @@ class ExperimentConfig:
     strict_isolation: bool = False
     metadata: dict = field(default_factory=dict)
     metrics: list[dict] = field(default_factory=list)
+    audit: AuditConfig = field(default_factory=AuditConfig)
     ale_feedback: dict | None = None
 
     def __post_init__(self):
+        self.audit = AuditConfig.parse(self.audit)
         if not self.run_id:
             self.run_id = uuid.uuid4().hex[:12]
         self.run_id = self.run_id.replace("/", "_")
@@ -302,5 +306,6 @@ class ExperimentConfig:
             strict_isolation=data.get("strict_isolation", False),
             metadata=data.get("metadata", {}),
             metrics=data.get("metrics", []),
+            audit=data.get("audit", {}),
             ale_feedback=data.get("ale_feedback"),
         )
