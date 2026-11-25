@@ -245,6 +245,12 @@ def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
     csr_path = tmp_path / "with_layers_csr.h5ad"
     csr_adata.write_h5ad(csr_path)
 
+    csc_adata = adata.copy()
+    csc_adata.X = sparse.csc_matrix(adata.X)
+    csc_adata.layers["counts"] = sparse.csc_matrix(adata.X * 10.0)
+    csc_path = tmp_path / "with_layers_csc.h5ad"
+    csc_adata.write_h5ad(csc_path)
+
     obs_cond = adata.obs["condition"].astype(str).to_numpy()
     allowed_set = set(manifest.perturbations_for("train")) | {"ctrl"}
     heldout_rows = {idx for idx, label in enumerate(obs_cond.tolist()) if label not in allowed_set}
@@ -252,12 +258,15 @@ def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
 
     orig_file_cls = h5py.File
 
-    def _verify_file(path: Path, *, is_csr: bool) -> None:
+    def _verify_file(path: Path, *, layout: str) -> None:
         accessed_top_keys: list[str] = []
         read_dense_rows: set[int] = set()
-        read_csr_slices: list[tuple[int, int]] = []
+        read_sparse_data_slices: list[tuple[int, int]] = []
+        read_csr_index_slices: list[tuple[int, int]] = []
 
-        if is_csr:
+        heldout_csr_ranges: list[tuple[int, int]] = []
+        heldout_csc_offsets: set[int] = set()
+        if layout == "csr":
             with orig_file_cls(path, "r") as raw_f:
                 indptr_ref = np.asarray(raw_f["X"]["indptr"][:], dtype=np.int64)
             heldout_csr_ranges = [
@@ -265,8 +274,15 @@ def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
                 for r in heldout_rows
                 if int(indptr_ref[r + 1]) > int(indptr_ref[r])
             ]
-        else:
-            heldout_csr_ranges = []
+        elif layout == "csc":
+            with orig_file_cls(path, "r") as raw_f:
+                indices_ref = np.asarray(raw_f["X"]["indices"][:], dtype=np.int64)
+            heldout_csc_offsets = {
+                int(offset)
+                for offset, row_idx in enumerate(indices_ref.tolist())
+                if row_idx in heldout_rows
+            }
+            assert heldout_csc_offsets
 
         class _TrackingDataset:
             def __init__(self, inner: h5py.Dataset, path_name: str) -> None:
@@ -283,9 +299,12 @@ def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
                         read_dense_rows.update(range(row_sel.start or 0, row_sel.stop))
                     else:
                         read_dense_rows.update(int(i) for i in np.asarray(row_sel).tolist())
-                elif self._path_name in ("/X/data", "/X/indices"):
+                elif self._path_name == "/X/data":
                     assert isinstance(key, slice)
-                    read_csr_slices.append((key.start or 0, key.stop))
+                    read_sparse_data_slices.append((key.start or 0, key.stop))
+                elif self._path_name == "/X/indices" and layout == "csr":
+                    assert isinstance(key, slice)
+                    read_csr_index_slices.append((key.start or 0, key.stop))
                 return self._inner[key]
 
         class _TrackingGroup:
@@ -338,19 +357,101 @@ def test_h5ad_loader_never_reads_layers_or_heldout_expression_rows(
 
         assert "layers" not in accessed_top_keys
         assert set(loaded.train_perturbation_ids) == set(manifest.perturbations_for("train"))
-        if is_csr:
-            assert read_csr_slices
-            for s0, s1 in read_csr_slices:
+        if layout == "csr":
+            assert read_sparse_data_slices and read_csr_index_slices
+            for s0, s1 in [*read_sparse_data_slices, *read_csr_index_slices]:
                 for h0, h1 in heldout_csr_ranges:
                     assert s1 <= h0 or s0 >= h1, (
                         f"CSR slice [{s0}, {s1}) overlapped held-out range [{h0}, {h1})"
                     )
+        elif layout == "csc":
+            assert read_sparse_data_slices
+            read_offsets: set[int] = set()
+            for s0, s1 in read_sparse_data_slices:
+                read_offsets.update(range(s0, s1))
+            assert read_offsets.isdisjoint(heldout_csc_offsets)
         else:
             assert read_dense_rows
             assert read_dense_rows.isdisjoint(heldout_rows)
 
-    _verify_file(dense_path, is_csr=False)
-    _verify_file(csr_path, is_csr=True)
+    _verify_file(dense_path, layout="dense")
+    _verify_file(csr_path, layout="csr")
+    _verify_file(csc_path, layout="csc")
+
+
+def test_h5ad_loader_reads_nullable_string_array_metadata(tmp_path: Path) -> None:
+    import h5py
+
+    _h5ad_path, adata, manifest, gene_names = _build_synthetic_anndata(tmp_path)
+    obs_cond = adata.obs["condition"].astype(str).tolist()
+    nullable_path = tmp_path / "nullable_strings.h5ad"
+    str_dt = h5py.string_dtype(encoding="utf-8")
+
+    with h5py.File(nullable_path, "w") as f:
+        f.create_dataset("X", data=np.asarray(adata.X, dtype=np.float64))
+        obs_grp = f.create_group("obs")
+        cond_grp = obs_grp.create_group("condition")
+        cond_grp.attrs["encoding-type"] = "nullable-string-array"
+        cond_grp.attrs["encoding-version"] = "0.2.0"
+        cond_grp.create_dataset("values", data=np.asarray(obs_cond, dtype=object), dtype=str_dt)
+        cond_grp.create_dataset("mask", data=np.zeros(len(obs_cond), dtype=bool))
+
+        var_grp = f.create_group("var")
+        gene_grp = var_grp.create_group("gene_name")
+        gene_grp.attrs["encoding-type"] = "nullable-string-array"
+        gene_grp.attrs["encoding-version"] = "0.2.0"
+        gene_grp.create_dataset("values", data=np.asarray(gene_names, dtype=object), dtype=str_dt)
+        gene_grp.create_dataset("mask", data=np.zeros(len(gene_names), dtype=bool))
+
+    loaded_nullable = load_train_only_h5ad(nullable_path, manifest)
+    loaded_standard = load_train_only_h5ad(_h5ad_path, manifest)
+    assert loaded_nullable.train_data_digest == loaded_standard.train_data_digest
+    assert loaded_nullable.eval_gene_names == loaded_standard.eval_gene_names
+
+
+def test_raw_qc_counts_positive_genes_consistently_for_csr_stored_zeros_and_dense() -> None:
+    from scipy import sparse
+
+    from alphadiana.data_preprocess.bio.profile_models.loader import (
+        _apply_canonical_raw_qc_and_normalize,
+    )
+
+    n_cells = 20
+    n_genes = 505
+    # Each cell has 499 expressed genes (count=3 -> total 1497 >= 1000) and 1 explicit stored zero.
+    rows: list[int] = []
+    cols: list[int] = []
+    data: list[float] = []
+    for r in range(n_cells):
+        for c in range(499):
+            rows.append(r)
+            cols.append(c)
+            data.append(3.0)
+        # Explicit stored zero at column 499
+        rows.append(r)
+        cols.append(499)
+        data.append(0.0)
+
+    x_csr = sparse.csr_matrix((data, (rows, cols)), shape=(n_cells, n_genes), dtype=np.float64)
+    assert int(np.diff(x_csr.indptr)[0]) == 500  # stored entries include the explicit zero
+    x_dense = x_csr.toarray()
+    obs = np.asarray(["non-targeting"] * n_cells, dtype=object)
+
+    mat_csr_500, _, kept_csr_500 = _apply_canonical_raw_qc_and_normalize(x_csr, obs, min_genes=500)
+    mat_dense_500, _, kept_dense_500 = _apply_canonical_raw_qc_and_normalize(
+        x_dense, obs, min_genes=500
+    )
+    assert kept_csr_500.size == 0
+    assert kept_dense_500.size == 0
+    assert mat_csr_500.shape == mat_dense_500.shape
+
+    mat_csr_499, _, kept_csr_499 = _apply_canonical_raw_qc_and_normalize(x_csr, obs, min_genes=499)
+    mat_dense_499, _, kept_dense_499 = _apply_canonical_raw_qc_and_normalize(
+        x_dense, obs, min_genes=499
+    )
+    assert np.array_equal(kept_csr_499, kept_dense_499)
+    assert kept_csr_499.size == n_cells
+    assert np.allclose(mat_csr_499.toarray(), mat_dense_499, atol=1e-12)
 
 
 def test_dummy_predictor_runs_end_to_end_through_submission_and_entrypoint(tmp_path: Path) -> None:
