@@ -207,7 +207,7 @@ def prepare_gene_discovery_inputs(
         if len(control_rows) < paths.cells_per_perturbation:
             raise ValueError("released data has too few basal control cells")
         basal = real[control_rows[: paths.cells_per_perturbation]].to_memory()
-        basal.write_h5ad(basal_path)
+        _write_state_basal(basal, basal_path)
         pd.DataFrame(
             {
                 "perturbation": candidates,
@@ -227,6 +227,25 @@ def prepare_gene_discovery_inputs(
         dataset_id=paths.dataset_id,
         split_manifest_digest=split_manifest_digest,
     )
+
+
+def _write_state_basal(basal: Any, path: Path) -> None:
+    """Write legacy H5AD strings for STATE readers while preserving missing metadata."""
+    import pandas as pd
+
+    for frame in (basal.obs, basal.var):
+        if isinstance(frame.index.dtype, pd.StringDtype):
+            frame.index = frame.index.astype(object)
+        for column, values in frame.items():
+            if isinstance(values.dtype, pd.StringDtype):
+                values = values.astype("category")
+            elif not (
+                isinstance(values.dtype, pd.CategoricalDtype)
+                and isinstance(values.cat.categories.dtype, pd.StringDtype)
+            ):
+                continue
+            frame[column] = values.cat.rename_categories(values.cat.categories.astype(object))
+    basal.write_h5ad(path)
 
 
 def _benchmark_candidates_and_labels(

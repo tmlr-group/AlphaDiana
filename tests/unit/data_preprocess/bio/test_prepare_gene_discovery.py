@@ -15,6 +15,52 @@ from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
 
 
+def test_state_basal_write_preserves_nullable_strings_in_legacy_encoding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ad = pytest.importorskip("anndata")
+    h5py = pytest.importorskip("h5py")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    settings = getattr(ad, "settings", None)
+    if hasattr(settings, "allow_write_nullable_strings"):
+        monkeypatch.setattr(settings, "allow_write_nullable_strings", False)
+    basal = ad.AnnData(
+        X=np.array([[1, 2], [3, 4]]),
+        obs=pd.DataFrame(
+            {
+                "cell_barcode": pd.array(["retained", None], dtype="string"),
+                "absent_barcode": pd.array([None, None], dtype="string"),
+                "gem_group": pd.Categorical(
+                    pd.array(["1", "2"], dtype="string"), ordered=True
+                ),
+            },
+            index=pd.Index(["cell-1", "cell-2"], dtype="string"),
+        ),
+        var=pd.DataFrame(index=pd.Index(["feature-1", "feature-2"], dtype="string")),
+    )
+    path = tmp_path / "basal.h5ad"
+
+    prepare_module._write_state_basal(basal, path)
+
+    with h5py.File(path) as stored:
+        for axis in ("obs", "var"):
+            assert stored[axis]["_index"].attrs["encoding-type"] == "string-array"
+        for column in ("cell_barcode", "absent_barcode", "gem_group"):
+            field = stored["obs"][column]
+            assert field.attrs["encoding-type"] == "categorical"
+            assert field["categories"].attrs["encoding-type"] == "string-array"
+    restored = ad.read_h5ad(path)
+    assert list(restored.obs_names) == ["cell-1", "cell-2"]
+    assert list(restored.var_names) == ["feature-1", "feature-2"]
+    assert restored.obs["cell_barcode"].iloc[0] == "retained"
+    assert restored.obs["cell_barcode"].isna().tolist() == [False, True]
+    assert restored.obs["absent_barcode"].isna().all()
+    assert restored.obs["gem_group"].cat.ordered
+    assert list(restored.obs["gem_group"]) == ["1", "2"]
+    np.testing.assert_array_equal(restored.X, [[1, 2], [3, 4]])
+
+
 @pytest.mark.parametrize(
     "with_released_prediction,inference_only", [(True, False), (False, False), (False, True)]
 )
