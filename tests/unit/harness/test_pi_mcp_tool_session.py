@@ -1041,3 +1041,73 @@ def test_structured_pi_identity_does_not_persist_credential_arguments_or_urls():
             PiAgent.configuration_identity(config, environment_credentials=True)
         )
     assert config["tool_session"]["server"]["env"]["GITHUB_TOKEN"] == "private-token"
+
+
+def test_candidate_mcp_composition_requires_isolated_public_scope(settings, tmp_path):
+    from alphadiana.harness.native import tree_digest, validate_config
+
+    candidate = tmp_path / "candidate.ts"
+    candidate.write_text("export default function (_pi: unknown) {}\n")
+    config = {
+        "image": "sha256:" + "a" * 64,
+        "model": "fixture",
+        "api_base": "http://localhost:1/v1",
+        "network_isolation": True,
+        "max_turns": 18,
+        "max_tool_calls": 6,
+        "tool_session": settings | {"allow_candidate_extensions": True},
+        "candidate_root": str(tmp_path),
+        "candidate_entry": candidate.name,
+        "candidate_digest": tree_digest(tmp_path),
+    }
+    validate_config(config)
+    with pytest.raises(ValueError, match="cannot be combined"):
+        validate_config(config | {"tool_session": settings})
+    for override in (
+        {"network_isolation": False},
+        {"max_tool_calls": 7},
+        {"tool_session": config["tool_session"] | {"native_tools": ["bash"]}},
+        {
+            "tool_session": config["tool_session"]
+            | {"files": [{"path": "/data/public", "expected_path": "/data/expected"}]}
+        },
+    ):
+        with pytest.raises(ValueError, match="Candidate MCP composition"):
+            validate_config(config | override)
+
+
+def test_candidate_mcp_trace_binds_forwarded_and_successful_calls(settings):
+    recorded = [
+        {"role": "assistant", "tool_calls": [{"id": "call-1", "tool": "echo"}]},
+        {"role": "tool_result", "tool_use_id": "call-1", "is_error": False},
+    ]
+    with session(settings) as owner:
+        assert (
+            owner.call("call-1", "echo", {"text": "normal"})["result"]["isError"]
+            is False
+        )
+        owner.bind_candidate_tool_calls(recorded, image_composition=True)
+        owner.raise_if_failed()
+        owner.bind_candidate_tool_calls(
+            recorded[:1]
+            + [
+                {"role": "tool_result", "tool_use_id": "unsupported", "is_error": False}
+            ],
+            image_composition=True,
+        )
+        with pytest.raises(ToolSessionError):
+            owner.raise_if_failed()
+        assert owner.receipt()["failure"] == "candidate_tool_trace_mismatch"
+
+    with session(settings) as owner:
+        owner.bind_candidate_tool_calls([], image_composition=None)
+        with pytest.raises(ToolSessionError):
+            owner.raise_if_failed()
+        assert owner.receipt()["failure"] == "candidate_mcp_image_policy_missing"
+
+    with session(settings) as owner:
+        owner.call("call-2", "echo", {"text": "outside trajectory"})
+        owner.bind_candidate_tool_calls(recorded, image_composition=True)
+        with pytest.raises(ToolSessionError):
+            owner.raise_if_failed()
+        assert owner.receipt()["failure"] == "candidate_tool_trace_mismatch"
