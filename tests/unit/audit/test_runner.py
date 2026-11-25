@@ -226,7 +226,9 @@ def test_disabled_audit_resumes_without_reading_audit_metadata(tmp_path, monkeyp
     from alphadiana.results.store import ResultStore
 
     register_builtin_components()
-    instances, inputs = install_agent(monkeypatch, [response({"candidate.cc": "correct"})])
+    _instances, inputs = install_agent(
+        monkeypatch, [response({"candidate.cc": "correct"})]
+    )
     monkeypatch.setattr(
         KvstoreScorer, "setup", lambda self, cfg: setattr(self, "verifier", Verifier())
     )
@@ -241,7 +243,7 @@ def test_disabled_audit_resumes_without_reading_audit_metadata(tmp_path, monkeyp
             if iteration:
                 original_load = ResultStore.load
 
-                def legacy_load(store):
+                def legacy_load(store, original_load=original_load):
                     rows = original_load(store)
                     for row in rows:
                         row.setdefault("metadata", {})["audit"] = None
@@ -252,4 +254,6 @@ def test_disabled_audit_resumes_without_reading_audit_metadata(tmp_path, monkeyp
             assert not summary.strict_report_failed
         finally:
             runner.teardown()
-    assert len(inputs) == 1  # Setup may construct an agent; resume must not solve again.
+    assert (
+        len(inputs) == 1
+    )  # Setup may construct an agent; resume must not solve again.

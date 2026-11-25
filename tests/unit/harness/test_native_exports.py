@@ -208,14 +208,19 @@ def test_bridge_without_exports_keeps_legacy_response(monkeypatch, tmp_path, cap
     monkeypatch.setattr(bridge.sys, "stdin", io.StringIO(json.dumps(request)))
     expected = {"answer": "legacy answer", "finish_reason": "stop"}
     monkeypatch.setattr(bridge, "pi_run", lambda _: dict(expected))
-    monkeypatch.setattr(bridge, "collect_output_files", lambda *a: pytest.fail("export is off"))
+    monkeypatch.setattr(
+        bridge, "collect_output_files", lambda *a: pytest.fail("export is off")
+    )
     bridge.main()
     assert json.loads(capsys.readouterr().out) == expected
 
 
 @pytest.mark.parametrize("feature", [None, "output_files", "max_model_calls"])
-def test_old_bridge_response_requires_no_upgrade_until_feature_enabled(monkeypatch, feature):
+def test_old_bridge_response_requires_no_upgrade_until_feature_enabled(
+    monkeypatch, feature
+):
     from types import SimpleNamespace
+
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness._native import invocation
     from alphadiana.harness.pi.agent import PiAgent
@@ -230,16 +235,31 @@ def test_old_bridge_response_requires_no_upgrade_until_feature_enabled(monkeypat
 
         def start_attached(self, *args, **kwargs):
             request = json.loads(kwargs["input_text"])
-            assert (feature in request["config"]) if feature else "output_files" not in request["config"]
-            return SimpleNamespace(stdout=json.dumps({"answer": "legacy", "finish_reason": "stop"}))
+            if feature:
+                assert feature in request["config"]
+            else:
+                assert not {"output_files", "max_model_calls"}.intersection(
+                    request["config"]
+                )
+            return SimpleNamespace(
+                stdout=json.dumps({"answer": "legacy", "finish_reason": "stop"})
+            )
 
     monkeypatch.setattr(invocation, "PodmanCLI", LegacyRuntime)
     agent = PiAgent()
-    options = {"output_files": ["candidate.cc"]} if feature == "output_files" else {"max_model_calls": 2} if feature else {}
+    options = (
+        {"output_files": ["candidate.cc"]}
+        if feature == "output_files"
+        else {"max_model_calls": 2}
+        if feature
+        else {}
+    )
     agent.setup({**CONFIG, **options})
     try:
         if feature:
-            with pytest.raises(RuntimeError, match="Native harness failed during protocol"):
+            with pytest.raises(
+                RuntimeError, match="Native harness failed during protocol"
+            ):
                 agent.solve(BenchmarkTask("legacy", "question", None))
         else:
             result = agent.solve(BenchmarkTask("legacy", "question", None))
