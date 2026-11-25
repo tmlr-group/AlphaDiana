@@ -473,6 +473,7 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
             "metrics",
             "run_id",
             "redo_all",
+            "audit",
         }
         if set(merged) - config_fields:
             raise ValueError(
@@ -490,6 +491,8 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
             if isinstance(component, dict):
                 _credential_references(component.get("config", {}))
         config = ExperimentConfig.from_mapping(merged)
+        if config.audit.enabled:
+            raise ValueError("Auditor runs are not supported by frozen campaigns")
         from alphadiana.workflows.campaign_assets import freeze_agent_assets
 
         freeze_agent_assets(config.agent_config)
