@@ -33,7 +33,11 @@ const handlers = new Map();
 let aborted = 0;
 let now = 1000000;
 Date.now = () => now;
-register({{on: (name, handler) => handlers.set(name, handler)}});
+let activeTools = ['bash'];
+register({{
+  on: (name, handler) => handlers.set(name, handler),
+  setActiveTools: (names) => {{ activeTools = names; }},
+}});
 const end = (reason) => handlers.get('turn_end')(
   {{message: {{stopReason: reason}}}}, {{abort: () => aborted++}}
 );
@@ -148,8 +152,51 @@ assert.match(prompt.content, /Remaining task time: 75 seconds/);
 
 
 @pytest.mark.skipif(not NODE, reason="Node is required to execute the Pi extension")
+@pytest.mark.parametrize("use_full_tool_budget", [False, True])
+def test_tool_budget_denies_calls_and_keeps_final_reply(
+    tmp_path, monkeypatch, use_full_tool_budget
+):
+    result = probe_extension(
+        tmp_path,
+        monkeypatch,
+        f"""
+const call = handlers.get('tool_call');
+const prompt = () => handlers.get('context')({{messages: []}}).messages.at(-1).content;
+const full = {json.dumps(use_full_tool_budget)};
+const allowed = full ? 16 : 1;
+for (let i = 0; i < allowed; i++) assert.equal(call(), undefined);
+assert.match(prompt(), new RegExp('Remaining tool calls: ' + (16 - allowed)));
+if (full) {{
+  // Both extra requests are in the same assistant turn as the admitted calls.
+  assert.equal(call().block, true);
+  assert.equal(call().block, true);
+  end('toolUse');
+}} else {{
+  end('toolUse');
+  assert.deepEqual(activeTools, ['bash']);
+  end('toolUse');
+  assert.equal(call().block, true);
+  assert.equal(call().block, true);
+}}
+assert.deepEqual(activeTools, []);
+end('stop');
+assert.equal(aborted, 0);
+""",
+        config={"max_turns": 3, "max_tool_calls": 16},
+    )
+    assert result["finish_reason"] == "stop"
+    assert result["response_json"]["tool_budget"] == {
+        "max_tool_calls": 16,
+        "admitted": 16 if use_full_tool_budget else 1,
+        "denied": 2,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required to execute the Pi extension")
 @pytest.mark.parametrize("training", [{}, {"enabled": True}, {"enabled": False}, None])
-def test_training_preserves_capture_context_and_hard_cap(tmp_path, monkeypatch, training):
+def test_training_preserves_capture_context_and_hard_cap(
+    tmp_path, monkeypatch, training
+):
     enabled = training is not None and training.get("enabled", True)
     result = probe_extension(
         tmp_path,
