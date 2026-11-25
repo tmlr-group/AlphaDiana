@@ -1,0 +1,75 @@
+"""Gene Discovery input preparation contracts."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
+
+prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
+
+
+def test_candidates_come_from_the_inference_axis_not_released_predictions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ad = pytest.importorskip("anndata")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    model_dir = tmp_path / "model"
+    evaluation_dir = model_dir / "eval_best.ckpt"
+    checkpoint = model_dir / "checkpoints" / "best.ckpt"
+    evaluation_dir.mkdir(parents=True)
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"checkpoint")
+    checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    ad.AnnData(X=np.zeros((1, 2)), obs={"gene": ["A"]}).write_h5ad(
+        evaluation_dir / "adata_pred.h5ad"
+    )
+    ad.AnnData(
+        X=np.zeros((8, 2)),
+        obs={
+            "gene": ["non-targeting"] * 8,
+            "cell_line": ["k562"] * 8,
+            "gem_group": ["1"] * 8,
+        },
+    ).write_h5ad(evaluation_dir / "adata_real.h5ad")
+    parquet = tmp_path / "replogle_k562_essential_full-h.all-all.pq"
+    pd.DataFrame(
+        {
+            "pert": ["A", "B"],
+            "pheno": [prepare_module.PHENOTYPE] * 2,
+            "mean_diff": [0.1, 1.0],
+            "split-3": ["val", "val"],
+        }
+    ).to_parquet(parquet)
+    binding = SimpleNamespace(
+        checkpoint_sha256=checkpoint_sha256,
+        model_spec=SimpleNamespace(cell_context="k562"),
+    )
+    monkeypatch.setattr(prepare_module, "load_state_model_binding", lambda _: binding)
+    monkeypatch.setattr(
+        prepare_module,
+        "load_state_public_mapping",
+        lambda _: SimpleNamespace(perturbation_axis=("A", "B", "non-targeting")),
+    )
+
+    prepared = prepare_module.prepare_gene_discovery_inputs(
+        GeneDiscoveryInputs(
+            state_model_dir=model_dir,
+            state_model_binding=tmp_path / "binding.yaml",
+            dataset_id="replogle_k562_essential_full",
+            perturbhd_parquet=parquet,
+            run_dir=tmp_path / "run",
+            cells_per_perturbation=2,
+        ),
+        reuse_state_output=False,
+    )
+
+    assert prepared.candidates == ("A", "B")
+    assert prepared.labels == {"A": False, "B": True}

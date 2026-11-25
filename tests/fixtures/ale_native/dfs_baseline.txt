@@ -1,0 +1,23 @@
+import sys
+n = int(input())
+h = [input().strip() for _ in range(n-1)]
+v = [input().strip() for _ in range(n)]
+d = [list(map(int,input().split())) for _ in range(n)]
+seen = {(0,0)}
+route=[]
+stack=[(0,0,0,None)]
+dirs=[(0,1,'R','L'),(1,0,'D','U'),(0,-1,'L','R'),(-1,0,'U','D')]
+while stack:
+    r,c,i,back=stack[-1]
+    if i == 4:
+        stack.pop()
+        if back: route.append(back)
+        continue
+    stack[-1]=(r,c,i+1,back)
+    dr,dc,move,reverse=dirs[i]
+    rr,cc=r+dr,c+dc
+    if not(0<=rr<n and 0<=cc<n) or (rr,cc) in seen: continue
+    if dr and h[min(r,rr)][c]=='1': continue
+    if dc and v[r][min(c,cc)]=='1': continue
+    seen.add((rr,cc));route.append(move);stack.append((rr,cc,0,reverse))
+print(''.join(route))

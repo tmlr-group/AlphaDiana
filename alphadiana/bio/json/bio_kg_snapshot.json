@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "KGFileReference": {
+      "additionalProperties": false,
+      "description": "Independent input and approval paths for a KG artifact.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reference_path"
+      ],
+      "title": "KGFileReference",
+      "type": "object"
+    },
+    "KGSource": {
+      "additionalProperties": false,
+      "properties": {
+        "citation_url": {
+          "minLength": 1,
+          "title": "Citation Url",
+          "type": "string"
+        },
+        "coverage": {
+          "enum": [
+            "complete",
+            "subset"
+          ],
+          "title": "Coverage",
+          "type": "string"
+        },
+        "evidence_kind": {
+          "default": "background",
+          "enum": [
+            "background",
+            "experimental_effect",
+            "unclassified"
+          ],
+          "title": "Evidence Kind",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "primekg_csv",
+            "hetionet_json",
+            "hetionet_tsv",
+            "biokg_tsv",
+            "pertkge_tsv",
+            "vcworld_json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/KGFileReference"
+          },
+          "minProperties": 1,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "license": {
+          "minLength": 1,
+          "title": "License",
+          "type": "string"
+        },
+        "revision": {
+          "minLength": 1,
+          "title": "Revision",
+          "type": "string"
+        },
+        "selection": {
+          "minLength": 1,
+          "title": "Selection",
+          "type": "string"
+        },
+        "source_id": {
+          "enum": [
+            "vcworld",
+            "primekg",
+            "hetionet",
+            "pertkge",
+            "biokg"
+          ],
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "revision",
+        "citation_url",
+        "license",
+        "coverage",
+        "selection",
+        "format",
+        "inputs"
+      ],
+      "title": "KGSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "database": {
+      "$ref": "#/$defs/KGFileReference"
+    },
+    "edge_count": {
+      "minimum": 1,
+      "title": "Edge Count",
+      "type": "integer"
+    },
+    "node_count": {
+      "minimum": 1,
+      "title": "Node Count",
+      "type": "integer"
+    },
+    "preparation_revision": {
+      "default": "bio-kg-curation-v1",
+      "enum": [
+        "bio-kg-curation-v1",
+        "bio-kg-curation-v2"
+      ],
+      "title": "Preparation Revision",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "enum": [
+        1,
+        2
+      ],
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/KGSource"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "database",
+    "sources",
+    "node_count",
+    "edge_count"
+  ],
+  "title": "KGSnapshotManifest",
+  "type": "object"
+}

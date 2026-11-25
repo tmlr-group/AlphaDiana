@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "issue": 148,
+  "scope": "CPU integration and bounded live Direct generation; no official kernel execution",
+  "runtime": {
+    "diana_source_commit": "0d6419d977e9c936a4ac62a847cdc7fa500b8f1a",
+    "test_file_sha256": "56a3142b7a4ce259636b91ff78af04977979ab70968b113bb2e8c135311e24f6",
+    "core_source_commit": "4d84ce1304900793138bf1a73a79ce4818eee0d8",
+    "wheel_hashes": {
+      "alphadiana-0.2.0-py3-none-any.whl": "2faf39a80d07d402d36358fb291688dfdbd0de5eaef23f67eb89f6caf76352db",
+      "alphacore-0.1.1-py3-none-any.whl": "6eeab5540a2e603b48f57cba6bddff00d5fc175329660c784ba3900fc00b5b95"
+    },
+    "cuda_visible_devices": "",
+    "official_gpu_evaluations": 0
+  },
+  "source_changes": [
+    "tests/unit/benchmarks/test_flashinfer_bench.py (additional public Runner CPU tests)"
+  ],
+  "core_artifact": "Built from the existing pinned source; not the approved GHCR wheel (manifest access returned HTTP 403). No dependency pin changed.",
+  "cpu": {
+    "environment": "gpu-host task-only venv, Linux, Python 3.10.12; CUDA_VISIBLE_DEVICES empty",
+    "source_command": "PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES= python -m pytest -q -p no:cacheprovider tests/unit/benchmarks/test_flashinfer_bench.py tests/unit/harness/test_direct_llm_provider_parameters.py tests/contracts/test_repository_layout.py",
+    "source_counts": {
+      "tests": 54,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "installed_command": "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES= python -I -X utf8 -m pytest -q -c pytest.ini -p no:cacheprovider --import-mode=importlib test_flashinfer_bench.py -k \"not test_example_recipe_freezes_resolved_settings_without_credentials\"",
+    "installed_counts": {
+      "tests": 46,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "installed_deselected": 1,
+    "deselected_reason": "Source-only example recipe, covered by source suite",
+    "installed_public_example": {
+      "records": 1,
+      "correct": 1,
+      "subject_calls": 1,
+      "resume_unchanged": true
+    },
+    "boundaries_mocked": [
+      "model client",
+      "official CUDA evaluator"
+    ],
+    "dependencies": [
+      "annotated-types==0.8.0",
+      "anyio==4.16.0",
+      "certifi==2026.10.23",
+      "charset-normalizer==3.5.2",
+      "distro==1.9.0",
+      "exceptiongroup==1.3.1",
+      "h11==0.16.0",
+      "httpcore==1.0.9",
+      "httpx==0.27.2",
+      "idna==3.20",
+      "iniconfig==2.3.1",
+      "jiter==0.18.0",
+      "mpmath==1.3.0",
+      "openai==1.70.0",
+      "packaging==26.3",
+      "pluggy==1.7.0",
+      "pydantic==2.9.2",
+      "pydantic_core==2.23.4",
+      "pytest==8.3.3",
+      "PyYAML==6.0.2",
+      "requests==2.32.3",
+      "sniffio==1.3.1",
+      "sympy==1.13.1",
+      "tomli==2.5.0",
+      "tqdm==4.70.1",
+      "typing_extensions==4.16.0",
+      "urllib3==2.8.0"
+    ],
+    "windows_limit": "51 passed, one existing public example failed because Core FileLease requires POSIX flock. The two new POSIX-only tests were subsequently skipped on Windows and passed on Linux.",
+    "evidence_sha256": {
+      "evidence.json": "57e9f50d4f1307946a808794ceff530ca68add307cb806025bb3fac029694b2e",
+      "installed-tests.xml": "c9030b1e402b5136cdb07854ef08118f63a0386c972c85c54037bfac9ce57714",
+      "pip-freeze.txt": "bbea07a2de5f331847cf01949584ae2fedd200fe9d07c3daaa4550151d07c9ba",
+      "source-tests-final.xml": "cbe45e55e3ebae5f0a12ddbc2ffbfb68707b3fdc2563cc19a5bde5f929846a74"
+    }
+  },
+  "live_generation": {
+    "started_utc": "2026-11-13T02:22:21.557220+00:00",
+    "endpoint_alias": "gpu-host",
+    "ports": [
+      18950,
+      18951
+    ],
+    "model": "qwen3.8-27b-fp8",
+    "provider_snapshot": "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a",
+    "provider_max_model_len": 262144,
+    "identity_limit": "Snapshot and context taken from provider /v1/models, weights not independently hashed",
+    "upstream_commit": "15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee",
+    "definition": "examples/ffi/Example-FlashInfer-Trace/definitions/gemm_n4096_k4096.json",
+    "command": "PYTHONUTF8=1 PYTHONPATH=<Diana checkout> python .venv/live_probe_20261113.py",
+    "probe_script_sha256": "4e49b0da1c73f059660182d6f569de4bd1e3103ed6d1cde20c9786398ceb8408",
+    "temperature": 0,
+    "thinking": "provider default unchanged",
+    "max_retries": 0,
+    "concurrency": 1,
+    "timeout_seconds_per_request": 300,
+    "results": [
+      {
+        "port": 18950,
+        "kind": "canary",
+        "stream": false,
+        "accepted": true,
+        "finish_reason": "stop",
+        "token_usage": {
+          "prompt_tokens": 66,
+          "completion_tokens": 18,
+          "total_tokens": 84
+        },
+        "final_chars": 3,
+        "wall_time_sec": 0.48987340927124023
+      },
+      {
+        "port": 18950,
+        "kind": "kernel",
+        "stream": true,
+        "accepted": false,
+        "finish_reason": "length",
+        "token_usage": {
+          "prompt_tokens": 514,
+          "completion_tokens": 4096,
+          "total_tokens": 4610
+        },
+        "final_chars": 0,
+        "wall_time_sec": 66.62924313545227,
+        "error": "ValueError: Generation did not finish normally; do not score truncated source"
+      },
+      {
+        "port": 18951,
+        "kind": "canary",
+        "stream": true,
+        "accepted": true,
+        "finish_reason": "stop",
+        "token_usage": {
+          "prompt_tokens": 66,
+          "completion_tokens": 18,
+          "total_tokens": 84
+        },
+        "final_chars": 3,
+        "wall_time_sec": 1.1451678276062012
+      },
+      {
+        "port": 18951,
+        "kind": "kernel",
+        "stream": true,
+        "accepted": false,
+        "finish_reason": "length",
+        "token_usage": {
+          "prompt_tokens": 514,
+          "completion_tokens": 4096,
+          "total_tokens": 4610
+        },
+        "final_chars": 0,
+        "wall_time_sec": 63.66728210449219,
+        "error": "ValueError: Generation did not finish normally; do not score truncated source"
+      }
+    ],
+    "completion_tokens": 8228,
+    "official_gpu_evaluations": 0,
+    "conclusion": "Both transports return short final answers. Both 4096-token GEMM responses truncate with empty final content and are rejected as source; no benchmark acceptance or score is claimed.",
+    "evidence_sha256": {
+      "18950-canary-request.json": "eb2eb61164c94d7e0ca4cdae7ecfaf18a506dee3ec7d555b3a8a81337245131f",
+      "18950-canary-response.json": "ea89d6e76f2e4f09944a370741e22dd9a822fb5c9e923df0019315b3b6e760e1",
+      "18950-kernel-request.json": "580a5fc94eb72000f8de854eb256a76c68e5b594b451c49309870f2ccf366acc",
+      "18950-kernel-response.json": "50a6443be0738d6fb36744801b66140f97c78c63da717ebe7a27a0bbb1883ab1",
+      "18951-canary-request.json": "d68b970421f9027ed4a973e7bb7b09bfc47f5e54a38a4ce5741eeb8538e8a4eb",
+      "18951-canary-response.json": "23bb8b471e050097b9b58aa8b3a9f7310c5d2ce0587c8561c926bfefaf43d754",
+      "18951-kernel-request.json": "580a5fc94eb72000f8de854eb256a76c68e5b594b451c49309870f2ccf366acc",
+      "18951-kernel-response.json": "a9e728eab02202719b9a0131f60826d2a81a4e3183f98728ff27fbf39dbbc8d3",
+      "inventory.json": "b90e638a7cbb3774e4d82adb6dce0e525a0167813e669f5bd4f3fbe2ad10a263",
+      "manifest.json": "66dd421a942c36defcff73765d06fbd21f01e477ab94b8f71300198073f7dd79",
+      "summary.json": "2363607fcb8322998abf9b3365d650d72df6a1b1183084c042b9b58aab1e894e"
+    }
+  },
+  "a100_2": "Not verified: historical SSH target has changed host key; public HTTP probes closed without response. No trust override or config change.",
+  "remaining": [
+    "Frozen generation setting that produces final kernel source",
+    "Reviewed real dataset and hardware eligibility",
+    "Isolated official GPU runtime",
+    "Real ten-definition Direct evaluation",
+    "Full supported-set evaluation",
+    "Approved multi-package artifact qualification"
+  ]
+}
