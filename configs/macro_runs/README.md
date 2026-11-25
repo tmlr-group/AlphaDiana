@@ -1,5 +1,9 @@
 # Macro runs
 
+These YAML files are generated for published paths. Use the
+[maintained macro runs](../experiments/macro_runs/README.md) for new commands
+and config edits. The examples below use the published paths.
+
 This directory contains the release matrix for end-to-end benchmark runs. All ordinary configs target Qwen3.5-27B, default to one sample and one worker, and follow `<benchmark>_<harness>_qwen35_27b.yaml`.
 
 | Benchmark | DirectLLM | OpenClaw | OpenCode | ZeroClaw |

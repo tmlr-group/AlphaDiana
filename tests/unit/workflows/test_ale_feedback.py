@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from alphacore.execution.container_runtime.podman_cli import PodmanError, PodmanResult
 
-from alphadiana.benchmarks import ale_bench as ale
+from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness._native import invocation
 from alphadiana.harness.pi.agent import PiAgent

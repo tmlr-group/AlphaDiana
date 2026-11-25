@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks.ale_native import NativeALEProfile
-from alphadiana.benchmarks.ale_native.process import run_owned
-from alphadiana.benchmarks.ale_native.worker import evaluate, judge_output
+from alphadiana.benchmarks.ale.native import NativeALEProfile
+from alphadiana.benchmarks.ale.native.process import run_owned
+from alphadiana.benchmarks.ale.native.worker import evaluate, judge_output
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "darwin" or not os.environ.get("DIANA_ALE_NATIVE_CONFIG"),

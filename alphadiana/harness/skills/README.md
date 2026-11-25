@@ -26,7 +26,19 @@ Other accepted forms:
 - Absolute path: `skill_folder: "/abs/path/to/your_skill_dir"`
 
 The harness then makes the bundle reachable to the model:
-- **OpenCode** (`opencode.py`): `shutil.copytree` the bundle into the per-task docker workdir at `<workdir>/skills/<name>/`. The model uses the opencode `read` tool with path `./skills/<name>/SKILL.md`.
-- **ZeroClaw** (`zeroclaw.py`): walks the bundle locally and `sandbox.upload()`s each file into the ROCK sandbox at `<workspace_dir>/skills/<name>/` (mirrored as `~/.zeroclaw/workspace/skills/<name>/`). The model uses zeroclaw's `shell` tool with `cat ~/.zeroclaw/workspace/skills/<name>/SKILL.md`.
+- [**OpenCode**](../opencode/agent.py) copies the skill assets to the controller workspace at `<workdir>/skills/<name>/`. The model reads `./skills/<name>/SKILL.md`.
+- [**ZeroClaw**](../zeroclaw/agent.py) uploads the skill assets to the ROCK workspace at `<workspace_dir>/skills/<name>/`. The model reads `~/.zeroclaw/workspace/skills/<name>/SKILL.md`.
 
 The system prompt must instruct the model to consult the skill — neither harness auto-injects skill content into context (cf. Claude Code, which auto-injects skill frontmatter metadata at session start).
+
+## Directory guides
+
+READMEs marked as Diana repository directory guides support source navigation.
+Direct OpenCode and ZeroClaw runs and newly planned campaigns exclude these
+guides from Diana's bundled skill inputs. A resumed campaign uses the files
+captured in its saved plan, which can include guides from an earlier version.
+The skill entry points and upstream reference READMEs remain available to the
+subject. Custom skill folders keep their own files.
+
+Start new directory-only guides in this tree with
+`<!-- Diana repository directory guide -->` on the first line.

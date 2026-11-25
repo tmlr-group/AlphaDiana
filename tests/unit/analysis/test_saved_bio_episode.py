@@ -7,8 +7,8 @@ import json
 import pytest
 
 from alphadiana.analysis.export import export_report
-from alphadiana.bio.observations import inspect_bio_trace
-from alphadiana.bio.saved_episode import read_saved_episode
+from alphadiana.results.bio.observations import inspect_bio_trace
+from alphadiana.results.bio.saved_episode import read_saved_episode
 
 IDENTITY = {
     "task_id": "task",

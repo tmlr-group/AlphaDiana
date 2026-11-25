@@ -2,7 +2,7 @@
 
 A benchmark in AlphaDiana is a self-registering loader that turns a dataset into a list of `BenchmarkTask` objects. The runner resolves the loader by name, calls its `load_tasks(config)`, and feeds each task to the selected harness and scorer. This page covers the task data model, the registered benchmark names and their default scorers, how a benchmark is selected from config, and the smoke vs full convention. Per-benchmark detail lives in the sibling pages linked below.
 
-For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](./podman.md).
+For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](../harnesses/podman-runtime-readiness.md).
 
 > [!CAUTION] **Evidence availability** This repository checkout does not include `results/` or the reviewer-facing `context/` archive. Dated run IDs on the benchmark pages are provenance pointers, not independently verifiable artifacts in this branch. Before citing an exact result or promoting a support claim, obtain the matching task JSONs, raw run log, and audit context from the release evidence archive.
 
@@ -32,6 +32,9 @@ Every loader emits `BenchmarkTask` instances defined in `alphadiana/benchmarks/b
 HuggingFace-backed loaders fetch through `load_dataset_with_retry()` in `alphadiana/benchmarks/base.py`: up to four total attempts (the initial call plus three retries) with exponential backoff (base `2.0s`, cap `60.0s`, jitter) for transient `ConnectionError`/`TimeoutError`. It does not retry `NON_RETRYABLE_DATASET_ERRORS` (`PermissionError`, `FileNotFoundError`, `ValueError`, `OSError`), and a read-only HF cache is converted into an actionable error asking you to set `HF_DATASETS_CACHE`.
 
 ## Registered benchmarks and default scorers
+
+For Bio inputs, start with the [knowledge-graph artifact guide](../../extensions/bio/docs/benchmarks/bio-knowledge-graphs.md)
+or the [saved STATE readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md).
 
 A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(config: dict) -> list[BenchmarkTask]`, and may override `default_scorer()` (the base default is `exact_match`). Registrations use either an explicit `BenchmarkRegistry.register(<name>, <cls>)` call or the `register_benchmark(<name>)` decorator.
 
@@ -151,9 +154,9 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
-- [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
-- [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
-- [Bio Expression-Profile Prediction (`bio_profile_pred`)](./bio-profile-prediction.md)
+- [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md)
+- [GEARS Perturbation (`gears_perturb`)](../../extensions/bio/docs/benchmarks/gears-perturb.md)
+- [Bio Expression-Profile Prediction (`bio_profile_pred`)](../../extensions/bio/docs/benchmarks/bio-profile-prediction.md)
 
 ## ALE-Bench submission evidence
 
@@ -179,3 +182,11 @@ Scored results are written by `ResultStore` (`alphadiana/results/store.py`): one
 
 For the fixed mesh-repair and warehouse-routing task packs with raw metric feedback,
 see [Math optimization](math-optimization.md).
+
+## Companion wheels
+
+[Bio](../../extensions/bio/README.md) registers `gears_perturb` and `perturbhd`.
+[Robotics](../../extensions/robotics/README.md) registers `libero`, `liberopro`,
+`robocasa` and `robodojo`. Install the matching companion to run these
+existing configurations. Running `alphadiana list-benchmarks` reports suites
+available in the active installation.

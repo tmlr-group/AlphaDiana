@@ -1,4 +1,12 @@
-# Pinned native EvoX tasks
+# EvoX benchmarks
+
+- `evox_native` evaluates prepared task catalogs with the native verifier path described below.
+- `evox_problems` selects tasks from a pinned SkyDiscover checkout. Its
+  [benchmark and scorer](problems.py) use the private
+  [execution modules](_problems/README.md). The original
+  `alphadiana.benchmarks.evox_problems` import resolves to the same module.
+
+## Pinned native EvoX tasks
 
 This package evaluates complete Python programs with pinned original EvoX /
 SkyDiscover verifiers. It does not implement optimization, promotion, artifact

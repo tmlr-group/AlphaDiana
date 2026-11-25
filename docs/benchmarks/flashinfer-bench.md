@@ -1,7 +1,7 @@
 # FlashInfer-Bench Direct baseline (#148)
 
 Status: real gpu-host-1 Direct and Pi GEMM diagnostics have run. See the
-[November 13 live record](flashinfer-bench-a100-20261113.md) for measured settings,
+[November 13 live record](../validation/flashinfer-bench-a100-20261113.md) for measured settings,
 official GPU outcomes and ten-definition acceptance status. The issue remains
 open; CPU fixture passes are not kernel correctness/performance results.
 
@@ -100,11 +100,11 @@ this version; CPU tests do not certify memory fit or GPU capability.
 
 ## Ten definitions, then all supported definitions
 
-Copy `configs/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
+Copy `configs/experiments/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
 model deployment/weights revision, generation settings, dataset revision, language,
 device and prompt before generation. The example's 4096-token limit is a template,
 not a measured adequate budget for every operator.
-`configs/flashinfer_bench/qwen38_low.yaml` records the measured GEMM setting; its
+`configs/experiments/flashinfer_bench/qwen38_low.yaml` records the measured GEMM setting; its
 real ten-task limitations are documented in the November 13 live record.
 
 Set `FIB_DATASET_PATH`, `FIB_MANIFEST_PATH`, `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`
@@ -164,7 +164,7 @@ ID after changing inventory, stage, model or language. A full run without
 
 ### Optional 128k non-thinking experiment
 
-`configs/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
+`configs/experiments/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
 `max_tokens: 131072`, `chat_template_kwargs.enable_thinking: false`, and no
 `reasoning_effort` override. Both `request_timeout` and `stream_total_timeout`
 are explicitly `null`, disabling Diana's HTTP and total streaming deadlines.
@@ -336,7 +336,7 @@ dataset or its full coverage. The scorer's source parser rejects both truncated
 responses without executing or substituting reasoning. Total completion usage was
 8228 tokens. **At this initial phase, no generated kernel had been executed and
 no official GPU score existed.** The subsequent real evaluation is recorded in
-[the live handoff](flashinfer-bench-a100-20261113.md).
+[the live handoff](../validation/flashinfer-bench-a100-20261113.md).
 The 4096-token template remains unqualified for this model's default thinking;
 these two samples do not establish whether a different frozen setting would work.
 
@@ -346,7 +346,7 @@ not replaced. No model service was changed, no extra GPU was allocated, and the
 test-only local SSH forwards were closed after the requests.
 
 Compact identities, commands, dependency inventory and evidence hashes are in
-[`flashinfer-bench-validation-20261113.json`](flashinfer-bench-validation-20261113.json).
+[`flashinfer-bench-validation-20261113.json`](../validation/flashinfer-bench-validation-20261113.json).
 Raw local responses/JUnit live under `.venv/live-probe-20261113-run2/` and
 `.venv/linux-evidence-20261113/`; remote CPU evidence is under
 `gpu-host-1:/data/tian/diana-flashinfer-148-20261113/cpu/` (moved from the original

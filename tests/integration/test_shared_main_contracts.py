@@ -10,13 +10,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.analysis.measurements import ExecutionMetrics
-from alphadiana.evaluation_service.data_loader import _build_summary
-from alphadiana.results.store import ResultStore
-from alphadiana.results.statistics import compute_reliability_summary
 from alphadiana.analysis.export import ReportGenerator
-from alphadiana.results.statistics import RunStatistics, latest_samples
+from alphadiana.analysis.measurements import ExecutionMetrics
 from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.statistics import (
+    RunStatistics,
+    compute_reliability_summary,
+    latest_samples,
+)
+from alphadiana.results.store import ResultStore
+from alphadiana.services.evaluation.data_loader import _build_summary
 
 FAMILIES = [
     ("benchmarks", "Benchmark", "benchmark"),

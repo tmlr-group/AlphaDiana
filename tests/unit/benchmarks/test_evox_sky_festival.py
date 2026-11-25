@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks.evox_problems import EvoXProblemsBenchmark, EvoXProblemsScorer
+from alphadiana.benchmarks.evox.problems import EvoXProblemsBenchmark, EvoXProblemsScorer
 
 
 @pytest.fixture
@@ -90,7 +90,7 @@ def test_image_scoring_uses_original_rubric_and_does_not_require_a_gpu(monkeypat
 
 
 def test_hotpot_uses_private_evaluator_process(tmp_path):
-    from alphadiana.benchmarks._internal.evox_hotpot import score_prompt
+    from alphadiana.benchmarks.evox._problems.hotpot import score_prompt
 
     assets = tmp_path / "assets"
     (assets / "bm25s_retriever").mkdir(parents=True)

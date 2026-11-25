@@ -14,7 +14,8 @@ import sys
 from alphadiana.workflows.setup.components import {discover}
 {discover}()
 assert not any(name.startswith((
-    'alphadiana.harness.container_patch', 'alphadiana.harness.terminus2', 'alphadiana.harness.sweagent', 'alphadiana.harness.direct_llm.agent',
+    'alphadiana.harness.container_patch', 'alphadiana.harness.swebench_docker',
+    'alphadiana.harness.terminus2', 'alphadiana.harness.sweagent', 'alphadiana.harness.direct_llm.agent',
     'alphadiana.harness.openclaw.agent', 'alphadiana.harness.opencode.agent',
     'alphadiana.harness.zeroclaw.agent', 'harbor', 'sweagent',
 )) for name in sys.modules)

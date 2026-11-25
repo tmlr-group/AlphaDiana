@@ -36,7 +36,7 @@ from collections import deque
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.harness.attachments import build_openai_multimodal_user_content
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env

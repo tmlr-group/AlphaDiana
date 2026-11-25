@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from importlib.resources import as_file, files
 from pathlib import Path
 
 import anndata as ad
@@ -552,15 +553,13 @@ def test_dummy_predictor_runs_end_to_end_through_submission_and_entrypoint(tmp_p
 
 
 def test_packaged_profile_model_specs_validate_and_match_contract() -> None:
-    spec_dir = (
-        Path(__file__).resolve().parents[4]
-        / "alphadiana"
-        / "data_preprocess"
-        / "bio"
-        / "profile_models"
-    )
-    yaml_files = sorted(spec_dir.glob("*.yaml"))
-    for spec_path in yaml_files:
-        spec = load_profile_model_spec(spec_path)
+    spec_dir = files("alphadiana.data_preprocess.bio.profile_models")
+    yaml_files = [
+        resource for resource in spec_dir.iterdir()
+        if resource.is_file() and resource.name.endswith(".yaml")
+    ]
+    assert yaml_files, "No packaged Bio profile model specs"
+    for resource in yaml_files:
+        with as_file(resource) as spec_path:
+            spec = load_profile_model_spec(spec_path)
         assert spec.evaluator_contract_digest == PROFILE_EVALUATOR_CONTRACT_DIGEST
-

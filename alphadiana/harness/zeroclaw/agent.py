@@ -17,10 +17,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import resolve_agent_setting
-from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
+from alphadiana.harness.base import (
+    Agent,
+    AgentResponse,
+    is_runtime_skill_file,
+    resolve_runtime_skill_folder,
+)
 from alphadiana.harness.proxies.logprob_capture import (
     extract_openai_logprob_records,
     finalize_logprob_capture,
@@ -1339,7 +1344,7 @@ class ZeroClawAgent(Agent):
         target_root = f"{paths['workspace_dir']}/skills/{skill_name}"
         files_to_upload = []
         for fp in sorted(skill_root.rglob("*")):
-            if fp.is_file():
+            if fp.is_file() and is_runtime_skill_file(fp):
                 rel = fp.relative_to(skill_root)
                 files_to_upload.append((fp, f"{target_root}/{rel.as_posix()}"))
         if not files_to_upload:

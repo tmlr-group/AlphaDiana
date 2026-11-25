@@ -14,7 +14,7 @@ or fails to parse either expression.
 
 from __future__ import annotations
 
-from alphadiana.scorer.answers import (
+from alphadiana.scorer.answer_candidates import (
     is_numeric_literal_answer,
     normalize_math_text,
     parse_numeric_answer,

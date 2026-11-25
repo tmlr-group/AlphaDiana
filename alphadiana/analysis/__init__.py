@@ -1,6 +1,10 @@
 """Offline analysis API; imports load only the requested owner."""
 
+from pkgutil import extend_path
+
 from importlib import import_module
+
+__path__ = extend_path(__path__, __name__)
 
 _EXPORTS = {
     "Campaigns": "alphadiana.analysis.campaigns",

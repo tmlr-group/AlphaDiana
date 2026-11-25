@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from importlib.resources import files
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -66,7 +67,7 @@ def _write_binding(path: Path, binding: PerturbHDEvaluatorBinding) -> None:
 
 def test_packaged_dataset_config_requires_a_resolved_freeze_root(tmp_path: Path) -> None:
     raw = yaml.safe_load(
-        (Path(__file__).parents[5] / "alphadiana/data_preprocess/bio/perturbhd/perturbhd.yaml").read_text()
+        files("alphadiana.data_preprocess.bio.perturbhd").joinpath("perturbhd.yaml").read_text(encoding="utf-8")
     )
     with pytest.raises(ValueError, match="must be resolved"):
         PerturbHDDatasetConfig.from_mapping(raw, base_dir=tmp_path)

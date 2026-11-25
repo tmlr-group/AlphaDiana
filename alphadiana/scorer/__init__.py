@@ -1,6 +1,10 @@
 """Scorer contracts and lazy discovery helpers."""
 
+from pkgutil import extend_path
+
 from importlib import import_module
+
+__path__ = extend_path(__path__, __name__)
 
 __all__ = ["ScoreResult", "Scorer", "ScorerRegistry"]
 

@@ -69,7 +69,7 @@ def test_projection_cannot_rebind_outside_attempt_workspace(tmp_path):
 
 
 def test_tracked_attempt_identity_agrees_between_metrics_and_graph(tmp_path):
-    from alphadiana.evaluation_service.data_loader import DataLoader
+    from alphadiana.services.evaluation.data_loader import DataLoader
 
     row = record()
     row["attempt_id"] = "admitted-attempt"

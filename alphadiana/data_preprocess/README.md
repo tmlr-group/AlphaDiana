@@ -32,11 +32,9 @@ scorer. Constructed golden cases live in `tests/unit/benchmarks/test_aime_protoc
 
 ## Additional migrated data families
 
-`prepare_deep_search` owns BrowseComp, BrowseComp-ZH, GAIA, and xbench-ds public/
-private preparation. `prepare_deep_research` and `prepare_deep_research_datasets`
-own DeepResearch-Bench, DeepResearchGym, and DeepConsult preparation. Their
-`grader_not_integrated` status remains unchanged; successful preparation does not
-claim an official evaluator exists.
+[Research dataset preparation](research/README.md) covers DeepResearch Bench,
+DeepResearchGym, DeepConsult, and Deep Search datasets. Import the builders
+from the research package or run the existing AlphaCore preparation commands.
 
 `math` owns independent public `MathTask` records, ALE-Bench archives/public
 assets, AlgoTune catalog projection, and the HorizonMath public catalog and
@@ -45,9 +43,16 @@ implementations or online verifiers. Apollo still owns online solver/verifier
 execution and Workflow recipe composition. Existing source revisions, content
 digests, catalog ordering, and private-field exclusions remain unchanged.
 
+## Domain preparation
+
+The extensions own dataset preparation for [Bio](../../extensions/bio/src/alphadiana_bio/_diana/data_preprocess/bio/README.md)
+and simulator catalogs and reconstruction for [robotics](../../extensions/robotics/src/alphadiana_robotics/_diana/data_preprocess/robotics/README.md).
+Each exposes its existing `alphadiana.data_preprocess` import path when installed.
+The base package owns the shared prepared dataset SDK and [math catalog preparation](math/README.md).
+
 ## Bio and formal evaluation
 
-The [Bio evaluation composition](../../docs/architecture/bio.md) connects a
+The [Bio evaluation composition](../../extensions/bio/docs/architecture/bio.md) connects a
 hash-bound PerturbHD manifest to Diana's existing Runner, direct offline methods
 and continuous Recall reports. Prepared data and protected metric semantics
 remain owned by the existing packages below.
@@ -60,7 +65,7 @@ retain their published model/image digests; including a recipe does not mean its
 GPU runtime or public assets have been installed or accepted on this machine.
 
 Install `alphadiana[bio]` for local H5AD preparation and training-only calibration.
-The [saved readout precheck](../../docs/bio-state-readout-precheck.md) evaluates
+The [saved readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md) evaluates
 already saved TRAIN-held-out predictions and owns the versioned decision consumed
 by Apollo. Loading a decision checks actual approved JSON/NPZ contents and bindings without
 recomputing metrics or applying the mapper. Hash-only v1 inputs require migration
@@ -85,7 +90,7 @@ generation receipts (requiring all 5 datasets at fixed `PROFILE_DEFAULT_SEEDS`
 with observed `ProfileSourceVerification` — including `extracted_h5ad_verified=True`
 for archive sources — bound onto each split manifest), `cell_mean` and
 `train_mean` baselines, and protected profile evaluator image bindings; see
-[Bio Expression-Profile Prediction](../../docs/benchmarks/bio-profile-prediction.md).
+[Bio Expression-Profile Prediction](../../extensions/bio/docs/benchmarks/bio-profile-prediction.md).
 Importing public profile contracts (`ProfileTaskPackage`,
 `ProfileEvaluatorBinding`, `ProfileSourceRegistry`) loads Pydantic data models
 only without requiring `numpy` or `scipy`.

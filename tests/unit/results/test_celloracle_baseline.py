@@ -9,22 +9,26 @@ from shutil import copyfile
 import numpy as np
 import pytest
 
-from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
-from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-from alphadiana.bio.celloracle_artifact import (
-    celloracle_scores,
-    fit_celloracle_grn,
-    fit_celloracle_readout,
-    simulate_celloracle_shifts,
-)
-from alphadiana.bio.example import bundle_reference, create_fixture, write_json
-from alphadiana.bio.score_artifact import (
+from alphadiana.benchmarks.bio.score_artifact import (
     BoundFile,
     CandidateScores,
     CellOracleMethod,
     canonical_digest,
 )
+from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
+from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
 from alphadiana.harness.direct_bio.agent import DirectBioAgent
+from alphadiana.harness.direct_bio.celloracle_artifact import (
+    celloracle_scores,
+    fit_celloracle_grn,
+    fit_celloracle_readout,
+    simulate_celloracle_shifts,
+)
+from alphadiana.workflows.bio_example import (
+    bundle_reference,
+    create_fixture,
+    write_json,
+)
 
 
 def bound(value: dict) -> BoundFile:
@@ -236,7 +240,7 @@ def test_celloracle_biomethod_rejects_missing_or_mixed_state_identities():
 
 
 def test_packaged_bio_schemas_match_updated_celloracle_models():
-    from alphadiana.bio.schema_export import snapshots
+    from alphadiana.benchmarks.bio.schema_export import snapshots
 
     for path, text in snapshots().items():
         assert json.loads(path.read_text()) == json.loads(text)

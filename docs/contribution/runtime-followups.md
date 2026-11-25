@@ -3,7 +3,7 @@
 AlphaDiana checks the Podman runtime before and during a pilot so configuration
 errors are reported early and result evidence stays reviewable. These checks
 apply to the opt-in OpenClaw, ZeroClaw, and OpenCode Podman paths documented in
-the [Podman runbook](../benchmarks/podman.md).
+the [Podman runbook](../harnesses/podman-runtime-readiness.md).
 
 ## What is checked
 

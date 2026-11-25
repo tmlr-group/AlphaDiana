@@ -309,8 +309,8 @@ def test_tracked_redo_refuses_before_setup_or_destructive_replacement(
         with pytest.raises(TrackedRedoError, match="distinct new run_id"):
             evaluate(configuration(tmp_path, redo_all=True))
     else:
-        from alphadiana.evaluation_service.job_manager import JobManager
-        from alphadiana.evaluation_service.models import CreateJobRequest, JobStatus
+        from alphadiana.services.evaluation.job_manager import JobManager
+        from alphadiana.services.evaluation.models import CreateJobRequest, JobStatus
 
         manager = JobManager(str(tmp_path), str(tmp_path / "configs"))
         manager._jobs["redo"] = JobStatus(job_id="redo", run_id="run", status="pending")

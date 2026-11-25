@@ -19,7 +19,7 @@ from alphadiana.harness.settings import resolve_agent_setting
 
 logger = logging.getLogger(__name__)
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.proxies.logprob_capture import (

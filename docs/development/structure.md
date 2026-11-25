@@ -1,0 +1,47 @@
+# Package structure and review
+
+Use paths to tell readers where a behavior is defined and how to reach it. The
+[package map](../../alphadiana/README.md) names the current owners.
+The public AlphaDiana package map places its evaluation primitives under
+descriptive capability names. Use that convention when it makes the authority
+of a file predictable. The preferences below are Diana's application of that
+convention. [Public package map](https://github.com/tmlr-group/AlphaDiana/blob/56908aeaf5ebd874b8000eb4842d6be83e7c867e/alphadiana/README.md)
+
+| Preference | How to check it |
+| --- | --- |
+| Control reading entropy. | Give sibling directories the same level of responsibility. Use task-oriented names such as `results/review` and `harness/apollo`. Record the first useful file, any wrong turns and the final owner for the same lookup before and after a move. |
+| Document every tracked directory. | Add a `README.md` that explains what the directory owns, what it produces or stores, and where to start. Link a few actual entry points, artifacts or subdirectories. Keep summaries next to the files they describe and preserve upstream resource instructions. |
+| Put a rule with its owner. | Look up the type, persistence or action in the owning package. Trace real callers to that package. Capabilities should run without importing the caller that composes them. |
+| Keep interfaces small. | Ask what a caller must supply and know about ordering, errors and cleanup. Reuse a supported entry point. Keep an older public import when a consumer uses it. Test that both imports resolve to the same implementation. |
+| Follow Google Python style. | Use descriptive `lower_with_under` packages and functions, `CapWords` classes and explicit module imports in new code. Follow the repository's configured formatter. Keep formatting changes scoped to the edited code. |
+
+For review, first check the requested behavior and affected callers, then check
+design, correctness, complexity, tests and style. Google provides rules for
+Python code and criteria for review. Diana's package ownership comes from
+actual dependencies. [Python Style Guide](https://google.github.io/styleguide/pyguide.html) · [Google code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html)
+
+## Update a preference
+
+When the project owner changes a preference, update its row here and add a
+before/after path or caller example to the change. Update the package map if
+ownership moves. Update an executable check when the change affects a
+dependency or public contract. Keep evidence and the feature map with
+[validation](validation.md). Reuse the preference in another Alpha repository
+once that repository has a real caller or equivalent check.
+
+Stage new directories and their READMEs together. Run
+`python -m pytest -q tests/contracts/test_repository_layout.py` to check directory
+coverage from the Git index. Review the purpose and links as part of the change.
+
+For a review of the SQLite workspace, start at `results/review/storage.py`
+for transactions and `results/review/workspace.py` for decisions.
+Core loads the provider through `alphadiana.evaluation_service.api`. The
+implementation lives in `services/evaluation/api.py`. Research consumes the
+shared store and review contracts from `results/review`.
+
+## Workload and format ownership
+
+A named benchmark belongs in the benchmark catalog. Bio and robotics keep
+their established configuration keys and ship specialized implementations in
+companion wheels. Shared result code owns persistence and reuse. A native
+format reader sits with the harness that emits it and can run offline.
