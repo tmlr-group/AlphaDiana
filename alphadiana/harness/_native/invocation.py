@@ -49,6 +49,7 @@ from alphadiana.harness._native.deploy.bridge import (
     OUTPUT_FILE_BYTES,
     OUTPUT_TOTAL_BYTES,
     output_file_names,
+    validate_pi_model_call_receipt,
 )
 from alphadiana.harness._native.evidence import (
     _partial_response as _partial_response,
@@ -592,6 +593,13 @@ class NativePodmanAgent(Agent):
                     raise ValueError("Missing final assistant response")
                 if response.get("finish_reason") not in {"stop", "completed", "length"}:
                     raise ValueError("Harness did not complete normally")
+                if "max_model_calls" in self.config:
+                    response_details = response.get("response_json")
+                    receipt = (
+                        response_details.get("model_call_budget")
+                        if isinstance(response_details, dict) else None
+                    )
+                    validate_pi_model_call_receipt(receipt, self.config["max_model_calls"])
                 exported = (
                     exported_response_files(response, self.config["output_files"])
                     if "output_files" in self.config
