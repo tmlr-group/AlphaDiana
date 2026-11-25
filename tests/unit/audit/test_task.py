@@ -128,3 +128,43 @@ def test_seed_task_requests_copy_before_exploration(tmp_path):
     )
     assert "cp attachments/initial_candidate.cc candidate.cc" in task.problem
     assert "Diana runs the original tests" in task.problem
+
+
+def test_contract_areas_follow_the_fixed_rule_verbatim():
+    import json
+
+    from alphadiana.benchmarks.skysynth_kvstore.benchmark import contract_areas
+
+    spec = {
+        "title": "not an area",
+        "api": {
+            "operations": ["Read: read a key.", "Delete: Delete a key from the store."],
+            "semantics": "Keys are opaque.",
+        },
+        "concurrency": "Thread-safe.",
+        "consistency_and_recovery": {"checkpointing": "Checkpoint() persists state."},
+        "memory_constraint": {
+            "_comment": "skipped",
+            "note": "Honor the budget.",
+            "gb": [],
+        },
+        "hardware": {"cpu": "not an area"},
+    }
+    assert contract_areas(json.dumps(spec)) == [
+        "api.operations[0]: Read: read a key.",
+        "api.operations[1]: Delete: Delete a key from the store.",
+        "api.semantics: Keys are opaque.",
+        "concurrency: Thread-safe.",
+        "consistency_and_recovery.checkpointing: Checkpoint() persists state.",
+        "memory_constraint.note: Honor the budget.",
+    ]
+
+
+def test_loaded_task_carries_its_contract_areas(tmp_path):
+    from alphadiana.benchmarks.skysynth_kvstore.benchmark import KvstoreBenchmark
+
+    root = fixture_tree(tmp_path)
+    task = KvstoreBenchmark().load_tasks(
+        {"tasks": [{"id": "store", "root": str(root), "initial_tests": ["initial.cc"]}]}
+    )[0]
+    assert task.metadata["audit_focus"] == ["api: contract"]

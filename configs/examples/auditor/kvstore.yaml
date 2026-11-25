@@ -48,17 +48,19 @@ scorer:
     cgroup_limits: true
 audit:
   enabled: true
-  # Each probe session uses about 10 provider requests; v0 and a repaired v1
-  # each need probe_sessions passing directions before no_finding. v0 probing
-  # leaves reaudit_reserve_calls for the mutant, repair and v1 audit.
-  max_model_calls: 200
+  # Each probe session uses about 10 provider requests. The benchmark derives
+  # one contract area per requirement of spec/requirements.json (11 for this
+  # example); v0 and a repaired v1 each need a passing direction per area
+  # before no_finding. v0 probing leaves reaudit_reserve_calls for the mutant,
+  # repair and v1 audit. probe_sessions applies only to tasks without areas.
+  max_model_calls: 400
   calls_per_session: 24
   probe_timeout_sec: 30
-  total_time_sec: 5400
+  total_time_sec: 10800
   max_probe_repairs: 2
   max_compile_fixes: 2
   probe_sessions: 3
-  reaudit_reserve_calls: 80
+  reaudit_reserve_calls: 180
   max_repair_rounds: 1
   agent_config:
     image: ${AUDIT_AGENT_IMAGE}

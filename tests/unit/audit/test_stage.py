@@ -148,7 +148,7 @@ def install_agent(monkeypatch, outputs):
     return instances, inputs
 
 
-def execute(tmp_path, config, outputs, monkeypatch):
+def execute(tmp_path, config, outputs, monkeypatch, focus=None):
     from alphadiana.audit.stage import AuditStage
 
     instances, inputs = install_agent(monkeypatch, outputs)
@@ -163,8 +163,11 @@ def execute(tmp_path, config, outputs, monkeypatch):
         config, verifier=Verifier(), solver_name="pi", solver_config=CONFIG
     )
     initial = response({"candidate.cc": "defective"})
+    audited = task()
+    if focus is not None:
+        audited.metadata["audit_focus"] = focus
     result = stage.run(
-        task(),
+        audited,
         initial,
         ScoreResult(True, 1.0, "initial", "passed"),
         evaluate=score,
@@ -783,3 +786,62 @@ def test_repair_still_not_compiling_is_kept_and_scored(tmp_path, monkeypatch):
         "inconclusive",
         "repair_did_not_pass_retained_regression",
     )
+
+
+def test_contract_areas_assign_each_direction(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0", "p1"})
+    outputs = [
+        response({"probe.cc": "p0", "finding.json": passing("durable deletes")}),
+        response({"probe.cc": "p1", "finding.json": passing("atomic RMW")}),
+    ]
+    # probe_sessions applies only without areas; every area needs a direction.
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, probe_sessions=5)
+    areas = ["api.operations[3]: Delete", "concurrency: thread-safe"]
+    (final, _), _, instances, inputs, _ = execute(
+        tmp_path, cfg, outputs, monkeypatch, focus=areas
+    )
+    audit = final.metadata["audit"]
+    assert audit["outcome"] == "no_finding" and len(instances) == 2
+    assert audit["focus_areas"] == areas
+    assert [json.loads(t.attachments["direction.json"]) for t in inputs] == [
+        {"focus": area} for area in areas
+    ]
+    assert [a["focus"] for a in audit["versions"][0]["attempts"]] == areas
+    assert all("audit_notes.md" not in t.attachments for t in inputs)
+    assert "512 MB /tmp" in inputs[0].problem
+
+
+def test_exhausted_area_gets_one_fresh_direction(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    outputs = [
+        invalid_probe(),
+        response({"probe.cc": "p0", "finding.json": passing("durable deletes")}),
+    ]
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, max_probe_repairs=0)
+    (final, _), _, instances, inputs, _ = execute(
+        tmp_path, cfg, outputs, monkeypatch, focus=["concurrency: x"]
+    )
+    assert final.metadata["audit"]["outcome"] == "no_finding" and len(instances) == 2
+    assert json.loads(inputs[1].attachments["direction.json"]) == {
+        "focus": "concurrency: x"
+    }
+    assert "feedback.json" not in inputs[1].attachments
+
+
+def test_feedback_diagnoses_a_probe_the_reference_cannot_run(tmp_path, monkeypatch):
+    treat_as_repaired(monkeypatch, {"p0"})
+    outputs = [
+        response({"probe.cc": "bad probe", "finding.json": finding()}),
+        response({"probe.cc": "p0", "finding.json": finding()}),
+    ]
+    cfg = AuditConfig(enabled=True, agent_config=CONFIG, max_probe_repairs=1)
+    (final, _), _, _, inputs, _ = execute(
+        tmp_path, cfg, outputs, monkeypatch, focus=["api.operations[3]: Delete"]
+    )
+    feedback = json.loads(inputs[1].attachments["feedback.json"])
+    assert "trusted reference" in feedback["diagnosis"]
+    assert json.loads(inputs[1].attachments["direction.json"]) == {
+        "focus": "api.operations[3]: Delete",
+        "requirement": "Delete removes key",
+    }
+    assert final.metadata["audit"]["outcome"] == "no_finding"
