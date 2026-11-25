@@ -17,7 +17,7 @@ needs CPU only, without a STATE checkpoint or model API.
 | BioKG | `biokg_tsv` | `edges` | Headerless `biokg.links.tsv` or official ZIP from [v1.0.0](https://github.com/dsi-bdi/biokg/releases/tag/v1.0.0) |
 
 Download/extract files outside Git. Record exact revision, citation, applicable
-dataset/upstream terms and SHA256 per input. Code licenses do not replace data
+dataset/upstream terms, input roles and approved reference paths. Code licenses do not replace data
 terms. VCWorld's archive declares CC BY 4.0; BioKG v1 declares CC BY-NC 4.0 with
 additional upstream restrictions. The command never downloads data or unpickles
 objects. Each source declares `coverage` (`complete`/`subset`) and `selection`;
@@ -41,8 +41,7 @@ Install Diana's `data` or `bio` extra. Write `spec.json` beside the input files:
   "format": "primekg_csv",
   "inputs": {"edges": {
     "path": "primekg-excerpt.csv",
-    "reference_path": "approved/primekg-excerpt.csv",
-    "sha256": "sha256:REPLACE_WITH_64_HEX_DIGITS"
+    "reference_path": "approved/primekg-excerpt.csv"
   }}
 }]}
 ```
@@ -52,8 +51,8 @@ python -m alphadiana.data_preprocess.bio.prepare_knowledge_graph \
   --spec /data/kg/spec.json --out /data/kg/snapshot
 ```
 
-The output directory must be new. Preparation prints a `BoundFile` containing
-the manifest path, approved manifest reference and existing release identifier.
+The output directory must be new. Preparation prints a `KGFileReference` containing
+the manifest path and approved manifest reference.
 The manifest records source provenance/counts and an approved database reference. Failed preparation publishes no manifest; inspect/remove
 its incomplete directory before retrying. Budget overflow fails instead of
 silently sampling. The Python function also accepts `max_input_bytes`,
@@ -61,10 +60,9 @@ silently sampling. The Python function also accepts `max_input_bytes`,
 
 ```python
 from pathlib import Path
-from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot
-from alphadiana.bio.score_artifact import BoundFile
+from alphadiana.bio.knowledge_graph import KGFileReference, KnowledgeGraphSnapshot
 
-ref = BoundFile(path="/data/kg/snapshot/manifest.json", sha256="sha256:...",
+ref = KGFileReference(path="/data/kg/snapshot/manifest.json",
                 reference_path="/data/kg/snapshot/manifest.reference.json")
 with KnowledgeGraphSnapshot(ref, base=Path.cwd()) as kg:
     print(kg.lookup("PHYHIP"))  # exact matches; inspect ambiguity
@@ -88,7 +86,7 @@ equivalence between different IDs.
 
 Traversal explores both endpoints, bounded to two hops, 50 starting nodes,
 50 relation filters and 100 returned edges. Empty starting nodes return empty
-evidence with provenance. Results expose snapshot/input hashes, citations,
+evidence with provenance. Version 2 results expose source IDs, revisions, input roles, row locators, citations,
 subset warnings and truncation. Missing evidence describes coverage, not a
 measured zero perturbation effect; neighborhoods are not causal paths.
 
@@ -103,3 +101,10 @@ chunks and checks the copied result before SQLite integrity/count checks and
 read-only queries. Provision space for both published copies and each active
 reader's private copy. Never overwrite approved references in place; issue a new
 revision instead. The context manager or `close()` releases the private copy.
+
+
+New edge IDs encode the source ID, revision and row locator as URL-escaped
+components separated by slashes. Old snapshots with independent references
+remain readable and keep their stored edge IDs. Consumers of the v2 query
+result should read source provenance and the returned candidate mappings in
+place of the former digest fields.

@@ -89,6 +89,12 @@ export async function preparePayload(payload, context, settings, kind, signal) {
     throw new Error("Runtime settings require the declared OpenAI chat context window");
   }
   const ready = structuredClone(payload);
+  // Pi may leave an empty tool list after the runtime reserves final delivery.
+  // vLLM rejects an explicit empty list even though a tool-free request is valid.
+  if (Array.isArray(ready.tools) && ready.tools.length === 0) {
+    delete ready.tools;
+    delete ready.tool_choice;
+  }
   Object.assign(ready, settings.sampling);
   delete ready.reasoning_effort;
   ready.chat_template_kwargs = { ...(ready.chat_template_kwargs || {}),

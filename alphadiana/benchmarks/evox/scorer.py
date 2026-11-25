@@ -81,7 +81,7 @@ def _verdict_excerpt(value):
 
 
 def _correctness(task, metrics, has_candidate_error):
-    if task["id"] == "arc_agi_2":
+    if task.get("task_family") == "arc_agi_2" or task["id"] == "arc_agi_2":
         key = (
             "combined_score"
             if task["authority"] == "final_held_out"

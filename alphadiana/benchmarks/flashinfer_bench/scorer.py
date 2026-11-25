@@ -29,7 +29,8 @@ def make_solution(response, definition: str, language: str) -> dict:
     # Direct's normalized answer can fall back to reasoning when final content
     # contains no extractable answer. Only its full final message is a candidate.
     source = str(response.raw_output or "").strip()
-    if "```" in source:
+    # Backticks inside Python comments or strings are source, not an outer fence.
+    if source.startswith("```"):
         match = re.fullmatch(
             r"\s*```(?:python|triton)?\s*\n(.*?)\n```\s*", source, re.DOTALL
         )
