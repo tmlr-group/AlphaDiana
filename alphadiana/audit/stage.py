@@ -198,10 +198,13 @@ class _AuditRun:
             "candidate_entry",
             "candidate_digest",
             "_execution_id",
-            "max_turns",
             "final_response_retries",
         ):
             cfg.pop(name, None)
+        # Pi's declared tool budget requires its turn-budget extension. Keep
+        # both settings together when inheriting a bounded repair solver.
+        if "max_tool_calls" not in cfg:
+            cfg.pop("max_turns", None)
         cfg.update(
             max_model_calls=allocated,
             output_files=outputs,
