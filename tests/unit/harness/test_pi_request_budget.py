@@ -120,3 +120,27 @@ def test_real_pi_budget_stops_before_second_http_request():
             assert result.response_json["model_call_budget"]["started_calls"] == 1
         finally:
             agent.teardown()
+
+
+@pytest.mark.parametrize("receipt", [None, {},
+    {"max_model_calls": 2, "started_calls": 3, "exhausted": True},
+    {"max_model_calls": 2, "started_calls": True, "exhausted": False},
+    {"max_model_calls": 2, "started_calls": 1, "exhausted": True},
+    {"max_model_calls": 9, "started_calls": 1, "exhausted": False},
+])
+def test_enabled_budget_requires_matching_execution_receipt(tmp_path, monkeypatch, receipt):
+    from tests.unit.harness.test_pi_training_compaction import completion
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def run(*args, **kwargs):
+        if receipt is not None:
+            extension = next((tmp_path / ".pi/agent").glob("model-calls-*.mjs"))
+            extension.with_suffix(".json").write_text(json.dumps(receipt))
+        return completion()
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="model budget extension"):
+        bridge.pi_run({"config": {"model": "fixture", "api_base": "http://localhost/v1",
+                                  "max_model_calls": 2}, "problem": "test"})
+    assert not list((tmp_path / ".pi/agent").glob("model-calls-*"))

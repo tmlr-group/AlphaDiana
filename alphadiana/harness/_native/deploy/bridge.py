@@ -781,14 +781,24 @@ export default function(pi) {{
             raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text())
-        if call_file.exists():
-            call_budget = json.loads(call_file.read_text())
+        if max_model_calls is not None:
+            if call_file.exists():
+                call_budget = json.loads(call_file.read_text())
+            if (
+                not isinstance(call_budget, dict)
+                or call_budget.get("max_model_calls") != max_model_calls
+                or type(call_budget.get("started_calls")) is not int
+                or not 1 <= call_budget["started_calls"] <= max_model_calls
+                or type(call_budget.get("exhausted")) is not bool
+                or (call_budget["exhausted"] and call_budget["started_calls"] != max_model_calls)
+            ):
+                raise RuntimeError("Pi model budget extension did not provide valid usage evidence")
             if call_budget["exhausted"]:
                 budget = budget or {"termination_reason": "max_model_calls"}
     finally:
         if call_extension is not None:
             call_extension.unlink(missing_ok=True)
-        call_file.unlink(missing_ok=True)
+            call_file.unlink(missing_ok=True)
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
