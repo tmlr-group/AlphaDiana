@@ -10,8 +10,8 @@ import sys
 import pytest
 
 from alphadiana.benchmarks.ale.ale_bench import ALEBenchBenchmark, ALEBenchScorer
-from alphadiana.benchmarks.ale.ale_native import PROFILE
-from alphadiana.benchmarks.ale.ale_native import profile, worker
+from alphadiana.benchmarks.ale.native import PROFILE
+from alphadiana.benchmarks.ale.native import profile, worker
 
 
 
@@ -19,9 +19,13 @@ def test_legacy_ale_paths_use_the_same_implementations():
     old = "alphadiana.benchmarks"
     current = old + ".ale"
     assert import_module(old + ".ale_bench") is import_module(current + ".ale_bench")
+    bridge = import_module(current + ".ale_native")
+    native = import_module(current + ".native")
+    assert bridge.PROFILE == native.PROFILE
+    assert bridge.NativeALEProfile is native.NativeALEProfile
     for name in ("official", "prepare", "process", "profile", "worker"):
         assert import_module(old + ".ale_native." + name) is import_module(
-            current + ".ale_native." + name
+            current + ".native." + name
         )
 
 
@@ -198,7 +202,7 @@ def test_tools_and_asset_drift_rejected(monkeypatch, tmp_path):
 
 
 def test_process_admission_failure_stops_the_waiting_worker(monkeypatch, tmp_path):
-    from alphadiana.benchmarks.ale.ale_native import process
+    from alphadiana.benchmarks.ale.native import process
 
     events = []
     child = SimpleNamespace(

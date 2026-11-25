@@ -1,10 +1,11 @@
 # ALE-Bench
 
-Use [ale_bench.py](ale_bench.py) for the registered benchmark and scorer.
-The [native profile](ale_native/README.md) prepares and admits the official
-Apple Silicon tools and runs a trusted evaluator in a separate interpreter.
+[ale_bench.py](ale_bench.py) registers the benchmark and scorer.
+[Native evaluation](native/README.md) prepares the official Apple Silicon tools
+and runs the trusted evaluator in a separate interpreter.
 
-The native profile hashes the benchmark and worker source files. Their filenames
-and relative paths within this suite keep the admitted sources byte-identical.
-The [legacy module](../ale_bench.py) and [native entry points](../ale_native/README.md)
-resolve to these implementations.
+The native profile hashes the benchmark and worker source files.
+[ale_native.py](ale_native.py) preserves the benchmark's lazy imports without
+changing those source bytes. The [legacy benchmark module](../ale_bench.py)
+and [legacy native commands](../ale_native/README.md) resolve to the same
+implementations.
