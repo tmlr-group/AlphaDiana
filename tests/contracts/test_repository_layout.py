@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from scripts.validation.sync_experiment_configs import sync_experiment_configs
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -29,52 +29,35 @@ def test_tracked_directories_have_readmes():
     )
 
 
-@pytest.mark.parametrize("family", ["macro_runs", "micro_runs", "robotics"])
-def test_historical_config_parameters_match_current_profiles(family):
-    legacy = ROOT / "configs" / family
-    canonical = ROOT / "configs/experiments" / family
-    assert legacy.is_dir() and not legacy.is_symlink()
-    assert {p.relative_to(legacy) for p in legacy.rglob("*.yaml")} == {
-        p.relative_to(canonical) for p in canonical.rglob("*.yaml")
-    }
-    for path in canonical.rglob("*.yaml"):
-        # Current command comments may name the new CLI; scientific inputs stay identical.
-        assert yaml.safe_load(path.read_text()) == yaml.safe_load((legacy / path.relative_to(canonical)).read_text())
+def test_historical_experiment_configs_are_synchronized():
+    sync_experiment_configs(ROOT, write=False)
 
 
-@pytest.mark.parametrize(
-    ("legacy_family", "canonical_family", "historical_profiles"),
-    [
-        (
-            "gears",
-            "bio",
-            {
-                "norman_seed42_cell_mean.yaml",
-                "norman_seed42_gears.yaml",
-                "norman_seed42_train_mean.yaml",
-            },
-        ),
-        (
-            "flashinfer_bench",
-            "flashinfer_bench",
-            {"direct.yaml", "qwen38_low.yaml", "qwen38_no_thinking_128k.yaml"},
-        ),
-    ],
-)
-def test_compatibility_profiles_preserve_canonical_bytes(
-    legacy_family, canonical_family, historical_profiles,
-):
-    legacy = ROOT / "configs" / legacy_family
-    canonical = ROOT / "configs/experiments" / canonical_family
-    assert legacy.is_dir() and not legacy.is_symlink()
-    assert canonical.is_dir() and not canonical.is_symlink()
-    assert {path.name for path in legacy.glob("*.yaml")} == historical_profiles
-    for name in sorted(historical_profiles):
-        old_profile = legacy / name
-        new_profile = canonical / name
-        assert old_profile.is_file() and not old_profile.is_symlink()
-        assert new_profile.is_file() and not new_profile.is_symlink()
-        assert old_profile.read_bytes() == new_profile.read_bytes(), name
+def test_experiment_config_sync_preserves_old_paths_without_adding_new_ones(tmp_path):
+    configs = tmp_path / "configs"
+    canonical = configs / "experiments/macro_runs"
+    canonical.mkdir(parents=True)
+    (configs / "legacy_experiment_paths.txt").write_text("macro_runs/_campaign.yaml\n")
+    campaign = canonical / "_campaign.yaml"
+    campaign.write_bytes(b"schema_version: 1\r\n")
+    (canonical / "new.yaml").write_text("benchmark: new\n")
+    legacy = configs / "macro_runs/_campaign.yaml"
+
+    with pytest.raises(ValueError, match="Missing or out of date"):
+        sync_experiment_configs(tmp_path, write=False)
+    assert not legacy.exists()
+
+    sync_experiment_configs(tmp_path, write=True)
+    assert legacy.read_bytes() == campaign.read_bytes()
+    assert not legacy.with_name("new.yaml").exists()
+
+    campaign.write_bytes(b"schema_version: 2\n")
+    with pytest.raises(ValueError, match="Missing or out of date"):
+        sync_experiment_configs(tmp_path, write=False)
+    assert legacy.read_bytes() == b"schema_version: 1\r\n"
+    sync_experiment_configs(tmp_path, write=True)
+    sync_experiment_configs(tmp_path, write=False)
+    assert legacy.read_bytes() == campaign.read_bytes()
 
 
 def test_native_bridge_is_available_from_installed_owner():

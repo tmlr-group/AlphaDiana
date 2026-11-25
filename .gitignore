@@ -52,6 +52,7 @@ dump.rdb
 !/configs/README.md
 !/configs/PROMPTS.md
 !/configs/schema.yaml
+!/configs/legacy_experiment_paths.txt
 !/configs/macro_runs
 !/configs/macro_runs/
 !/configs/macro_runs/**

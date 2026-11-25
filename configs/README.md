@@ -36,6 +36,8 @@ See the [release validation matrix](../docs/configuration/release-validation.md)
 
 Single-task controller commands are documented in [the single-rollout examples](examples/single_rollout/README.md).
 
-See [experiment provenance and path compatibility](experiments/README.md).
+Maintain experiment YAML under [`experiments/`](experiments/README.md). See the
+[compatibility workflow](experiments/README.md#maintaining-experiment-yaml)
+for the historical paths.
 Acceptance profiles live in [acceptance/](acceptance/); executable Python examples
 live in [../examples/](../examples/README.md).
