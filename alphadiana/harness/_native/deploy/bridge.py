@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -21,6 +22,97 @@ from pathlib import Path
 from types import SimpleNamespace
 
 PHASE = "initialization"
+
+OUTPUT_FILE_BYTES = 1024 * 1024
+OUTPUT_TOTAL_BYTES = 4 * OUTPUT_FILE_BYTES
+
+
+def output_file_names(names):
+    """Validate explicit, bounded UTF-8 artifact exports before runtime launch."""
+    if not isinstance(names, list) or len(names) > 16:
+        raise ValueError("output_files must be a list of at most 16 relative paths")
+    if any(
+        not isinstance(name, str)
+        or not name
+        or "\0" in name
+        or "\\" in name
+        or name.startswith("/")
+        or any(p in {"", ".", ".."} for p in name.split("/"))
+        for name in names
+    ) or len(set(names)) != len(names):
+        raise ValueError("output_files requires unique safe relative paths")
+    return names
+
+
+def collect_output_files(work, names):
+    """Read only declared regular files, with no symlink traversal or FIFO reads."""
+    names = output_file_names(names)
+    files, missing = {}, []
+    total = 0
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    for name in names:
+        parent = os.open(work, directory_flags)
+        fd = None
+        try:
+            parts = name.split("/")
+            for part in parts[:-1]:
+                child = os.open(part, directory_flags, dir_fd=parent)
+                os.close(parent)
+                parent = child
+            fd = os.open(
+                parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+            )
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("Output must be a regular file without hard links")
+            if info.st_size > OUTPUT_FILE_BYTES:
+                raise ValueError("Output file exceeds byte limit")
+            chunks = []
+            size = 0
+            while True:
+                chunk = os.read(fd, min(65536, OUTPUT_FILE_BYTES + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > OUTPUT_FILE_BYTES:
+                    raise ValueError("Output file exceeds byte limit")
+            total += size
+            if total > OUTPUT_TOTAL_BYTES:
+                raise ValueError("Combined output files exceed byte limit")
+            files[name] = b"".join(chunks).decode("utf-8")
+        except FileNotFoundError:
+            missing.append(name)
+        finally:
+            if fd is not None:
+                os.close(fd)
+            os.close(parent)
+    return files, missing
+
+
+def validate_pi_model_call_budget(config, harness="pi"):
+    """A hard provider-request cap; retries/compaction would bypass its count."""
+    if "max_model_calls" not in config:
+        return None
+    value = config["max_model_calls"]
+    if harness != "pi" or type(value) is not int or value < 1:
+        raise ValueError("max_model_calls requires Pi and a positive integer")
+    if "runtime_settings" in config:
+        raise ValueError("max_model_calls cannot be combined with runtime_settings")
+    return value
+
+
+def validate_pi_model_call_receipt(receipt, limit):
+    """Both bridge and host require evidence that an explicit cap was enforced."""
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("max_model_calls") != limit
+        or type(receipt.get("started_calls")) is not int
+        or not 1 <= receipt["started_calls"] <= limit
+        or type(receipt.get("exhausted")) is not bool
+        or (receipt["exhausted"] and receipt["started_calls"] != limit)
+    ):
+        raise RuntimeError("Pi model budget extension did not provide valid usage evidence")
 
 
 def validate_pi_runtime_settings(value, config):
@@ -338,6 +430,7 @@ def pi_run(request):
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
     progress_logging = validate_pi_progress_logging(config)
+    max_model_calls = validate_pi_model_call_budget(config)
     runtime_settings = config.get("runtime_settings")
     if runtime_settings is not None:
         validate_pi_runtime_settings(runtime_settings, config)
@@ -416,6 +509,10 @@ def pi_run(request):
         if not isinstance(compaction, dict):
             raise ValueError("Pi settings.compaction must contain an object")
         compaction["enabled"] = False
+    if max_model_calls is not None:
+        # Every provider request must pass the counted hook exactly once.
+        settings["compaction"] = {"enabled": False}
+        settings["retry"] = {"enabled": False, "provider": {"maxRetries": 0}}
     if "thinking_budget" in config:
         budgets = settings.setdefault("thinkingBudgets", {})
         if not isinstance(budgets, dict):
@@ -615,11 +712,32 @@ export default function(pi) {{
 """
         )
         command += ["--extension", str(extension)]
+    call_file = home / f"model-calls-{run_id}.json"
+    call_extension = None
+    if max_model_calls is not None:
+        call_extension = home / f"model-calls-{run_id}.mjs"
+        call_extension.write_text(
+            f"""import {{ writeFileSync }} from 'node:fs';
+export default function(pi) {{
+  let calls = 0;
+  pi.on('before_provider_request', (_event, ctx) => {{
+    const exhausted = calls >= {max_model_calls};
+    if (!exhausted) calls += 1;
+    writeFileSync({json.dumps(str(call_file))}, JSON.stringify({{
+      max_model_calls: {max_model_calls}, started_calls: calls, exhausted
+    }}));
+    if (exhausted) ctx.abort();
+  }});
+}}
+"""
+        )
+        command += ["--extension", str(call_extension)]
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
     budget = None
     tool_budget = None
     delivery = None
+    call_budget = None
     try:
         if progress_logging:
             if __package__:
@@ -676,7 +794,16 @@ export default function(pi) {{
             raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text())
+        if max_model_calls is not None:
+            if call_file.exists():
+                call_budget = json.loads(call_file.read_text())
+            validate_pi_model_call_receipt(call_budget, max_model_calls)
+            if call_budget["exhausted"]:
+                budget = budget or {"termination_reason": "max_model_calls"}
     finally:
+        if call_extension is not None:
+            call_extension.unlink(missing_ok=True)
+            call_file.unlink(missing_ok=True)
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
@@ -774,6 +901,7 @@ export default function(pi) {{
             **({"tool_budget": tool_budget} if tool_budget else {}),
             **({"mcp_candidate_composition": True} if candidate_mcp else {}),
             **({"final_response_delivery": delivery} if delivery else {}),
+            **({"model_call_budget": call_budget} if call_budget is not None else {}),
         },
         "reasoning_trajectory": [
             {
@@ -1209,6 +1337,11 @@ def main():
             attachments, Path(request.get("work_dir", "/work")) / "attachments"
         )
     result = pi_run(request) if request["harness"] == "pi" else deepseek_run(request)
+    if "output_files" in request["config"]:
+        files, missing = collect_output_files(
+            request.get("work_dir", "/work"), request["config"]["output_files"]
+        )
+        result.update(workspace_file_contents=files, missing_output_files=missing)
     print(json.dumps(result, allow_nan=False))
 
 

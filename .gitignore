@@ -76,6 +76,8 @@ dump.rdb
 !/configs/examples/single_rollout/
 /configs/examples/single_rollout/*
 !/configs/examples/single_rollout/README.md
+!/configs/examples/auditor/
+!/configs/examples/auditor/**
 /artifacts/*
 !/artifacts/combination.json
 !/artifacts/registry.json

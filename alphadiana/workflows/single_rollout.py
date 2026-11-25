@@ -110,6 +110,12 @@ def _record_payload(
         "correct": record.get("correct") if scored else None,
         "score": record.get("score") if scored else None,
         "rationale": record.get("rationale", ""),
+        # Audit outcomes stay beside, never inside, the original score.
+        **(
+            {"audit": record["metadata"]["audit"]}
+            if "audit" in record.get("metadata", {})
+            else {}
+        ),
         "cost": {
             "wall_seconds": record.get("wall_time_sec"),
             "tokens": record.get("token_usage"),
