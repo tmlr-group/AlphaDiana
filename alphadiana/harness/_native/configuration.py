@@ -186,19 +186,38 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")
-        if {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(config):
-            raise ValueError("tool_session and candidate extensions cannot be combined")
         training = config.get("training")
         if training is not None and (
             not isinstance(training, Mapping) or training.get("enabled", True)
         ):
-            raise ValueError("tool_session does not support enabled native training capture")
+            raise ValueError(
+                "tool_session does not support enabled native training capture"
+            )
         from alphadiana.harness.pi.tool_session import validate_tool_session
 
-        validate_tool_session(config["tool_session"])
-        if config["tool_session"].get("native_tools") and config.get(
-            "runtime", "podman"
-        ) != "podman":
+        tool_session = config["tool_session"]
+        validate_tool_session(tool_session)
+        if tool_session.get("allow_candidate_extensions", False):
+            if (
+                config.get("runtime", "podman") != "podman"
+                or config.get("network_isolation") is not True
+                or tool_session.get("native_tools")
+                or tool_session.get("files")
+                or type(config.get("max_tool_calls")) is not int
+                or config["max_tool_calls"] != tool_session.get("max_calls")
+            ):
+                raise ValueError(
+                    "Candidate MCP composition requires network-isolated Pi Podman, "
+                    "public tool grants without bound files or native tools, and matching budgets"
+                )
+        elif {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(
+            config
+        ):
+            raise ValueError("tool_session and candidate extensions cannot be combined")
+        if (
+            tool_session.get("native_tools")
+            and config.get("runtime", "podman") != "podman"
+        ):
             # Host-process Pi would read and run against the host filesystem.
             raise ValueError("tool_session native_tools require the Pi Podman runtime")
     runtime = config.get("runtime", "podman")
