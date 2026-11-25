@@ -14,7 +14,12 @@ from alphacore.environments.bio.state_model import (
     StateModelBinding,
     load_state_model_binding,
 )
-from alphadiana.data_preprocess.bio.perturbhd.contracts import CELL_LINES, DATASET_IDS
+from alphadiana.data_preprocess.bio.perturbhd.contracts import (
+    CELL_LINES,
+    DATASET_IDS,
+    PerturbHDSplitManifest,
+    load_contract,
+)
 from alphadiana.data_preprocess.bio.state_mapping import load_state_public_mapping
 
 DATASET_ID = "replogle_k562_essential_full"
@@ -33,22 +38,29 @@ class GeneDiscoveryInputs:
     """Operator-owned paths needed to prepare one frozen demo task."""
 
     state_model_dir: Path
-    perturbhd_parquet: Path
+    perturbhd_parquet: Path | None
     run_dir: Path
     dataset_id: str = DATASET_ID
     state_model_binding: Path = DEFAULT_STATE_MODEL_BINDING
     state_cli: Path = Path("state")
     gpu: str = "0"
     cells_per_perturbation: int = 64
+    split_manifest: Path | None = None
+
+    def __post_init__(self) -> None:
+        if (self.perturbhd_parquet is None) == (self.split_manifest is None):
+            raise ValueError(
+                "Gene Discovery requires exactly one of perturbhd_parquet or split_manifest"
+            )
 
 
 @dataclass(frozen=True, slots=True)
 class PreparedGeneDiscovery:
-    """Public STATE evidence plus coordinator-only validation labels."""
+    """Public STATE evidence and optional coordinator-only validation labels."""
 
     candidates: tuple[str, ...]
     effects: Mapping[str, float]
-    labels: Mapping[str, bool]
+    labels: Mapping[str, bool] | None
     checkpoint_sha256: str
     state_image_reference: str
     state_image_digest: str
@@ -65,15 +77,16 @@ class PreparedGeneDiscoveryInputs:
     """Frozen task files ready for execution by a STATE provider."""
 
     candidates: tuple[str, ...]
-    labels: Mapping[str, bool]
+    labels: Mapping[str, bool] | None
     checkpoint: Path
     checkpoint_sha256: str
     released_prediction: Path
-    perturbhd_parquet: Path
+    perturbhd_parquet: Path | None
     basal_path: Path
     candidate_tsv: Path
     state_output: Path
     dataset_id: str = DATASET_ID
+    split_manifest_digest: str | None = None
 
 
 def validate_gene_discovery_binding(
@@ -106,6 +119,27 @@ def validate_gene_discovery_dataset(dataset_id: str, parquet: Path) -> None:
         )
 
 
+def load_gene_discovery_candidate_split(
+    path: Path, dataset_id: str, binding: StateModelBinding
+) -> tuple[tuple[str, ...], str]:
+    """Load outcome-free validation candidates supported by the bound STATE model."""
+    validate_gene_discovery_binding(binding, dataset_id)
+    manifest = load_contract(path, PerturbHDSplitManifest)
+    if manifest.dataset_id != dataset_id or manifest.seed != int(SPLIT_COLUMN.rsplit("-", 1)[1]):
+        raise ValueError(f"Gene Discovery requires a {dataset_id} {SPLIT_COLUMN} manifest")
+    if manifest.evidence_source not in {"official", "artifact-derived"}:
+        raise ValueError("Gene Discovery requires official or artifact-derived split membership")
+    supported = set(load_state_public_mapping(binding.model_spec).perturbation_axis) - {CONTROL}
+    candidates = tuple(
+        member.perturbation
+        for member in manifest.members
+        if member.split == SPLIT_NAME and member.perturbation in supported
+    )
+    if len(candidates) < 2:
+        raise ValueError("STATE and the split manifest do not share enough validation candidates")
+    return candidates, manifest.digest
+
+
 def prepare_gene_discovery_inputs(
     paths: GeneDiscoveryInputs,
     *,
@@ -114,7 +148,8 @@ def prepare_gene_discovery_inputs(
 ) -> PreparedGeneDiscoveryInputs:
     """Normalize benchmark/model inputs without starting STATE inference.
 
-    Set ``require_released_prediction=False`` when the caller skips calibration.
+    A split manifest supplies candidates without outcomes and skips calibration inputs.
+    With a benchmark Parquet, set ``require_released_prediction=False`` to skip calibration.
     The returned prediction path still points to the release location.
     """
 
@@ -124,16 +159,18 @@ def prepare_gene_discovery_inputs(
 
     model_dir = paths.state_model_dir.resolve()
     binding = load_state_model_binding(paths.state_model_binding)
-    public_mapping = load_state_public_mapping(binding.model_spec)
-    validate_gene_discovery_binding(binding, paths.dataset_id)
-    validate_gene_discovery_dataset(paths.dataset_id, paths.perturbhd_parquet)
+    parquet = paths.perturbhd_parquet
     checkpoint = model_dir / "checkpoints" / "best.ckpt"
     released_prediction = model_dir / "eval_best.ckpt" / "adata_pred.h5ad"
     released_real = model_dir / "eval_best.ckpt" / "adata_real.h5ad"
     required_inputs = [checkpoint]
-    if require_released_prediction:
+    if require_released_prediction and parquet is not None:
         required_inputs.append(released_prediction)
-    required_inputs.extend((released_real, paths.perturbhd_parquet))
+    required_inputs.append(released_real)
+    if parquet is not None:
+        validate_gene_discovery_binding(binding, paths.dataset_id)
+        validate_gene_discovery_dataset(paths.dataset_id, parquet)
+        required_inputs.append(parquet)
     for required in required_inputs:
         if not Path(required).is_file():
             raise FileNotFoundError(f"required demo input is missing: {required}")
@@ -146,28 +183,16 @@ def prepare_gene_discovery_inputs(
             "selected STATE checkpoint does not match state_model_binding: "
             f"expected {binding.checkpoint_sha256}, got {checkpoint_sha256}"
         )
-    benchmark = pd.read_parquet(paths.perturbhd_parquet)
-    required_columns = {"pert", "pheno", "mean_diff", SPLIT_COLUMN}
-    missing_columns = sorted(required_columns - set(benchmark.columns))
-    if missing_columns:
-        raise ValueError(f"PerturbHD parquet is missing columns: {missing_columns}")
-    task_rows = benchmark[benchmark["pheno"] == PHENOTYPE].copy()
-    if task_rows.empty:
-        raise ValueError(f"PerturbHD parquet does not contain phenotype {PHENOTYPE!r}")
-
-    supported = set(public_mapping.perturbation_axis) - {CONTROL}
-    validation_genes = set(task_rows.loc[task_rows[SPLIT_COLUMN] == SPLIT_NAME, "pert"].astype(str))
-    candidates = tuple(sorted(validation_genes & supported))
-    if len(candidates) < 2:
-        raise ValueError("STATE and PerturbHD do not share enough validation candidates")
-
-    full_validation = task_rows[task_rows[SPLIT_COLUMN] == SPLIT_NAME]
-    hit_count = max(1, math.floor(0.02 * len(full_validation)))
-    hit_threshold = float(full_validation["mean_diff"].nlargest(hit_count).iloc[-1])
-    full_hits = set(full_validation.loc[full_validation["mean_diff"] >= hit_threshold, "pert"])
-    if not full_hits.issubset(candidates):
-        raise ValueError("chosen compatibility slice drops an official validation hit")
-    labels = {gene: gene in full_hits for gene in candidates}
+    split_manifest_digest = None
+    if paths.split_manifest is not None:
+        candidates, split_manifest_digest = load_gene_discovery_candidate_split(
+            paths.split_manifest, paths.dataset_id, binding
+        )
+        labels = None
+    else:
+        assert parquet is not None  # GeneDiscoveryInputs requires one candidate source.
+        supported = set(load_state_public_mapping(binding.model_spec).perturbation_axis) - {CONTROL}
+        candidates, labels = _benchmark_candidates_and_labels(parquet, supported)
 
     paths.run_dir.mkdir(parents=True, exist_ok=True)
     private = paths.run_dir / "private-preparation"
@@ -200,7 +225,35 @@ def prepare_gene_discovery_inputs(
         candidate_tsv=candidate_tsv,
         state_output=state_output,
         dataset_id=paths.dataset_id,
+        split_manifest_digest=split_manifest_digest,
     )
+
+
+def _benchmark_candidates_and_labels(
+    parquet: Path, supported: set[str]
+) -> tuple[tuple[str, ...], dict[str, bool]]:
+    import pandas as pd
+
+    benchmark = pd.read_parquet(parquet)
+    required_columns = {"pert", "pheno", "mean_diff", SPLIT_COLUMN}
+    missing_columns = sorted(required_columns - set(benchmark.columns))
+    if missing_columns:
+        raise ValueError(f"PerturbHD parquet is missing columns: {missing_columns}")
+    task_rows = benchmark[benchmark["pheno"] == PHENOTYPE].copy()
+    if task_rows.empty:
+        raise ValueError(f"PerturbHD parquet does not contain phenotype {PHENOTYPE!r}")
+
+    full_validation = task_rows[task_rows[SPLIT_COLUMN] == SPLIT_NAME]
+    candidates = tuple(sorted(set(full_validation["pert"].astype(str)) & supported))
+    if len(candidates) < 2:
+        raise ValueError("STATE and PerturbHD do not share enough validation candidates")
+
+    hit_count = max(1, math.floor(0.02 * len(full_validation)))
+    hit_threshold = float(full_validation["mean_diff"].nlargest(hit_count).iloc[-1])
+    full_hits = set(full_validation.loc[full_validation["mean_diff"] >= hit_threshold, "pert"])
+    if not full_hits.issubset(candidates):
+        raise ValueError("chosen compatibility slice drops an official validation hit")
+    return candidates, {gene: gene in full_hits for gene in candidates}
 
 
 def load_gene_discovery_evidence(
@@ -214,6 +267,8 @@ def load_gene_discovery_evidence(
 
     from .target_scoring import fit_train_mapping
 
+    if prepared.perturbhd_parquet is None or prepared.labels is None:
+        raise ValueError("calibration and grading require the PerturbHD benchmark Parquet")
     if not prepared.state_output.is_file():
         raise FileNotFoundError(f"STATE output is missing: {prepared.state_output}")
     state_receipt = load_state_inference_receipt(
@@ -285,6 +340,7 @@ __all__ = [
     "PreparedGeneDiscovery",
     "PreparedGeneDiscoveryInputs",
     "load_gene_discovery_evidence",
+    "load_gene_discovery_candidate_split",
     "prepare_gene_discovery_inputs",
     "validate_gene_discovery_binding",
     "validate_gene_discovery_dataset",
