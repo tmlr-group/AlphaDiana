@@ -1,0 +1,30 @@
+[
+  {
+    "id": "numeric_demo",
+    "prompt": "Return a high-precision value for the demo constant.\n",
+    "output_type": "constant",
+    "domain": "special_functions",
+    "evaluation_mode": "ground_truth_computable",
+    "solvability": 0,
+    "numeric_value": "123456789.9876543210123456789",
+    "source_url": "https://example.test/numeric"
+  },
+  {
+    "id": "best_known_demo",
+    "prompt": "Construct a smaller valid demo difference basis.",
+    "output_type": "construction",
+    "domain": "combinatorics",
+    "evaluation_mode": "benchmark_best_known",
+    "solvability": 1,
+    "source_url": "https://example.test/best-known"
+  },
+  {
+    "id": "construction_demo",
+    "prompt": "Construct an exact integer witness for the demo equation.",
+    "output_type": "construction",
+    "domain": "number_theory",
+    "evaluation_mode": "new_construction",
+    "solvability": 3,
+    "source_url": "https://example.test/construction"
+  }
+]

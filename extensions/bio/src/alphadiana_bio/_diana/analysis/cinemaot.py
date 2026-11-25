@@ -1,0 +1,745 @@
+"""Analyze observed treatment and control cells with CINEMA-OT."""
+
+# CINEMA-OT follows pertpy 9829c1a2 under the MIT license.
+# See third_party/pertpy-LICENSE.txt.
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import jax
+import jax.numpy as jnp
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import scanpy as sc
+from fast_array_utils.conv import to_dense
+from ott.geometry.pointcloud import PointCloud
+from ott.problems.linear import linear_problem
+from ott.solvers.linear import sinkhorn, sinkhorn_lr
+from scipy.sparse import issparse
+from seaborn import heatmap
+from sklearn.decomposition import FastICA
+from sklearn.linear_model import LinearRegression
+from sklearn.neighbors import NearestNeighbors
+
+from alphadiana.analysis._cinemaot_math import SinkhornKnopp, Xi
+
+if TYPE_CHECKING:
+    from anndata import AnnData
+    from matplotlib.axes import Axes
+
+
+def _representation(adata: AnnData, use_rep: str) -> np.ndarray:
+    return to_dense(adata.X if use_rep == "X" else adata.obsm[use_rep])
+
+
+class Cinemaot:
+    """CINEMA-OT is a causal framework for perturbation effect analysis to identify individual treatment effects and synergy."""
+
+    def causaleffect(
+        self,
+        adata: AnnData,
+        *,
+        pert_key: str,
+        control: str,
+        return_matching: bool = False,
+        cf_rep: str = "cf",
+        use_rep: str = "X_pca",
+        batch_size: int | None = None,
+        dim: int | None = 20,
+        thres: float = 0.15,
+        smoothness: float = 1e-4,
+        rank: int = 200,
+        eps: float = 1e-3,
+        solver: str = "Sinkhorn",
+        preweight_label: str | None = None,
+        random_state: int | None = 0,
+    ):
+        """Calculate the confounding variation, optimal transport counterfactual pairs, and single-cell level treatment effects.
+
+        Args:
+            adata: The annotated data object.
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            control: Control category from the `pert_key` column.
+            return_matching: Whether to return the matching matrix in the returned de.obsm['ot'].
+            cf_rep: the place to put the confounder embedding in the original adata.obsm.
+            use_rep: Use the indicated representation. `'X'` or any key for `.obsm` is valid.
+            batch_size: Size of batch to calculate the optimal transport map.
+            dim: Use the first dim components in use_rep.
+                 If none, use a biwhitening procedure on the raw count matrix to derive a reasonable rank.
+            thres: the threshold for the rank-dependence metric.
+            smoothness: the coefficient determining the smooth level in entropic optimal transport problem.
+            rank: Only used if the solver "LRSinkhorn" is used. Specifies the rank number of the transport map.
+            eps: Tolerate error of the optimal transport.
+            solver: Either "Sinkhorn" or "LRSinkhorn". The ott-jax solver used.
+            preweight_label: The annotated label (e.g. cell type) that is used to assign weights for treated
+                             and control cells to balance across the label. Helps overcome the differential abundance issue.
+            random_state: The random seed for the shuffling.
+
+        Returns:
+            Returns an AnnData object that contains the single-cell level treatment effect as de.X and the
+            corresponding low dimensional embedding in de.obsm['X_embedding'], and optional matching matrix
+            stored in the de.obsm['ot']. Also puts the confounding variation in adata.obsm[cf_rep].
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> out_adata = model.causaleffect(
+            >>>         adata, pert_key="perturbation", control="No stimulation", return_matching=True,
+            >>>         thres=0.5, smoothness=1e-5, eps=1e-3, solver="Sinkhorn", preweight_label="cell_type0528")
+        """
+        available_solvers = ["Sinkhorn", "LRSinkhorn"]
+        if solver not in available_solvers:
+            raise ValueError(
+                f"solver = {solver} is not one of the supported solvers: {available_solvers}"
+            )
+
+        group = adata.obs[pert_key]
+        if group.isna().any() or not group.eq(control).any() or group.eq(control).all():
+            raise ValueError(
+                "CINEMA-OT requires observed control and treatment groups with defined labels"
+            )
+        if dim is None:
+            dim = self.get_dim(adata, use_rep=use_rep)
+        representation = _representation(adata, use_rep)
+        if not 1 <= dim <= min(representation.shape):
+            raise ValueError(
+                f"dim must be between 1 and {min(representation.shape)} for {use_rep!r}"
+            )
+
+        transformer = FastICA(
+            n_components=dim, random_state=0, whiten="arbitrary-variance"
+        )
+        X_transformed = np.array(
+            transformer.fit_transform(representation[:, :dim]),
+            dtype=np.float64,
+        )
+        groupvec = np.asarray((adata.obs[pert_key] == control).values)  # control
+        xi = np.zeros(dim)
+        j = 0
+        for source_row in X_transformed.T:
+            xi_obj = Xi(source_row, groupvec * 1, random_state=random_state)
+            xi[j] = xi_obj.correlation
+            j = j + 1
+
+        cf = np.array(X_transformed[:, xi < thres], np.float64)
+        cf1 = np.array(cf[adata.obs[pert_key] == control, :], np.float64)
+        cf2 = np.array(cf[adata.obs[pert_key] != control, :], np.float64)
+        if sum(xi < thres) == 0:
+            raise ValueError(
+                "No confounder components identified. Please try a higher threshold."
+            )
+
+        e = smoothness * sum(xi < thres)
+        geom = PointCloud(
+            jnp.asarray(cf1), jnp.asarray(cf2), epsilon=e, batch_size=batch_size
+        )
+
+        if preweight_label is None:
+            ot_prob = linear_problem.LinearProblem(geom, a=None, b=None)
+
+        else:
+            # Implement a simple function here, taking adata.obs, output inverse prob weight.
+            # For consistency, c is still the empirical distribution, while r is weighted.
+            if adata.obs[preweight_label].isna().any():
+                raise ValueError(
+                    f"Preweighting column {preweight_label!r} contains missing labels"
+                )
+            a = np.zeros(cf1.shape[0])
+            b = np.zeros(cf2.shape[0])
+
+            adata1 = adata[adata.obs[pert_key] == control]
+            adata2 = adata[adata.obs[pert_key] != control]
+
+            for label in adata1.obs[pert_key].unique():
+                mask_label = adata1.obs[pert_key] == label
+                for ct in adata1.obs[preweight_label].unique():
+                    mask_ct = adata1.obs[preweight_label] == ct
+                    a[mask_ct & mask_label] = np.sum(
+                        adata2.obs[preweight_label] == ct
+                    ) / np.sum(mask_ct)
+                mass = np.sum(a[mask_label])
+                if mass == 0:
+                    raise ValueError(
+                        f"No preweighting strata are shared between the control and treatment groups in {preweight_label!r}"
+                    )
+                a[mask_label] /= mass
+
+            a = a / np.sum(a)
+            b[:] = 1 / cf2.shape[0]
+            ot_prob = linear_problem.LinearProblem(
+                geom, a=jnp.asarray(a), b=jnp.asarray(b)
+            )
+
+        if solver == "LRSinkhorn":
+            if rank is None:
+                rank = int(min(cf1.shape[0], cf2.shape[0]) / 2)
+            _solver = jax.jit(sinkhorn_lr.LRSinkhorn(rank=rank, threshold=eps))
+            ot_sink = _solver(ot_prob)
+            embedding = (
+                X_transformed[adata.obs[pert_key] != control, :]
+                - ot_sink.apply(X_transformed[adata.obs[pert_key] == control, :].T).T
+                / ot_sink.apply(
+                    np.ones_like(X_transformed[adata.obs[pert_key] == control, :].T)
+                ).T
+            )
+
+            adata_X = adata.X
+            X = to_dense(adata_X)
+            te2 = (
+                X[adata.obs[pert_key] != control, :]
+                - ot_sink.apply(X[adata.obs[pert_key] == control, :].T).T
+                / ot_sink.apply(np.ones_like(X[adata.obs[pert_key] == control, :].T)).T
+            )
+            if issparse(adata_X):
+                del X
+
+            adata.obsm[cf_rep] = cf
+            adata.obsm[cf_rep][adata.obs[pert_key] != control, :] = (  # type: ignore[index]
+                ot_sink.apply(adata.obsm[cf_rep][adata.obs[pert_key] == control, :].T).T  # type: ignore[index, union-attr]
+                / ot_sink.apply(
+                    np.ones_like(
+                        adata.obsm[cf_rep][adata.obs[pert_key] == control, :].T
+                    )
+                ).T  # type: ignore[index, union-attr]
+            )
+
+        else:
+            _solver = jax.jit(sinkhorn.Sinkhorn(threshold=eps))
+            ot_sink = _solver(ot_prob)
+            matching = ot_sink.matrix.T
+            transport = np.array(matching, dtype=np.float64)
+            transport /= np.sum(transport, axis=1)[:, None]
+            embedding = X_transformed[adata.obs[pert_key] != control, :] - np.matmul(
+                transport, X_transformed[adata.obs[pert_key] == control, :]
+            )
+
+            adata_X = adata.X
+            X = to_dense(adata_X)
+
+            te2 = X[adata.obs[pert_key] != control, :] - np.matmul(
+                transport, X[adata.obs[pert_key] == control, :]
+            )
+            if issparse(adata_X):
+                del X
+
+            adata.obsm[cf_rep] = cf
+            cf_matrix = adata.obsm[cf_rep]
+            cf_matrix[adata.obs[pert_key] != control, :] = np.matmul(
+                transport, cf_matrix[adata.obs[pert_key] == control, :]
+            )
+
+        TE = sc.AnnData(
+            np.array(te2),
+            obs=adata[adata.obs[pert_key] != control, :].obs.copy(),
+            var=adata.var.copy(),
+        )
+        TE.obsm["X_embedding"] = np.array(embedding)
+
+        if return_matching:
+            TE.obsm["ot"] = np.array(
+                matching if solver == "Sinkhorn" else ot_sink.matrix.T
+            )
+        return TE
+
+    def causaleffect_weighted(
+        self,
+        adata: AnnData,
+        *,
+        pert_key: str,
+        control: str,
+        return_matching: bool = False,
+        cf_rep: str = "cf",
+        use_rep: str = "X_pca",
+        batch_size: int | None = None,
+        k: int = 20,
+        dim: int | None = 20,
+        thres: float = 0.15,
+        smoothness: float = 1e-4,
+        rank: int = 200,
+        eps: float = 1e-3,
+        solver: str = "Sinkhorn",
+        resolution: float = 1.0,
+        random_state: int = 0,
+    ):
+        """The resampling CINEMA-OT algorithm that allows tackling the differential abundance in an unsupervised manner.
+
+        Args:
+            adata: The annotated data object.
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            control: Control category from the `pert_key` column.
+            return_matching: Whether to return the matching matrix in the returned de.obsm['ot'].
+            cf_rep: the place to put the confounder embedding in the original adata.obsm.
+            use_rep: Use the indicated representation. `'X'` or any key for `.obsm` is valid.
+            batch_size: Size of batch to calculate the optimal transport map.
+            k: the number of neighbors used in the k-NN matching phase.
+            dim: Use the first dim components in use_rep.
+                 If None, use a biwhitening procedure on the raw count matrix to derive a reasonable rank.
+            thres: the threshold for the rank-dependence metric.
+            smoothness: the coefficient determining the smooth level in entropic optimal transport problem.
+            rank: Only used if the solver "LRSinkhorn" is used. Specifies the rank number of the transport map.
+            eps: Tolerate error of the optimal transport.
+            solver: Either "Sinkhorn" or "LRSinkhorn". The ott-jax solver used.
+            resolution: the clustering resolution used in the sampling phase.
+            random_state: Seed for the subsampling performed in the sampling phase.
+
+        Returns:
+            The resampled AnnData and the treatment-effect AnnData. The resampled cells
+            store the confounder representation in obsm[cf_rep]. Use those cells with the
+            returned effects when aggregating groups or plotting the transport matrix.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> ad, de = model.causaleffect_weighted(
+            >>>              adata, pert_key="perturbation", control="No stimulation", return_matching=True,
+            >>>              thres=0.5, smoothness=1e-5, eps=1e-3, solver="Sinkhorn")
+        """
+        available_solvers = ["Sinkhorn", "LRSinkhorn"]
+        assert solver in available_solvers, (
+            f"solver = {solver} is not one of the supported solvers: {available_solvers}"
+        )
+
+        if dim is None:
+            dim = self.get_dim(adata, use_rep=use_rep)
+
+        adata.obs_names_make_unique()
+
+        idx = self._get_weightidx(
+            adata,
+            pert_key=pert_key,
+            control=control,
+            k=k,
+            use_rep=use_rep,
+            resolution=resolution,
+            random_state=random_state,
+        )
+        adata_ = adata[idx].copy()
+        TE = self.causaleffect(
+            adata_,
+            pert_key=pert_key,
+            control=control,
+            return_matching=return_matching,
+            cf_rep=cf_rep,
+            use_rep=use_rep,
+            batch_size=batch_size,
+            dim=dim,
+            thres=thres,
+            smoothness=smoothness,
+            rank=rank,
+            eps=eps,
+            solver=solver,
+        )
+        return adata_, TE
+
+    def generate_pseudobulk(
+        self,
+        adata: AnnData,
+        de: AnnData,
+        *,
+        pert_key: str,
+        control: str,
+        label_list: list[str] | None = None,
+        assign_cf: str | None = None,
+        cf_rep: str = "cf",
+        de_rep: str = "X_embedding",
+        cf_resolution: float = 0.5,
+        de_resolution: float = 0.5,
+        use_raw: bool = True,
+    ):
+        """Generating pseudobulk anndata considering the differential response behaviors revealed by CINEMA-OT.
+
+        Requires running Cinemaot.causaleffect() or Cinemaot.causaleffect_weighted() first.
+
+        Args:
+            adata: The annotated data object.
+            de: The anndata output from Cinemaot.causaleffect() or Cinemaot.causaleffect_weighted().
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            control: Control category from the `pert_key` column.
+            label_list: Additional covariate labels used to segragate pseudobulk.
+                        Should at least contain sample information (sample 1, sample 2,..., etc).
+            cf_rep: the place to put the confounder embedding in the original adata.obsm.
+            de_rep: Use the indicated representation in de.obsm.
+            assign_cf: If a str is passed, a label in adata.obs instead of confounder Leiden label is used.
+            cf_resolution: The leiden clustering resolution for the confounder.
+            de_resolution: The leiden clustering resolution for the differential response.
+            use_raw: If true, use adata.raw.X to aggregate the pseudobulk profiles. Otherwise use adata.X.
+
+        Returns:
+            Returns an anndata object that contains aggregated pseudobulk profiles and associated metadata.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> de = model.causaleffect(
+            >>>         adata, pert_key="perturbation", control="No stimulation", return_matching=True, thres=0.5,
+            >>>         smoothness=1e-5, eps=1e-3, solver="Sinkhorn", preweight_label="cell_type0528")
+            >>> adata_pb = model.generate_pseudobulk(
+            >>>         adata, de, pert_key="perturbation", control="No stimulation", label_list=None)
+        """
+        if use_raw:
+            if adata.raw is None:
+                raise ValueError("`use_raw=True` requires `adata.raw` to be set.")
+            counts = to_dense(adata.raw.X)
+            df = pd.DataFrame(
+                counts, columns=adata.raw.var_names, index=adata.raw.obs_names
+            )
+        else:
+            counts = to_dense(adata.X)
+            df = pd.DataFrame(counts, columns=adata.var_names, index=adata.obs_names)
+
+        sc.pp.neighbors(de, use_rep=de_rep)
+        sc.tl.leiden(de, resolution=de_resolution, flavor="igraph")
+        if label_list is None:
+            label_list = ["ct"]
+            if assign_cf is None:
+                sc.pp.neighbors(adata, use_rep=cf_rep)
+                sc.tl.leiden(adata, resolution=cf_resolution, flavor="igraph")
+                assign_cf = "leiden"
+            df["ct"] = adata.obs[assign_cf].astype(str)
+        else:
+            for label in label_list:
+                df[label] = adata.obs[label]
+        df["ptb"] = "control"
+        df.loc[np.asarray(adata.obs[pert_key] != control), "ptb"] = de.obs[
+            "leiden"
+        ].astype(str)
+        df = df.groupby([*label_list, "ptb"], observed=True).sum()
+        new_index = df.index.map(
+            lambda key: "_".join(map(str, key)) if isinstance(key, tuple) else str(key)
+        )
+        df_ = df.set_index(new_index)
+        adata_pb = sc.AnnData(df_)
+        adata_pb.obs = pd.DataFrame(
+            df.index.to_frame().values,
+            index=adata_pb.obs_names,
+            columns=df.index.to_frame().columns,
+        )
+        return adata_pb
+
+    def get_dim(
+        self,
+        adata: AnnData,
+        c: float = 0.5,
+        use_rep: str = "X_pca",
+    ):
+        """Estimating the rank of the count matrix. Always use adata.raw.X. Make sure it is the raw count matrix.
+
+        Args:
+            adata: The annotated data object.
+            c: the parameter regarding the quadratic variance distribution. c=0 means Poisson count matrices.
+            use_rep: the embedding used to give a upper bound for the estimated rank.
+
+        Returns:
+            Returns the estimated dimension number.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> dim = model.get_dim(adata)
+        """
+        if adata.raw is None:
+            raise ValueError("`get_dim` requires `adata.raw` to be set.")
+        sk = SinkhornKnopp()
+        data = to_dense(adata.raw.X)
+        vm = (1e-3 + data + c * data * data) / (1 + c)
+        sk.fit(vm)
+        wm = np.sqrt(sk._D1)[:, None] * vm * np.sqrt(sk._D2)[None, :]
+        s = np.linalg.svd(wm, compute_uv=False)
+        dim = min(
+            sum(s > (np.sqrt(data.shape[0]) + np.sqrt(data.shape[1]))),
+            _representation(adata, use_rep).shape[1],
+        )
+        return dim
+
+    def _get_weightidx(
+        self,
+        adata: AnnData,
+        *,
+        pert_key: str,
+        control: str,
+        use_rep: str = "X_pca",
+        k: int = 20,
+        resolution: float = 1.0,
+        random_state: int = 0,
+    ):
+        """Generating the resampled indices that balances covariates across treatment conditions.
+
+        Args:
+            adata: The annotated data object.
+            pert_key: Key of the perturbation col.
+            control: Key of the control col.
+            use_rep: the embedding used to give a upper bound for the estimated rank.
+            k: the number of neighbors used in the k-NN matching phase.
+            resolution: the clustering resolution used in the sampling phase.
+            random_state: Seed for the subsampling performed in the sampling phase.
+
+        Returns:
+            Returns the indices.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> idx = model._get_weightidx(adata, pert_key="perturbation", control="No stimulation")
+        """
+        embedding = _representation(adata, use_rep)
+        control_mask = adata.obs[pert_key].eq(control).to_numpy(dtype=bool)
+        control_embedding = embedding[control_mask]
+        treated_embedding = embedding[~control_mask]
+        neighbors = NearestNeighbors(n_neighbors=k, algorithm="brute").fit(
+            control_embedding
+        )
+        graph = neighbors.kneighbors_graph(treated_embedding).sorted_indices()
+        projected = embedding.copy()
+        projected[~control_mask] = (graph @ control_embedding) / k
+
+        projected_data = sc.AnnData(obs=adata.obs.copy(), obsm={"X_mpca": projected})
+        sc.pp.neighbors(projected_data, use_rep="X_mpca")
+        sc.tl.leiden(projected_data, resolution=resolution, flavor="igraph")
+
+        names: list[str] = []
+        cluster_labels = projected_data.obs["leiden"]
+        for cluster in cluster_labels.cat.categories:
+            in_cluster = cluster_labels.eq(cluster).to_numpy(dtype=bool)
+            treated = projected_data[in_cluster & ~control_mask]
+            controls = projected_data[in_cluster & control_mask]
+            larger, smaller = (
+                (treated, controls)
+                if treated.n_obs >= controls.n_obs
+                else (controls, treated)
+            )
+            if smaller.n_obs:
+                sampled = sc.pp.sample(
+                    larger, n=smaller.n_obs, copy=True, rng=random_state
+                )
+                names.extend(sampled.obs_names)
+                names.extend(smaller.obs_names)
+        if not names:
+            raise ValueError(
+                "No resampling cluster contains both control and treated cells"
+            )
+        return pd.Index(names)
+
+    def synergy(
+        self,
+        adata: AnnData,
+        *,
+        pert_key: str,
+        base: str,
+        A: str,
+        B: str,
+        AB: str,
+        dim: int | None = 20,
+        thres: float = 0.15,
+        smoothness: float = 1e-4,
+        preweight_label: str | None = None,
+        **kwargs,
+    ):
+        """A wrapper for computing the synergy matrices.
+
+        Args:
+            adata: The annotated data object.
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            base: Control category from the `pert_key` column.
+            A: the category for perturbation A.
+            B: the category for perturbation B.
+            AB: the category for the combinatorial perturbation A+B.
+            dim: Use the first dim components in use_rep.
+                If none, use a biwhitening procedure on the raw count matrix to derive a reasonable rank.
+            thres: the threshold for the rank-dependence metric.
+            smoothness: the coefficient determining the smooth level in entropic optimal transport problem.
+            eps: Tolerate error of the optimal transport.
+            preweight_label: the annotated label (e.g. cell type) that is used to assign weights for treated
+                and control cells to balance across the label. Helps overcome the differential abundance issue.
+            **kwargs: other parameters that can be passed to Cinemaot.causaleffect()
+
+        Returns:
+            Returns an AnnData object that contains the single-cell level synergy matrix de.X and the embedding.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("dong_2023")
+            >>> sc.pp.pca(adata)
+            >>> model = Cinemaot()
+            >>> combo = model.synergy(adata, pert_key='perturbation', base='No stimulation', A='IFNb', B='IFNg',
+            >>>                   AB='IFNb+ IFNg', thres=0.5, smoothness=1e-5, eps=1e-3, solver='Sinkhorn')
+
+        """
+        adata1 = adata[adata.obs[pert_key].isin([base, A]), :].copy()
+        adata2 = adata[adata.obs[pert_key].isin([B, AB]), :].copy()
+        adata_link = adata[adata.obs[pert_key].isin([base, B]), :].copy()
+        de1 = self.causaleffect(
+            adata1,
+            pert_key=pert_key,
+            control=A,
+            return_matching=True,
+            dim=dim,
+            thres=thres,
+            smoothness=smoothness,
+            preweight_label=preweight_label,
+            **kwargs,
+        )
+        de2 = self.causaleffect(
+            adata2,
+            pert_key=pert_key,
+            control=AB,
+            return_matching=True,
+            dim=dim,
+            thres=thres,
+            smoothness=smoothness,
+            preweight_label=preweight_label,
+            **kwargs,
+        )
+        de0 = self.causaleffect(
+            adata_link,
+            pert_key=pert_key,
+            control=B,
+            return_matching=True,
+            dim=dim,
+            thres=thres,
+            smoothness=smoothness,
+            preweight_label=preweight_label,
+            **kwargs,
+        )
+        ot0 = de0.obsm["ot"]
+        syn = sc.AnnData(
+            np.array(-((ot0 / np.sum(ot0, axis=1)[:, None]) @ de2.X - de1.X)),
+            obs=de1.obs.copy(),
+            var=de1.var.copy(),
+        )
+        syn.obsm["X_embedding"] = (ot0 / np.sum(ot0, axis=1)[:, None]) @ de2.obsm[
+            "X_embedding"
+        ] - de1.obsm["X_embedding"]
+        return syn
+
+    def attribution_scatter(
+        self,
+        adata: AnnData,
+        pert_key: str,
+        control: str,
+        cf_rep: str = "cf",
+        use_raw: bool = False,
+    ):
+        """A simple function for computing confounder-specific genes.
+
+        Args:
+            adata: The annotated data object.
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            control: Control category from the `pert_key` column.
+            cf_rep: the place to put the confounder embedding in the original adata.obsm.
+            use_raw: If true, use adata.raw.X to aggregate the pseudobulk profiles. Otherwise use adata.X.
+
+        Returns:
+            Returns the confounder effect (c_effect) and the residual effect (s_effect).
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> model = Cinemaot()
+            >>> c_effect, s_effect = model.attribution_scatter(adata, pert_key="perturbation", control="No stimulation")
+        """
+        cf = adata.obsm[cf_rep]
+        obs = adata.obs
+        if use_raw and adata.raw is None:
+            raise ValueError("`use_raw=True` requires `adata.raw` to be set.")
+        source = adata.raw.X if use_raw and adata.raw is not None else adata.X
+        counts = to_dense(source)
+        Y0 = counts[obs[pert_key] == control, :]  # type: ignore[index]
+        Y1 = counts[obs[pert_key] != control, :]  # type: ignore[index]
+        X0 = cf[adata.obs[pert_key] == control, :]  # type: ignore[index]
+        X1 = cf[adata.obs[pert_key] != control, :]  # type: ignore[index]
+        ols0 = LinearRegression()
+        ols0.fit(X0, Y0)
+        ols1 = LinearRegression()
+        ols1.fit(X1, Y1)
+        c0 = ols0.predict(X0) - np.mean(ols0.predict(X0), axis=0)
+        c1 = ols1.predict(X1) - np.mean(ols1.predict(X1), axis=0)
+        e0 = Y0 - ols0.predict(X0)
+        e1 = Y1 - ols1.predict(X1)
+        c_effect = (np.linalg.norm(c1, axis=0) + 1e-6) / (
+            np.linalg.norm(c0, axis=0) + 1e-6
+        )
+        s_effect = (np.linalg.norm(e1, axis=0) + 1e-6) / (
+            np.linalg.norm(e0, axis=0) + 1e-6
+        )
+        return c_effect, s_effect
+
+    def plot_vis_matching(  # pragma: no cover
+        self,
+        adata: AnnData,
+        de: AnnData,
+        *,
+        pert_key: str,
+        control: str,
+        de_label: str | None,
+        source_label: str,
+        matching_rep: str = "ot",
+        resolution: float = 0.5,
+        normalize: str = "col",
+        title: str = "CINEMA-OT matching matrix",
+        min_val: float = 0.01,
+        ax: Axes | None = None,
+        return_fig: bool = False,
+        **kwargs,
+    ) -> Axes | None:
+        """Visualize the CINEMA-OT matching matrix.
+
+        Args:
+            adata: the original anndata after running cinemaot.causaleffect or cinemaot.causaleffect_weighted.
+            de: The anndata output from Cinemaot.causaleffect() or Cinemaot.causaleffect_weighted().
+            pert_key: The column  of `.obs` with perturbation categories, should also contain `control`.
+            control: Control category from the `pert_key` column.
+            de_label: the label for differential response. If none, use leiden cluster labels at resolution 1.0.
+            source_label: the confounder / cell type label.
+            matching_rep: the place that stores the matching matrix. default de.obsm['ot'].
+            resolution: Leiden resolution.
+            normalize: normalize the coarse-grained matching matrix by row / column.
+            title: the title for the figure.
+            min_val: The min value to truncate the matching matrix.
+            ax: Matplotlib axes object.
+            return_fig: Return the axes instead of displaying the plot.
+            **kwargs: Other parameters to input for seaborn.heatmap.
+
+        Returns:
+            If `return_fig` is `True`, returns the figure, otherwise `None`.
+
+        Examples:
+            >>> from alphadiana.analysis.pertpy_datasets import load_pertpy_dataset
+            >>> adata = load_pertpy_dataset("cinemaot_example")
+            >>> cot = Cinemaot()
+            >>> de = cot.causaleffect(
+            >>>         adata, pert_key="perturbation", control="No stimulation", return_matching=True,
+            >>>         thres=0.5, smoothness=1e-5, eps=1e-3, solver="Sinkhorn", preweight_label="cell_type0528")
+            >>> cot.plot_vis_matching(
+            >>>         adata, de, pert_key="perturbation",control="No stimulation", de_label=None, source_label="cell_type0528")
+        """
+        adata_ = adata[adata.obs[pert_key] == control]
+
+        df = pd.DataFrame(de.obsm[matching_rep])
+        if de_label is None:
+            de_label = "leiden"
+            sc.pp.neighbors(de, use_rep="X_embedding")
+            sc.tl.leiden(de, resolution=resolution, flavor="igraph")
+        df["de_label"] = de.obs[de_label].astype(str).values
+        df["de_label"] = "Response " + df["de_label"]
+        df = df.groupby("de_label").sum().T
+        df["source_label"] = adata_.obs[source_label].astype(str).values
+        df = df.groupby("source_label").sum()
+
+        df = df / df.sum(axis=0) if normalize == "col" else (df.T / df.sum(axis=1)).T
+        df = df.clip(lower=min_val) - min_val
+        df = df / df.sum(axis=0) if normalize == "col" else (df.T / df.sum(axis=1)).T
+
+        g = heatmap(df, annot=True, ax=ax, **kwargs)
+        g.set_title(title)
+
+        if return_fig:
+            return g
+        plt.show()
+        return None
