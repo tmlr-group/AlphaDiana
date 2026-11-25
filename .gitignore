@@ -1,0 +1,103 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+ref/
+
+# Distribution / packaging
+.Python
+env/
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+*.log
+AlphaDiana-draft/
+# pyenv
+.python-version
+
+# dotenv
+.env
+
+# virtualenv
+.venv/
+venv/
+ENV/
+
+# VSCode settings
+.vscode
+
+# IDEA files
+.idea
+
+# OSX dir files
+.DS_Store
+
+# Sublime Text settings
+*.sublime-workspace
+*.sublime-project
+
+# Claude Code
+.claude/
+
+# Redis dump
+dump.rdb
+
+# Results, configs, artifacts (generated at runtime)
+/results/
+!alphadiana/results/
+/configs/*
+!/configs/README.md
+!/configs/PROMPTS.md
+!/configs/schema.yaml
+!/configs/macro_runs
+!/configs/macro_runs/
+!/configs/macro_runs/**
+!/configs/micro_runs
+!/configs/micro_runs/
+!/configs/micro_runs/**
+!/configs/experiments/
+!/configs/experiments/**
+!/configs/acceptance/
+!/configs/acceptance/**
+!/configs/robotics
+!/configs/robotics/
+!/configs/robotics/**
+!/configs/flashinfer_bench/
+!/configs/flashinfer_bench/**
+!/configs/gears
+!/configs/gears/
+!/configs/gears/**
+# Keep launcher documentation while ignoring generated example configs.
+!/configs/examples/
+/configs/examples/*
+!/configs/examples/single_rollout/
+/configs/examples/single_rollout/*
+!/configs/examples/single_rollout/README.md
+!/configs/examples/auditor/
+!/configs/examples/auditor/**
+/artifacts/*
+!/artifacts/combination.json
+!/artifacts/registry.json
+/.podman-storage/
+/.podman-run/
+
+# Runtime artifacts
+swebench_artifacts_*/
+swe_bench_logs/
+results_*/
+
+dev/generated
+scripts/.alphadiana_env
+scripts/.rock_ports.env
+scripts/generated/*.resolved.yaml
+logs/
+
+.cache
+node_modules/
+
+.openclaw
+.env
+.codex

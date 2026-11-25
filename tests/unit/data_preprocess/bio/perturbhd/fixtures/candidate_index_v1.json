@@ -1,0 +1,16 @@
+{
+  "rows": [
+    {
+      "pert": "IRF1",
+      "pheno": "HALLMARK_INTERFERON_GAMMA",
+      "position": 0
+    },
+    {
+      "pert": "STAT1",
+      "pheno": "HALLMARK_INTERFERON_GAMMA",
+      "position": 1
+    }
+  ],
+  "schema_version": 1,
+  "unit_id": "nadig_hepg2_essential_full-seed1"
+}
