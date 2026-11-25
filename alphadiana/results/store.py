@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from alphacore.hashing import file_sha256
+
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.proxies.preservation import add_artifact_file_refs
@@ -29,6 +31,7 @@ from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
     is_valid_completed_record,
+    record_score_status,
 )
 from alphadiana.results.trace import (
     TRACE_ARTIFACT_NAME,
@@ -346,7 +349,7 @@ class ResultStore:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             record = _redact_for_persistence(record)
-            record["score_status"] = infer_score_status(record)
+            record_score_status(record)
             if attempt_id is not None:
                 record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
@@ -437,7 +440,7 @@ class ResultStore:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             record = _redact_for_persistence(record)
-            record["score_status"] = infer_score_status(record)
+            record_score_status(record)
             if attempt_id is not None:
                 record.update(attempt_id=attempt_id, run_id=self.run_id)
             with self._write_lock:
@@ -461,6 +464,19 @@ class ResultStore:
             raise ResultViewWriteError(
                 self.path, task_id, record.get("sample_index", 0)
             ) from exc
+
+    def rebuild_task_views(self) -> None:
+        """Restore derived task JSONs from canonical rows under the caller's run lease.
+
+        Replaying rows in order retains the latest sample view without adding
+        attempts or modifying canonical results. Validate all rows first so a
+        malformed JSONL cannot silently produce a partial repaired view.
+        """
+        from alphadiana.results.artifacts import Artifacts
+
+        records = Artifacts(Path(self.path)).records(latest=False)
+        for record in records:
+            self._save_committed_task_view(record["task_id"], record)
 
     def _archive_attempt(
         self, manifest: dict, logprob_sidecars: dict
@@ -554,7 +570,7 @@ class ResultStore:
                 target = self._artifact_path(relative)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.exists():
-                    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                    if file_sha256(target) != digest:
                         raise ValueError(f"Persisted task attachment changed: {name}")
                 else:
                     target.write_bytes(content)

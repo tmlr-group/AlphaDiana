@@ -16,9 +16,12 @@ from alphadiana._registry import _Registry as _Registry
 
 
 def load_builtin_benchmarks() -> None:
+    import alphadiana.benchmarks.flashinfer_bench
     import alphadiana.benchmarks.perturbhd.benchmark  # noqa: F401
     import alphadiana.benchmarks.ale_bench  # noqa: F401
     import alphadiana.benchmarks.evox_problems  # noqa: F401
+    import alphadiana.benchmarks.sky_harbor  # noqa: F401
+    import alphadiana.benchmarks.frontier_cs  # noqa: F401
     import alphadiana.benchmarks.hle_verified  # noqa: F401
     import alphadiana.benchmarks.prepared  # noqa: F401
     import alphadiana.benchmarks.review_cases
@@ -35,13 +38,16 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.robotics.robodojo  # noqa: F401
     import alphadiana.benchmarks.swe_bench.benchmark  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.benchmark  # noqa: F401
+    import alphadiana.benchmarks.gears_perturb.benchmark  # noqa: F401
 
 
 def load_builtin_agents() -> None:
     import alphadiana.harness.studio
     import alphadiana.harness.direct_bio.agent  # noqa: F401
+    import alphadiana.harness.gears.agent  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.integrations.apollo.robot_pi  # noqa: F401
     import alphadiana.harness.sweagent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
     import alphadiana.harness.container_patch.agent  # noqa: F401
@@ -61,11 +67,13 @@ def load_builtin_agents() -> None:
 
 def load_builtin_agent_validators() -> None:
     import alphadiana.harness.direct_bio.agent  # noqa: F401
+    import alphadiana.harness.gears.agent  # noqa: F401
     import alphadiana.harness.studio
     """Load only adapters that expose config hooks without optional runtimes."""
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.integrations.apollo.adapter  # noqa: F401
     import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.integrations.apollo.robot_pi  # noqa: F401
     import alphadiana.harness.direct_vla.agent  # noqa: F401
 
 
@@ -80,6 +88,7 @@ def load_builtin_sandboxes() -> None:
 
 def load_builtin_metrics() -> None:
     import alphadiana.measurement.observations  # noqa: F401
+    import alphadiana.scorer.bio.profile_registry
 
 
 def register_builtin_components() -> None:

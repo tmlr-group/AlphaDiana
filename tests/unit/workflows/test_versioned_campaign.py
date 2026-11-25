@@ -394,7 +394,7 @@ def test_frozen_pi_campaign_resumes_after_github_token_rotation(
 
 
 @pytest.mark.parametrize("partial", [False, True])
-def test_single_run_pi_resumes_published_identity_format(
+def test_single_run_pi_refuses_hash_only_identity_and_reuses_structured_settings(
     tmp_path, monkeypatch, partial
 ):
     from alphadiana.harness.pi.agent import PiAgent
@@ -459,12 +459,18 @@ def test_single_run_pi_resumes_published_identity_format(
     monkeypatch.setattr(PiAgent, "execution_identity", lambda self: legacy)
     assert run(cancel).valid_scored == (1 if partial else 3)
     monkeypatch.setattr(PiAgent, "execution_identity", current_identity)
+    previous_calls = len(calls)
+    with pytest.raises(ValueError, match="runtime identity changed"):
+        run()
+    assert len(calls) == previous_calls
+    config.run_id = "structured-pi"
     assert run().valid_scored == 3
-    assert len(calls) == 3
+    assert run().valid_scored == 3
+    assert len(calls) == previous_calls + 3
     config.agent_config["model"] = "changed-model"
     with pytest.raises(ValueError, match="runtime identity changed"):
         run()
-    assert len(calls) == 3
+    assert len(calls) == previous_calls + 3
 
 
 def test_credential_classification_preserves_semantic_token_settings():
@@ -531,11 +537,16 @@ def test_perturbhd_campaign_resume_uses_campaign_pi_identity(
     )
     # Construct committed checkpoint fixtures; this test exercises admission,
     # without invoking scientific evaluation or an external predictor.
+    scored_labels = tmp_path / "scored-labels.json"
+    scored_labels.write_bytes((fixture["root"] / "private/labels.json").read_bytes())
     for sample in range(1 if partial else 2):
         store.append(
             task,
             AgentResponse(answer="fixture"),
-            ScoreResult(score=1, correct=True, expected="fixture", predicted="fixture"),
+            ScoreResult(
+                score=1, correct=True, expected="fixture", predicted="fixture",
+                metadata={"fixture_label_reference": str(scored_labels)},
+            ),
             sample_index=sample,
         )
     store.save_manifest(

@@ -1,24 +1,25 @@
 {
   "$defs": {
-    "BoundFile": {
+    "KGFileReference": {
       "additionalProperties": false,
+      "description": "Independent input and approval paths for a KG artifact.",
       "properties": {
         "path": {
           "minLength": 1,
           "title": "Path",
           "type": "string"
         },
-        "sha256": {
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "title": "Sha256",
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
           "type": "string"
         }
       },
       "required": [
         "path",
-        "sha256"
+        "reference_path"
       ],
-      "title": "BoundFile",
+      "title": "KGFileReference",
       "type": "object"
     },
     "KGSource": {
@@ -61,7 +62,7 @@
         },
         "inputs": {
           "additionalProperties": {
-            "$ref": "#/$defs/BoundFile"
+            "$ref": "#/$defs/KGFileReference"
           },
           "minProperties": 1,
           "title": "Inputs",
@@ -111,7 +112,7 @@
   "additionalProperties": false,
   "properties": {
     "database": {
-      "$ref": "#/$defs/BoundFile"
+      "$ref": "#/$defs/KGFileReference"
     },
     "edge_count": {
       "minimum": 1,
@@ -124,14 +125,20 @@
       "type": "integer"
     },
     "preparation_revision": {
-      "const": "bio-kg-curation-v1",
       "default": "bio-kg-curation-v1",
+      "enum": [
+        "bio-kg-curation-v1",
+        "bio-kg-curation-v2"
+      ],
       "title": "Preparation Revision",
       "type": "string"
     },
     "schema_version": {
-      "const": 1,
       "default": 1,
+      "enum": [
+        1,
+        2
+      ],
       "title": "Schema Version",
       "type": "integer"
     },

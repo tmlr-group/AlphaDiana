@@ -27,6 +27,18 @@ assert.equal(output.chat_template_kwargs.preserve_thinking, true);
 assert.equal(output.reasoning_effort, undefined);
 assert.equal(body.messages[0].reasoning, "reason");
 assert.equal(body.messages[0].reasoning_content, undefined);
+const toolFree = { ...payload, tools: [], tool_choice: "auto" };
+const final = await preparePayload(toolFree, context, settings, "generation");
+assert.equal("tools" in final, false);
+assert.equal("tool_choice" in final, false);
+assert.equal("tools" in body, false);
+assert.equal("tool_choice" in body, false);
+assert.deepEqual(toolFree.tools, []);
+const tool = { type: "function", function: { name: "bash", parameters: {} } };
+const withTools = await preparePayload({ ...payload, tools: [tool], tool_choice: "auto" },
+  context, settings, "generation");
+assert.deepEqual(withTools.tools, [tool]);
+assert.equal(withTools.tool_choice, "auto");
 assert.equal((await preparePayload(payload, context, settings, "compaction")).max_tokens, 4096);
 count = 262143;
 assert.equal((await preparePayload(payload, context, settings, "compaction")).max_tokens, 1);
@@ -92,7 +104,9 @@ if (process.env.ALPHAHEBE_TEST_PI_SDK) {
     assert.equal(requests[0].top_p, 1);
     assert.equal(requests[0].chat_template_kwargs.reasoning_effort, "xhigh");
     const cap = requests[0].max_tokens ?? requests[0].max_completion_tokens;
-    assert.ok(cap > 0 && cap <= Math.floor(0.8 * 32144));
+    // Pi sizes the summary from the model's output limit; the policy caps it at
+    // the remaining context, as for generation.
+    assert.ok(cap > 0 && cap <= 262144 - 123);
     console.log("native compaction assertions passed");
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 }

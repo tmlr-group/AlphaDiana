@@ -1,0 +1,8 @@
+ARG DIANA_NATIVE_IMAGE
+FROM ${DIANA_NATIVE_IMAGE}
+USER 0:0
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends g++ \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod 0644 /opt/bridge.py /opt/pi_progress.py /opt/pi_runtime.mjs
+USER 1000:1000

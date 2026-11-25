@@ -7,7 +7,6 @@ KG_STARTUP_TIMEOUT_S (each prefixed with ALPHADIANA_) for captured direct-call
 evidence, provider scratch storage and the admission timeout.
 """
 
-import hashlib
 import json
 import os
 import sys
@@ -16,6 +15,47 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+
+
+def tool_session_config(bridge, path, config, startup_timeout):
+    expected_path = path.with_suffix(".expected.json")
+    expected_path.write_text(json.dumps(config, allow_nan=False))
+    return {
+        "server": bridge,
+        "tool_ids": ["bio_kg_query"],
+        "max_calls": 1,
+        "startup_timeout_s": startup_timeout,
+        "files": [{"path": str(path), "expected_path": str(expected_path)}],
+    }
+
+
+def test_kg_generated_configuration_binds_candidate_values(tmp_path):
+    pytest.importorskip("alphaapollo.domains.bio.tools.knowledge_graph")
+    from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
+
+    from alphadiana.harness.pi.tool_session import (
+        TaskToolSession,
+        validate_tool_session,
+    )
+
+    config = provider_config(tmp_path)
+    path = tmp_path / "provider.json"
+    path.write_text(json.dumps(config))
+    bridge = bio_external_bridge(
+        factory="alphaapollo.domains.bio.tools.knowledge_graph:make_kg_executor",
+        config=path,
+        tool_ids=["bio_kg_query"],
+        max_tool_calls=1,
+    )
+    settings = tool_session_config(bridge, path, config, 15)
+    validate_tool_session(settings)
+    owner = TaskToolSession(settings, task_id="kg", tool_ids=["bio_kg_query"])
+    owner._check_files()
+    changed = json.loads(path.read_text())
+    changed["candidate_nodes"] = {}
+    path.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="configuration changed"):
+        owner._check_files()
 
 
 def provider_config(tmp_path):
@@ -28,6 +68,8 @@ def provider_config(tmp_path):
 
     path = tmp_path / "process.txt"
     path.write_text("A\tPPI\tB\n")
+    reference = tmp_path / "approved-process.txt"
+    reference.write_text("A\tPPI\tB\n")
     ref = prepare_snapshot(
         [
             {
@@ -41,8 +83,7 @@ def provider_config(tmp_path):
                 "inputs": {
                     "process": {
                         "path": str(path),
-                        "sha256": "sha256:"
-                        + hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "reference_path": str(reference),
                     }
                 },
             }
@@ -68,6 +109,7 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
     pytest.importorskip("mcp")
     from alphaapollo.domains.bio.tools.knowledge_graph import make_kg_executor
     from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
+
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness.pi.agent import PiAgent
 
@@ -81,7 +123,7 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
         # A captured direct-call result avoids a second full database admission
         # in a low-memory VM; actual MCP evidence must still match it exactly.
         expected = json.loads(Path(expected_path).read_text())
-        assert expected["snapshot_digest"] == config["snapshot"]["sha256"]
+        assert expected["schema_version"] == 2
     else:
         executor = make_kg_executor(config)
         try:
@@ -140,8 +182,10 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
                 observed.append(evidence)
                 message["content"] = json.dumps(
                     {
-                        "snapshot_digest": evidence["snapshot_digest"],
-                        "binding_digest": evidence["binding_digest"],
+                        "source_revisions": {
+                            s["source_id"]: s["revision"] for s in evidence["sources"]
+                        },
+                        "candidates": evidence["candidates"],
                         "edge_count": len(evidence["edges"]),
                     }
                 )
@@ -200,24 +244,15 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
                 "timeout": max(60, startup_timeout + 45),
                 "max_tokens": 1024,
                 "max_turns": 2,
-                "tool_session": {
-                    "server": bridge,
-                    "tool_ids": ["bio_kg_query"],
-                    "max_calls": 1,
-                    "startup_timeout_s": startup_timeout,
-                    "files": [
-                        {
-                            "path": str(path),
-                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                        }
-                    ],
-                },
+                "tool_session": tool_session_config(
+                    bridge, path, config, startup_timeout
+                ),
             }
         )
         response = agent.solve(
             BenchmarkTask(
                 task_id="kg-transport",
-                problem="Query the granted KG tool, then report snapshot_digest, binding_digest and edge_count from its result.",
+                problem="Query the granted KG tool, then report source_revisions, candidates and edge_count from its result.",
                 ground_truth=None,
                 metadata={"mcp_tool_grants": ["bio_kg_query"]},
             )
@@ -230,8 +265,10 @@ def test_real_pi_calls_kg_and_reads_the_returned_evidence(tmp_path):
     assert len(requests) == 2
     assert observed == [expected]
     assert json.loads(response.answer) == {
-        "snapshot_digest": expected["snapshot_digest"],
-        "binding_digest": expected["binding_digest"],
+        "source_revisions": {
+            s["source_id"]: s["revision"] for s in expected["sources"]
+        },
+        "candidates": expected["candidates"],
         "edge_count": len(expected["edges"]),
     }
     receipt = response.metadata["mcp_tool_session"]

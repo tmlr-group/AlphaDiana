@@ -152,23 +152,35 @@ print(json.dumps({"type":"message_end","message":message}))
 
 def test_timeout_kills_spawned_tool_process(tmp_path, monkeypatch):
     monkeypatch.setattr(podman_agent, "PodmanCLI", no_podman)
-    marker = tmp_path / "tool-pid"
+    run_bridge = podman_agent.run_bridge
+    pid = None
+
+    def observe_bridge(request, public, root, *args, **kwargs):
+        nonlocal pid
+        try:
+            return run_bridge(request, public, root, *args, **kwargs)
+        finally:
+            # The host can read the owned workspace before the agent removes it.
+            marker = root / "work" / "tool-pid"
+            if marker.is_file():
+                pid = int(marker.read_text())
+
+    monkeypatch.setattr(podman_agent, "run_bridge", observe_bridge)
     cfg = settings(
         tmp_path,
-        f"""import subprocess,time
+        """import subprocess,time
 from pathlib import Path
 child=subprocess.Popen(["sleep","120"])
-Path({str(marker)!r}).write_text(str(child.pid))
+Path("tool-pid").write_text(str(child.pid))
 time.sleep(120)
 """,
     )
-    cfg["timeout"] = 0.5
+    cfg["timeout"] = 2
     agent = PiAgent()
     agent.setup(cfg)
     result = agent.solve(BenchmarkTask("task", "task", None))
     assert result.finish_reason == "timeout"
-    assert marker.exists()
-    pid = int(marker.read_text())
+    assert pid is not None, "tool did not start within the task budget"
     for _ in range(30):
         if not _running(pid):
             break
@@ -688,5 +700,77 @@ def test_process_failure_keeps_diagnostics_out_of_the_public_error(tmp_path):
         assert error.value.error_type == "native_harness_execution"
         assert "private diagnostic" not in str(error.value)
         assert not list(Path(config["process_root"]).glob("leases/*/*.json"))
+    finally:
+        agent.teardown()
+
+
+@linux_process_runtime
+@pytest.mark.parametrize(
+    "record, error_type",
+    [
+        (
+            {
+                "prompt_tokens": 131500,
+                "context_window": 131072,
+                "compaction": {
+                    "enabled": True,
+                    "reserve_tokens": 16384,
+                    "keep_recent_tokens": 20000,
+                },
+            },
+            "native_harness_context_exhausted",
+        ),
+        ({"prompt_tokens": 131500, "context_window": 131072}, "native_harness_tokenize"),
+        (None, "native_harness_tokenize"),
+    ],
+)
+def test_context_exhaustion_diagnostic_reaches_the_host_error(
+    tmp_path, monkeypatch, record, error_type
+):
+    diagnostic = {"error": "PiContextExhausted", "stage": "context_exhausted", "message": "x"}
+    if record is not None:
+        diagnostic["context_exhaustion"] = record
+
+    def fail(*args):
+        raise subprocess.CalledProcessError(1, ["bridge"], "", json.dumps(diagnostic))
+
+    monkeypatch.setattr(podman_agent, "run_bridge", fail)
+    agent = PiAgent()
+    agent.setup(settings(tmp_path, ""))
+    try:
+        with pytest.raises(podman_agent.NativeHarnessError) as error:
+            agent.solve(BenchmarkTask("task", "task", None))
+        assert error.value.error_type == error_type
+        assert getattr(error.value, "context_exhaustion", None) == (
+            record if error_type.endswith("context_exhausted") else None
+        )
+    finally:
+        agent.teardown()
+
+
+@linux_process_runtime
+def test_a_stopped_pi_keeps_its_trajectory_and_usage(tmp_path):
+    # Pi commits two messages, then dies before returning (as when its episode
+    # ends and Diana stops it). The events trace still holds what it did.
+    config = settings(
+        tmp_path,
+        """import json,sys
+for role, text in (("user", "task"), ("assistant", "moved the arm")):
+    message = {"role": role, "content": [{"type": "text", "text": text}]}
+    if role == "assistant":
+        message.update(stopReason="toolUse", usage={"input": 40, "output": 3})
+    print(json.dumps({"type": "message_end", "message": message}), flush=True)
+sys.exit(9)
+""",
+    )
+    agent = PiAgent()
+    agent.setup(config)
+    try:
+        with pytest.raises(podman_agent.NativeHarnessError) as error:
+            agent.solve(BenchmarkTask("task", "task", None))
+        partial = error.value.partial_response
+        assert [step["content"] for step in partial.trajectory] == ["task", "moved the arm"]
+        assert partial.token_usage == {"prompt_tokens": 40, "completion_tokens": 3}
+        assert partial.metadata["trajectory_source"] == "pi_events_trace"
     finally:
         agent.teardown()

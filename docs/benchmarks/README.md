@@ -43,11 +43,13 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `mmmu_pro` | `exact_match` | `MMMU/MMMU_Pro`; multimodal MCQ. |
 | `imo_answerbench` | `imo_verify` | `Hwilner/imo-answerbench`; math-answer verify. |
 | `custom` | `numeric` | Inline `problems` defined in YAML. |
+| `flashinfer_bench` | `flashinfer_bench` | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); concurrent Direct generation with serial scoring, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
 | `evox_native` | `evox_native` | Pinned original verifier/catalog; isolated Python submission. |
 | `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
 | `liberopro` | `native_episode` | Published 16-cell catalog; Direct VLA task streams. |
 | `robocasa` | `native_episode` | RoboCasa365 target50 catalog; Direct VLA task streams. |
+| `gears_perturb` | `gears_perturb` | Norman (2019) K562 Perturb-seq verified replay (`gears`, `cell_mean`, `train_mean`). |
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
 
@@ -150,6 +152,26 @@ For most macro configs, switching backends only requires changing the three stan
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
 - [LIBERO-PRO and RoboCasa Direct VLA](./robotics.md)
+- [GEARS Perturbation (`gears_perturb`)](./gears-perturb.md)
+- [Bio Expression-Profile Prediction (`bio_profile_pred`)](./bio-profile-prediction.md)
+
+## ALE-Bench submission evidence
+
+For single-rollout Pi on Podman, set `agent.config.workspace_output_file: solution.cpp`
+to retain only that file, and `scorer.config.submission_source: workspace` to judge
+it. Tell the solver to save `solution.cpp`. If the file is missing or blank, the
+scorer records `no_submission` with no official score; it does not fall back to
+the final answer. Use `submission_source: response` to judge the final answer
+instead. The choice is separate from `scorer.config.record_case_results`; a
+legacy recipe that omits `submission_source` still uses the workspace when
+`record_case_results` is true, and the response otherwise.
+
+Docker judge records include `score_metadata.source_sha256` of the exact UTF-8
+source passed to ALE, `submission_source`, and `submission_path` for a workspace
+submission. The displayed `predicted` response is not a source receipt. When case
+records are enabled, the planned count and `reported_case_count` are separate;
+a returned row, for example a compile-error placeholder, does not by itself
+mean that case was executed.
 
 ## Where results land
 

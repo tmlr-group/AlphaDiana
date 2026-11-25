@@ -18,6 +18,10 @@ AGENTS = frozenset({"pi", "deepseek_harness"})
 PI_THINKING_LEVELS = frozenset(
     {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 )
+# Pi provider API types: chat/completions (default) or the Responses API, which hosted
+# reasoning models need for function tools together with reasoning effort.
+DEFAULT_MODEL_API = "openai-completions"
+MODEL_APIS = (DEFAULT_MODEL_API, "openai-responses")
 FIELDS = frozenset(
     {
         "image",
@@ -31,6 +35,7 @@ FIELDS = frozenset(
         "progress_logging",
         "context_window",
         "model_compat",
+        "model_api",
         "thinking_budget",
         "thinking_level_map",
         "presence_penalty",
@@ -39,6 +44,7 @@ FIELDS = frozenset(
         "max_turns",
         "max_model_calls",
         "output_files",
+        "max_tool_calls",
         "final_response_retries",
         "reasoning",
         "candidate_root",
@@ -55,7 +61,11 @@ FIELDS = frozenset(
         "training",
         "tool_session",
         "disable_tools",
+        "network_isolation",
+        "input_modalities",
+        "transient_retry",
         "macos_sandbox",
+        "workspace_output_file",
         "_execution_id",
     }
 )
@@ -154,6 +164,19 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     from .macos_sandbox import validate_settings
 
     validate_settings(config)
+    if "network_isolation" in config:
+        # No network in the task container; the host proxies the model and tools.
+        if type(config["network_isolation"]) is not bool:
+            raise ValueError("network_isolation must be a boolean")
+        if config["network_isolation"] and (
+            harness != "pi" or config.get("runtime") == "process"
+        ):
+            raise ValueError("network_isolation applies only to Pi task containers")
+        training = config.get("training")
+        if config["network_isolation"] and training is not None and (
+            not isinstance(training, Mapping) or training.get("enabled", True)
+        ):
+            raise ValueError("network_isolation does not support native training capture")
     if "disable_tools" in config and type(config["disable_tools"]) is not bool:
         raise ValueError("disable_tools must be a boolean")
     if config.get("disable_tools", False):
@@ -170,19 +193,56 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     if "tool_session" in config:
         if harness != "pi":
             raise ValueError("tool_session is supported only by Pi")
-        if {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(config):
-            raise ValueError("tool_session and candidate extensions cannot be combined")
         training = config.get("training")
         if training is not None and (
             not isinstance(training, Mapping) or training.get("enabled", True)
         ):
-            raise ValueError("tool_session does not support enabled native training capture")
+            raise ValueError(
+                "tool_session does not support enabled native training capture"
+            )
         from alphadiana.harness.pi.tool_session import validate_tool_session
 
-        validate_tool_session(config["tool_session"])
+        tool_session = config["tool_session"]
+        validate_tool_session(tool_session)
+        if tool_session.get("allow_candidate_extensions", False):
+            if (
+                config.get("runtime", "podman") != "podman"
+                or config.get("network_isolation") is not True
+                or tool_session.get("native_tools")
+                or tool_session.get("files")
+                or type(config.get("max_tool_calls")) is not int
+                or config["max_tool_calls"] != tool_session.get("max_calls")
+            ):
+                raise ValueError(
+                    "Candidate MCP composition requires network-isolated Pi Podman, "
+                    "public tool grants without bound files or native tools, and matching budgets"
+                )
+        elif {"candidate_root", "candidate_entry", "candidate_digest"}.intersection(
+            config
+        ):
+            raise ValueError("tool_session and candidate extensions cannot be combined")
+        if (
+            tool_session.get("native_tools")
+            and config.get("runtime", "podman") != "podman"
+        ):
+            # Host-process Pi would read and run against the host filesystem.
+            raise ValueError("tool_session native_tools require the Pi Podman runtime")
     runtime = config.get("runtime", "podman")
     if runtime not in {"podman", "process"}:
         raise ValueError("Native harnesses require Podman or explicit process mode")
+    if "workspace_output_file" in config:
+        name = config["workspace_output_file"]
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name
+        ):
+            raise ValueError("workspace_output_file must be a safe workspace filename")
+        if (
+            harness != "pi"
+            or runtime != "podman"
+            or config.get("training") is not None
+            or "tool_session" in config
+        ):
+            raise ValueError("workspace_output_file requires standalone Pi Podman evaluation")
     for field in ("shell_mode", "request_retries", "stream_idle_timeout", "enable_thinking"):
         if field in config and harness != "deepseek_harness":
             raise ValueError(f"{field} is supported only by DeepSeek")
@@ -278,11 +338,18 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         "sampling_params",
         "bash_timeout",
         "model_compat",
+        "model_api",
         "thinking_budget",
         "thinking_level_map",
     ):
         if harness != "pi" and field in config:
             raise ValueError(f"{field} is supported only by Pi")
+    if "model_api" in config:
+        if config["model_api"] not in MODEL_APIS:
+            raise ValueError(f"model_api must be one of {list(MODEL_APIS)}")
+        if config["model_api"] != DEFAULT_MODEL_API and "runtime_settings" in config:
+            # Runtime settings rewrite OpenAI chat payloads (vLLM /tokenize budgets).
+            raise ValueError("runtime_settings require model_api openai-completions")
     if "context_window" in config and (
         type(config["context_window"]) is not int or config["context_window"] <= 0
     ):
@@ -310,10 +377,55 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             raise ValueError("bash_timeout must be a positive integer below timeout")
         if runtime != "podman":
             raise ValueError("bash_timeout requires the Pi Podman image")
+    if "input_modalities" in config:
+        modalities = config["input_modalities"]
+        if (
+            harness != "pi"
+            or not isinstance(modalities, list)
+            or len(set(modalities)) != len(modalities)
+            or not set(modalities) <= {"text", "image"}
+            or "text" not in modalities
+        ):
+            raise ValueError(
+                "input_modalities is a Pi model setting: unique values from "
+                "['text', 'image'] including 'text'"
+            )
+    if "transient_retry" in config:
+        retry = config["transient_retry"]
+        number = (int, float)
+        runtime_retries = (config.get("runtime_settings") or {}).get("transient_retries")
+        if (
+            harness != "pi"
+            or not isinstance(retry, dict)
+            or set(retry) != {"max_retries", "base_delay_s", "max_delay_s"}
+            or type(retry["max_retries"]) is not int
+            or not 0 <= retry["max_retries"] <= 10
+            or type(retry["base_delay_s"]) not in number
+            or not 0 < retry["base_delay_s"] <= 60
+            or type(retry["max_delay_s"]) not in number
+            or not retry["base_delay_s"] <= retry["max_delay_s"] <= 300
+            or (runtime_retries is not None and runtime_retries != retry["max_retries"])
+        ):
+            raise ValueError(
+                "transient_retry is a Pi setting: max_retries 0-10 (equal to "
+                "runtime_settings.transient_retries when both are set), "
+                "0 < base_delay_s <= max_delay_s <= 300"
+            )
     if "max_turns" in config and (
         type(config["max_turns"]) is not int or config["max_turns"] < 1
     ):
         raise ValueError("max_turns must be a positive integer")
+    if "max_tool_calls" in config and (
+        harness != "pi"
+        or "max_turns" not in config
+        or type(config["max_tool_calls"]) is not int
+        or config["max_tool_calls"] < 1
+        or config.get("disable_tools")
+        or config.get("training") is not None
+    ):
+        raise ValueError(
+            "max_tool_calls requires enabled tools, explicit max_turns and standalone Pi"
+        )
     if "system_prompt" in config and not isinstance(config["system_prompt"], str):
         raise ValueError("system_prompt must be a string")
     if "reasoning" in config and (

@@ -7,12 +7,15 @@ Pi final-message extraction follows the role/content approach in Diana PR #78
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
 import stat
+import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -101,7 +104,8 @@ def validate_pi_model_call_budget(config, harness="pi"):
 
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
-    if not isinstance(value, dict) or set(value) != {
+    optional = {"tokenize_timeout_s", "tokenize_retries"}
+    if not isinstance(value, dict) or set(value) - optional != {
         "context_window",
         "output_budget",
         "sampling",
@@ -139,12 +143,19 @@ def validate_pi_runtime_settings(value, config):
             "Dynamic context runtime forbids fixed thinking budgets and training capture"
         )
     sampling = value["sampling"]
-    if not isinstance(sampling, dict) or set(sampling) != {
-        "temperature",
-        "top_p",
-        "seed",
-    }:
-        raise ValueError("runtime sampling requires temperature, top_p and seed")
+    required_sampling = {"temperature", "top_p", "seed"}
+    if (
+        not isinstance(sampling, dict)
+        or not required_sampling <= set(sampling)
+        or set(sampling) - (required_sampling | {"top_k"})
+    ):
+        raise ValueError(
+            "runtime sampling requires temperature, top_p and seed; only top_k is optional"
+        )
+    if "top_k" in sampling and (
+        type(sampling["top_k"]) is not int or not 1 <= sampling["top_k"] <= 1000
+    ):
+        raise ValueError("runtime sampling.top_k must be an integer from 1 to 1000")
     if (
         type(sampling["temperature"]) not in (int, float)
         or not 0 <= sampling["temperature"] <= 2
@@ -172,7 +183,19 @@ def validate_pi_runtime_settings(value, config):
         type(value["transient_retries"]) is not int
         or not 0 <= value["transient_retries"] <= 10
     ):
-        raise ValueError("transient_retries must be an integer from0 to10")
+        raise ValueError("transient_retries must be an integer from 0 to 10")
+    if "tokenize_retries" in value and (
+        type(value["tokenize_retries"]) is not int
+        or not 0 <= value["tokenize_retries"] <= 10
+    ):
+        raise ValueError("tokenize_retries must be an integer from 0 to 10")
+    timeout = value.get("tokenize_timeout_s")
+    if timeout is not None and (
+        type(timeout) not in (int, float)
+        or not math.isfinite(timeout)
+        or not 0 < timeout <= (2**31 - 1) / 1000
+    ):
+        raise ValueError("tokenize_timeout_s must be a positive number of seconds")
     return value
 
 
@@ -182,15 +205,15 @@ def _pi_sdk_root(executable):
         if manifest.is_file():
             info = json.loads(manifest.read_text())
             if info.get("name") == "@earendil-works/pi-coding-agent":
-                if info.get("version") != "0.85.1":
-                    raise ValueError("runtime_settings requires pinned Pi0.85.1")
+                if info.get("version") != "1.5.0":
+                    raise ValueError("runtime_settings requires pinned Pi1.5.0")
                 return parent
     raise ValueError("Cannot locate pinned Pi SDK from pi_bin")
 
 
 def pi_compaction_settings(context_window):
-    # Pi also uses 80% of this reserve as the summary output budget. Scaling it
-    # with the solver's max_tokens produces oversized summaries; keep its default.
+    # The reserve only sets when compaction starts; Pi sizes the summary request
+    # from the model's output limit. Keep Pi's default rather than scaling it.
     reserve = 16384
     if type(context_window) is not int or context_window <= 0:
         raise ValueError("context_window must be a positive integer")
@@ -209,6 +232,47 @@ def text_blocks(content, kind="text"):
         for block in content
         if isinstance(block, dict) and block.get("type") == kind
     )
+
+
+class PiContextExhausted(RuntimeError):
+    """A counted prompt no longer fits although shared compaction is enabled.
+
+    Reported as the method's own context stop (AlphaDiana#332).
+    """
+
+    def __init__(self, context_exhaustion, model_input, retry_policy):
+        super().__init__(
+            "Pi prompt exhausted the context window after compaction; "
+            "no partial answer accepted"
+        )
+        self.context_exhaustion = context_exhaustion
+        self.model_input = model_input
+        self.retry_policy = retry_policy
+
+
+def _context_exhaustion(stderr, runtime_settings):
+    """The auditable exhaustion record, or None when compaction is not enabled."""
+    compaction = (runtime_settings or {}).get("compaction") or {}
+    if compaction.get("enabled") is not True:
+        return None
+    records = [
+        line.removeprefix("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+        for line in stderr.splitlines()
+        if line.startswith("DIANA_RUNTIME_CONTEXT_EXHAUSTED ")
+    ]
+    try:
+        record = json.loads(records[-1])
+    except (IndexError, ValueError):
+        return None
+    window = runtime_settings["context_window"]
+    count = record.get("prompt_tokens") if isinstance(record, dict) else None
+    if (
+        type(count) is not int
+        or record.get("context_window") != window
+        or count < window
+    ):
+        return None
+    return {"prompt_tokens": count, "context_window": window, "compaction": dict(compaction)}
 
 
 class PiThinkingBudgetRuntimeError(ValueError):
@@ -288,8 +352,68 @@ def validate_pi_progress_logging(config, harness="pi"):
     return enabled
 
 
+def _socket_route(path):
+    """Serve one mounted host unix socket on this container's own loopback.
+
+    An isolated container has no network; Pi and its extension still speak HTTP.
+    """
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(64)
+
+    def pipe(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for side in (source, target):
+                try:
+                    side.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def serve():
+        while True:
+            client, _ = listener.accept()
+            try:
+                upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                upstream.connect(path)
+            except OSError:
+                client.close()
+                continue
+            for pair in ((client, upstream), (upstream, client)):
+                threading.Thread(target=pipe, args=pair, daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def _isolated_routes(request):
+    """Point the model and tool endpoints at the container-local socket routes."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    isolation = request["isolation"]
+    config = dict(request["config"])
+    base = urlsplit(config["api_base"])
+    port = _socket_route(isolation["model_socket"])
+    config["api_base"] = urlunsplit(base._replace(scheme="http", netloc=f"127.0.0.1:{port}"))
+    request = {**request, "config": config}
+    if request.get("tool_session") is not None:
+        port = _socket_route(isolation["tool_socket"])
+        request["tool_session"] = {
+            **request["tool_session"],
+            "endpoint": f"http://127.0.0.1:{port}",
+        }
+    return request
+
+
 def pi_run(request):
     global PHASE
+    isolated = request.get("isolation") is not None
+    if isolated:
+        request = _isolated_routes(request)
     config = request["config"]
     final_response_retries = validate_pi_final_response_retries(config)
     progress_logging = validate_pi_progress_logging(config)
@@ -304,7 +428,8 @@ def pi_run(request):
         "id": config["model"],
         "name": config["model"],
         "reasoning": bool(config.get("reasoning")),
-        "input": ["text"],
+        # Without "image" Pi drops every image block before the model request.
+        "input": list(config.get("input_modalities", ["text"])),
         "contextWindow": config.get("context_window", 128000),
         "maxTokens": config["context_window"]
         if runtime_settings
@@ -350,6 +475,18 @@ def pi_run(request):
             "compaction",
             pi_compaction_settings(model["contextWindow"]),
         )
+    if "transient_retry" in config:
+        # Pi retries 429/5xx and transport errors at the agent turn: delays are
+        # base * 2^(attempt-1), capped. The SDK's own retries are disabled so
+        # this one policy is the whole budget and every retry is a Pi event.
+        retry = config["transient_retry"]
+        settings["retry"] = {
+            "enabled": True,
+            "maxRetries": retry["max_retries"],
+            "baseDelayMs": int(retry["base_delay_s"] * 1000),
+            "maxAgentDelayMs": int(retry["max_delay_s"] * 1000),
+            "provider": {"maxRetries": 0},
+        }
     training = config.get("training")
     if training is not None and training.get("enabled", True):
         # Compaction makes additional model calls and rewrites context outside
@@ -398,8 +535,12 @@ def pi_run(request):
                 "providers": {
                     "diana": {
                         "baseUrl": config["api_base"],
-                        "api": "openai-completions",
-                        "apiKey": "$DIANA_MODEL_API_KEY",
+                        "api": config.get("model_api", "openai-completions"),
+                        # Isolated: the per-task proxy token, never a model key,
+                        # and nothing in the environment that bash inherits.
+                        "apiKey": config["api_key"]
+                        if isolated
+                        else "$DIANA_MODEL_API_KEY",
                         "models": [model],
                     }
                 }
@@ -411,8 +552,9 @@ def pi_run(request):
         "PI_CODING_AGENT_DIR": str(home),
         "PI_OFFLINE": "1",
         "PI_TELEMETRY": "0",
-        "DIANA_MODEL_API_KEY": config.get("api_key", "keyless"),
     }
+    if not isolated:
+        environment["DIANA_MODEL_API_KEY"] = config.get("api_key", "keyless")
     command = [
         config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"),
         "--mode",
@@ -435,8 +577,11 @@ def pi_run(request):
         command += ["--no-tools"]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
-    if request.get("tool_session") is not None:
-        client = request["tool_session"]
+    client = request.get("tool_session")
+    candidate_mcp = client is not None and client.get("disable_builtin_tools") is True
+    if client is not None:
+        if candidate_mcp:
+            command.append("--no-builtin-tools")
         command += ["--extension", client["extension_path"]]
         environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
     runtime_extension = None
@@ -460,6 +605,7 @@ def pi_run(request):
     # mistake an earlier turn-limit termination for the current one.
     run_id = uuid.uuid4().hex
     budget_file = home / f"turn-budget-{run_id}.json"
+    tool_budget_file = home / f"tool-budget-{run_id}.json"
     delivery_file = home / f"final-response-{run_id}.json"
     extension = None
     if "max_turns" in config:
@@ -479,9 +625,26 @@ def pi_run(request):
             f"""import {{ writeFileSync }} from 'node:fs';
 export default function(pi) {{
   const maxTurns = {config["max_turns"]};
+  const maxTools = {json.dumps(config.get("max_tool_calls"))};
   const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
   let turns = 0;
   let deliveryRetries = 0;
+  let admitted = 0;
+  let denied = 0;
+  if (maxTools !== null) {{
+    const recordTools = () => writeFileSync({json.dumps(str(tool_budget_file))},
+      JSON.stringify({{max_tool_calls: maxTools, admitted, denied}}));
+    recordTools();
+    pi.on('tool_call', () => {{
+      if (admitted >= maxTools || turns >= maxTurns - 1) {{
+        denied += 1;
+        recordTools();
+        return {{block: true, reason: 'Pi tool budget exhausted. Submit the final answer.'}};
+      }}
+      admitted += 1;
+      recordTools();
+    }});
+  }}
   if ({json.dumps(remind)}) {{
     pi.on('context', (event) => {{
       const remaining = Math.max(0, maxTurns - turns);
@@ -490,6 +653,7 @@ export default function(pi) {{
       const content = '[Diana runtime budget] Remaining assistant turns: ' + remaining +
         ' (including this response). Remaining task time: ' + remainingTime +
         '. A turn includes the response and its tools. ' +
+        (maxTools === null ? '' : 'Remaining tool calls: ' + (maxTools - admitted) + '. ') +
         'Complete necessary tool work before the last turn. ' +
         (remaining <= 1 ? 'This is your last turn: do not call tools. ' : '') +
         'Deliver the final answer in the format required by the task, not plans ' +
@@ -501,6 +665,9 @@ export default function(pi) {{
   }}
   pi.on('turn_end', (event, ctx) => {{
     turns += 1;
+    if (maxTools !== null && (admitted >= maxTools || turns >= maxTurns - 1)) {{
+      pi.setActiveTools([]);
+    }}
     const message = event.message;
     const content = message?.content ?? [];
     const hasText = content.some(block => block.type === 'text' && block.text?.trim());
@@ -555,6 +722,7 @@ export default function(pi) {{
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
     budget = None
+    tool_budget = None
     delivery = None
     call_budget = None
     try:
@@ -569,7 +737,24 @@ export default function(pi) {{
                 env=environment,
                 cwd=request.get("work_dir"),
                 timeout=timeout,
+                events_path=request.get("events_path"),
             )
+        elif request.get("events_path"):
+            # Pi writes each JSONL event straight into the host-visible trace, so
+            # an episode stopped from outside still leaves its trajectory.
+            with open(request["events_path"], "w", encoding="utf-8") as events:
+                process = subprocess.run(
+                    command,
+                    input=request["problem"],
+                    env=environment,
+                    text=True,
+                    stdout=events,
+                    stderr=subprocess.PIPE,
+                    cwd=request.get("work_dir"),
+                    check=True,
+                    timeout=timeout,
+                )
+            process.stdout = Path(request["events_path"]).read_text(encoding="utf-8")
         else:
             process = subprocess.run(
                 command,
@@ -583,6 +768,17 @@ export default function(pi) {{
             )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
+        if tool_budget_file.exists():
+            tool_budget = json.loads(tool_budget_file.read_text())
+        if "max_tool_calls" in config and (
+            not isinstance(tool_budget, dict)
+            or tool_budget.get("max_tool_calls") != config["max_tool_calls"]
+            or type(tool_budget.get("admitted")) is not int
+            or not 0 <= tool_budget["admitted"] <= config["max_tool_calls"]
+            or type(tool_budget.get("denied")) is not int
+            or tool_budget["denied"] < 0
+        ):
+            raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text())
         if call_file.exists():
@@ -596,9 +792,23 @@ export default function(pi) {{
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
+        tool_budget_file.unlink(missing_ok=True)
         delivery_file.unlink(missing_ok=True)
         if runtime_extension is not None:
             runtime_extension.unlink(missing_ok=True)
+    if "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr:
+        exhaustion = _context_exhaustion(process.stderr, runtime_settings)
+        if exhaustion is not None:
+            PHASE = "context_exhausted"
+            raise PiContextExhausted(exhaustion, model["input"], settings.get("retry"))
+    if (
+        "DIANA_RUNTIME_FAILURE tokenize\n" in process.stderr
+        or "DIANA_RUNTIME_FAILURE context_exhausted\n" in process.stderr
+    ):
+        PHASE = "tokenize"
+        raise RuntimeError(
+            "Pi tokenizer preparation failed; no partial answer accepted"
+        )
     if "DIANA_RUNTIME_FAILURE " in process.stderr:
         PHASE = "execution"
         raise RuntimeError(
@@ -625,15 +835,74 @@ export default function(pi) {{
     assistants = [m for m in messages if m.get("role") == "assistant"]
     if not assistants:
         raise ValueError("Pi returned no assistant message")
+    # The SDK retains abandoned responses for retry diagnostics. Never present
+    # their partial text or unexecuted tool calls as committed conversation.
+    failed_stops = {"error", "aborted"}
     completed_assistants = [
-        message for message in assistants if message.get("stopReason") != "aborted"
+        message
+        for message in assistants
+        if message.get("stopReason") not in failed_stops
     ]
     final = (
         completed_assistants[-1] if budget and completed_assistants else assistants[-1]
     )
-    if final.get("stopReason") in {"error", "aborted"} and budget is None:
+    if final.get("stopReason") in failed_stops:
         PHASE = "execution"
         raise RuntimeError("Pi model request did not complete")
+    usage = _pi_usage(assistants)
+    return {
+        "answer": text_blocks(final.get("content", [])),
+        "trajectory": pi_messages(
+            [
+                message
+                for message in messages
+                if not (
+                    message.get("role") == "assistant"
+                    and message.get("stopReason") in failed_stops
+                )
+            ]
+        ),
+        "response_json": {
+            "native_events": events,
+            "model_input": model["input"],
+            "retry_policy": settings.get("retry"),
+            "transient_retries": [
+                event
+                for event in events
+                if event.get("type") in {"auto_retry_start", "auto_retry_end"}
+            ],
+            **(
+                {
+                    "runtime_budgets": [
+                        json.loads(line.removeprefix("DIANA_RUNTIME_BUDGET "))
+                        for line in process.stderr.splitlines()
+                        if line.startswith("DIANA_RUNTIME_BUDGET ")
+                    ]
+                }
+                if runtime_settings
+                else {}
+            ),
+            **({"turn_budget": budget} if budget else {}),
+            **({"tool_budget": tool_budget} if tool_budget else {}),
+            **({"mcp_candidate_composition": True} if candidate_mcp else {}),
+            **({"final_response_delivery": delivery} if delivery else {}),
+            **({"model_call_budget": call_budget} if call_budget is not None else {}),
+        },
+        "reasoning_trajectory": [
+            {
+                "role": "assistant",
+                "type": "reasoning",
+                "content": text_blocks(m.get("content", []), "thinking"),
+            }
+            for m in completed_assistants
+            if text_blocks(m.get("content", []), "thinking")
+        ],
+        "token_usage": usage,
+        "finish_reason": "length" if budget else final.get("stopReason"),
+    }
+
+
+def _pi_usage(assistants):
     usage = {}
     for message in assistants:
         values = message.get("usage", {})
@@ -647,47 +916,47 @@ export default function(pi) {{
             usage["completion_tokens"] = usage.get("completion_tokens", 0) + values.get(
                 "output", 0
             )
+    return usage
+
+
+def pi_trace_projection(path):
+    """The committed trajectory and token usage in a Pi JSONL events trace.
+
+    Read on the host after a run that never returned, for example one stopped
+    when its episode ended. A last line cut by that stop is skipped.
+    """
+    messages = []
+    with open(path, encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if '"message_end"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                isinstance(event, dict)
+                and event.get("type") == "message_end"
+                and isinstance(event.get("message"), dict)
+            ):
+                messages.append(event["message"])
+    failed_stops = {"error", "aborted"}
+    assistants = [m for m in messages if m.get("role") == "assistant"]
+    completed = [m for m in assistants if m.get("stopReason") not in failed_stops]
+    abandoned = {id(m) for m in assistants} - {id(m) for m in completed}
     return {
-        "answer": text_blocks(final.get("content", [])),
-        "trajectory": pi_messages(
-            [
-                message
-                for message in messages
-                if not (
-                    budget
-                    and message.get("role") == "assistant"
-                    and message.get("stopReason") == "aborted"
-                )
-            ]
-        ),
-        "response_json": {
-            "native_events": events,
-            **(
-                {
-                    "runtime_budgets": [
-                        json.loads(line.removeprefix("DIANA_RUNTIME_BUDGET "))
-                        for line in process.stderr.splitlines()
-                        if line.startswith("DIANA_RUNTIME_BUDGET ")
-                    ]
-                }
-                if runtime_settings
-                else {}
-            ),
-            **({"turn_budget": budget} if budget else {}),
-            **({"final_response_delivery": delivery} if delivery else {}),
-            **({"model_call_budget": call_budget} if call_budget is not None else {}),
-        },
+        "trajectory": pi_messages([m for m in messages if id(m) not in abandoned]),
         "reasoning_trajectory": [
             {
                 "role": "assistant",
                 "type": "reasoning",
                 "content": text_blocks(m.get("content", []), "thinking"),
             }
-            for m in (completed_assistants if budget else assistants)
+            for m in completed
             if text_blocks(m.get("content", []), "thinking")
         ],
-        "token_usage": usage,
-        "finish_reason": "length" if budget else final.get("stopReason"),
+        "token_usage": _pi_usage(assistants),
+        "messages": len(messages),
     }
 
 
@@ -1022,8 +1291,30 @@ def deepseek_run(request):
     }
 
 
+# Credentials of this request, redacted from any diagnostic text it prints.
+_SECRETS: list[str] = []
+
+
+def _diagnostic_message(exc: BaseException, limit: int = 500) -> str:
+    text = str(exc)
+    for secret in _SECRETS:
+        text = text.replace(secret, "<redacted>")
+    text = re.sub(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}", "<redacted>", text)
+    return text[:limit]
+
+
 def main():
     request = json.load(sys.stdin)
+    config = request.get("config") or {}
+    _SECRETS.extend(
+        value
+        for value in (
+            config.get("api_key"),
+            (request.get("tool_session") or {}).get("key"),
+            os.environ.get("DIANA_MODEL_API_KEY"),
+        )
+        if isinstance(value, str) and value
+    )
     Path(os.environ["HOME"]).mkdir(parents=True, exist_ok=True)
     attachments = Path(request.get("input_dir", "/input")) / "attachments"
     if attachments.exists():
@@ -1043,8 +1334,19 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        diagnostic = {"error": type(exc).__name__, "stage": PHASE}
+        diagnostic = {
+            "error": type(exc).__name__,
+            "stage": PHASE,
+            # Truncated, with this request's credentials redacted.
+            "message": _diagnostic_message(exc),
+        }
         if isinstance(exc, PiThinkingBudgetRuntimeError):
             diagnostic["pi_version"] = exc.version
+        if isinstance(exc, PiContextExhausted):
+            diagnostic.update(
+                context_exhaustion=exc.context_exhaustion,
+                model_input=exc.model_input,
+                retry_policy=exc.retry_policy,
+            )
         print(json.dumps(diagnostic), file=sys.stderr)
         sys.exit(1)
