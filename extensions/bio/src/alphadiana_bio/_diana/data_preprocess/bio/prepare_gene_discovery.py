@@ -110,8 +110,13 @@ def prepare_gene_discovery_inputs(
     paths: GeneDiscoveryInputs,
     *,
     reuse_state_output: bool = True,
+    require_released_prediction: bool = True,
 ) -> PreparedGeneDiscoveryInputs:
-    """Normalize benchmark/model inputs without starting STATE inference."""
+    """Normalize benchmark/model inputs without starting STATE inference.
+
+    Set ``require_released_prediction=False`` when the caller skips calibration.
+    The returned prediction path still points to the release location.
+    """
 
     import anndata as ad
     import numpy as np
@@ -125,7 +130,11 @@ def prepare_gene_discovery_inputs(
     checkpoint = model_dir / "checkpoints" / "best.ckpt"
     released_prediction = model_dir / "eval_best.ckpt" / "adata_pred.h5ad"
     released_real = model_dir / "eval_best.ckpt" / "adata_real.h5ad"
-    for required in (checkpoint, released_prediction, released_real, paths.perturbhd_parquet):
+    required_inputs = [checkpoint]
+    if require_released_prediction:
+        required_inputs.append(released_prediction)
+    required_inputs.extend((released_real, paths.perturbhd_parquet))
+    for required in required_inputs:
         if not Path(required).is_file():
             raise FileNotFoundError(f"required demo input is missing: {required}")
     if paths.cells_per_perturbation < 1:
