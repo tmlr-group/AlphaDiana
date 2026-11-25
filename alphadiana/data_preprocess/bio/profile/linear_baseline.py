@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 
@@ -151,6 +152,7 @@ def _compute_gene_embedding_digest(
     train_perturbation_ids: Sequence[str],
     train_data_digest: str | None = None,
     split_manifest_digest: str | None = None,
+    embedding_data_digest: str | None = None,
 ) -> str:
     raw_bytes = np.ascontiguousarray(embeddings, dtype="<f8").tobytes()
     embeddings_sha256 = f"sha256:{hashlib.sha256(raw_bytes).hexdigest()}"
@@ -167,6 +169,8 @@ def _compute_gene_embedding_digest(
         payload["train_data_digest"] = train_data_digest
     if split_manifest_digest is not None:
         payload["split_manifest_digest"] = split_manifest_digest
+    if embedding_data_digest is not None:
+        payload["embedding_data_digest"] = embedding_data_digest
     return canonical_digest(payload)
 
 
@@ -185,6 +189,34 @@ class GeneEmbeddingResult:
     _gene_to_index: Mapping[str, int]
     train_data_digest: str | None = None
     split_manifest_digest: str | None = None
+    embedding_data_digest: str | None = None
+
+    def __post_init__(self) -> None:
+        expected_index = {gene: idx for idx, gene in enumerate(self.gene_names)}
+        if len(expected_index) != len(self.gene_names):
+            raise ValueError("gene_embedding.gene_names must not contain duplicate entries")
+        if dict(self._gene_to_index) != expected_index:
+            raise ValueError(
+                "gene_embedding._gene_to_index is inconsistent with gene_names"
+            )
+        object.__setattr__(self, "_gene_to_index", MappingProxyType(expected_index))
+
+        emb = np.asarray(self.embeddings, dtype=np.float64)
+        if emb.ndim != 2 or emb.shape != (len(self.gene_names), self.n_components):
+            raise ValueError(
+                f"gene_embedding.embeddings shape {emb.shape} != "
+                f"({len(self.gene_names)}, {self.n_components})"
+            )
+        if not np.all(np.isfinite(emb)):
+            raise ValueError("gene_embedding.embeddings must contain finite values")
+        expected_mean = np.ascontiguousarray(np.mean(emb, axis=0), dtype=np.float64)
+        stored_mean = np.asarray(self.centered_mean, dtype=np.float64)
+        if stored_mean.shape != expected_mean.shape or not np.array_equal(
+            stored_mean, expected_mean
+        ):
+            raise ValueError(
+                "gene_embedding.centered_mean does not match mean(embeddings, axis=0)"
+            )
 
     def __contains__(self, gene: object) -> bool:
         return isinstance(gene, str) and gene in self._gene_to_index
@@ -199,10 +231,37 @@ class GeneEmbeddingResult:
             train_perturbation_ids=self.train_perturbation_ids,
             train_data_digest=self.train_data_digest,
             split_manifest_digest=self.split_manifest_digest,
+            embedding_data_digest=self.embedding_data_digest,
         )
 
     def verify_digest(self) -> None:
-        """Verify that ``digest`` and ``embedding_gene_axis_digest`` match stored values."""
+        """Verify ``digest``, axis digest, and derived lookup state against stored matrix."""
+        emb = np.asarray(self.embeddings, dtype=np.float64)
+        if emb.ndim != 2 or emb.shape != (len(self.gene_names), self.n_components):
+            raise ValueError(
+                f"gene_embedding.embeddings shape {emb.shape} != "
+                f"({len(self.gene_names)}, {self.n_components})"
+            )
+        if not np.all(np.isfinite(emb)):
+            raise ValueError("gene_embedding.embeddings must contain finite values")
+
+        expected_index = {gene: idx for idx, gene in enumerate(self.gene_names)}
+        if len(expected_index) != len(self.gene_names):
+            raise ValueError("gene_embedding.gene_names must not contain duplicate entries")
+        if dict(self._gene_to_index) != expected_index:
+            raise ValueError(
+                "gene_embedding._gene_to_index integrity check failed: map disagrees with gene_names"
+            )
+
+        expected_mean = np.ascontiguousarray(np.mean(emb, axis=0), dtype=np.float64)
+        stored_mean = np.asarray(self.centered_mean, dtype=np.float64)
+        if stored_mean.shape != expected_mean.shape or not np.array_equal(
+            stored_mean, expected_mean
+        ):
+            raise ValueError(
+                "gene_embedding.centered_mean integrity check failed: does not match mean(embeddings, axis=0)"
+            )
+
         expected_axis = compute_gene_axis_digest(self.gene_names)
         if self.embedding_gene_axis_digest != expected_axis:
             raise ValueError(
@@ -276,6 +335,7 @@ def compute_pca_gene_embedding(
     include_control: bool = True,
     train_data_digest: str | None = None,
     split_manifest_digest: str | None = None,
+    embedding_data_digest: str | None = None,
 ) -> GeneEmbeddingResult:
     """Compute a leakage-free PCA gene embedding ``E`` from train-split pseudobulk data.
 
@@ -294,6 +354,9 @@ def compute_pca_gene_embedding(
     validated_train_digest = _validate_optional_digest(train_data_digest, "train_data_digest")
     validated_split_digest = _validate_optional_digest(
         split_manifest_digest, "split_manifest_digest"
+    )
+    validated_emb_data_digest = _validate_optional_digest(
+        embedding_data_digest, "embedding_data_digest"
     )
 
     ordered_genes = tuple(gene_names)
@@ -360,6 +423,7 @@ def compute_pca_gene_embedding(
         train_perturbation_ids=train_perts,
         train_data_digest=validated_train_digest,
         split_manifest_digest=resolved_split_digest,
+        embedding_data_digest=validated_emb_data_digest,
     )
 
     return GeneEmbeddingResult(
@@ -374,6 +438,7 @@ def compute_pca_gene_embedding(
         _gene_to_index={gene: idx for idx, gene in enumerate(ordered_genes)},
         train_data_digest=validated_train_digest,
         split_manifest_digest=resolved_split_digest,
+        embedding_data_digest=validated_emb_data_digest,
     )
 
 

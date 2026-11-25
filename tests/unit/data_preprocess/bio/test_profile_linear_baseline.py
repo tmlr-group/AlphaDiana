@@ -282,3 +282,47 @@ def test_linear_fit_rejects_omitted_allowlist_and_leaked_train_profiles() -> Non
             eval_gene_names=raw_genes,
             allowed_train_perturbations=manifest,
         )
+
+
+def test_gene_embedding_rejects_tampered_centered_mean_and_gene_index_map() -> None:
+    import dataclasses
+
+    manifest, raw_genes, ctrl_mean, all_profiles = _make_synthetic_dataset()
+    train_perts = manifest.perturbations_for("train")
+    train_only = {p: all_profiles[p] for p in train_perts}
+
+    emb = compute_pca_gene_embedding(
+        train_only,
+        gene_names=raw_genes,
+        ctrl_mean=ctrl_mean,
+        n_components=10,
+        allowed_train_perturbations=manifest,
+    )
+
+    # _gene_to_index must be immutable (MappingProxyType).
+    with pytest.raises(TypeError):
+        emb._gene_to_index[raw_genes[0]] = 1  # type: ignore[index]
+
+    # Constructor / dataclasses.replace rejects inconsistent centered_mean or _gene_to_index.
+    with pytest.raises(ValueError, match="centered_mean"):
+        dataclasses.replace(emb, centered_mean=np.zeros_like(emb.centered_mean))
+
+    swapped_map = dict(emb._gene_to_index)
+    swapped_map[raw_genes[0]], swapped_map[raw_genes[1]] = (
+        swapped_map[raw_genes[1]],
+        swapped_map[raw_genes[0]],
+    )
+    with pytest.raises(ValueError, match="_gene_to_index"):
+        dataclasses.replace(emb, _gene_to_index=swapped_map)
+
+    # Even if fields are bypassed via object.__setattr__, verify_digest() rejects both.
+    tampered_mean = dataclasses.replace(emb)
+    object.__setattr__(tampered_mean, "centered_mean", np.zeros_like(emb.centered_mean))
+    with pytest.raises(ValueError, match="centered_mean integrity check failed"):
+        tampered_mean.verify_digest()
+
+    tampered_map = dataclasses.replace(emb)
+    object.__setattr__(tampered_map, "_gene_to_index", swapped_map)
+    with pytest.raises(ValueError, match="_gene_to_index integrity check failed"):
+        tampered_map.verify_digest()
+
