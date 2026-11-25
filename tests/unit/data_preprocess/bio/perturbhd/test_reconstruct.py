@@ -35,6 +35,7 @@ from alphadiana.data_preprocess.bio.perturbhd.source_and_splits import (
     _observe_file_at,
     _observe_revision,
     _read_official_split_pickle,
+    _read_split_frame,
     _require_allowed_download_url,
     _run_git_at,
     _split_manifest,
@@ -218,6 +219,19 @@ def test_acquisition_allows_the_pinned_broad_msigdb_host() -> None:
     )
 
     _require_allowed_download_url(hallmark.uri)
+
+
+def test_acquisition_allows_only_figshare_cloudflare_storage() -> None:
+    host = "44c1cec316ec56bca76dfd65d2882b20.r2.cloudflarestorage.com"
+    _require_allowed_download_url(f"https://{host}/figshare-com-storage/64170961/analysis_data.zip")
+
+    for url in (
+        "https://different-account.r2.cloudflarestorage.com/figshare-com-storage/file",
+        f"https://{host}/different-bucket/file",
+        f"http://{host}/figshare-com-storage/file",
+    ):
+        with pytest.raises(ValueError, match="approved HTTPS hosts"):
+            _require_allowed_download_url(url)
 
 
 def test_acquisition_rejects_a_download_replaced_before_publication(tmp_path: Path) -> None:
@@ -679,6 +693,33 @@ def test_split_manifest_rejects_conflicting_assignments() -> None:
             seed=1,
             environment_digest=f"sha256:{'a' * 64}",
         )
+
+
+def test_split_frame_reads_only_perturbations_and_membership(tmp_path: Path) -> None:
+    pd = pytest.importorskip("pandas")
+    pq = pytest.importorskip("pyarrow.parquet")
+    path = tmp_path / "effects.pq"
+    pd.DataFrame(
+        {
+            "pert": ["A"],
+            "split-1": ["train"],
+            "split-2": ["val"],
+            "split-3": ["test"],
+            "mean_diff": [0.5],
+        }
+    ).to_parquet(path)
+    membership_columns = ["pert", "split-1", "split-2", "split-3"]
+    read = pq.ParquetFile.read
+
+    def read_membership(source, *, columns):
+        assert columns == membership_columns
+        return read(source, columns=columns)
+
+    with patch.object(pq.ParquetFile, "read", read_membership):
+        frame = _read_split_frame(path)
+
+    assert list(frame.columns) == membership_columns
+    assert frame.iloc[0].tolist() == ["A", "train", "val", "test"]
 
 
 def test_artifact_split_build_publishes_one_inconclusive_bundle(tmp_path: Path) -> None:

@@ -52,6 +52,7 @@ _REGISTRY_RESOURCE = "source_registry_v1.json"
 _ARTIFACT_SPLIT_REVISION = "alphaapollo-perturbhd-artifact-splits-v1"
 _IMPORTED_SPLIT_REVISION = "imported-cell-gears-split-pickle-v1"
 _MAX_SPLIT_PICKLE_BYTES = 16 * 1024 * 1024
+_FIGSHARE_STORAGE_HOST = "44c1cec316ec56bca76dfd65d2882b20.r2.cloudflarestorage.com"
 _ALLOWED_DOWNLOAD_HOST_SUFFIXES = (
     "amazonaws.com",
     "broadinstitute.org",
@@ -802,19 +803,19 @@ class _RestrictedUnpickler(pickle.Unpickler):
 
 def _read_split_frame(path: Path) -> Any:
     try:
-        import pandas as pd
+        import pyarrow.parquet as pq
     except ImportError as exc:
         raise RuntimeError(
             "PerturbHD split reconstruction requires pandas and pyarrow; install `.[data]`"
         ) from exc
     if not path.is_file() or path.is_symlink():
         raise FileNotFoundError(f"split source is missing or a symlink: {path.name}")
-    frame = pd.read_parquet(path)
-    required = {"pert", "split-1", "split-2", "split-3"}
-    missing = sorted(required - set(frame.columns))
-    if missing:
-        raise ValueError(f"split source is missing columns {missing}")
-    return frame[list(sorted(required))]
+    columns = ["pert", "split-1", "split-2", "split-3"]
+    with pq.ParquetFile(path) as source:
+        missing = sorted(set(columns) - set(source.schema_arrow.names))
+        if missing:
+            raise ValueError(f"split source is missing columns {missing}")
+        return source.read(columns=columns).to_pandas()
 
 
 def _verify_observation(entry: PerturbHDSourceEntry, size: int, digest: str) -> None:
@@ -1055,9 +1056,13 @@ def _package_version(name: str) -> str:
 def _require_allowed_download_url(url: str) -> None:
     parsed = urllib.parse.urlparse(url)
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not any(
+    figshare_storage = host == _FIGSHARE_STORAGE_HOST and parsed.path.startswith(
+        "/figshare-com-storage/"
+    )
+    allowed_host = figshare_storage or any(
         host == suffix or host.endswith(f".{suffix}") for suffix in _ALLOWED_DOWNLOAD_HOST_SUFFIXES
-    ):
+    )
+    if parsed.scheme != "https" or not allowed_host:
         raise ValueError("source redirect is outside the approved HTTPS hosts")
 
 
