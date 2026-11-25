@@ -518,6 +518,7 @@ def pi_run(request):
     # mistake an earlier turn-limit termination for the current one.
     run_id = uuid.uuid4().hex
     budget_file = home / f"turn-budget-{run_id}.json"
+    tool_budget_file = home / f"tool-budget-{run_id}.json"
     delivery_file = home / f"final-response-{run_id}.json"
     extension = None
     if "max_turns" in config:
@@ -537,9 +538,26 @@ def pi_run(request):
             f"""import {{ writeFileSync }} from 'node:fs';
 export default function(pi) {{
   const maxTurns = {config["max_turns"]};
+  const maxTools = {json.dumps(config.get("max_tool_calls"))};
   const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
   let turns = 0;
   let deliveryRetries = 0;
+  let admitted = 0;
+  let denied = 0;
+  if (maxTools !== null) {{
+    const recordTools = () => writeFileSync({json.dumps(str(tool_budget_file))},
+      JSON.stringify({{max_tool_calls: maxTools, admitted, denied}}));
+    recordTools();
+    pi.on('tool_call', () => {{
+      if (admitted >= maxTools || turns >= maxTurns - 1) {{
+        denied += 1;
+        recordTools();
+        return {{block: true, reason: 'Pi tool budget exhausted. Submit the final answer.'}};
+      }}
+      admitted += 1;
+      recordTools();
+    }});
+  }}
   if ({json.dumps(remind)}) {{
     pi.on('context', (event) => {{
       const remaining = Math.max(0, maxTurns - turns);
@@ -548,6 +566,7 @@ export default function(pi) {{
       const content = '[Diana runtime budget] Remaining assistant turns: ' + remaining +
         ' (including this response). Remaining task time: ' + remainingTime +
         '. A turn includes the response and its tools. ' +
+        (maxTools === null ? '' : 'Remaining tool calls: ' + (maxTools - admitted) + '. ') +
         'Complete necessary tool work before the last turn. ' +
         (remaining <= 1 ? 'This is your last turn: do not call tools. ' : '') +
         'Deliver the final answer in the format required by the task, not plans ' +
@@ -559,6 +578,9 @@ export default function(pi) {{
   }}
   pi.on('turn_end', (event, ctx) => {{
     turns += 1;
+    if (maxTools !== null && (admitted >= maxTools || turns >= maxTurns - 1)) {{
+      pi.setActiveTools([]);
+    }}
     const message = event.message;
     const content = message?.content ?? [];
     const hasText = content.some(block => block.type === 'text' && block.text?.trim());
@@ -593,6 +615,7 @@ export default function(pi) {{
     # stdin prevents a task string from becoming a CLI option or @file argument.
     PHASE = "execution"
     budget = None
+    tool_budget = None
     delivery = None
     try:
         if progress_logging:
@@ -637,12 +660,24 @@ export default function(pi) {{
             )
         if budget_file.exists():
             budget = json.loads(budget_file.read_text())
+        if tool_budget_file.exists():
+            tool_budget = json.loads(tool_budget_file.read_text())
+        if "max_tool_calls" in config and (
+            not isinstance(tool_budget, dict)
+            or tool_budget.get("max_tool_calls") != config["max_tool_calls"]
+            or type(tool_budget.get("admitted")) is not int
+            or not 0 <= tool_budget["admitted"] <= config["max_tool_calls"]
+            or type(tool_budget.get("denied")) is not int
+            or tool_budget["denied"] < 0
+        ):
+            raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text())
     finally:
         if extension is not None:
             extension.unlink(missing_ok=True)
         budget_file.unlink(missing_ok=True)
+        tool_budget_file.unlink(missing_ok=True)
         delivery_file.unlink(missing_ok=True)
         if runtime_extension is not None:
             runtime_extension.unlink(missing_ok=True)
@@ -733,6 +768,7 @@ export default function(pi) {{
                 else {}
             ),
             **({"turn_budget": budget} if budget else {}),
+            **({"tool_budget": tool_budget} if tool_budget else {}),
             **({"final_response_delivery": delivery} if delivery else {}),
         },
         "reasoning_trajectory": [

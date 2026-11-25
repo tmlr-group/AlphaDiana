@@ -42,6 +42,7 @@ FIELDS = frozenset(
         "sampling_params",
         "bash_timeout",
         "max_turns",
+        "max_tool_calls",
         "final_response_retries",
         "reasoning",
         "candidate_root",
@@ -388,6 +389,17 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         type(config["max_turns"]) is not int or config["max_turns"] < 1
     ):
         raise ValueError("max_turns must be a positive integer")
+    if "max_tool_calls" in config and (
+        harness != "pi"
+        or "max_turns" not in config
+        or type(config["max_tool_calls"]) is not int
+        or config["max_tool_calls"] < 1
+        or config.get("disable_tools")
+        or config.get("training") is not None
+    ):
+        raise ValueError(
+            "max_tool_calls requires enabled tools, explicit max_turns and standalone Pi"
+        )
     if "system_prompt" in config and not isinstance(config["system_prompt"], str):
         raise ValueError("system_prompt must be a string")
     if "reasoning" in config and (
