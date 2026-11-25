@@ -32,7 +32,7 @@ evaluation contract.
 | `opencode` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
 | `zeroclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
 
-The opt-in [Podman runtime runbook](./podman.md) covers the separate
+The opt-in [Podman runtime runbook](../harnesses/podman-runtime-readiness.md) covers the separate
 scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
 
 ## Run a checked-in smoke

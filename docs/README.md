@@ -40,7 +40,7 @@ requirements, then verify the actual runtime binding in the result.
 | Pi or DeepSeek Harness | [Native Podman](harnesses/native-podman.md), [Pi tool protocol](harnesses/pi-mcp-tools.md), [Pi runtime settings](harnesses/pi-runtime-settings.md) and [Pi progress](harnesses/pi-live-progress.md). |
 | Benchmark-owned controller | [SWE-Agent for SWE-bench Verified Mini](benchmarks/swebench-verified-mini.md), [Terminus2 on Harbor](benchmarks/terminal-bench-2.md) and [Pi on Harbor](harnesses/pi-harbor.md) describe task images and verifier evidence. |
 | Evaluate AlphaApollo as a subject | [AlphaApollo adapter](harnesses/apollo.md) describes the optional public execution provider. |
-| Choose an execution boundary | [Harness catalog](harnesses/README.md), [sandboxes and isolation](architecture/sandboxes.md), [Podman guide](benchmarks/podman.md). |
+| Choose an execution boundary | [Harness catalog](harnesses/README.md), [sandboxes and isolation](architecture/sandboxes.md), [Podman guide](harnesses/podman-runtime-readiness.md). |
 
 For a worker that completes execution but fails to return its response, see
 [native response delivery](harnesses/native-response-delivery.md). For runtime capture

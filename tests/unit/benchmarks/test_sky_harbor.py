@@ -1,12 +1,14 @@
 """Harbor task bindings, original reward formats and Podman command ownership."""
 
+import runpy
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 from alphadiana.benchmarks import sky_harbor
-from alphadiana.benchmarks._internal import sky_harbor_podman as podman
+from alphadiana.benchmarks.sky_harbor import podman
 
 
 @pytest.fixture
@@ -31,6 +33,14 @@ def harbor(tmp_path):
         "solution_path": "/app/solution.py",
         "language": "python",
     }
+
+
+
+def test_module_command_prints_original_task_digest(harbor, monkeypatch, capsys):
+    module_path = "alphadiana.benchmarks.sky_harbor"
+    monkeypatch.setattr(sys, "argv", [module_path, harbor["task_dir"]])
+    runpy.run_module(module_path, run_name="__main__")
+    assert capsys.readouterr().out == harbor["task_tree_sha256"] + "\n"
 
 
 def test_preserves_instructions_and_exposes_one_public_source_file(harbor, monkeypatch):

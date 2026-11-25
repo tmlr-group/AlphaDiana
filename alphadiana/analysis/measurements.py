@@ -50,7 +50,7 @@ def openclaw_session_usage(source: Artifacts, record: dict) -> MeasuredUsage | N
     if not files.get(key):
         return None
     if key == "session_trace":
-        from alphadiana.results.openclaw import read_session
+        from alphadiana.harness.openclaw.archived_task_evidence import read_session
 
         read_session(source, record)  # Require task/attempt/session binding.
     path = source.file(record, key)
@@ -130,7 +130,7 @@ def openclaw_session_usage(source: Artifacts, record: dict) -> MeasuredUsage | N
 
 def opencode_event_usage(source: Artifacts, record: dict) -> MeasuredUsage | None:
     """Aggregate completed native steps from one retained, task-bound session."""
-    from alphadiana.results.opencode import read_session
+    from alphadiana.harness.opencode.event_evidence import read_session
 
     session = read_session(source, record)
     if session is None:

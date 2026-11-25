@@ -12,7 +12,7 @@ from alphadiana.scorer.formal.declared import (
     extract_declared_answer,
 )
 from alphadiana.scorer.math.equivalence import answers_equivalent, normalize_final_answer
-from alphadiana.scorer.math.extract import extract_boxed_answer, extract_final_answer
+from alphadiana.scorer.math.final_answer import extract_boxed_answer, extract_final_answer
 from alphacore.text import scan_boxed, strip_presentation
 
 __all__ = [

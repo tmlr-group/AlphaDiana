@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks.ale_bench import _public_search_reward
+from alphadiana.benchmarks.ale.ale_bench import _public_search_reward
 
 
 def result(accepted_count, absolute_score, *, verdict=None, allow_partial=True):

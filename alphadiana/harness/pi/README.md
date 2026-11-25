@@ -9,8 +9,8 @@ resources used by the adapter.
 [`harbor.py`](harbor.py) implements the Diana agent
 `terminal_bench2_pi_harbor`. It submits the trial to Harbor, which manages the
 disposable task container and runs the official verifier.
-[`harbor_results.py`](harbor_results.py) handles trial configuration,
-diagnostics, and artifacts.
+[`harbor_trial_support.py`](harbor_trial_support.py) handles live trial
+configuration, diagnostics, and artifact collection.
 
 [`harbor_adapter.py`](harbor_adapter.py) is the installed-agent entry point
 loaded by Harbor to launch Pi in the task container. It imports the optional

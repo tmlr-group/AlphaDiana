@@ -13,7 +13,7 @@ from typing import ClassVar
 
 from alphadiana.scorer.registry import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
-from alphadiana.scorer.math.extract import extract_final_answer
+from alphadiana.scorer.math.final_answer import extract_final_answer
 
 Verdict = bool | None
 

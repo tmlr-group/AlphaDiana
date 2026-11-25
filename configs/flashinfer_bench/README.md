@@ -1,7 +1,8 @@
 # FlashInfer profiles
 
-Experiment YAML specifies direct-run settings and the decoding variants used
-by the FlashInfer benchmark.
+These YAML files preserve the original paths. Use the
+[FlashInfer experiment profiles](../experiments/flashinfer_bench/README.md)
+for current runs and update both copies when a historical profile changes.
 
 - [`direct.yaml`](direct.yaml)
 - [`qwen38_low.yaml`](qwen38_low.yaml)

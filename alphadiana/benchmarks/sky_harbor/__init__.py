@@ -15,12 +15,12 @@ from alphadiana.benchmarks.registry import register_benchmark
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
-from ._internal.sky_harbor_podman import (
+from .podman import (
     SkyHarborEvaluationError,
     evaluate,
     inspect_image,
 )
-from ._source_output import complete_source_output
+from .._source_output import complete_source_output
 
 _NAME = "sky_harbor"
 _FIELDS = {
@@ -248,10 +248,9 @@ class SkyHarborScorer(Scorer):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Print the Harbor task tree SHA-256")
+    parser = argparse.ArgumentParser(
+        prog="python -m alphadiana.benchmarks.sky_harbor",
+        description="Print the Harbor task tree SHA-256",
+    )
     parser.add_argument("task_dir", type=Path)
     print(harbor_task_tree_sha256(parser.parse_args().task_dir))
-
-
-if __name__ == "__main__":
-    main()

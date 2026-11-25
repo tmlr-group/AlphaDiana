@@ -30,7 +30,8 @@ verified stable identities on replay. These checks used no real model calls.
 Native source indexing and remote OTLP publication remain distinct. The current
 Core transport returns accepted/partial/unknown/rejected receipts and supports
 observations-first reads. The native durable publication queue, capture binding
-and remote reconciliation are [qualified](native-observation-lifecycle.md).
+and remote reconciliation are covered in the
+[observation lifecycle acceptance report](../validation/native-observation-lifecycle-acceptance.md).
 This profile alone does
 not enable live mirroring, multi-workspace project provisioning or licensed
 upstream capabilities. Credentials remain server-side in private files.

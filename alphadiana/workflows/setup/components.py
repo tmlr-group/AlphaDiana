@@ -18,7 +18,7 @@ from alphadiana._registry import _Registry as _Registry
 
 def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.flashinfer_bench
-    import alphadiana.benchmarks.ale_bench  # noqa: F401
+    import alphadiana.benchmarks.ale.ale_bench  # noqa: F401
     import alphadiana.benchmarks.evox.problems  # noqa: F401
     import alphadiana.benchmarks.sky_harbor  # noqa: F401
     import alphadiana.benchmarks.frontier_cs  # noqa: F401
@@ -44,7 +44,7 @@ def load_builtin_agents() -> None:
     import alphadiana.harness.apollo.agent  # noqa: F401
     import alphadiana.harness.sweagent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
-    import alphadiana.harness.container_patch.agent  # noqa: F401
+    import alphadiana.harness.swebench_docker.agent  # noqa: F401
     import alphadiana.harness.direct_llm.terminal  # noqa: F401
     import alphadiana.harness.openclaw.terminal  # noqa: F401
     import alphadiana.harness.opencode.terminal  # noqa: F401

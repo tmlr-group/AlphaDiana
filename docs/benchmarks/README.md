@@ -2,7 +2,7 @@
 
 A benchmark in AlphaDiana is a self-registering loader that turns a dataset into a list of `BenchmarkTask` objects. The runner resolves the loader by name, calls its `load_tasks(config)`, and feeds each task to the selected harness and scorer. This page covers the task data model, the registered benchmark names and their default scorers, how a benchmark is selected from config, and the smoke vs full convention. Per-benchmark detail lives in the sibling pages linked below.
 
-For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](./podman.md).
+For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](../harnesses/podman-runtime-readiness.md).
 
 > [!CAUTION] **Evidence availability** This repository checkout does not include `results/` or the reviewer-facing `context/` archive. Dated run IDs on the benchmark pages are provenance pointers, not independently verifiable artifacts in this branch. Before citing an exact result or promoting a support claim, obtain the matching task JSONs, raw run log, and audit context from the release evidence archive.
 

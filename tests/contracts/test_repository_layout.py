@@ -42,16 +42,32 @@ def test_historical_config_parameters_match_current_profiles(family):
         assert yaml.safe_load(path.read_text()) == yaml.safe_load((legacy / path.relative_to(canonical)).read_text())
 
 
-def test_gears_compatibility_profiles_preserve_canonical_bytes():
-    legacy = ROOT / "configs/gears"
-    canonical = ROOT / "configs/experiments/bio"
+@pytest.mark.parametrize(
+    ("legacy_family", "canonical_family", "historical_profiles"),
+    [
+        (
+            "gears",
+            "bio",
+            {
+                "norman_seed42_cell_mean.yaml",
+                "norman_seed42_gears.yaml",
+                "norman_seed42_train_mean.yaml",
+            },
+        ),
+        (
+            "flashinfer_bench",
+            "flashinfer_bench",
+            {"direct.yaml", "qwen38_low.yaml", "qwen38_no_thinking_128k.yaml"},
+        ),
+    ],
+)
+def test_compatibility_profiles_preserve_canonical_bytes(
+    legacy_family, canonical_family, historical_profiles,
+):
+    legacy = ROOT / "configs" / legacy_family
+    canonical = ROOT / "configs/experiments" / canonical_family
     assert legacy.is_dir() and not legacy.is_symlink()
     assert canonical.is_dir() and not canonical.is_symlink()
-    historical_profiles = {
-        "norman_seed42_cell_mean.yaml",
-        "norman_seed42_gears.yaml",
-        "norman_seed42_train_mean.yaml",
-    }
     assert {path.name for path in legacy.glob("*.yaml")} == historical_profiles
     for name in sorted(historical_profiles):
         old_profile = legacy / name

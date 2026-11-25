@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.pi.harbor_results import (
+from alphadiana.harness.pi.harbor_trial_support import (
     _artifact_entry,
     _duration_seconds,
     _explicit_provider_error,

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import resolve_agent_setting
 from alphadiana.harness.base import (

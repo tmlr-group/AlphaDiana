@@ -1,12 +1,20 @@
 """Tests for DeepResearch Bench preparation using synthetic data."""
 
 import json
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
+from alphadiana.data_preprocess import prepare_deep_research_bench
+from alphadiana.data_preprocess.command_api import get_builder
 from alphadiana.data_preprocess.io import read_records
-from alphadiana.data_preprocess.prepare_deep_research import prepare
+from alphadiana.data_preprocess.prepare_deep_research_bench import prepare
+
+
+def test_published_bench_builder_resolves_to_the_canonical_module():
+    assert get_builder("prepare_deep_research") is prepare_deep_research_bench
+    assert import_module("alphadiana.data_preprocess.prepare_deep_research") is prepare_deep_research_bench
 
 
 @pytest.fixture

@@ -21,7 +21,7 @@
 and [ZeroClaw](zeroclaw/) own their runtime adapters. Apollo supports its
 historical import and serialization names through a compatibility path.
 
-[`container_patch/`](container_patch/) owns the `swebench_docker` agent.
+[`swebench_docker/`](swebench_docker/) owns the `swebench_docker` agent.
 It runs patch-generation agents in a task container and keeps their launchers
 with the adapter.
 

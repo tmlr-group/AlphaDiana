@@ -33,10 +33,12 @@ scorer. Constructed golden cases live in `tests/unit/benchmarks/test_aime_protoc
 ## Additional migrated data families
 
 `prepare_deep_search` owns BrowseComp, BrowseComp-ZH, GAIA, and xbench-ds public/
-private preparation. `prepare_deep_research` and `prepare_deep_research_datasets`
-own DeepResearch-Bench, DeepResearchGym, and DeepConsult preparation. Their
-`grader_not_integrated` status remains unchanged; successful preparation does not
-claim an official evaluator exists.
+private preparation. [DeepResearch Bench preparation](prepare_deep_research_bench.py)
+builds the Bench dataset. The [Deep Research dataset dispatcher](prepare_deep_research_datasets.py)
+also prepares DeepResearchGym and DeepConsult. The published `prepare_deep_research`
+builder key and module path resolve to the Bench implementation. Prepared datasets
+from these three sources carry `grader_not_integrated` until an official evaluator
+is connected.
 
 `math` owns independent public `MathTask` records, ALE-Bench archives/public
 assets, AlgoTune catalog projection, and the HorizonMath public catalog and

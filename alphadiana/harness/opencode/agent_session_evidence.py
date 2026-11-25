@@ -4,7 +4,8 @@ import hashlib
 import json
 from collections import defaultdict
 
-from alphadiana.results.opencode import apply_native_interval, native_events as project_parts
+from alphadiana.harness.opencode.event_evidence import apply_native_interval
+from alphadiana.harness.opencode.event_evidence import native_events as project_parts
 
 
 def read_sessions(source, record):

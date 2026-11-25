@@ -11,7 +11,7 @@ PREPARATION_API_VERSION = 1
 _BUILDERS = {"math.prepare": "alphadiana.data_preprocess.math.prepare",
 'prepare_aime': 'alphadiana.data_preprocess.prepare_aime',
  'prepare_custom_data': 'alphadiana.data_preprocess.prepare_custom_data',
- 'prepare_deep_research': 'alphadiana.data_preprocess.prepare_deep_research',
+ 'prepare_deep_research': 'alphadiana.data_preprocess.prepare_deep_research_bench',
  'prepare_deep_research_datasets': 'alphadiana.data_preprocess.prepare_deep_research_datasets',
  'prepare_deep_search': 'alphadiana.data_preprocess.prepare_deep_search',
  'robotics.generate_libero_catalog': 'alphadiana.data_preprocess.robotics.generate_libero_catalog',

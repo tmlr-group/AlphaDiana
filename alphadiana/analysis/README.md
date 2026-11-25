@@ -17,7 +17,7 @@ Use `ad.analyzer(...)` to compose measurements and export their results.
 | `actions/action_space_report.py` | Export action-space views with their explicit data-view labels |
 | `actions/trajectory_report.py` | Export trajectory discussion and LaTeX |
 | `insights/` | Assemble comparison corpora, claims, case anchors and insight reports |
-| `scripts/` | Published `python -m` analysis entry points |
+| [`commands/`](commands/README.md) | Implement the versioned offline analysis operations exposed by [`command_api.py`](command_api.py) |
 
 Persisted records, traces, score status and latest-sample statistics live in `alphadiana/results/`. Raw/Int16 logprob conversion remains in `alphadiana/results/logprobs.py`, shared by execution and measurement.
 

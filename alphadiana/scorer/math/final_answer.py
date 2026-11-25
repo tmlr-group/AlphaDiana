@@ -30,7 +30,7 @@ Layers 4 and 5 are confined to the conclusion of the span so a number mentioned
 mid-reasoning, or a year like 2026, is never mistaken for the result.
 
 The span rules and the JSON parse are marker scanning, not mathematics, so they
-live in ``grader.text`` with the boxed scan; this module only decides the order
+live in ``alphacore.text`` with the boxed scan; this module only decides the order
 they are applied in and how a match becomes a mathematical value.
 
 Nothing here judges correctness: it reports only what the model stated.
