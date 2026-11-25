@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const { default: runtimeExtension, preparePayload } = await import(pathToFileURL(process.argv[2]));
-const settings = { context_window: 131072, reasoning: "medium", transient_retries: 2,
+const settings = { context_window: 131072, reasoning: "medium", transient_retries: 0,
   sampling: { temperature: 1, top_p: .95, seed: 0 } };
 const context = { model: { api: "openai-completions", contextWindow: 131072,
   baseUrl: "http://fixture.invalid/v1" }, modelRegistry: {
@@ -53,20 +53,20 @@ test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, 
 test("repeated attempt timeouts stop at the retry budget", { timeout: 3000 }, async (t) => {
   const requests = fetchFixture(t, [pendingFetch, pendingFetch]);
   await assert.rejects(preparePayload(payload, context,
-    { ...settings, transient_retries: 1, tokenize_timeout_s: 0.05 }, "generation"),
+    { ...settings, tokenize_retries: 1, tokenize_timeout_s: 0.05 }, "generation"),
     /attempt timed out after 50 ms/);
   assert.equal(requests(), 2);
 });
 
 test("transient HTTP never exceeds the configured retry budget", async (t) => {
   const requests = fetchFixture(t, [() => status(503), () => status(429)]);
-  await assert.rejects(preparePayload(payload, context, { ...settings, transient_retries: 1 }, "generation"), /HTTP 429/);
+  await assert.rejects(preparePayload(payload, context, { ...settings, tokenize_retries: 1 }, "generation"), /HTTP 429/);
   assert.equal(requests(), 2);
 });
 
 test("explicit zero does not retry a tokenizer failure", async (t) => {
   const requests = fetchFixture(t, [() => status(502)]);
-  await assert.rejects(preparePayload(payload, context, { ...settings, transient_retries: 0 }, "generation"), /HTTP 502/);
+  await assert.rejects(preparePayload(payload, context, { ...settings, tokenize_retries: 0, transient_retries: 2 }, "generation"), /HTTP 502/);
   assert.equal(requests(), 1);
 });
 
