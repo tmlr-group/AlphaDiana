@@ -198,3 +198,52 @@ def test_real_pi_exports_survive_container_removal(finish_reason):
             )
         finally:
             agent.teardown()
+
+
+def test_bridge_without_exports_keeps_legacy_response(monkeypatch, tmp_path, capsys):
+    import io
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    request = {"harness": "pi", "config": {}, "work_dir": str(tmp_path / "work")}
+    monkeypatch.setattr(bridge.sys, "stdin", io.StringIO(json.dumps(request)))
+    expected = {"answer": "legacy answer", "finish_reason": "stop"}
+    monkeypatch.setattr(bridge, "pi_run", lambda _: dict(expected))
+    monkeypatch.setattr(bridge, "collect_output_files", lambda *a: pytest.fail("export is off"))
+    bridge.main()
+    assert json.loads(capsys.readouterr().out) == expected
+
+
+@pytest.mark.parametrize("export", [False, True])
+def test_old_bridge_response_requires_no_upgrade_until_exports_enabled(monkeypatch, export):
+    from types import SimpleNamespace
+    from alphadiana.benchmarks.base import BenchmarkTask
+    from alphadiana.harness._native import invocation
+    from alphadiana.harness.pi.agent import PiAgent
+
+    class LegacyRuntime:
+        rootless = lambda self: True
+        image_exists = lambda self, image: True
+        host_loopback_network = lambda self, **kwargs: "none"
+        stop = lambda *args, **kwargs: None
+        rm = lambda *args, **kwargs: None
+        create = lambda *args, **kwargs: None
+
+        def start_attached(self, *args, **kwargs):
+            request = json.loads(kwargs["input_text"])
+            assert ("output_files" in request["config"]) is export
+            return SimpleNamespace(stdout=json.dumps({"answer": "legacy", "finish_reason": "stop"}))
+
+    monkeypatch.setattr(invocation, "PodmanCLI", LegacyRuntime)
+    agent = PiAgent()
+    agent.setup({**CONFIG, **({"output_files": ["candidate.cc"]} if export else {})})
+    try:
+        if export:
+            with pytest.raises(RuntimeError, match=r"Native harness failed during protocol \[TypeError\]"):
+                agent.solve(BenchmarkTask("legacy", "question", None))
+        else:
+            result = agent.solve(BenchmarkTask("legacy", "question", None))
+            assert result.answer == "legacy"
+            assert result.workspace_file_contents == {}
+            assert "missing_output_files" not in result.metadata
+    finally:
+        agent.teardown()
