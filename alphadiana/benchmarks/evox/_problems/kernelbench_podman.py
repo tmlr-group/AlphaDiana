@@ -6,8 +6,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from .evox_kernelbench import KernelBenchGPU
-from .evox_gpu_podman import OfflineGPUPodmanEvaluator
+from .kernelbench import KernelBenchGPU
+from .gpu_podman import OfflineGPUPodmanEvaluator
 
 _RUN_AND_CHECK_SHA256 = (
     "6c88e6988e36c7f5fedba1bb20b3232ed338f83af757b9176bc9284465eade27"

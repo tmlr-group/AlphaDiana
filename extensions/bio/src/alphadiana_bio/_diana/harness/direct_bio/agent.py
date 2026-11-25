@@ -140,7 +140,7 @@ class DirectBioAgent(Agent):
                 raise ValueError("no saved GEARS artifact for this Bio task")
             scores = load_gears_candidate_scores(public, ref, Path.cwd())
         elif self.mode == "apollo_run":
-            from alphadiana.integrations.apollo.bio_artifact import import_apollo_run
+            from alphadiana.results.bio.locked_run import import_apollo_run
 
             ref = self.artifacts.get(task.task_id)
             if ref is None:

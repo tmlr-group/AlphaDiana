@@ -13,8 +13,8 @@ import uuid
 from pathlib import Path
 from tempfile import gettempdir
 
-from .evox_kernelbench import KernelBenchGPU
-from .evox_podman import PodmanEvaluator
+from .kernelbench import KernelBenchGPU
+from .podman import PodmanEvaluator
 
 _GPU_MODE_HARDWARE = {
     "vecadd": "H100",

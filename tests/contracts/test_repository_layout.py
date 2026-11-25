@@ -42,6 +42,25 @@ def test_historical_config_parameters_match_current_profiles(family):
         assert yaml.safe_load(path.read_text()) == yaml.safe_load((legacy / path.relative_to(canonical)).read_text())
 
 
+def test_gears_compatibility_profiles_preserve_canonical_bytes():
+    legacy = ROOT / "configs/gears"
+    canonical = ROOT / "configs/experiments/bio"
+    assert legacy.is_dir() and not legacy.is_symlink()
+    assert canonical.is_dir() and not canonical.is_symlink()
+    historical_profiles = {
+        "norman_seed42_cell_mean.yaml",
+        "norman_seed42_gears.yaml",
+        "norman_seed42_train_mean.yaml",
+    }
+    assert {path.name for path in legacy.glob("*.yaml")} == historical_profiles
+    for name in sorted(historical_profiles):
+        old_profile = legacy / name
+        new_profile = canonical / name
+        assert old_profile.is_file() and not old_profile.is_symlink()
+        assert new_profile.is_file() and not new_profile.is_symlink()
+        assert old_profile.read_bytes() == new_profile.read_bytes(), name
+
+
 def test_native_bridge_is_available_from_installed_owner():
     from importlib.resources import files
 

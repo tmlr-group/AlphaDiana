@@ -1,6 +1,4 @@
-# Private benchmark runtime
+# SkyHarbor benchmark runtime
 
-The EvoX Podman helper supports the benchmark runner's local container
-execution.
-
-- [`evox_podman.py`](evox_podman.py)
+[sky_harbor_podman.py](sky_harbor_podman.py) supplies the local container
+runtime for [SkyHarbor](../sky_harbor.py).

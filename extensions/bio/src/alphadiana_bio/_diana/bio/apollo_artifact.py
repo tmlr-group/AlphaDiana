@@ -1,7 +1,7 @@
-"""Historical import for alphadiana.integrations.apollo.bio_artifact."""
+"""Historical import for the saved Bio run reader."""
 
 import sys
 
-from alphadiana.integrations.apollo import bio_artifact
+from alphadiana.results.bio import locked_run
 
-sys.modules[__name__] = bio_artifact
+sys.modules[__name__] = locked_run

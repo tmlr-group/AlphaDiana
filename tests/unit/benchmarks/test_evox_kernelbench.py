@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from alphadiana.benchmarks._internal.evox_kernelbench import (
+from alphadiana.benchmarks.evox._problems.kernelbench import (
     parse_kernelbench_gpu,
     resolve_kernelbench,
 )
@@ -121,10 +121,10 @@ def gpu_module(monkeypatch, tmp_path):
         def _parse_output(self, text):
             return SimpleNamespace(metrics=json.loads(text), artifacts={})
 
-    package = "alphadiana.benchmarks._internal"
+    package = "alphadiana.benchmarks.evox._problems"
     modules = [
         f"{package}.{name}"
-        for name in ("evox_podman", "evox_gpu_podman", "evox_kernelbench_podman")
+        for name in ("podman", "gpu_podman", "kernelbench_podman")
     ]
     for name in modules:
         monkeypatch.delitem(sys.modules, name, raising=False)

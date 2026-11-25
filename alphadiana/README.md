@@ -28,7 +28,7 @@ remain unchanged; optional Apollo is never needed merely to import Diana.
 
 The [Bio extension](../extensions/bio/README.md) owns task and score contracts,
 saved evidence, [the Pi Bio tool](../extensions/bio/src/alphadiana_bio/_diana/harness/pi/README.md)
-and [the Apollo score importer](../extensions/bio/src/alphadiana_bio/_diana/integrations/apollo/README.md).
+and [locked Bio run import](../extensions/bio/src/alphadiana_bio/_diana/results/bio/README.md).
 The [robotics extension](../extensions/robotics/README.md) owns robot task
 catalogs and episode-specific harnesses.
 
