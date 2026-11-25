@@ -6,15 +6,23 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.data_preprocess import prepare_deep_research_bench
 from alphadiana.data_preprocess.command_api import get_builder
 from alphadiana.data_preprocess.io import read_records
-from alphadiana.data_preprocess.prepare_deep_research_bench import prepare
+from alphadiana.data_preprocess.research.deep_research_bench import prepare
 
 
-def test_published_bench_builder_resolves_to_the_canonical_module():
-    assert get_builder("prepare_deep_research") is prepare_deep_research_bench
-    assert import_module("alphadiana.data_preprocess.prepare_deep_research") is prepare_deep_research_bench
+@pytest.mark.parametrize(
+    ("builder", "module"),
+    [
+        ("prepare_deep_research", "deep_research_bench"),
+        ("prepare_deep_research_datasets", "deep_research_datasets"),
+        ("prepare_deep_search", "deep_search"),
+    ],
+)
+def test_research_builders_keep_their_existing_entry_points(builder, module):
+    canonical = import_module(f"alphadiana.data_preprocess.research.{module}")
+    assert get_builder(builder) is canonical
+    assert import_module(f"alphadiana.data_preprocess.{builder}") is canonical
 
 
 @pytest.fixture
