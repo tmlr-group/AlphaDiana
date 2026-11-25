@@ -102,6 +102,19 @@ def validate_pi_model_call_budget(config, harness="pi"):
     return value
 
 
+def validate_pi_model_call_receipt(receipt, limit):
+    """Both bridge and host require evidence that an explicit cap was enforced."""
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("max_model_calls") != limit
+        or type(receipt.get("started_calls")) is not int
+        or not 1 <= receipt["started_calls"] <= limit
+        or type(receipt.get("exhausted")) is not bool
+        or (receipt["exhausted"] and receipt["started_calls"] != limit)
+    ):
+        raise RuntimeError("Pi model budget extension did not provide valid usage evidence")
+
+
 def validate_pi_runtime_settings(value, config):
     """One strict authority for the host validator and container request policy."""
     optional = {"tokenize_timeout_s", "tokenize_retries"}
@@ -784,15 +797,7 @@ export default function(pi) {{
         if max_model_calls is not None:
             if call_file.exists():
                 call_budget = json.loads(call_file.read_text())
-            if (
-                not isinstance(call_budget, dict)
-                or call_budget.get("max_model_calls") != max_model_calls
-                or type(call_budget.get("started_calls")) is not int
-                or not 1 <= call_budget["started_calls"] <= max_model_calls
-                or type(call_budget.get("exhausted")) is not bool
-                or (call_budget["exhausted"] and call_budget["started_calls"] != max_model_calls)
-            ):
-                raise RuntimeError("Pi model budget extension did not provide valid usage evidence")
+            validate_pi_model_call_receipt(call_budget, max_model_calls)
             if call_budget["exhausted"]:
                 budget = budget or {"termination_reason": "max_model_calls"}
     finally:

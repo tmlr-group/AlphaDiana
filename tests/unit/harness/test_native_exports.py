@@ -213,8 +213,8 @@ def test_bridge_without_exports_keeps_legacy_response(monkeypatch, tmp_path, cap
     assert json.loads(capsys.readouterr().out) == expected
 
 
-@pytest.mark.parametrize("export", [False, True])
-def test_old_bridge_response_requires_no_upgrade_until_exports_enabled(monkeypatch, export):
+@pytest.mark.parametrize("feature", [None, "output_files", "max_model_calls"])
+def test_old_bridge_response_requires_no_upgrade_until_feature_enabled(monkeypatch, feature):
     from types import SimpleNamespace
     from alphadiana.benchmarks.base import BenchmarkTask
     from alphadiana.harness._native import invocation
@@ -230,15 +230,16 @@ def test_old_bridge_response_requires_no_upgrade_until_exports_enabled(monkeypat
 
         def start_attached(self, *args, **kwargs):
             request = json.loads(kwargs["input_text"])
-            assert ("output_files" in request["config"]) is export
+            assert (feature in request["config"]) if feature else "output_files" not in request["config"]
             return SimpleNamespace(stdout=json.dumps({"answer": "legacy", "finish_reason": "stop"}))
 
     monkeypatch.setattr(invocation, "PodmanCLI", LegacyRuntime)
     agent = PiAgent()
-    agent.setup({**CONFIG, **({"output_files": ["candidate.cc"]} if export else {})})
+    options = {"output_files": ["candidate.cc"]} if feature == "output_files" else {"max_model_calls": 2} if feature else {}
+    agent.setup({**CONFIG, **options})
     try:
-        if export:
-            with pytest.raises(RuntimeError, match=r"Native harness failed during protocol \[TypeError\]"):
+        if feature:
+            with pytest.raises(RuntimeError, match="Native harness failed during protocol"):
                 agent.solve(BenchmarkTask("legacy", "question", None))
         else:
             result = agent.solve(BenchmarkTask("legacy", "question", None))
