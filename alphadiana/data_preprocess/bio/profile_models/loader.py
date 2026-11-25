@@ -97,10 +97,10 @@ def _apply_canonical_raw_qc_and_normalize(
 
     if is_sparse:
         counts_per_cell = np.asarray(mat.sum(axis=1)).ravel()
-        genes_per_cell = np.diff(mat.indptr)
+        genes_per_cell = np.asarray((mat > 0).sum(axis=1)).ravel()
     else:
         counts_per_cell = mat.sum(axis=1)
-        genes_per_cell = np.count_nonzero(mat, axis=1)
+        genes_per_cell = np.count_nonzero(mat > 0, axis=1)
 
     qc_mask = (counts_per_cell >= min_counts) & (genes_per_cell >= min_genes)
     mat = mat[qc_mask]
@@ -413,6 +413,40 @@ def _decode_categorical_codes(categories: np.ndarray, codes: np.ndarray) -> np.n
     return out
 
 
+def _read_hdf5_str_node(h5file: Any, elem: Any) -> np.ndarray:
+    """Decode an HDF5 string, categorical, or nullable-array node into a 1-D str object array."""
+    import h5py
+
+    if isinstance(elem, h5py.Group):
+        enc = elem.attrs.get("encoding-type", "")
+        if isinstance(enc, bytes):
+            enc = enc.decode("utf-8")
+        if enc == "categorical" or ("categories" in elem and "codes" in elem):
+            cats = _read_hdf5_str_node(h5file, elem["categories"])
+            return _decode_categorical_codes(cats, elem["codes"][:])
+        if enc in ("nullable-string-array", "nullable-integer", "nullable-boolean") or (
+            "values" in elem and "mask" in elem
+        ):
+            vals = _decode_hdf5_str_array(elem["values"][:])
+            mask = np.asarray(elem["mask"][:], dtype=bool)
+            if mask.shape != vals.shape:
+                raise ValueError(
+                    f"nullable array mask shape {mask.shape} != values shape {vals.shape}"
+                )
+            out = vals.copy()
+            out[mask] = "nan"
+            return out
+        raise ValueError(f"unsupported HDF5 group encoding {enc!r}")
+
+    # Legacy AnnData categorical via HDF5 object reference attribute.
+    if "categories" in elem.attrs:
+        cat_ref = elem.attrs["categories"]
+        cats = _read_hdf5_str_node(h5file, h5file[cat_ref])
+        return _decode_categorical_codes(cats, elem[:])
+
+    return _decode_hdf5_str_array(elem[:])
+
+
 def _read_hdf5_table_column(h5file: Any, group_name: str, col_name: str) -> np.ndarray:
     """Read a single ``obs`` or ``var`` column directly from HDF5 without opening other groups."""
     import h5py
@@ -427,24 +461,17 @@ def _read_hdf5_table_column(h5file: Any, group_name: str, col_name: str) -> np.n
         raise KeyError(f"column {col_name!r} not found in HDF5 {group_name!r}")
 
     elem = grp[col_name]
-    if isinstance(elem, h5py.Group):
-        enc = elem.attrs.get("encoding-type", "")
-        if isinstance(enc, bytes):
-            enc = enc.decode("utf-8")
-        if enc == "categorical" or ("categories" in elem and "codes" in elem):
-            return _decode_categorical_codes(elem["categories"][:], elem["codes"][:])
-        raise ValueError(f"unsupported HDF5 group encoding {enc!r} for {group_name}/{col_name}")
-
-    # Legacy AnnData categorical via HDF5 object reference attribute.
-    if "categories" in elem.attrs:
-        cat_ref = elem.attrs["categories"]
-        return _decode_categorical_codes(h5file[cat_ref][:], elem[:])
-
     # Legacy AnnData categorical via __categories subgroup.
-    if "__categories" in grp and col_name in grp["__categories"]:
-        return _decode_categorical_codes(grp["__categories"][col_name][:], elem[:])
+    if (
+        isinstance(elem, h5py.Dataset)
+        and "categories" not in elem.attrs
+        and "__categories" in grp
+        and col_name in grp["__categories"]
+    ):
+        cats = _read_hdf5_str_node(h5file, grp["__categories"][col_name])
+        return _decode_categorical_codes(cats, elem[:])
 
-    return _decode_hdf5_str_array(elem[:])
+    return _read_hdf5_str_node(h5file, elem)
 
 
 def _contiguous_row_runs(sorted_rows: np.ndarray) -> list[tuple[int, int]]:
@@ -544,11 +571,20 @@ def _read_hdf5_selected_x_rows(h5file: Any, keep_rows: np.ndarray) -> Any:
                 continue
             rows_c = np.asarray(indices_ds[p0:p1], dtype=np.int64)
             mapped = row_map[rows_c]
-            mask = mapped >= 0
-            if np.any(mask):
-                col_indices.append(mapped[mask])
-                col_data.append(np.asarray(data_ds[p0:p1])[mask])
-                col_counts[col] = int(np.count_nonzero(mask))
+            local_keep = np.flatnonzero(mapped >= 0)
+            if local_keep.size == 0:
+                continue
+            # Select ONLY offsets belonging to keep_rows before reading /X/data so
+            # zero held-out expression values enter memory.
+            data_offsets = p0 + local_keep
+            value_chunks = [
+                np.asarray(data_ds[o0:o1]) for o0, o1 in _contiguous_row_runs(data_offsets)
+            ]
+            col_indices.append(mapped[local_keep])
+            col_data.append(
+                value_chunks[0] if len(value_chunks) == 1 else np.concatenate(value_chunks)
+            )
+            col_counts[col] = int(local_keep.size)
         new_indptr = np.empty(n_vars + 1, dtype=np.int64)
         new_indptr[0] = 0
         np.cumsum(col_counts, out=new_indptr[1:])
