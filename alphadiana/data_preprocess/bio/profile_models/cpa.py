@@ -96,6 +96,10 @@ class CpaGeneEmbeddingPredictor:
                 assert train_data.embedding_train_profiles is not None
                 assert train_data.embedding_gene_names is not None
                 assert train_data.embedding_ctrl_mean is not None
+                if train_data.embedding_data_digest is None:
+                    raise ValueError(
+                        "train_data.embedding_data_digest is required when using raw-axis PCA"
+                    )
                 emb = compute_pca_gene_embedding(
                     train_data.embedding_train_profiles,
                     gene_names=train_data.embedding_gene_names,
@@ -105,6 +109,7 @@ class CpaGeneEmbeddingPredictor:
                     allowed_train_perturbations=train_data.train_perturbation_ids,
                     train_data_digest=train_data.train_data_digest,
                     split_manifest_digest=train_data.split_manifest_digest,
+                    embedding_data_digest=train_data.embedding_data_digest,
                 )
             else:
                 emb = compute_pca_gene_embedding(
@@ -140,6 +145,27 @@ class CpaGeneEmbeddingPredictor:
                 "gene_embedding.split_manifest_digest is missing or does not match "
                 f"train_data.split_manifest_digest: {emb.split_manifest_digest!r} != "
                 f"{train_data.split_manifest_digest!r}"
+            )
+        if use_raw_axis:
+            if (
+                train_data.embedding_data_digest is None
+                or emb.embedding_data_digest is None
+                or emb.embedding_data_digest != train_data.embedding_data_digest
+            ):
+                raise ValueError(
+                    "gene_embedding.embedding_data_digest is missing or does not match "
+                    f"train_data.embedding_data_digest: {emb.embedding_data_digest!r} != "
+                    f"{train_data.embedding_data_digest!r}"
+                )
+            spec_emb_data = spec.hyperparameters.get("embedding_data_digest")
+            if spec_emb_data is not None and spec_emb_data != train_data.embedding_data_digest:
+                raise ValueError(
+                    "spec.hyperparameters['embedding_data_digest'] does not match "
+                    "train_data.embedding_data_digest"
+                )
+        elif emb.embedding_data_digest is not None:
+            raise ValueError(
+                "gene_embedding.embedding_data_digest must be None when train_data has no raw embedding axis"
             )
         if emb.gene_names != expected_gene_names or emb.embedding_gene_axis_digest != expected_axis_digest:
             raise ValueError(
