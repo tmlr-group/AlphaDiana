@@ -33,8 +33,8 @@ scorer. Constructed golden cases live in `tests/unit/benchmarks/test_aime_protoc
 ## Additional migrated data families
 
 [Research dataset preparation](research/README.md) covers DeepResearch Bench,
-DeepResearchGym, DeepConsult, and Deep Search datasets. Existing builder keys
-and Python imports remain available.
+DeepResearchGym, DeepConsult, and Deep Search datasets. Import the builders
+from the research package or run the existing AlphaCore preparation commands.
 
 `math` owns independent public `MathTask` records, ALE-Bench archives/public
 assets, AlgoTune catalog projection, and the HorizonMath public catalog and

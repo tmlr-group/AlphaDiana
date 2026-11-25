@@ -7,12 +7,9 @@ robotics extension owns its dataset builders.
 """
 
 from importlib import import_module
-from pathlib import Path
 from pkgutil import extend_path
 
 __path__ = extend_path(__path__, __name__)
-# Keep published imports lazy and ahead of optional extension paths.
-__path__.insert(1, str(Path(__file__).with_name("research") / "_legacy"))
 
 # Inventory-only adapters must not initialize unrelated prepared-dataset I/O.
 # The public exports retain their original owners and identities.

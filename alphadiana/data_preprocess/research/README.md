@@ -10,6 +10,5 @@ Each builder writes public and private records through the shared prepared
 dataset SDK. The three Deep Research datasets carry
 `grader_not_integrated` until an official evaluator is connected.
 
-Use these modules for new imports. The existing builder keys and AlphaCore
-preparation commands continue to use the same implementations. The
-[legacy import modules](_legacy/README.md) preserve existing Python imports.
+Import the builders from this package. The AlphaCore preparation commands
+continue to resolve these modules through their existing builder keys.
