@@ -19,10 +19,10 @@ from alphadiana._registry import _Registry as _Registry
 def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.flashinfer_bench
     import alphadiana.benchmarks.ale_bench  # noqa: F401
-    import alphadiana.benchmarks.evox_problems  # noqa: F401
+    import alphadiana.benchmarks.evox.problems  # noqa: F401
     import alphadiana.benchmarks.sky_harbor  # noqa: F401
     import alphadiana.benchmarks.frontier_cs  # noqa: F401
-    import alphadiana.benchmarks.hle_verified  # noqa: F401
+    import alphadiana.benchmarks.hle.verified  # noqa: F401
     import alphadiana.benchmarks.prepared  # noqa: F401
     import alphadiana.benchmarks.review_cases
     import alphadiana.benchmarks.math_optimization.benchmark  # noqa: F401

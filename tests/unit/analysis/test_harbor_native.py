@@ -9,6 +9,13 @@ from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.information_flow import build_information_flow
 
 
+def test_legacy_harbor_module_aliases_terminus_evidence_reader():
+    from alphadiana.harness.terminus2 import harbor_evidence
+    from alphadiana.results import harbor
+
+    assert harbor is harbor_evidence
+
+
 @pytest.fixture
 def native_run(tmp_path):
     capture = json.loads(Path("tests/fixtures/harbor-terminal-native.json").read_text())

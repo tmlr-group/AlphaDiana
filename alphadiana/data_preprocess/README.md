@@ -45,6 +45,13 @@ implementations or online verifiers. Apollo still owns online solver/verifier
 execution and Workflow recipe composition. Existing source revisions, content
 digests, catalog ordering, and private-field exclusions remain unchanged.
 
+## Domain preparation
+
+The extensions own dataset preparation for [Bio](../../extensions/bio/src/alphadiana_bio/_diana/data_preprocess/bio/README.md)
+and simulator catalogs and reconstruction for [robotics](../../extensions/robotics/src/alphadiana_robotics/_diana/data_preprocess/robotics/README.md).
+Each exposes its existing `alphadiana.data_preprocess` import path when installed.
+The base package owns the shared prepared dataset SDK and [math catalog preparation](math/README.md).
+
 ## Bio and formal evaluation
 
 The [Bio evaluation composition](../../extensions/bio/docs/architecture/bio.md) connects a

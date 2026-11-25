@@ -1,5 +1,6 @@
 """Offline contract tests for evaluator-owned benchmark plugins."""
 
+import importlib
 import json
 import subprocess
 import sys
@@ -12,7 +13,17 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.direct_llm.agent import DirectLLMAgent
 from alphadiana.results.store import ResultStore
 
-from alphadiana.benchmarks import ale_bench, evox_problems, hle_verified
+from alphadiana.benchmarks import ale_bench
+from alphadiana.benchmarks.evox import problems as evox_problems
+from alphadiana.benchmarks.hle import verified as hle_verified
+
+
+@pytest.mark.parametrize(("legacy_name", "implementation"), [
+    ("alphadiana.benchmarks.evox_problems", evox_problems),
+    ("alphadiana.benchmarks.hle_verified", hle_verified),
+])
+def test_benchmark_module_alias_preserves_identity(legacy_name, implementation):
+    assert importlib.import_module(legacy_name) is implementation
 
 
 @pytest.mark.parametrize("benchmark_type", [
@@ -878,7 +889,7 @@ def test_evox_problem_uses_pinned_tree_and_protected_evaluator(
 
     monkeypatch.setitem(
         sys.modules,
-        "alphadiana.benchmarks._internal.evox_podman",
+        "alphadiana.benchmarks.evox._problems.podman",
         SimpleNamespace(PodmanEvaluator=podman_evaluator),
     )
     try:

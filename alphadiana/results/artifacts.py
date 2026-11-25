@@ -358,7 +358,7 @@ class Artifacts:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "terminus2":
-            from alphadiana.results.harbor import native_events, read_trajectory
+            from alphadiana.harness.terminus2.harbor_evidence import native_events, read_trajectory
 
             try:
                 native = read_trajectory(self, record)

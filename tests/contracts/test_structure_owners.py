@@ -164,7 +164,7 @@ def test_legacy_bio_import_loads_the_canonical_contract():
 
 
 @pytest.mark.parametrize(("name", "owner"), (
-    ("apollo_artifact", "integrations.apollo.bio_artifact"),
+    ("apollo_artifact", "results.bio.locked_run"),
     ("celloracle_artifact", "harness.direct_bio.celloracle_artifact"),
     ("content", "benchmarks.bio.content"),
     ("gears_artifact", "harness.direct_bio.gears_artifact"),
@@ -177,6 +177,15 @@ def test_main_legacy_bio_module_aliases(name, owner):
     assert old is importlib.import_module(f"alphadiana.{owner}")
     if name == "manifest":
         assert pickle.loads(b"calphadiana.bio.manifest\nBioManifest\n.") is old.BioManifest
+
+
+def test_apollo_bio_importer_keeps_its_historical_module_identity():
+    owner = importlib.import_module("alphadiana.results.bio.locked_run")
+    old = importlib.import_module("alphadiana.integrations.apollo.bio_artifact")
+    assert old is owner
+    assert pickle.loads(
+        b"calphadiana.integrations.apollo.bio_artifact\nimport_apollo_run\n."
+    ) is owner.import_apollo_run
 
 
 def test_legacy_bio_is_discoverable_before_importing_diana():

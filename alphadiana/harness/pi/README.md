@@ -1,13 +1,24 @@
 # Pi adapter
 
-Run Pi in native or Harbor environments and translate results to Diana
-records. Tool session handling and deployable extensions live with the
-adapter.
+[`agent.py`](agent.py) runs native Pi. [`tool_session.py`](tool_session.py)
+handles tool sessions, and [`assets/`](assets/) and [`deploy/`](deploy/) hold
+resources used by the adapter.
 
-- [`assets`](assets/)
-- [`deploy`](deploy/)
-- [`agent.py`](agent.py)
+## Terminal-Bench 2 in Harbor
 
-[Harbor evidence reader](harbor_evidence.py) validates saved trial and task
-identity and projects Pi's native events. It reads saved artifacts without
-starting Pi or Harbor.
+[`harbor.py`](harbor.py) implements the Diana agent
+`terminal_bench2_pi_harbor`. It submits the trial to Harbor, which manages the
+disposable task container and runs the official verifier.
+[`harbor_results.py`](harbor_results.py) handles trial configuration,
+diagnostics, and artifacts.
+
+[`harbor_adapter.py`](harbor_adapter.py) is the installed-agent entry point
+loaded by Harbor to launch Pi in the task container. It imports the optional
+Harbor package when Harbor loads the adapter. See the
+[Pi Harbor integration guide](../../../docs/harnesses/pi-harbor.md).
+
+## Reading saved trials
+
+[`harbor_evidence.py`](harbor_evidence.py) validates the retained artifact
+hashes, trial and task identities, and recorded prompt before projecting native
+Pi events. It reads saved artifacts without starting Pi or Harbor.

@@ -16,19 +16,20 @@ The benchmark enforces a strict **Enhanced Semantic Contract** between public ta
 
 ## Configuration and Execution
 
-Preset configurations are provided under `configs/gears/` (no manual hash strings required):
+Diana stores the preset [Bio experiment configurations](../../../../configs/experiments/bio/README.md)
+under `configs/experiments/bio/`.
 
-- `configs/gears/norman_seed42_gears.yaml`
-- `configs/gears/norman_seed42_cell_mean.yaml`
-- `configs/gears/norman_seed42_train_mean.yaml`
+- `configs/experiments/bio/norman_seed42_gears.yaml`
+- `configs/experiments/bio/norman_seed42_cell_mean.yaml`
+- `configs/experiments/bio/norman_seed42_train_mean.yaml`
 
 Validate and execute via `alphadiana.command_api` (or `python -m alphacore_cli.evaluation.commands`):
 
 ```bash
-python -m alphacore_cli.evaluation.commands validate configs/gears/norman_seed42_gears.yaml
-python -m alphacore_cli.evaluation.commands run      configs/gears/norman_seed42_gears.yaml
-python -m alphacore_cli.evaluation.commands run      configs/gears/norman_seed42_cell_mean.yaml
-python -m alphacore_cli.evaluation.commands run      configs/gears/norman_seed42_train_mean.yaml
+python -m alphacore_cli.evaluation.commands validate configs/experiments/bio/norman_seed42_gears.yaml
+python -m alphacore_cli.evaluation.commands run      configs/experiments/bio/norman_seed42_gears.yaml
+python -m alphacore_cli.evaluation.commands run      configs/experiments/bio/norman_seed42_cell_mean.yaml
+python -m alphacore_cli.evaluation.commands run      configs/experiments/bio/norman_seed42_train_mean.yaml
 ```
 
 ## Norman (`simulation` split, `seed=42`) Evaluation Summary
