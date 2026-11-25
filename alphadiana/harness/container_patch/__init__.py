@@ -1,1 +1,1 @@
-"""Shared Docker patch controller for configured native executors."""
+"""Historical package for the SWE-bench Docker agent."""

@@ -11,8 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from alphadiana.benchmarks.bio.score_artifact import (
+    BioMethod,
+    CandidateScore,
+    CandidateScores,
+)
 from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
-from alphadiana.bio.score_artifact import BioMethod, CandidateScore, CandidateScores
 from alphadiana.testing.bio_pi_fixture import agent_config, create_fixture, run_fixture
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
@@ -67,7 +71,7 @@ def test_manifest_grants_reach_only_the_public_projection(tmp_path):
 
 
 def test_duplicate_manifest_grants_are_rejected(tmp_path):
-    from alphadiana.bio.example import write_json
+    from alphadiana.workflows.bio_example import write_json
 
     fixture = create_fixture(tmp_path / "fixture")
     path = fixture["root"] / "manifest.json"
@@ -230,8 +234,8 @@ def test_pi_resume_requires_original_model_and_manifest(tmp_path):
 
 
 def test_pi_session_cannot_change_its_declared_method_to_the_baseline(tmp_path):
+    from alphadiana.benchmarks.bio.score_artifact import train_mean_scores
     from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-    from alphadiana.bio.score_artifact import train_mean_scores
     from alphadiana.harness.base import AgentResponse
 
     fixture = create_fixture(tmp_path / "fixture")
@@ -249,8 +253,8 @@ def test_pi_session_cannot_change_its_declared_method_to_the_baseline(tmp_path):
 def test_protected_state_tools_require_precheck_before_runtime_start(
     tmp_path, monkeypatch
 ):
+    from alphadiana.benchmarks.bio.manifest import BioManifestTask
     from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-    from alphadiana.bio.manifest import BioManifestTask
 
     fixture = create_fixture(tmp_path / "fixture")
     entry = BioManifestTask(
@@ -264,7 +268,7 @@ def test_protected_state_tools_require_precheck_before_runtime_start(
         agent_method={"kind": "agent", "name": "pi", "source_revision": "pi-mcp-v1"},
     )
     monkeypatch.setattr(
-        "alphadiana.bio.manifest.task_context",
+        "alphadiana.benchmarks.bio.manifest.task_context",
         lambda task: SimpleNamespace(entry=entry),
     )
     monkeypatch.setattr(
@@ -541,7 +545,7 @@ def test_cached_bio_scores_require_the_original_task_identity(tmp_path, manifest
 def test_relative_manifest_paths_remain_bound_after_task_loading(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from alphadiana.bio.manifest import task_context
+    from alphadiana.benchmarks.bio.manifest import task_context
 
     fixture = create_fixture(tmp_path / "fixture")
     monkeypatch.chdir(fixture["root"])
@@ -567,10 +571,10 @@ def test_relative_manifest_paths_remain_bound_after_task_loading(tmp_path, monke
 def test_resume_rejects_newly_approved_content_with_unchanged_release_id(
     tmp_path, change
 ):
-    from alphadiana.bio.example import write_json
     from alphadiana.harness.base import AgentResponse
     from alphadiana.results.store import ResultStore
     from alphadiana.scorer.base import ScoreResult
+    from alphadiana.workflows.bio_example import write_json
 
     fixture = create_fixture(tmp_path / "fixture", grants=())
     benchmark = PerturbHDBenchmark()

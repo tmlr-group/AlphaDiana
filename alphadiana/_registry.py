@@ -3,6 +3,8 @@
 from __future__ import annotations
 from typing import Generic, TypeVar
 
+from alphadiana._extensions import missing_component
+
 T = TypeVar("T")
 
 
@@ -16,6 +18,9 @@ class _Registry(Generic[T]):
 
     @classmethod
     def _missing_message(cls, name: str) -> str:
+        installation = missing_component(cls._label, name)
+        if installation:
+            return installation
         return f"{cls._label} '{name}' not found. Available: {cls.list()}"
 
     @classmethod

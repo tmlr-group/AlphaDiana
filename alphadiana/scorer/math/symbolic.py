@@ -40,7 +40,7 @@ from typing import Any, ClassVar
 
 from alphadiana.scorer.formal.base import Verdict
 from alphadiana.scorer.math.equivalence import math_equal, normalize_final_answer
-from alphadiana.scorer.math.extract import extract_final_answer
+from alphadiana.scorer.math.final_answer import extract_final_answer
 from alphadiana.scorer.math.latex import strip_string
 
 __all__ = ["MathExpressionGrader", "check_math_expression", "latex_to_expression"]

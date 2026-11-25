@@ -241,8 +241,8 @@ def normalized_result(path):
 
 def child(mode, options, output):
     import alphadiana as ad
-    from alphadiana.evaluation_service.models import CreateJobRequest
-    from alphadiana.evaluation_service.service import DashboardService
+    from alphadiana.services.evaluation.models import CreateJobRequest
+    from alphadiana.services.evaluation.service import DashboardService
 
     output.mkdir(parents=True, exist_ok=False)
     report = {

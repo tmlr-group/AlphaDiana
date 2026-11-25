@@ -1,11 +1,14 @@
 """Offline graph isolation and exact execution selection regressions."""
 import json
 from pathlib import Path
+
 import pytest
+
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.information_flow import build_information_flow
-from alphadiana.evaluation_service.data_loader import DataLoader
+from alphadiana.services.evaluation.data_loader import DataLoader
 from tests.unit.analysis.test_workflow import record, source
+
 
 @pytest.mark.parametrize("payload", [[], [1], "invalid", 3])
 def test_malformed_optional_sidecar_preserves_result(tmp_path, payload):
@@ -75,7 +78,7 @@ def test_rescore_graph_can_open_original_failed_attempt(tmp_path):
 
 
 def test_opencode_nonobject_session_row_is_rejected(tmp_path):
-    from alphadiana.results.opencode import read_session
+    from alphadiana.harness.opencode.event_evidence import read_session
     native=tmp_path/"session.jsonl";native.write_text("42\n")
     prompt=tmp_path/"prompt";prompt.write_text("task")
     class Source:

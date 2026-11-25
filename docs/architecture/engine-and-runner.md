@@ -16,8 +16,8 @@ policy lives under `harness/environments`; generic container and workspace
 mechanisms delegate to Core. Candidate-only Python evaluation uses
 `harness/native_program`. Official verifier/replay consumers use these explicit
 evaluation contracts without importing concrete agent adapters.
-The service owns admission and directory lifetime separately through
-`evaluation_service`; cancellation records a request and drains active work
+The [evaluation service](../../alphadiana/services/evaluation/) owns admission
+and directory lifetime. Cancellation records a request and drains active work
 before releasing ownership. It does not infer remote-effect termination.
 
 Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `workflows/setup/components.py` so its registration call executes. See [Registries](./registries.md).
@@ -128,7 +128,9 @@ Use the exact command syntax shown by `python -m alphacore_cli.evaluation.comman
 - `harness/openclaw/trace.py` parses saved sessions and recovers partial response/reasoning/error evidence.
 - `harness/openclaw/security.py` owns gateway token creation and validation; `integrity.py` checks response completeness and request identity.
 - `harness/proxies/openclaw.py` owns the gateway-specific SSE/logprob wire protocol. Generic capture remains in `logprob_proxy.py`; their downstream contracts differ.
-- `scorer/answers.py` owns answer text parsing; `harness/attachments.py` owns binary input conversion. These primitives are shared by execution and scoring.
+- `scorer/answer_candidates.py` owns runner answer candidate extraction.
+  `harness/attachments.py` owns binary input conversion. These primitives are
+  shared by execution and scoring.
 - `results/lifecycle.py` appends redacted task lifecycle evidence.
 
 Former internal `utils.*` imports migrate to these owners. No forwarding package remains.
@@ -143,8 +145,8 @@ The `benchmarks` package no longer registers GPQA/MMMU merely on import.
 
 Execution adapters live under the executor that runs them: `harness/openclaw/`,
 `harness/opencode/`, `harness/zeroclaw/`, `harness/pi/`, `harness/direct_llm/`,
-`harness/terminus2/`, and `harness/sweagent.py`. The shared Docker patch controller
-and its resources live in `harness/container_patch/`. Native agent image preparation and in-container execution
+`harness/terminus2/`, and `harness/sweagent.py`. The SWE-bench Docker agent
+and its launch resources live in `harness/swebench_docker/`. Native agent image preparation and in-container execution
 are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
 `harness/environments/terminal_bench2.py`. Official replay uses that owner directly and
@@ -181,7 +183,7 @@ Old internal entrypoints were removed; update callers as follows:
 
 | Previous path | Current path |
 | --- | --- |
-| `alphadiana.benchmarks.swe_bench.harness` | `alphadiana.harness.container_patch.agent` |
+| `alphadiana.benchmarks.swe_bench.harness` | `alphadiana.harness.swebench_docker.agent` |
 | `alphadiana.benchmarks.swe_bench.sweagent` | `alphadiana.harness.sweagent` |
 | `alphadiana.benchmarks.terminal_bench2.harness.<adapter>` | `alphadiana.harness.<executor>.terminal` (OpenClaw/OpenCode/ZeroClaw), `direct_llm.terminal`, `terminus2.agent`, or `pi.harbor` |
 | TB2 `harness.common` and `snapshot` | `alphadiana.harness.environments.terminal_bench2` |
@@ -204,7 +206,10 @@ callers must update their paths; their usage is not discoverable from this repo.
 Internal benchmark-named harness packages are removed. Configuration registry keys
 remain unchanged. Import DirectLLMAgent from `alphadiana.harness.direct_llm.agent`;
 SWEAgent from `alphadiana.harness.sweagent`; SWEBenchDockerAgent from
-`alphadiana.harness.container_patch.agent`. Terminus2 execution and its child job
-now live in `alphadiana.harness.terminus2.agent` and `.job`. Pi Harbor execution,
-optional installed adapter and result projection live beside Pi in `.pi.harbor`,
-`.pi.harbor_adapter` and `.pi.harbor_results`. No forwarding entry points remain.
+`alphadiana.harness.swebench_docker.agent`. Terminus2 execution and its child
+job live in `alphadiana.harness.terminus2.agent` and `.job`. The Pi Harbor
+harness owns both trial submission and the installed-agent entry point in
+`alphadiana.harness.pi.harbor`. The published `.pi.harbor_adapter` and
+`.pi.harbor_results` imports resolve there. `.container_patch.agent` resolves
+to the SWE-bench Docker agent. `alphadiana.results.harbor` reads saved
+Pi JSONL and Terminus ATIF evidence through the result API.

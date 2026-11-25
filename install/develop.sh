@@ -31,7 +31,14 @@ INSTALL_TARGET="$PROJECT_ROOT"
 if [ -n "$INSTALL_EXTRAS" ]; then
     INSTALL_TARGET="${INSTALL_TARGET}[${INSTALL_EXTRAS}]"
 fi
-python -m pip install --constraint "$PIP_CONSTRAINT" -e "$INSTALL_TARGET"
+COMPANIONS=()
+case ",${INSTALL_EXTRAS}," in
+    *,bio,*|*,bio-*,*|*,perturbhd-*,*) COMPANIONS+=(-e "$PROJECT_ROOT/extensions/bio") ;;
+esac
+case ",${INSTALL_EXTRAS}," in
+    *,robotics,*) COMPANIONS+=(-e "$PROJECT_ROOT/extensions/robotics") ;;
+esac
+python -m pip install --constraint "$PIP_CONSTRAINT" -e "$INSTALL_TARGET" "${COMPANIONS[@]}"
 python -m pip install aiohttp datasets huggingface_hub openai pydantic pyyaml requests httpx ray
 
 echo

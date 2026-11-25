@@ -9,10 +9,10 @@ import pytest
 
 from alphadiana.analysis import DeliveredObservations
 from alphadiana.analysis.pipeline import Analyzer
-from alphadiana.bio.materialization import materialization_report
-from alphadiana.bio.observations import inspect_bio_trace
-from alphadiana.research.service import ResearchService
-from alphadiana.review.contracts import digest
+from alphadiana.results.bio.materialization import materialization_report
+from alphadiana.results.bio.observations import inspect_bio_trace
+from alphadiana.results.review.contracts import digest
+from alphadiana.services.research.service import ResearchService
 
 
 def pointer(value, name):

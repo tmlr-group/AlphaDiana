@@ -10,13 +10,13 @@ import pytest
 from click.testing import CliRunner
 
 from alphadiana.analysis.export import ReportGenerator
+from alphadiana.benchmarks.bio.score_artifact import CandidateScores
 from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
 from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-from alphadiana.bio.example import create_fixture, run_fixture, write_json
-from alphadiana.bio.score_artifact import CandidateScores
 from alphadiana.harness.direct_bio.agent import DirectBioAgent
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.scorer.bio import evaluate_perturb_hd
+from alphadiana.workflows.bio_example import create_fixture, run_fixture, write_json
 
 
 @pytest.fixture
@@ -250,7 +250,7 @@ def test_failed_saved_method_is_retained_without_a_scientific_zero(fixture):
 
 
 def test_packaged_bio_schemas_match_runtime_models():
-    from alphadiana.bio.schema_export import snapshots
+    from alphadiana.benchmarks.bio.schema_export import snapshots
 
     for path, text in snapshots().items():
         assert json.loads(path.read_text()) == json.loads(text)

@@ -325,4 +325,3 @@ def test_gene_embedding_rejects_tampered_centered_mean_and_gene_index_map() -> N
     object.__setattr__(tampered_map, "_gene_to_index", swapped_map)
     with pytest.raises(ValueError, match="_gene_to_index integrity check failed"):
         tampered_map.verify_digest()
-

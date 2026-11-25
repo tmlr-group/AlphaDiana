@@ -74,14 +74,14 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     import threading
 
     pytest.importorskip("fastapi")
+    from alphacore_gui.evaluation.api import create_router
+    from alphacore_gui.evaluation.app import create_app
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from alphacore_gui.evaluation.api import create_router
-    from alphacore_gui.evaluation.app import create_app
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.api import default_dashboard_paths
-    from alphadiana.evaluation_service.service import DashboardService
+    from alphadiana.services.evaluation.api import default_dashboard_paths
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.service import DashboardService
 
     monkeypatch.setenv("ALPHADIANA_RESULTS_DIR", str(tmp_path / "selected-results"))
     monkeypatch.setenv("ALPHADIANA_CONFIGS_DIR", str(tmp_path / "selected-configs"))
@@ -147,9 +147,9 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     ],
 )
 def test_jobs_and_runs_reject_invalid_latest_sample(tmp_path, history):
-    from alphadiana.evaluation_service.data_loader import DataLoader
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.models import JobStatus
+    from alphadiana.services.evaluation.data_loader import DataLoader
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     records = [
         dict(task_id="task", sample_index=0, run_id="run", **row) for row in history
@@ -171,8 +171,8 @@ def test_jobs_and_runs_reject_invalid_latest_sample(tmp_path, history):
 
 
 def test_jobs_recover_valid_wrong_answer_as_completed(tmp_path):
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.models import JobStatus
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     (tmp_path / "run.jsonl").write_text(
         json.dumps(dict(task_id="task", sample_index=0, score=0.0, correct=False))
@@ -192,9 +192,9 @@ def test_jobs_preserve_zero_contributing_empty_answers_and_refresh_accuracy(tmp_
     import threading
 
     from alphadiana.analysis.export import ReportGenerator
-    from alphadiana.evaluation_service.data_loader import DataLoader
-    from alphadiana.evaluation_service.job_manager import JobManager
-    from alphadiana.evaluation_service.models import JobStatus
+    from alphadiana.services.evaluation.data_loader import DataLoader
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     records = [
         dict(

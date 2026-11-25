@@ -14,7 +14,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from alphadiana.benchmarks.ale_bench import (
+from alphadiana.benchmarks.ale.ale_bench import (
     ALE_WORKSPACE_SOURCE,
     ALEBenchEvaluationError,
     ALEBenchScorer,

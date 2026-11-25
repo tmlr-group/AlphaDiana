@@ -1,11 +1,15 @@
 """Prepare reproducible public/private datasets from Hub or local sources.
 
 The default serialized format is Parquet. JSON and JSONL are available for
-small datasets and debugging. General entry points live in flat ``prepare_*.py``
-modules; benchmark-specific robotics preparers live under ``robotics/``.
+small datasets and debugging. General builders live in flat ``prepare_*.py``
+modules. Domain builders live in ``math/`` and ``research/``. The optional
+robotics extension owns its dataset builders.
 """
 
 from importlib import import_module
+from pkgutil import extend_path
+
+__path__ = extend_path(__path__, __name__)
 
 # Inventory-only adapters must not initialize unrelated prepared-dataset I/O.
 # The public exports retain their original owners and identities.

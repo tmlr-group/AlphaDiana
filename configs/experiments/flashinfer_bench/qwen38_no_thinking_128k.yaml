@@ -1,0 +1,42 @@
+# New experiment protocol: 128k completion cap, thinking disabled.
+# No live benchmark result is claimed; do not reuse the earlier 4k smoke.
+run_id: flashinfer-qwen38-no-thinking-128k-gen10-smoke10
+agent:
+  name: direct_llm
+  version: "1.0"
+  config:
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    system_prompt: Implement the requested GPU kernel. Return only one complete Python source file.
+    temperature: 1.0
+    top_p: 0.95
+    max_tokens: 131072
+    request_timeout: null
+    stream_total_timeout: null
+    stream: true
+    max_retries: 0
+    capture_logprobs: false
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
+      seed: 0
+      top_k: 20
+      min_p: 0.0
+      presence_penalty: 0.0
+      repetition_penalty: 1.0
+data:
+  name: flashinfer_bench
+  config:
+    dataset_root: ${FIB_DATASET_PATH}
+    manifest_path: ${FIB_MANIFEST_PATH}
+    language: triton
+    stage: smoke10
+scorer:
+  name: flashinfer_bench
+  config:
+    allow_execution: false # Enable only in the isolated GPU environment.
+max_concurrent: 10 # Direct generation overlaps; the official scorer stays serial.
+num_samples: 1
+task_retries: 0
+output_dir: ./results

@@ -1,6 +1,8 @@
 """OpenCode's JSON CLI output retains events through result persistence."""
 
 import json
+import pickle
+from importlib import import_module
 from pathlib import Path
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
@@ -10,7 +12,6 @@ import pytest
 from alphadiana.analysis.actions.llm_annotations import source_blocks
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.terminal_bench2.scorer import TerminalBench2Scorer
-from alphadiana.harness.container_patch.agent import SWEBenchDockerAgent
 from alphadiana.harness.environments.terminal_bench2 import (
     LocalCommandResult,
     TerminalBench2RuntimeContext,
@@ -18,10 +19,29 @@ from alphadiana.harness.environments.terminal_bench2 import (
 )
 from alphadiana.harness.opencode.agent import OpenCodeAgent
 from alphadiana.harness.opencode.terminal import TerminalBench2OpenCodeAgent
+from alphadiana.harness.swebench_docker import agent as swebench_docker
+from alphadiana.harness.swebench_docker.agent import SWEBenchDockerAgent
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
 from alphadiana.scorer.numeric import NumericScorer
+
+
+def test_swebench_docker_legacy_agent_and_packaged_launch_assets():
+    historical_path = "alphadiana.harness.container_patch.agent"
+    assert import_module(historical_path) is swebench_docker
+    reference = f"c{historical_path}\nSWEBenchDockerAgent\n.".encode()
+    assert pickle.loads(reference) is SWEBenchDockerAgent
+
+    for name in (
+        "openclaw.json",
+        "opencode.json.template",
+        "run_openclaw.sh",
+        "run_opencode.sh",
+        "run_zeroclaw.sh",
+        "zeroclaw.toml.template",
+    ):
+        assert (swebench_docker._ASSET_ROOT / name).is_file()
 
 
 def _solve_cli(stdout, task, monkeypatch):

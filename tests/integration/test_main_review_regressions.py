@@ -11,17 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.evaluation_service.data_loader import DataLoader
-from alphadiana.evaluation_service.job_manager import (
+from alphadiana.analysis.export import ReportGenerator
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+from alphadiana.results.store import ResultStore
+from alphadiana.scorer.numeric import NumericScorer
+from alphadiana.services.evaluation.data_loader import DataLoader
+from alphadiana.services.evaluation.job_manager import (
     _current_job_id,
     _JobLogCapture,
 )
-from alphadiana.results.store import ResultStore
-from alphadiana.analysis.export import ReportGenerator
-from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.workflows.task_dispatcher import TaskDispatcher
-from alphadiana.harness.direct_llm.agent import DirectLLMAgent
-from alphadiana.scorer.numeric import NumericScorer
 from tests.unit.api.test_api_pipeline_demo import ScriptedProvider
 
 

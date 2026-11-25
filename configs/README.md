@@ -1,11 +1,15 @@
 # Configuration map
 
-Release configs are organized by experiment scale. Ordinary YAML files use the same `ExperimentConfig` schema and can be passed to `alphadiana validate`, `alphadiana run`, or `alphadiana batch`.
+Release configs are organized by experiment scale or domain. Ordinary YAML files use the same `ExperimentConfig` schema and can be passed to `alphadiana validate`, `alphadiana run`, or `alphadiana batch`.
 
 | Path | Purpose |
 | --- | --- |
 | `experiments/macro_runs/` | End-to-end benchmark × harness experiments |
 | `experiments/micro_runs/` | Paper-aligned Tool/Skill ablations plus a separately labeled Memory extension |
+| [`experiments/robotics/`](experiments/robotics/README.md) | Robotics experiments |
+| [`experiments/bio/`](experiments/bio/README.md) | Bio experiments, including the GEARS baseline profiles |
+| [`experiments/ale_bench/`](experiments/ale_bench/README.md) | ALE-Bench experiments |
+| [`experiments/flashinfer_bench/`](experiments/flashinfer_bench/README.md) | FlashInfer run and smoke presets |
 | `schema.yaml` | Annotated `ExperimentConfig` reference |
 | `PROMPTS.md` | Canonical benchmark prompts |
 
@@ -32,6 +36,8 @@ See the [release validation matrix](../docs/configuration/release-validation.md)
 
 Single-task controller commands are documented in [the single-rollout examples](examples/single_rollout/README.md).
 
-See [experiment provenance and path compatibility](experiments/README.md).
+Maintain experiment YAML under [`experiments/`](experiments/README.md). See the
+[compatibility workflow](experiments/README.md#maintaining-experiment-yaml)
+for the historical paths.
 Acceptance profiles live in [acceptance/](acceptance/); executable Python examples
 live in [../examples/](../examples/README.md).

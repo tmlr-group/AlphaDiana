@@ -1,22 +1,37 @@
 # Harness ownership
 
-`base.py` defines the agent contract. `native.py` is the supported native API;
-Pi, DeepSeek and other harness packages own their adapters.
+## Agent contract and shared code
 
-| Owner | Responsibility |
-| --- | --- |
-| `_native/configuration.py` | Native runtime configuration and validation |
-| `_native/invocation.py`, `process.py`, `container_runtime.py` | Invocation, process ownership and container transport |
-| `_native/evidence.py`, `_native/deploy/` | Native evidence helpers and packaged bridge resources |
-| `capture/records.py` | Policy/model/sampling identities and unchanged capture schema |
-| `capture/producer.py`, `endpoint.py` | Real native evidence collection and endpoint checks |
-| `capture/legacy_batches.py` | Existing legacy batch projection; not a training engine |
-| `../integrations/apollo/adapter.py` | Optional public Apollo execution adapter |
-| `registry.py` | Agent registry state and registration decorators |
+- [`base.py`](base.py) defines the agent interface and response type.
+  [`registry.py`](registry.py) registers implementations by configuration name.
+- [`native.py`](native.py) is the supported API for native harnesses.
+  [`_native/`](_native/) owns configuration, invocation, process and container
+  transport, and the deployable bridge.
+- [`attachments.py`](attachments.py) prepares binary attachments for OpenClaw
+  and OpenCode. [`settings.py`](settings.py) resolves shared agent settings.
+- [`studio_generation.py`](studio_generation.py) supplies generation, budget,
+  and admission logic to [Studio](studio.py) and
+  [Research services](../services/research/).
 
-`harness.capture` remains the lazy versioned reader. Version 0.2 removes
-`_internal.*` and `harness.apollo`; canonical objects have their actual module
-identity. Native bridge resources remain packaged under `_native/deploy`.
-`environments/` owns evaluation-specific session policy; reusable process,
-workspace and container mechanisms are provided by Core. `native_program/`
-owns the candidate-only evaluation protocol and trusted-verifier boundary.
+## Agent implementations
+
+[Direct LLM](direct_llm/), [Apollo](apollo/), [DeepSeek](deepseek_harness/),
+[OpenClaw](openclaw/), [OpenCode](opencode/), [Pi](pi/),
+[Studio](studio.py), [SWE-agent](sweagent.py), [Terminus 2](terminus2/),
+and [ZeroClaw](zeroclaw/) own their runtime adapters. Apollo supports its
+historical import and serialization names through a compatibility path.
+
+[`swebench_docker/`](swebench_docker/) owns the `swebench_docker` agent.
+It runs patch-generation agents in a task container and keeps their launchers
+with the adapter.
+
+## Sessions and evidence
+
+- [`environments/`](environments/) manages evaluation sessions, including
+  Podman environments and the runner's sandbox pool. Core supplies reusable
+  process, workspace, and container operations.
+- [`capture/`](capture/) records model, policy, sampling, and token evidence
+  emitted during native runs. `harness.capture` exposes the versioned reader
+  and its historic record classes.
+- [`native_program/`](native_program/) owns the candidate-only evaluation
+  protocol and the trusted verifier boundary.

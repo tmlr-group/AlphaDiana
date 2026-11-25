@@ -3,16 +3,16 @@
 import ast
 import importlib
 import pickle
-from pathlib import Path
 import subprocess
 import sys
+from importlib.util import resolve_name
+from pathlib import Path
 
 import pytest
 
-
 REMOVED = (
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
-    "alphadiana.harness._internal", "alphadiana.harness.apollo",
+    "alphadiana.harness._internal",
     "alphadiana.workflows.components", "alphadiana.workflows.observations",
     "alphadiana.analysis.scripts", "alphadiana._cli_compat",
 )
@@ -29,7 +29,7 @@ def test_removed_namespace_fails_explicitly(name):
     "harness.capture.records", "harness.capture.endpoint", "harness.capture.producer",
     "harness.capture.legacy_batches", "harness._native.configuration",
     "harness._native.invocation", "harness._native.evidence", "harness._native.process",
-    "harness._native.container_runtime", "integrations.apollo.adapter",
+    "harness._native.container_runtime", "harness.apollo.agent",
     "workflows.setup.components", "measurement.observations",
 ])
 def test_canonical_module_does_not_register_legacy_alias(name):
@@ -43,6 +43,14 @@ def test_canonical_pickle_names_and_public_capture():
     from alphadiana.harness.capture.records import PolicyIdentity
     from alphadiana.integrations.apollo import ApolloAgent
 
+    from alphadiana.harness.apollo import ApolloAgent as CanonicalApolloAgent
+    from alphadiana.harness.apollo import agent
+    from alphadiana.integrations.apollo import adapter
+
+    assert CanonicalApolloAgent is ApolloAgent
+    assert adapter is agent
+    assert pickle.loads(b"calphadiana.integrations.apollo.adapter\nApolloAgent\n.") is ApolloAgent
+    assert agent.__file__.endswith("harness/apollo/agent.py")
     assert ApolloAgent.__module__ == "alphadiana.integrations.apollo.adapter"
     assert TrainingCapture.__module__ == "alphadiana.harness.capture.records"
     value = PolicyIdentity("a" * 64, "b" * 64, "c" * 64)
@@ -110,7 +118,7 @@ def test_capabilities_do_not_import_runtime_workflow_composition():
                 names = ([node.module or ""] if isinstance(node, ast.ImportFrom) else
                          [item.name for item in node.names] if isinstance(node, ast.Import) else [])
                 for name in names:
-                    assert not name.startswith(("alphadiana.workflows", "alphadiana.evaluation_service")), (path, name)
+                    assert not name.startswith(("alphadiana.workflows", "alphadiana.services", "alphadiana.evaluation_service")), (path, name)
 
 
 def test_concrete_rescore_never_loads_workflow_or_subject_composition(tmp_path):
@@ -118,7 +126,7 @@ def test_concrete_rescore_never_loads_workflow_or_subject_composition(tmp_path):
 from pathlib import Path
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith(('alphadiana.workflows', 'alphadiana.evaluation_service',
+        if fullname.startswith(('alphadiana.workflows', 'alphadiana.services', 'alphadiana.evaluation_service',
                                 'alphadiana.harness.direct_llm', 'alphadiana.harness.environments')):
             raise AssertionError('Unexpected composition import: ' + fullname)
 sys.meta_path.insert(0, Guard())
@@ -132,3 +140,83 @@ assert result.records()[0]['correct'] is True
 assert path.read_bytes() == original
 '''
     subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)], check=True, timeout=20)
+
+
+def test_public_review_exports_use_the_saved_review_owner():
+    from alphadiana import review
+    from alphadiana.results import review as saved_review
+
+    assert review.ReviewWorkspace is saved_review.ReviewWorkspace
+    assert review.ReviewConflict is saved_review.ReviewConflict
+
+
+def test_legacy_bio_import_loads_the_canonical_contract():
+    from alphadiana.bio.knowledge_graph import KnowledgeGraphSnapshot as LegacySnapshot
+
+    from alphadiana.benchmarks.bio.knowledge_graph import KnowledgeGraphSnapshot
+
+    assert LegacySnapshot is KnowledgeGraphSnapshot
+    namespace = importlib.import_module("alphadiana.bio")
+    assert any(
+        Path(path).parts[-2:] == ("_diana", "bio")
+        for path in namespace.__path__
+    )
+
+
+@pytest.mark.parametrize(("name", "owner"), (
+    ("apollo_artifact", "results.bio.locked_run"),
+    ("celloracle_artifact", "harness.direct_bio.celloracle_artifact"),
+    ("content", "benchmarks.bio.content"),
+    ("gears_artifact", "harness.direct_bio.gears_artifact"),
+    ("gwas_prior", "harness.direct_bio.gwas_prior"),
+    ("manifest", "benchmarks.bio.manifest"),
+    ("materialization", "results.bio.materialization"),
+))
+def test_main_legacy_bio_module_aliases(name, owner):
+    old = importlib.import_module(f"alphadiana.bio.{name}")
+    assert old is importlib.import_module(f"alphadiana.{owner}")
+    if name == "manifest":
+        assert pickle.loads(b"calphadiana.bio.manifest\nBioManifest\n.") is old.BioManifest
+
+
+def test_apollo_bio_importer_keeps_its_historical_module_identity():
+    owner = importlib.import_module("alphadiana.results.bio.locked_run")
+    old = importlib.import_module("alphadiana.integrations.apollo.bio_artifact")
+    assert old is owner
+    assert pickle.loads(
+        b"calphadiana.integrations.apollo.bio_artifact\nimport_apollo_run\n."
+    ) is owner.import_apollo_run
+
+
+def test_legacy_bio_is_discoverable_before_importing_diana():
+    code = """
+from importlib.util import find_spec
+import sys
+assert find_spec('alphadiana.bio') is not None
+assert 'alphadiana.bio' not in sys.modules
+assert 'alphadiana.services' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True, timeout=20)
+
+
+def test_saved_review_does_not_depend_on_research_operations():
+    owner = Path(__file__).parents[2] / "alphadiana" / "results" / "review"
+    research_modules = ("alphadiana.services.research", "alphadiana.research")
+    violations = []
+    for path in sorted(owner.rglob("*.py")):
+        package = ".".join(("alphadiana", "results", "review", *path.relative_to(owner).parts[:-1]))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                module = resolve_name("." * node.level + (node.module or ""), package)
+                names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            for name in names:
+                if any(name == module or name.startswith(f"{module}.") for module in research_modules):
+                    violations.append(f"{path.name}:{node.lineno}: {name}")
+    assert not violations, (
+        "Keep shared review state in alphadiana.results.review; "
+        "research operations consume it. " + ", ".join(violations)
+    )
