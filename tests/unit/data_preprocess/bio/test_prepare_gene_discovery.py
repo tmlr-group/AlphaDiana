@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,11 +15,14 @@ from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
 
 
-@pytest.mark.parametrize("with_released_prediction", [True, False])
+@pytest.mark.parametrize(
+    "with_released_prediction,inference_only", [(True, False), (False, False), (False, True)]
+)
 def test_candidates_come_from_the_inference_axis_not_released_predictions(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     with_released_prediction: bool,
+    inference_only: bool,
 ) -> None:
     ad = pytest.importorskip("anndata")
     np = pytest.importorskip("numpy")
@@ -44,15 +48,43 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
             "gem_group": ["1"] * 8,
         },
     ).write_h5ad(evaluation_dir / "adata_real.h5ad")
-    parquet = tmp_path / "replogle_k562_essential_full-h.all-all.pq"
-    pd.DataFrame(
-        {
-            "pert": ["A", "B"],
-            "pheno": [prepare_module.PHENOTYPE] * 2,
-            "mean_diff": [0.1, 1.0],
-            "split-3": ["val", "val"],
-        }
-    ).to_parquet(parquet)
+    parquet = split = None
+    if inference_only:
+        split = tmp_path / "split_manifest.json"
+        split.write_text(
+            json.dumps(
+                {
+                    "dataset_id": prepare_module.DATASET_ID,
+                    "unit_id": f"{prepare_module.DATASET_ID}-seed3",
+                    "seed": 3,
+                    "evidence_source": "official",
+                    "generator_revision": "fixture",
+                    "environment_digest": "sha256:" + "e" * 64,
+                    "members": [
+                        {"perturbation": "A", "split": "val"},
+                        {"perturbation": "B", "split": "val"},
+                        {"perturbation": "T", "split": "train"},
+                        {"perturbation": "U", "split": "test"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        def forbid_parquet(*args, **kwargs):
+            pytest.fail("split-manifest preparation opened a Parquet file")
+
+        monkeypatch.setattr(pd, "read_parquet", forbid_parquet)
+    else:
+        parquet = tmp_path / "replogle_k562_essential_full-h.all-all.pq"
+        pd.DataFrame(
+            {
+                "pert": ["A", "B"],
+                "pheno": [prepare_module.PHENOTYPE] * 2,
+                "mean_diff": [0.1, 1.0],
+                "split-3": ["val", "val"],
+            }
+        ).to_parquet(parquet)
     binding = SimpleNamespace(
         checkpoint_sha256=checkpoint_sha256,
         model_spec=SimpleNamespace(cell_context="k562"),
@@ -69,19 +101,27 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
         state_model_binding=tmp_path / "binding.yaml",
         dataset_id="replogle_k562_essential_full",
         perturbhd_parquet=parquet,
+        split_manifest=split,
         run_dir=tmp_path / "run",
         cells_per_perturbation=2,
     )
-    if not with_released_prediction:
+    if not with_released_prediction and not inference_only:
         with pytest.raises(FileNotFoundError, match=r"adata_pred\.h5ad"):
             prepare_module.prepare_gene_discovery_inputs(paths, reuse_state_output=False)
     prepared = prepare_module.prepare_gene_discovery_inputs(
         paths,
         reuse_state_output=False,
-        require_released_prediction=with_released_prediction,
+        require_released_prediction=with_released_prediction or inference_only,
     )
 
     assert prepared.candidates == ("A", "B")
-    assert prepared.labels == {"A": False, "B": True}
+    if inference_only:
+        assert prepared.labels is None
+        assert prepared.perturbhd_parquet is None
+        assert prepared.split_manifest_digest.startswith("sha256:")
+        with pytest.raises(ValueError, match="require the PerturbHD benchmark Parquet"):
+            prepare_module.load_gene_discovery_evidence(prepared)
+    else:
+        assert prepared.labels == {"A": False, "B": True}
     assert prepared.released_prediction == prediction
     assert ad.read_h5ad(prepared.basal_path).n_obs == paths.cells_per_perturbation
