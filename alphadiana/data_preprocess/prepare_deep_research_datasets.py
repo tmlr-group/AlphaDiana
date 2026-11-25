@@ -23,7 +23,7 @@ from alphadiana.data_preprocess.core import (
 )
 from alphadiana.data_preprocess.csv_records import parse_csv_records
 from alphadiana.data_preprocess.io import read_records
-from alphadiana.data_preprocess.prepare_deep_research import prepare as prepare_bench
+from alphadiana.data_preprocess.prepare_deep_research_bench import prepare as prepare_bench
 
 BENCHMARKS = ("deepresearch-bench", "deepresearchgym", "deepconsult")
 

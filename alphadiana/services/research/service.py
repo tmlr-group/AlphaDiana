@@ -31,11 +31,15 @@ from alphadiana.services.research.investigation import READ_OPERATIONS
 from alphadiana.services.research.media import MediaWorkspace
 from alphadiana.services.research.monitoring import MonitoringWorkspace
 from alphadiana.services.research.observation_queue import ObservationQueue
-from alphadiana.services.research.observation_scheduler import ObservationScheduler
 from alphadiana.services.research.payloads import PayloadReader
 from alphadiana.services.research.pricing import PriceWorkspace
 from alphadiana.services.research.publications import ExportPublications
-from alphadiana.services.research.scheduler import ExportScheduler, MonitorScheduler
+from alphadiana.services.research.schedulers import (
+    EvaluationScheduler,
+    ExportScheduler,
+    MonitorScheduler,
+    ObservationScheduler,
+)
 from alphadiana.services.research.score_analysis import ScoreAnalysis
 from alphadiana.services.research.studio import StudioWorkspace
 
@@ -157,8 +161,6 @@ class ResearchService:
                 or (lambda: Principal.local(workspace_id)),
             )
         if evaluation_interval:
-            from alphadiana.services.research.scheduler import EvaluationScheduler
-
             self.evaluation_scheduler = EvaluationScheduler(
                 self,
                 interval=evaluation_interval,

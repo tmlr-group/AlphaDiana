@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate, extract_boxed
+from alphadiana.scorer.answer_candidates import extract_answer_candidate, extract_boxed
 from alphadiana.harness.attachments import iter_binary_attachments, write_attachments
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import resolve_agent_setting

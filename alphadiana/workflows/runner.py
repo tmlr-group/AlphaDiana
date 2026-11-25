@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from alphadiana.analysis.export import ReportGenerator, RunSummary
-from alphadiana.scorer.answers import (
+from alphadiana.scorer.answer_candidates import (
     extract_numeric_answer_candidate,
     parse_numeric_answer,
 )

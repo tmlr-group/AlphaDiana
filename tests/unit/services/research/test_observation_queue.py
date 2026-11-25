@@ -519,8 +519,10 @@ def test_revoked_authority_prevents_all_network_io(tmp_path):
 def test_scheduler_drains_before_collecting_full_buffer_and_shutdown_flushes(
     tmp_path, monkeypatch
 ):
-    from alphadiana.services.research.observation_scheduler import ObservationScheduler
-    from alphadiana.services.research.scheduler import MonitorScheduler
+    from alphadiana.services.research.schedulers import (
+        MonitorScheduler,
+        ObservationScheduler,
+    )
 
     monkeypatch.setattr(MonitorScheduler, "_run", lambda self: None)
     scheduler = ObservationScheduler(None, interval=1, actor_provider=lambda: None)

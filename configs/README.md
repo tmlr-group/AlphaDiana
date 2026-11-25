@@ -8,6 +8,8 @@ Release configs are organized by experiment scale or domain. Ordinary YAML files
 | `experiments/micro_runs/` | Paper-aligned Tool/Skill ablations plus a separately labeled Memory extension |
 | [`experiments/robotics/`](experiments/robotics/README.md) | Robotics experiments |
 | [`experiments/bio/`](experiments/bio/README.md) | Bio experiments, including the GEARS baseline profiles |
+| [`experiments/ale_bench/`](experiments/ale_bench/README.md) | ALE-Bench experiments |
+| [`experiments/flashinfer_bench/`](experiments/flashinfer_bench/README.md) | FlashInfer run and smoke presets |
 | `schema.yaml` | Annotated `ExperimentConfig` reference |
 | `PROMPTS.md` | Canonical benchmark prompts |
 

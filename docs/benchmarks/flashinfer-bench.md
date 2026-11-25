@@ -100,11 +100,11 @@ this version; CPU tests do not certify memory fit or GPU capability.
 
 ## Ten definitions, then all supported definitions
 
-Copy `configs/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
+Copy `configs/experiments/flashinfer_bench/direct.yaml` to a new run configuration. Freeze the
 model deployment/weights revision, generation settings, dataset revision, language,
 device and prompt before generation. The example's 4096-token limit is a template,
 not a measured adequate budget for every operator.
-`configs/flashinfer_bench/qwen38_low.yaml` records the measured GEMM setting; its
+`configs/experiments/flashinfer_bench/qwen38_low.yaml` records the measured GEMM setting; its
 real ten-task limitations are documented in the November 13 live record.
 
 Set `FIB_DATASET_PATH`, `FIB_MANIFEST_PATH`, `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`
@@ -164,7 +164,7 @@ ID after changing inventory, stage, model or language. A full run without
 
 ### Optional 128k non-thinking experiment
 
-`configs/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
+`configs/experiments/flashinfer_bench/qwen38_no_thinking_128k.yaml` is a new smoke10 profile:
 `max_tokens: 131072`, `chat_template_kwargs.enable_thinking: false`, and no
 `reasoning_effort` override. Both `request_timeout` and `stream_total_timeout`
 are explicitly `null`, disabling Diana's HTTP and total streaming deadlines.

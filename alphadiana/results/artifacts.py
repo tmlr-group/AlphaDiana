@@ -315,7 +315,10 @@ class Artifacts:
             except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "terminal_bench2_openclaw":
-            from alphadiana.results.openclaw import native_events, read_session
+            from alphadiana.harness.openclaw.archived_task_evidence import (
+                native_events,
+                read_session,
+            )
 
             try:
                 session = read_session(self, record)
@@ -330,7 +333,10 @@ class Artifacts:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "opencode":
-            from alphadiana.results.opencode_agents import native_events, read_sessions
+            from alphadiana.harness.opencode.agent_session_evidence import (
+                native_events,
+                read_sessions,
+            )
 
             try:
                 native = read_sessions(self, record)
@@ -341,7 +347,7 @@ class Artifacts:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_agent_evidence_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") in {"opencode", "terminal_bench2_opencode"}:
-            from alphadiana.results.opencode import native_events, read_session
+            from alphadiana.harness.opencode.event_evidence import native_events, read_session
 
             try:
                 session = read_session(self, record)

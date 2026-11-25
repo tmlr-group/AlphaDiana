@@ -19,7 +19,7 @@ from alphadiana.services.research.export_schedules import ExportSchedules
 from alphadiana.services.research.exports import ExportJobs
 from alphadiana.services.research.governance import GovernanceWorkspace
 from alphadiana.services.research.publications import ExportPublications
-from alphadiana.services.research.scheduler import ExportScheduler
+from alphadiana.services.research.schedulers import ExportScheduler
 from alphadiana.services.research.service import ResearchService
 
 

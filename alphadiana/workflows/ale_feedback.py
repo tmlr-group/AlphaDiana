@@ -12,7 +12,7 @@ import threading
 from dataclasses import replace
 from pathlib import Path
 
-from alphadiana.benchmarks.ale_bench import ALE_WORKSPACE_SOURCE, ALEBenchScorer
+from alphadiana.benchmarks.ale.ale_bench import ALE_WORKSPACE_SOURCE, ALEBenchScorer
 from alphadiana.harness.base import AgentResponse
 
 SOURCE_NAME = ALE_WORKSPACE_SOURCE

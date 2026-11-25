@@ -69,9 +69,12 @@ sync_legacy_views(views, check=True)
 ```
 
 Tests compare both packaged paths and freeze complete benchmark/public task
-projections. No symlinks or new build hooks are required. `liberopro_assets.jsonl`,
-the standard LIBERO catalog and the issue-613 RoboCasa snapshot have different
-roles or identities and remain separate.
+projections. `liberopro_assets.jsonl` binds the assets for LIBERO-Pro and the
+standard LIBERO catalog defines its own tasks. The [issue-613 RoboCasa snapshot](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.jsonl)
+has the same task rows as the current RoboCasa snapshot. Its
+[sidecar](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.meta.json)
+binds those rows to the older RoboCasa revision. The runtime selects the
+snapshot by the revision in its sidecar.
 
 `liberopro_assets.jsonl` gives each LIBERO-Pro catalog task the SHA-256 of the
 BDDL and initial-state file that LIBERO-Pro `13613f0c` loads from the published

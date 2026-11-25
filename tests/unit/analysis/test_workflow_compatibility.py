@@ -78,7 +78,7 @@ def test_rescore_graph_can_open_original_failed_attempt(tmp_path):
 
 
 def test_opencode_nonobject_session_row_is_rejected(tmp_path):
-    from alphadiana.results.opencode import read_session
+    from alphadiana.harness.opencode.event_evidence import read_session
     native=tmp_path/"session.jsonl";native.write_text("42\n")
     prompt=tmp_path/"prompt";prompt.write_text("task")
     class Source:
