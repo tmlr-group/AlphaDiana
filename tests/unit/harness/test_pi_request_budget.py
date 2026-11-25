@@ -144,3 +144,39 @@ def test_enabled_budget_requires_matching_execution_receipt(tmp_path, monkeypatc
         bridge.pi_run({"config": {"model": "fixture", "api_base": "http://localhost/v1",
                                   "max_model_calls": 2}, "problem": "test"})
     assert not list((tmp_path / ".pi/agent").glob("model-calls-*"))
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_omitted_request_budget_preserves_compaction_and_retry(tmp_path, monkeypatch, inherited):
+    from copy import deepcopy
+    from tests.unit.harness.test_pi_training_compaction import completion
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    home = tmp_path / ".pi/agent"
+    home.mkdir(parents=True)
+    original = {
+        "compaction": {"enabled": True, "reserveTokens": 8192, "keepRecentTokens": 2048},
+        "retry": {"enabled": True, "maxRetries": 3, "provider": {"maxRetries": 1}},
+    }
+    if inherited:
+        (home / "settings.json").write_text(json.dumps(original))
+    config = {"model": "fixture", "api_base": "http://localhost/v1", "context_window": 32768}
+    before = deepcopy(config)
+
+    def run(command, **kwargs):
+        assert not any("model-calls-" in part for part in command)
+        return completion()
+
+    monkeypatch.setattr(bridge.subprocess, "run", run)
+    result = bridge.pi_run({"config": config, "problem": "test"})
+    settings = json.loads((home / "settings.json").read_text())
+    assert config == before
+    assert "model_call_budget" not in result["response_json"]
+    assert "turn_budget" not in result["response_json"]
+    assert result["finish_reason"] == "stop"
+    if inherited:
+        assert settings["compaction"] == original["compaction"]
+        assert settings["retry"] == original["retry"]
+    else:
+        assert settings["compaction"] == bridge.pi_compaction_settings(32768)
+        assert "retry" not in settings
