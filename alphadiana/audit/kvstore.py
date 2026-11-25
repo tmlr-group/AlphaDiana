@@ -203,7 +203,7 @@ def run_kvstore_test(
     return TestRun(evidence, logs)
 
 
-def compile_kvstore_probe(
+def compile_kvstore_source(
     session: SandboxSession,
     *,
     test: str,
@@ -211,10 +211,10 @@ def compile_kvstore_probe(
     timeout_sec: int,
     evidence_prefix: str,
 ) -> CompileRun:
-    """Type-check one probe alone with test.sh's language flags.
+    """Type-check one probe or candidate alone with test.sh's language flags.
 
-    Nothing is linked or run, so no implementation is staged and no verdict on
-    any subject can come from this check; it only returns compiler feedback.
+    Nothing is linked or run, so no verdict on any subject can come from this
+    check; it only returns compiler feedback.
     """
     for path in (test, interface, evidence_prefix):
         _relative(path)

@@ -7,7 +7,7 @@ import pytest
 
 from alphadiana.audit.kvstore import (
     VerificationError,
-    compile_kvstore_probe,
+    compile_kvstore_source,
     run_kvstore_test,
     validate_kvstore_regression,
 )
@@ -327,7 +327,7 @@ def test_input_mutation_preserves_both_command_receipt_and_validation_error():
 )
 def test_compile_check_type_checks_probe_alone(response, passed_check):
     session = RecordedSession([response])
-    run = compile_kvstore_probe(
+    run = compile_kvstore_source(
         session,
         test="tests/probe.cc",
         interface="interface",
@@ -346,7 +346,7 @@ def test_compile_check_type_checks_probe_alone(response, passed_check):
 def test_compile_check_timeout_is_environment_error():
     session = RecordedSession([result(124)])
     with pytest.raises(VerificationError) as exc:
-        compile_kvstore_probe(
+        compile_kvstore_source(
             session,
             test="tests/probe.cc",
             interface="interface",

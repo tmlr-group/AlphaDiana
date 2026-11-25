@@ -18,7 +18,7 @@ from alphadiana.audit.kvstore import (
     TestRun,
     VerificationError,
     _relative,
-    compile_kvstore_probe,
+    compile_kvstore_source,
     run_kvstore_test,
     validate_kvstore_regression,
 )
@@ -277,9 +277,21 @@ class KvstoreVerifier:
 
     def compile_probe(self, task, probe, *, timeout_sec, prefix):
         with self.session(task, {}, probe, timeout_sec + 4) as session:
-            return compile_kvstore_probe(
+            return compile_kvstore_source(
                 session,
                 test="tests/audit_probe.cc",
+                interface="interface",
+                timeout_sec=timeout_sec,
+                evidence_prefix=prefix,
+            )
+
+    def compile_candidate(self, task, candidate, *, timeout_sec, prefix):
+        with self.session(
+            task, {"candidate.cc": candidate}, None, timeout_sec + 4
+        ) as session:
+            return compile_kvstore_source(
+                session,
+                test="candidate.cc",
                 interface="interface",
                 timeout_sec=timeout_sec,
                 evidence_prefix=prefix,
