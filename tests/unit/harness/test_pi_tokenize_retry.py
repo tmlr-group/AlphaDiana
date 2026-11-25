@@ -29,15 +29,18 @@ def test_packaged_tokenizer_policy():
 
 
 @pytest.mark.parametrize(
-    "statuses, expected_requests",
+    "statuses, generation_status, expected_requests",
     [
-        ((502, 429, 200), ["tokenize", "tokenize", "tokenize", "generate"]),
-        ((400,), ["tokenize"]),
-        ((503, 503, 503), ["tokenize", "tokenize", "tokenize"]),
+        ((502, 200), 200, ["tokenize", "tokenize", "generate"]),
+        ((502, 429, 200), 200, ["tokenize", "tokenize", "tokenize", "generate"]),
+        ((401,), 200, ["tokenize"]),
+        ((400,), 200, ["tokenize"]),
+        ((503, 503, 503), 200, ["tokenize", "tokenize", "tokenize"]),
+        ((502, 200), 502, ["tokenize", "tokenize", "generate"]),
     ],
 )
 def test_pinned_pi_never_generates_until_tokenizer_succeeds(
-    tmp_path, monkeypatch, statuses, expected_requests
+    tmp_path, monkeypatch, statuses, generation_status, expected_requests
 ):
     sdk = os.environ.get("ALPHAHEBE_TEST_PI_SDK")
     node = os.environ.get("ALPHAHEBE_TEST_NODE")
@@ -56,6 +59,7 @@ def test_pinned_pi_never_generates_until_tokenizer_succeeds(
     monkeypatch.setenv("PATH", str(Path(node).parent) + os.pathsep + os.environ["PATH"])
     requests = []
     tokenize_statuses = iter(statuses)
+    prompt_tokens = 90_000  # Synthetic count returned by the gateway fixture.
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -71,15 +75,23 @@ def test_pinned_pi_never_generates_until_tokenizer_succeeds(
                 self.send_header("Retry-After", "0")
                 self.end_headers()
                 result = (
-                    {"count": 281, "max_model_len": 131072} if status == 200 else {}
+                    {"count": prompt_tokens, "max_model_len": 131072}
+                    if status == 200
+                    else {}
                 )
                 self.wfile.write(json.dumps(result).encode())
                 return
             requests.append("generate")
             assert (
                 body.get("max_tokens", body.get("max_completion_tokens"))
-                == 131072 - 281
+                == 131072 - prompt_tokens
             )
+            if generation_status != 200:
+                self.send_response(generation_status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error":{"message":"fixture model outage"}}')
+                return
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -122,11 +134,15 @@ def test_pinned_pi_never_generates_until_tokenizer_succeeds(
                         "reserve_tokens": 16384,
                         "keep_recent_tokens": 20000,
                     },
-                    "transient_retries": 2,
+                    "transient_retries": 0,
                 },
             },
         }
-        if statuses[-1] == 200:
+        if generation_status != 200:
+            with pytest.raises(RuntimeError, match="model request did not complete"):
+                bridge.pi_run(request)
+            assert bridge.PHASE == "execution"
+        elif statuses[-1] == 200:
             result = bridge.pi_run(request)
             assert result["answer"] == "ok"
             assert result["response_json"]["runtime_budgets"][0][
