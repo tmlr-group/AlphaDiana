@@ -19,10 +19,9 @@ from alphadiana.data_preprocess.research.deep_research_bench import prepare
         ("prepare_deep_search", "deep_search"),
     ],
 )
-def test_research_builders_keep_their_existing_entry_points(builder, module):
+def test_research_builder_keys_resolve_to_their_implementations(builder, module):
     canonical = import_module(f"alphadiana.data_preprocess.research.{module}")
     assert get_builder(builder) is canonical
-    assert import_module(f"alphadiana.data_preprocess.{builder}") is canonical
 
 
 @pytest.fixture
