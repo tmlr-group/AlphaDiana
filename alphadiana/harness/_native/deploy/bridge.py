@@ -493,8 +493,11 @@ def pi_run(request):
         command += ["--no-tools"]
     if "reasoning" in config:
         command += ["--thinking", config["reasoning"]]
-    if request.get("tool_session") is not None:
-        client = request["tool_session"]
+    client = request.get("tool_session")
+    candidate_mcp = client is not None and client.get("disable_builtin_tools") is True
+    if client is not None:
+        if candidate_mcp:
+            command.append("--no-builtin-tools")
         command += ["--extension", client["extension_path"]]
         environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
     runtime_extension = None
@@ -769,6 +772,7 @@ export default function(pi) {{
             ),
             **({"turn_budget": budget} if budget else {}),
             **({"tool_budget": tool_budget} if tool_budget else {}),
+            **({"mcp_candidate_composition": True} if candidate_mcp else {}),
             **({"final_response_delivery": delivery} if delivery else {}),
         },
         "reasoning_trajectory": [

@@ -150,11 +150,19 @@ class PiAgent(NativePodmanAgent):
             task_id=task.task_id,
             tool_ids=task.metadata.get("mcp_tool_grants"),
             local=self.config.get("runtime") == "process",
+            isolated=self.config.get("network_isolation") is True,
             remaining_timeout=self.config.get("timeout", 120),
         )
         try:
             with session:
                 response = self._solve(task, tool_session=session, started=started)
+            if session.config.get("allow_candidate_extensions", False):
+                session.bind_candidate_tool_calls(
+                    response.trajectory,
+                    image_composition=response.response_json.get(
+                        "mcp_candidate_composition"
+                    ),
+                )
             session.raise_if_failed(require_ready=True)
         except Exception as exc:
             # Preserve the original native error class while attaching the final
