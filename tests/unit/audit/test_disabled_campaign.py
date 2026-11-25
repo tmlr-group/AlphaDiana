@@ -36,6 +36,8 @@ def test_enabled_audit_refuses_frozen_campaign_before_writing(tmp_path):
 
     raw = manifest(tmp_path)
     raw["defaults"]["audit"] = {"enabled": True, "agent_config": dict(CONFIG)}
-    with pytest.raises(ValueError, match="Auditor runs are not supported by frozen campaigns"):
+    with pytest.raises(
+        ValueError, match="Auditor runs are not supported by frozen campaigns"
+    ):
         plan_campaign(raw)
     assert not (tmp_path / "results").exists()

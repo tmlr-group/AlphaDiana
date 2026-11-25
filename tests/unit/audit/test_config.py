@@ -59,8 +59,12 @@ def test_audit_only_restricts_other_workflows_when_enabled(enabled, extension):
     from tests.unit.audit.test_stage import CONFIG
 
     config = ExperimentConfig(
-        "pi", "v1", "skysynth_kvstore", "skysynth_kvstore",
-        task_retries=0, agent_config=dict(CONFIG),
+        "pi",
+        "v1",
+        "skysynth_kvstore",
+        "skysynth_kvstore",
+        task_retries=0,
+        agent_config=dict(CONFIG),
         audit={"enabled": enabled, "agent_config": dict(CONFIG)},
     )
     if extension == "ale_feedback":

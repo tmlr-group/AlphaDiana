@@ -122,13 +122,20 @@ def test_real_pi_budget_stops_before_second_http_request():
             agent.teardown()
 
 
-@pytest.mark.parametrize("receipt", [None, {},
-    {"max_model_calls": 2, "started_calls": 3, "exhausted": True},
-    {"max_model_calls": 2, "started_calls": True, "exhausted": False},
-    {"max_model_calls": 2, "started_calls": 1, "exhausted": True},
-    {"max_model_calls": 9, "started_calls": 1, "exhausted": False},
-])
-def test_enabled_budget_requires_matching_execution_receipt(tmp_path, monkeypatch, receipt):
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        None,
+        {},
+        {"max_model_calls": 2, "started_calls": 3, "exhausted": True},
+        {"max_model_calls": 2, "started_calls": True, "exhausted": False},
+        {"max_model_calls": 2, "started_calls": 1, "exhausted": True},
+        {"max_model_calls": 9, "started_calls": 1, "exhausted": False},
+    ],
+)
+def test_enabled_budget_requires_matching_execution_receipt(
+    tmp_path, monkeypatch, receipt
+):
     from tests.unit.harness.test_pi_training_compaction import completion
 
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -141,26 +148,45 @@ def test_enabled_budget_requires_matching_execution_receipt(tmp_path, monkeypatc
 
     monkeypatch.setattr(bridge.subprocess, "run", run)
     with pytest.raises(RuntimeError, match="model budget extension"):
-        bridge.pi_run({"config": {"model": "fixture", "api_base": "http://localhost/v1",
-                                  "max_model_calls": 2}, "problem": "test"})
+        bridge.pi_run(
+            {
+                "config": {
+                    "model": "fixture",
+                    "api_base": "http://localhost/v1",
+                    "max_model_calls": 2,
+                },
+                "problem": "test",
+            }
+        )
     assert not list((tmp_path / ".pi/agent").glob("model-calls-*"))
 
 
 @pytest.mark.parametrize("inherited", [False, True])
-def test_omitted_request_budget_preserves_compaction_and_retry(tmp_path, monkeypatch, inherited):
+def test_omitted_request_budget_preserves_compaction_and_retry(
+    tmp_path, monkeypatch, inherited
+):
     from copy import deepcopy
+
     from tests.unit.harness.test_pi_training_compaction import completion
 
     monkeypatch.setenv("HOME", str(tmp_path))
     home = tmp_path / ".pi/agent"
     home.mkdir(parents=True)
     original = {
-        "compaction": {"enabled": True, "reserveTokens": 8192, "keepRecentTokens": 2048},
+        "compaction": {
+            "enabled": True,
+            "reserveTokens": 8192,
+            "keepRecentTokens": 2048,
+        },
         "retry": {"enabled": True, "maxRetries": 3, "provider": {"maxRetries": 1}},
     }
     if inherited:
         (home / "settings.json").write_text(json.dumps(original))
-    config = {"model": "fixture", "api_base": "http://localhost/v1", "context_window": 32768}
+    config = {
+        "model": "fixture",
+        "api_base": "http://localhost/v1",
+        "context_window": 32768,
+    }
     before = deepcopy(config)
 
     def run(command, **kwargs):
