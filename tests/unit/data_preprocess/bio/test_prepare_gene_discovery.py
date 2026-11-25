@@ -14,13 +14,18 @@ from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
 
 
+@pytest.mark.parametrize("with_released_prediction", [True, False])
 def test_candidates_come_from_the_inference_axis_not_released_predictions(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    with_released_prediction: bool,
 ) -> None:
     ad = pytest.importorskip("anndata")
     np = pytest.importorskip("numpy")
     pd = pytest.importorskip("pandas")
+    settings = getattr(ad, "settings", None)
+    if hasattr(settings, "allow_write_nullable_strings"):
+        monkeypatch.setattr(settings, "allow_write_nullable_strings", True)
     model_dir = tmp_path / "model"
     evaluation_dir = model_dir / "eval_best.ckpt"
     checkpoint = model_dir / "checkpoints" / "best.ckpt"
@@ -28,9 +33,9 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"checkpoint")
     checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-    ad.AnnData(X=np.zeros((1, 2)), obs={"gene": ["A"]}).write_h5ad(
-        evaluation_dir / "adata_pred.h5ad"
-    )
+    prediction = evaluation_dir / "adata_pred.h5ad"
+    if with_released_prediction:
+        ad.AnnData(X=np.zeros((1, 2)), obs={"gene": ["A"]}).write_h5ad(prediction)
     ad.AnnData(
         X=np.zeros((8, 2)),
         obs={
@@ -59,17 +64,24 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
         lambda _: SimpleNamespace(perturbation_axis=("A", "B", "non-targeting")),
     )
 
+    paths = GeneDiscoveryInputs(
+        state_model_dir=model_dir,
+        state_model_binding=tmp_path / "binding.yaml",
+        dataset_id="replogle_k562_essential_full",
+        perturbhd_parquet=parquet,
+        run_dir=tmp_path / "run",
+        cells_per_perturbation=2,
+    )
+    if not with_released_prediction:
+        with pytest.raises(FileNotFoundError, match=r"adata_pred\.h5ad"):
+            prepare_module.prepare_gene_discovery_inputs(paths, reuse_state_output=False)
     prepared = prepare_module.prepare_gene_discovery_inputs(
-        GeneDiscoveryInputs(
-            state_model_dir=model_dir,
-            state_model_binding=tmp_path / "binding.yaml",
-            dataset_id="replogle_k562_essential_full",
-            perturbhd_parquet=parquet,
-            run_dir=tmp_path / "run",
-            cells_per_perturbation=2,
-        ),
+        paths,
         reuse_state_output=False,
+        require_released_prediction=with_released_prediction,
     )
 
     assert prepared.candidates == ("A", "B")
     assert prepared.labels == {"A": False, "B": True}
+    assert prepared.released_prediction == prediction
+    assert ad.read_h5ad(prepared.basal_path).n_obs == paths.cells_per_perturbation
