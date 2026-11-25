@@ -481,3 +481,63 @@ def test_installed_apollo_mcp_direct_and_real_pi(tmp_path, monkeypatch, containe
         receipt["calls"][0]["result"]["structuredContent"]["stdout"]
         == expected["structuredContent"]["stdout"]
     )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_MCP_IMAGE"),
+    reason="Set immutable Pi Podman image",
+)
+def test_real_pi_isolated_candidate_and_mcp_share_a_session(tool_settings, tmp_path):
+    from alphadiana.harness.native import tree_digest
+
+    # Temporary test roots can be mode 0700. Bind only the selected source tree.
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory(prefix="pi-mcp-extension-") as directory:
+        root = Path(directory)
+        root.chmod(0o755)
+        candidate = root / "candidate.ts"
+        candidate.write_text(
+            "export default function (pi) {"
+            "pi.on('before_agent_start', (event) => ({"
+            "systemPrompt: event.systemPrompt + ' DIANA_CANDIDATE_APPLIED'"
+            "}));}\n"
+        )
+        candidate.chmod(0o644)
+        with task_model() as (port, requests):
+            agent = PiAgent()
+            agent.setup(
+                {
+                    "image": os.environ["ALPHADIANA_PI_MCP_IMAGE"],
+                    "model": "fixture",
+                    "api_base": f"http://127.0.0.1:{port}/v1",
+                    "api_key": "fixture",
+                    "timeout": 45,
+                    "network_isolation": True,
+                    "max_tool_calls": 1,
+                    "max_turns": 4,
+                    "tool_session": tool_settings
+                    | {"max_calls": 1, "allow_candidate_extensions": True},
+                    "candidate_root": str(root),
+                    "candidate_entry": candidate.name,
+                    "candidate_digest": tree_digest(root),
+                }
+            )
+            try:
+                response = agent.solve(
+                    BenchmarkTask(
+                        "composed-task",
+                        "Call the granted tool and return the result.",
+                        None,
+                        metadata={"mcp_tool_grants": ["echo"]},
+                    )
+                )
+            finally:
+                agent.teardown()
+    assert "MCP_ROUNDTRIP_OK" in response.answer
+    assert len(requests) == 2
+    assert "DIANA_CANDIDATE_APPLIED" in str(requests[0]["messages"][0])
+    assert [tool["function"]["name"] for tool in requests[0]["tools"]] == ["echo"]
+    assert not requests[1].get("tools")
+    assert response.metadata["mcp_tool_session"]["actual_calls"] == 1
+    assert response.response_json["tool_budget"]["admitted"] == 1
