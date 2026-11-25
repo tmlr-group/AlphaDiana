@@ -80,8 +80,11 @@ def validate_tool_session(config):
         "image_history_messages",
         "receipt_results",
         "continue_nudges",
+        "allow_candidate_extensions",
     }:
         raise ValueError("invalid Pi tool_session settings")
+    if type(config.get("allow_candidate_extensions", False)) is not bool:
+        raise ValueError("tool_session.allow_candidate_extensions must be a boolean")
     native = config.get("native_tools", [])
     if (
         not isinstance(native, list)
@@ -749,6 +752,9 @@ class TaskToolSession:
             else "/input/diana-tools/mcp_tools.ts",
             "timeout_ms": max(1, int(self.config.get("call_timeout_s", 30) * 1000)),
             "native_tools": list(self.config.get("native_tools", [])),
+            "disable_builtin_tools": self.config.get(
+                "allow_candidate_extensions", False
+            ),
             "image_history_messages": self.config.get("image_history_messages"),
             "continue_nudges": self.config.get("continue_nudges", 0),
         }
@@ -797,6 +803,32 @@ class TaskToolSession:
         self._replies.clear()
         self._bound_values = None
         self._bound_bytes.clear()
+
+    def bind_candidate_tool_calls(self, trajectory, *, image_composition):
+        """Verify the image policy receipt and reconcile candidate-mode tool calls."""
+        if image_composition is not True:
+            self._failure = self._failure or "candidate_mcp_image_policy_missing"
+            return
+        recorded = {
+            (call["id"], call["tool"])
+            for message in trajectory
+            if message.get("role") == "assistant"
+            for call in message.get("tool_calls", [])
+        }
+        successes = {
+            message["tool_use_id"]
+            for message in trajectory
+            if message.get("role") == "tool_result" and not message.get("is_error")
+        }
+        forwarded = {
+            (entry["call_id"], entry["name"])
+            for entry in self._receipt["calls"]
+            if entry["actual_invoked"]
+        }
+        if not forwarded <= recorded or not successes <= {
+            call_id for call_id, _ in forwarded
+        }:
+            self._failure = self._failure or "candidate_tool_trace_mismatch"
 
     def raise_if_failed(self, *, require_ready=False):
         if require_ready and not self._receipt["client_ready"]:
