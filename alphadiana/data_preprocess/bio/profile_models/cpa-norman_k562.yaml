@@ -15,7 +15,7 @@ model_spec:
   evaluator_contract_digest: sha256:94c030a4156d74dc8ce6d80023ab92560136ad9b7a88d1a75ba86462f2a13486
   family: cpa
   gene_axis_digest: sha256:76ed3a702c1cb54b4c957facdbf9ceb565cdacac1de5dbbd93dd62acd37c013b
-  gene_embedding_digest: sha256:33a05620f9d7f54621b226e74192ac4b875bb365981eaf768c07d891060fcf2c
+  gene_embedding_digest: sha256:4b39b75d3fe9922cc9e0974c1ab80a112dd7faeb1fe6bf875b9d8274ceac7fd2
   hyperparameters:
     adaptation: cpa-pca-gene-embedding-linear-map
     batch_size: 512
@@ -25,6 +25,7 @@ model_spec:
     dropout_rate_decoder: 0.1
     dropout_rate_encoder: 0.1
     early_stopping_patience: 8
+    embedding_data_digest: sha256:c587d88d3de905043fd034c5e8b538d8fc7530df01c9f0d663c28202d21caa26
     embedding_gene_axis_digest: sha256:76ed3a702c1cb54b4c957facdbf9ceb565cdacac1de5dbbd93dd62acd37c013b
     embedding_gene_axis_n_genes: 5045
     include_control_in_pca: true
@@ -66,5 +67,5 @@ model_spec:
   upstream_commit: pypi-cpa-tools-0.8.8
   upstream_package: cpa-tools
   upstream_version: 0.8.8
-model_spec_digest: sha256:b9913aeb91a0d3bf824e924dea9650a30b71a9279d79ed4f165cae24b706a70a
+model_spec_digest: sha256:a27292c8cf6fefd387a22f03dfbba45b38326da4f0fe97396607bf2cecdfb896
 schema_version: 1
