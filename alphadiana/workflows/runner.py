@@ -745,12 +745,13 @@ class Runner:
                         self.config.scorer_name,
                     )
 
-            # A scored audit checkpoint is not a completed audited sample.
-            audit_completed = {
-                (r["task_id"], r.get("sample_index", 0))
-                for r in existing_records
-                if r.get("metadata", {}).get("audit", {}).get("finished") is True
-            }
+            if self.config.audit.enabled:
+                # Only audited runs interpret the audit checkpoint namespace.
+                audit_completed = {
+                    (r["task_id"], r.get("sample_index", 0))
+                    for r in existing_records
+                    if r.get("metadata", {}).get("audit", {}).get("finished") is True
+                }
             if is_ale_feedback:
                 recorded = {(row["task_id"], row.get("sample_index", 0)) for row in existing_records}
                 work_items = [(task, index) for task, index in work_items if (task.task_id, index) not in recorded]

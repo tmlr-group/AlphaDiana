@@ -219,3 +219,37 @@ def test_samples_keep_separate_artifacts_and_pending_audit_is_not_skipped(
         )
     finally:
         second.teardown()
+
+
+def test_disabled_audit_resumes_without_reading_audit_metadata(tmp_path, monkeypatch):
+    from alphadiana.benchmarks.skysynth_kvstore.scorer import KvstoreScorer
+    from alphadiana.results.store import ResultStore
+
+    register_builtin_components()
+    instances, inputs = install_agent(monkeypatch, [response({"candidate.cc": "correct"})])
+    monkeypatch.setattr(
+        KvstoreScorer, "setup", lambda self, cfg: setattr(self, "verifier", Verifier())
+    )
+    monkeypatch.setattr(
+        KvstoreScorer, "score", lambda self, t, r: ScoreResult(True, 1, "pass", "pass")
+    )
+    cfg = config(tmp_path, False)
+    for iteration in range(2):
+        runner = Runner(cfg)
+        try:
+            runner.setup()
+            if iteration:
+                original_load = ResultStore.load
+
+                def legacy_load(store):
+                    rows = original_load(store)
+                    for row in rows:
+                        row.setdefault("metadata", {})["audit"] = None
+                    return rows
+
+                monkeypatch.setattr(ResultStore, "load", legacy_load)
+            summary = runner.run()
+            assert not summary.strict_report_failed
+        finally:
+            runner.teardown()
+    assert len(inputs) == 1  # Setup may construct an agent; resume must not solve again.
