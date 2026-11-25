@@ -28,7 +28,7 @@ and keep its name `ahc027.zip`. Install a task-local Rust toolchain. Build the
 archive's unmodified official sources and locked Cargo dependencies:
 
 ```sh
-python -m alphadiana.benchmarks.ale.ale_native.prepare \
+python -m alphadiana.benchmarks.ale.native.prepare \
   --archive /absolute/assets/ahc027.zip \
   --cargo /absolute/rust-toolchain/bin/cargo \
   --output /absolute/new-tools-directory

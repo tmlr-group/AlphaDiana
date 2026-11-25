@@ -2,7 +2,7 @@
 
 import sys
 
-from ..ale.ale_native import official, process, profile
+from ..ale.native import official, process, profile
 
 PROFILE = profile.PROFILE
 NativeALEProfile = profile.NativeALEProfile
