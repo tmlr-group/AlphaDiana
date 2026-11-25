@@ -115,7 +115,7 @@ include = ["alphadiana*"]
 "alphadiana.benchmarks.ale.native" = ["README.md"]
 "alphadiana.benchmarks.ale_native" = ["README.md"]
 "alphadiana.analysis.actions" = ["action_prompt.md"]
-"alphadiana.harness.pi" = ["assets/*.ts", "deploy/*.yaml"]
+"alphadiana.harness.pi" = ["README.md", "assets/*.ts", "deploy/*.yaml", "_legacy/*.py", "_legacy/README.md"]
 "alphadiana.harness._native" = ["deploy/*"]
 
 "alphadiana.harness.openclaw" = ["deploy/*.json", "deploy/*.yaml", "deploy/*.js", "deploy/Dockerfile*"]

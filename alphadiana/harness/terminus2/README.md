@@ -5,6 +5,6 @@ evaluation response.
 
 - [`agent.py`](agent.py)
 - [`job.py`](job.py)
-- [`harbor_evidence.py`](harbor_evidence.py) reads saved Terminus ATIF trajectories
+- [Harbor evidence](../../results/harbor.py) reads saved Terminus ATIF trajectories
   and attributes terminal feedback to command batches. The historical
-  `alphadiana.results.harbor` import resolves to this reader.
+  `alphadiana.results.harbor` module also reads saved Pi evidence.

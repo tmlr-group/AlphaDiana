@@ -207,8 +207,9 @@ Internal benchmark-named harness packages are removed. Configuration registry ke
 remain unchanged. Import DirectLLMAgent from `alphadiana.harness.direct_llm.agent`;
 SWEAgent from `alphadiana.harness.sweagent`; SWEBenchDockerAgent from
 `alphadiana.harness.swebench_docker.agent`. Terminus2 execution and its child
-job live in `alphadiana.harness.terminus2.agent` and `.job`. Pi Harbor
-execution, the installed adapter, and the live trial helpers live in
-`.pi.harbor`, `.pi.harbor_adapter`, and `.pi.harbor_trial_support`. The
-`.container_patch.agent` and `.pi.harbor_results` paths still resolve to their
-current implementations.
+job live in `alphadiana.harness.terminus2.agent` and `.job`. The Pi Harbor
+harness owns both trial submission and the installed-agent entry point in
+`alphadiana.harness.pi.harbor`. The published `.pi.harbor_adapter` and
+`.pi.harbor_results` imports resolve there. `.container_patch.agent` resolves
+to the SWE-bench Docker agent. `alphadiana.results.harbor` reads saved
+Pi JSONL and Terminus ATIF evidence through the result API.

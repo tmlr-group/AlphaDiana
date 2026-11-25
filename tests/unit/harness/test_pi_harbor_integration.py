@@ -219,6 +219,9 @@ def test_harbor_bridge_imports_frozen_trial_and_metric(
     task = _task()
 
     def fake_harbor(command: list[str]) -> subprocess.CompletedProcess[str]:
+        assert command[command.index("--agent-import-path") + 1] == (
+            "alphadiana.harness.pi.harbor:PiHarborInstalledAgent"
+        )
         _write_harbor_trial(
             jobs,
             command,
