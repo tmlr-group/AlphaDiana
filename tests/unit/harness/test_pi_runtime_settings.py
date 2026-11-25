@@ -97,6 +97,10 @@ def test_conflicting_native_configuration(patch):
     [
         ("transient_retries", True),
         ("transient_retries", -1),
+        ("tokenize_retries", True),
+        ("tokenize_retries", -1),
+        ("tokenize_retries", 11),
+        ("tokenize_retries", None),
         ("tokenize_timeout_s", 0),
         ("tokenize_timeout_s", True),
         ("tokenize_timeout_s", float("inf")),

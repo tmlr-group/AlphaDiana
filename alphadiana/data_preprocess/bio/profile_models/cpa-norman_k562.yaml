@@ -1,0 +1,71 @@
+model_spec:
+  compute:
+    best_fit_seconds: 659.36
+    device: NVIDIA H100 80GB HBM3
+    pert_transformation_bias_delta_l2: 0.465304
+    pert_transformation_weight_delta_l2: 1.151709
+    scvi_tools_version: 0.20.3
+    torch_cuda_version: '11.8'
+    torch_version: 2.0.1+cu118
+    total_gpu_fit_seconds: 3677.309
+    upstream_pin_relaxed: false
+    val_budget_max: 16
+    val_calls_used: 6
+  dataset_id: norman_k562
+  evaluator_contract_digest: sha256:94c030a4156d74dc8ce6d80023ab92560136ad9b7a88d1a75ba86462f2a13486
+  family: cpa
+  gene_axis_digest: sha256:76ed3a702c1cb54b4c957facdbf9ceb565cdacac1de5dbbd93dd62acd37c013b
+  gene_embedding_digest: sha256:4b39b75d3fe9922cc9e0974c1ab80a112dd7faeb1fe6bf875b9d8274ceac7fd2
+  hyperparameters:
+    adaptation: cpa-pca-gene-embedding-linear-map
+    batch_size: 512
+    check_val_every_n_epoch: 5
+    config_name: light_adv_compact_lat32_reg005
+    doser_type: linear
+    dropout_rate_decoder: 0.1
+    dropout_rate_encoder: 0.1
+    early_stopping_patience: 8
+    embedding_data_digest: sha256:c587d88d3de905043fd034c5e8b538d8fc7530df01c9f0d663c28202d21caa26
+    embedding_gene_axis_digest: sha256:76ed3a702c1cb54b4c957facdbf9ceb565cdacac1de5dbbd93dd62acd37c013b
+    embedding_gene_axis_n_genes: 5045
+    include_control_in_pca: true
+    lr: 0.001
+    max_epochs: 80
+    missing_gene_fallback: centered_embedding_zero_vector
+    n_hidden_decoder: 128
+    n_hidden_encoder: 128
+    n_latent: 32
+    n_layers_decoder: 2
+    n_layers_encoder: 2
+    not_paper_comparable: true
+    pca_dim: 10
+    pen_adv: 0.05
+    recon_loss: gauss
+    reg_adv: 0.05
+    upstream_modification: No upstream code modified; passes frozen centered train-only
+      PCA gene embedding E (K=10, zero-vector fallback for absent genes) via CPAModule.drug_embeddings
+      with doser_type='linear' and recon_loss='gauss', and registers PerturbationNetwork.pert_transformation
+      (nn.Linear(K, n_latent)) into optimizer_autoencoder via a Lightning callback
+      before training begins.
+    use_gpu: true
+    val_configs_tried:
+    - default_lat64_h256_l2
+    - compact_lat32_h128_wd1e4
+    - light_adv_lat64_reg01
+    - light_adv_compact_lat32_reg005
+    - reg_lat64_lr3e4_wd1e5
+    - strong_adv_lat64_reg5
+    val_selection_metric: p_delta_top20
+    variational: false
+    wd: 0.0001
+  id: cpa-norman_k562
+  license_disposition: mit
+  schema_version: 1
+  split_manifest_digest: sha256:3a3e2a3b2b58ad1839e51cbfb85c73cf62c8c1cc5a8a352eb5237f775652c9fc
+  train_data_digest: sha256:2c0b6e1ef790cecb04800b6e277f6d6540555f906ffa3067bf07d491c2740cc4
+  training_seed: 0
+  upstream_commit: pypi-cpa-tools-0.8.8
+  upstream_package: cpa-tools
+  upstream_version: 0.8.8
+model_spec_digest: sha256:a27292c8cf6fefd387a22f03dfbba45b38326da4f0fe97396607bf2cecdfb896
+schema_version: 1
