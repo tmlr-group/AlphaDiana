@@ -1,0 +1,1255 @@
+{
+  "source_sha256": "099977e2939a6f66c1a4107caa53ed6c6ff5fa62cd7819982b70a5692a06d1e5",
+  "nodes": [
+    {
+      "id": "input",
+      "type": "data",
+      "kind": "input",
+      "label": "Task input"
+    },
+    {
+      "id": "workflow",
+      "type": "behavior",
+      "kind": "workflow",
+      "label": "terminal_bench2_openclaw"
+    },
+    {
+      "id": "output",
+      "type": "data",
+      "kind": "output",
+      "label": "Final output"
+    },
+    {
+      "id": "request-message:0",
+      "type": "data",
+      "kind": "request_message",
+      "label": "Recorded request message"
+    },
+    {
+      "id": "step:0",
+      "kind": "message",
+      "label": "user: message",
+      "type": "behavior"
+    },
+    {
+      "id": "step:0:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:1",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:1:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:1:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:1:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:1:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:2:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:2",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:2:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:3",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:3:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:3:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:3:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:3:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:4:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:4",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:4:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:5",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:5:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:5:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:5:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:5:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:6:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:6",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:6:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:7",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:7:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:7:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:7:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:7:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:8:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:8",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:8:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:9",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:9:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:9:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:9:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:9:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:10:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:10",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:10:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:11",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:11:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:11:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:11:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:11:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:12:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:12",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:12:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:13",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:13:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:13:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:13:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:13:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:14:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:14",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:14:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:15",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:15:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:15:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:15:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:15:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:16:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:16",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:16:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:17",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:17:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:17:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:17:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:17:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:18:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:18",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:18:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:19",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:19:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:19:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:19:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:19:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:20:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:20",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:20:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:21",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:21:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:21:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:21:arguments:0",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:21:call:0",
+      "kind": "tool_call",
+      "label": "exec",
+      "type": "behavior"
+    },
+    {
+      "id": "step:22:tool_result:0",
+      "kind": "tool_result",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "step:22",
+      "kind": "tool_result",
+      "label": "tool: tool_result",
+      "type": "behavior"
+    },
+    {
+      "id": "step:22:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:23",
+      "kind": "model_response",
+      "label": "assistant: model_response",
+      "type": "behavior"
+    },
+    {
+      "id": "step:23:content",
+      "type": "data",
+      "kind": "message",
+      "label": "Output"
+    },
+    {
+      "id": "step:23:reasoning",
+      "kind": "reasoning",
+      "type": "data",
+      "label": "Output"
+    },
+    {
+      "id": "terminal:runtime",
+      "type": "data",
+      "kind": "environment_reference",
+      "label": "Verified runtime (snapshot unavailable)"
+    },
+    {
+      "id": "terminal:verification",
+      "type": "behavior",
+      "kind": "verification",
+      "label": "Native task verifier"
+    },
+    {
+      "id": "terminal:verification:log",
+      "type": "data",
+      "kind": "verification_feedback",
+      "label": "Retained verifier output"
+    },
+    {
+      "id": "terminal:verification:reward",
+      "type": "data",
+      "kind": "verification_reward",
+      "label": "Observed native reward"
+    }
+  ],
+  "edges": [
+    {
+      "source": "input",
+      "target": "workflow",
+      "kind": "consumes"
+    },
+    {
+      "source": "workflow",
+      "target": "output",
+      "kind": "produces"
+    },
+    {
+      "source": "request-message:0",
+      "target": "workflow",
+      "kind": "consumes"
+    },
+    {
+      "source": "workflow",
+      "target": "step:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:0",
+      "target": "step:0:content",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:1",
+      "kind": "contains"
+    },
+    {
+      "source": "step:1",
+      "target": "step:1:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:1",
+      "target": "step:1:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:1",
+      "target": "step:1:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:1:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:1:call:0",
+      "target": "step:2:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:1:arguments:0",
+      "target": "step:1:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:2",
+      "kind": "contains"
+    },
+    {
+      "source": "step:2",
+      "target": "step:2:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:2:tool_result:0",
+      "target": "step:2",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:3",
+      "kind": "contains"
+    },
+    {
+      "source": "step:3",
+      "target": "step:3:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:3",
+      "target": "step:3:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:3",
+      "target": "step:3:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:3:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:3:call:0",
+      "target": "step:4:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:3:arguments:0",
+      "target": "step:3:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:4",
+      "kind": "contains"
+    },
+    {
+      "source": "step:4",
+      "target": "step:4:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:4:tool_result:0",
+      "target": "step:4",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:5",
+      "kind": "contains"
+    },
+    {
+      "source": "step:5",
+      "target": "step:5:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:5",
+      "target": "step:5:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:5",
+      "target": "step:5:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:5:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:5:call:0",
+      "target": "step:6:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:5:arguments:0",
+      "target": "step:5:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:6",
+      "kind": "contains"
+    },
+    {
+      "source": "step:6",
+      "target": "step:6:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:6:tool_result:0",
+      "target": "step:6",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:7",
+      "kind": "contains"
+    },
+    {
+      "source": "step:7",
+      "target": "step:7:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:7",
+      "target": "step:7:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:7",
+      "target": "step:7:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:7:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:7:call:0",
+      "target": "step:8:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:7:arguments:0",
+      "target": "step:7:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:8",
+      "kind": "contains"
+    },
+    {
+      "source": "step:8",
+      "target": "step:8:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:8:tool_result:0",
+      "target": "step:8",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:9",
+      "kind": "contains"
+    },
+    {
+      "source": "step:9",
+      "target": "step:9:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:9",
+      "target": "step:9:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:9",
+      "target": "step:9:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:9:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:9:call:0",
+      "target": "step:10:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:9:arguments:0",
+      "target": "step:9:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:10",
+      "kind": "contains"
+    },
+    {
+      "source": "step:10",
+      "target": "step:10:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:10:tool_result:0",
+      "target": "step:10",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:11",
+      "kind": "contains"
+    },
+    {
+      "source": "step:11",
+      "target": "step:11:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:11",
+      "target": "step:11:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:11",
+      "target": "step:11:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:11:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:11:call:0",
+      "target": "step:12:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:11:arguments:0",
+      "target": "step:11:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:12",
+      "kind": "contains"
+    },
+    {
+      "source": "step:12",
+      "target": "step:12:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:12:tool_result:0",
+      "target": "step:12",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:13",
+      "kind": "contains"
+    },
+    {
+      "source": "step:13",
+      "target": "step:13:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:13",
+      "target": "step:13:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:13",
+      "target": "step:13:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:13:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:13:call:0",
+      "target": "step:14:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:13:arguments:0",
+      "target": "step:13:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:14",
+      "kind": "contains"
+    },
+    {
+      "source": "step:14",
+      "target": "step:14:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:14:tool_result:0",
+      "target": "step:14",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:15",
+      "kind": "contains"
+    },
+    {
+      "source": "step:15",
+      "target": "step:15:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:15",
+      "target": "step:15:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:15",
+      "target": "step:15:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:15:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:15:call:0",
+      "target": "step:16:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:15:arguments:0",
+      "target": "step:15:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:16",
+      "kind": "contains"
+    },
+    {
+      "source": "step:16",
+      "target": "step:16:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:16:tool_result:0",
+      "target": "step:16",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:17",
+      "kind": "contains"
+    },
+    {
+      "source": "step:17",
+      "target": "step:17:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:17",
+      "target": "step:17:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:17",
+      "target": "step:17:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:17:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:17:call:0",
+      "target": "step:18:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:17:arguments:0",
+      "target": "step:17:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:18",
+      "kind": "contains"
+    },
+    {
+      "source": "step:18",
+      "target": "step:18:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:18:tool_result:0",
+      "target": "step:18",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:19",
+      "kind": "contains"
+    },
+    {
+      "source": "step:19",
+      "target": "step:19:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:19",
+      "target": "step:19:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:19",
+      "target": "step:19:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:19:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:19:call:0",
+      "target": "step:20:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:19:arguments:0",
+      "target": "step:19:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:20",
+      "kind": "contains"
+    },
+    {
+      "source": "step:20",
+      "target": "step:20:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:20:tool_result:0",
+      "target": "step:20",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:21",
+      "kind": "contains"
+    },
+    {
+      "source": "step:21",
+      "target": "step:21:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:21",
+      "target": "step:21:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "step:21",
+      "target": "step:21:arguments:0",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "step:21:call:0",
+      "kind": "contains"
+    },
+    {
+      "source": "step:21:call:0",
+      "target": "step:22:tool_result:0",
+      "kind": "produces"
+    },
+    {
+      "source": "step:21:arguments:0",
+      "target": "step:21:call:0",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:22",
+      "kind": "contains"
+    },
+    {
+      "source": "step:22",
+      "target": "step:22:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:22:tool_result:0",
+      "target": "step:22",
+      "kind": "consumes",
+      "derivation": null
+    },
+    {
+      "source": "workflow",
+      "target": "step:23",
+      "kind": "contains"
+    },
+    {
+      "source": "step:23",
+      "target": "step:23:content",
+      "kind": "produces"
+    },
+    {
+      "source": "step:23",
+      "target": "step:23:reasoning",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "terminal:runtime",
+      "kind": "produces"
+    },
+    {
+      "source": "workflow",
+      "target": "terminal:verification",
+      "kind": "contains"
+    },
+    {
+      "source": "terminal:runtime",
+      "target": "terminal:verification",
+      "kind": "consumes"
+    },
+    {
+      "source": "terminal:verification",
+      "target": "terminal:verification:log",
+      "kind": "produces"
+    },
+    {
+      "source": "terminal:verification",
+      "target": "terminal:verification:reward",
+      "kind": "produces"
+    },
+    {
+      "source": "terminal:verification",
+      "target": "output",
+      "kind": "produces"
+    }
+  ]
+}

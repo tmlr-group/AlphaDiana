@@ -1,0 +1,30 @@
+# Protected, aggregate-only grading for Bio expression-profile prediction tasks.
+# Ground truth (mu_true, mu_ctrl, DE gene indices) lives exclusively inside the
+# digest-pinned evaluator image; labels and host paths never live here.
+type: bio_profile_pred
+options:
+  metrics:
+    top_k_de: 20
+    baselines:
+      - cell_mean
+      - train_mean
+    # Blocker 1: evaluator bundles hold aggregated mean profiles rather than
+    # single-cell matrices required for Wilcoxon DE calling on predictions.
+    des_status: deferred
+  validation:
+    # One seed evaluation plus fifteen evolution rounds.
+    max_calls: 16
+  sandbox:
+    entrypoint: /opt/profile-pred/bin/evaluate
+    timeout_seconds: 120
+    # Total serialized request cap: 512 MiB (536,870,912 bytes). Representative
+    # full-precision two-submission batches (initial + final) at 2,000
+    # perturbations x 5,045 genes require ~383.5 MB; batches may contain up to
+    # 4 submissions and 60M total scalars provided serialized JSON <= 512 MiB.
+    # Paired with 4g container memory to cover worst-case CPython JSON float
+    # decoding plus dense evaluation temporaries.
+    max_input_bytes: 536870912
+    # Output carries aggregate metrics + baselines only (typically < 4 KiB).
+    max_output_bytes: 65536
+    memory: 4g
+    pids_limit: 64

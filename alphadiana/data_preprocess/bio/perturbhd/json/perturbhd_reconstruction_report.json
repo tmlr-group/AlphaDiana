@@ -1,0 +1,432 @@
+{
+  "$defs": {
+    "PerturbHDReconstructionComparison": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_index_match": {
+          "title": "Candidate Index Match",
+          "type": "boolean"
+        },
+        "effect_tolerance": {
+          "exclusiveMinimum": 0,
+          "title": "Effect Tolerance",
+          "type": "number"
+        },
+        "effects_match": {
+          "title": "Effects Match",
+          "type": "boolean"
+        },
+        "expected_candidate_index_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Expected Candidate Index Digest",
+          "type": "string"
+        },
+        "expected_hit_assignments_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Expected Hit Assignments Digest",
+          "type": "string"
+        },
+        "expected_hit_count": {
+          "minimum": 0,
+          "title": "Expected Hit Count",
+          "type": "integer"
+        },
+        "expected_pathway_keys_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Expected Pathway Keys Digest",
+          "type": "string"
+        },
+        "expected_pathway_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Expected Pathway Rows",
+          "type": "integer"
+        },
+        "expected_split_membership_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Expected Split Membership Digest",
+          "type": "string"
+        },
+        "formal_candidate_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Formal Candidate Rows",
+          "type": "integer"
+        },
+        "hit_assignments_match": {
+          "title": "Hit Assignments Match",
+          "type": "boolean"
+        },
+        "hit_counts_match": {
+          "title": "Hit Counts Match",
+          "type": "boolean"
+        },
+        "max_abs_effect_error": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Abs Effect Error"
+        },
+        "observed_candidate_index_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Observed Candidate Index Digest",
+          "type": "string"
+        },
+        "observed_hit_assignments_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Observed Hit Assignments Digest",
+          "type": "string"
+        },
+        "observed_hit_count": {
+          "minimum": 0,
+          "title": "Observed Hit Count",
+          "type": "integer"
+        },
+        "observed_pathway_keys_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Observed Pathway Keys Digest",
+          "type": "string"
+        },
+        "observed_pathway_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Observed Pathway Rows",
+          "type": "integer"
+        },
+        "observed_split_membership_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Observed Split Membership Digest",
+          "type": "string"
+        },
+        "official_replay_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Official Replay Rows",
+          "type": "integer"
+        },
+        "pathway_count": {
+          "exclusiveMinimum": 0,
+          "title": "Pathway Count",
+          "type": "integer"
+        },
+        "pathway_rows_match": {
+          "title": "Pathway Rows Match",
+          "type": "boolean"
+        },
+        "split_members": {
+          "exclusiveMinimum": 0,
+          "title": "Split Members",
+          "type": "integer"
+        },
+        "split_membership_match": {
+          "title": "Split Membership Match",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "split_members",
+        "pathway_count",
+        "expected_pathway_rows",
+        "observed_pathway_rows",
+        "expected_pathway_keys_digest",
+        "observed_pathway_keys_digest",
+        "expected_split_membership_digest",
+        "observed_split_membership_digest",
+        "expected_candidate_index_digest",
+        "observed_candidate_index_digest",
+        "expected_hit_assignments_digest",
+        "observed_hit_assignments_digest",
+        "formal_candidate_rows",
+        "official_replay_rows",
+        "expected_hit_count",
+        "observed_hit_count",
+        "effect_tolerance",
+        "split_membership_match",
+        "pathway_rows_match",
+        "effects_match",
+        "hit_counts_match",
+        "hit_assignments_match",
+        "candidate_index_match"
+      ],
+      "title": "PerturbHDReconstructionComparison",
+      "type": "object"
+    },
+    "PerturbHDReconstructionEnvironment": {
+      "additionalProperties": false,
+      "properties": {
+        "anndata": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Anndata",
+          "type": "string"
+        },
+        "aucell_seed": {
+          "const": 0,
+          "default": 0,
+          "title": "Aucell Seed",
+          "type": "integer"
+        },
+        "ctxcore": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Ctxcore",
+          "type": "string"
+        },
+        "dtype": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Dtype",
+          "type": "string"
+        },
+        "numpy": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Numpy",
+          "type": "string"
+        },
+        "pandas": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Pandas",
+          "type": "string"
+        },
+        "pyscenic": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Pyscenic",
+          "type": "string"
+        },
+        "python": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Python",
+          "type": "string"
+        },
+        "scanpy": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Scanpy",
+          "type": "string"
+        },
+        "scikit_learn": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Scikit Learn",
+          "type": "string"
+        },
+        "worker_count": {
+          "const": 1,
+          "default": 1,
+          "title": "Worker Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "python",
+        "numpy",
+        "pandas",
+        "anndata",
+        "scanpy",
+        "scikit_learn",
+        "pyscenic",
+        "ctxcore",
+        "dtype"
+      ],
+      "title": "PerturbHDReconstructionEnvironment",
+      "type": "object"
+    },
+    "PerturbHDResourceUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_count": {
+          "exclusiveMinimum": 0,
+          "title": "Cpu Count",
+          "type": "integer"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "gpu_used": {
+          "const": false,
+          "default": false,
+          "title": "Gpu Used",
+          "type": "boolean"
+        },
+        "output_bytes": {
+          "minimum": 0,
+          "title": "Output Bytes",
+          "type": "integer"
+        },
+        "peak_rss_bytes": {
+          "minimum": 0,
+          "title": "Peak Rss Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "peak_rss_bytes",
+        "output_bytes",
+        "cpu_count"
+      ],
+      "title": "PerturbHDResourceUsage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_index_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Index Digest"
+    },
+    "classification": {
+      "enum": [
+        "none",
+        "reconstruction-error",
+        "insufficient-evidence"
+      ],
+      "title": "Classification",
+      "type": "string"
+    },
+    "comparison": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerturbHDReconstructionComparison"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conformance_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conformance Report Digest"
+    },
+    "environment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerturbHDReconstructionEnvironment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "errors": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "evaluator_build_manifest_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evaluator Build Manifest Digest"
+    },
+    "missing_evidence": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Missing Evidence",
+      "type": "array"
+    },
+    "resources": {
+      "$ref": "#/$defs/PerturbHDResourceUsage"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "source_verification_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Verification Report Digest",
+      "type": "string"
+    },
+    "split_build_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split Build Report Digest"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "task_contract_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Contract Digest"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "classification",
+    "unit_id",
+    "source_registry_digest",
+    "source_verification_report_digest",
+    "resources"
+  ],
+  "title": "PerturbHDReconstructionReport",
+  "type": "object"
+}
