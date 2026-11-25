@@ -402,6 +402,7 @@ class Runner:
         self.metrics: list[EvaluationMetric] = []
         self.result_store: ResultStore | None = None
         self.report_generator: ReportGenerator | None = None
+        self.audit_stage = None
         self._run_lease = None
         self._run_identity: tuple[Path, str] | None = None
         self._components_torn_down = False
@@ -492,6 +493,11 @@ class Runner:
         self.acquire_run()
         self._components_torn_down = False
         try:
+            from alphadiana.audit.config import validate_audit_run
+
+            audit_errors = validate_audit_run(self.config)
+            if audit_errors:
+                raise ValueError("Invalid audit execution: " + "; ".join(audit_errors))
             _validate_stateful_run_policy(self.config)
             stabilize_gateway_token(self.config)
             from alphadiana.workflows.setup.components import (
@@ -540,6 +546,17 @@ class Runner:
             scorer_cls = ScorerRegistry.get(self.config.scorer_name)
             self.scorer = scorer_cls()
             self.scorer.setup(self.config.scorer_config)
+            if self.config.audit.enabled:
+                from alphadiana.audit.stage import AuditStage
+
+                # The audit shares the scorer's verifier and trusted inputs.
+                self.audit_stage = AuditStage(
+                    self.config.audit,
+                    verifier=self.scorer.verifier,
+                    solver_name=self.config.agent_name,
+                    solver_config=self.config.agent_config,
+                    cancel_event=self.cancel_event,
+                )
             contract_method = getattr(self.scorer, "score_contract", None)
             score_contract = contract_method() if callable(contract_method) else {"kind": "binary"}
 
@@ -702,6 +719,7 @@ class Runner:
                 "benchmark_config": self.config.benchmark_config,
                 "metadata": self.config.metadata,
                 "metrics": self.config.metrics,
+                **({"audit_enabled": True} if self.config.audit.enabled else {}),
             },
             "task_contract": task_contract,
         })
@@ -727,6 +745,13 @@ class Runner:
                         self.config.scorer_name,
                     )
 
+            if self.config.audit.enabled:
+                # Only audited runs interpret the audit checkpoint namespace.
+                audit_completed = {
+                    (r["task_id"], r.get("sample_index", 0))
+                    for r in existing_records
+                    if r.get("metadata", {}).get("audit", {}).get("finished") is True
+                }
             if is_ale_feedback:
                 recorded = {(row["task_id"], row.get("sample_index", 0)) for row in existing_records}
                 work_items = [(task, index) for task, index in work_items if (task.task_id, index) not in recorded]
@@ -734,6 +759,8 @@ class Runner:
                 completed_samples = self.result_store.completed_sample_ids(
                     scorer_name=self.config.scorer_name,
                 )
+                if self.config.audit.enabled:
+                    completed_samples &= audit_completed
                 _validate_stateful_checkpoint_resume(
                     memory_scope,
                     work_items,
@@ -755,6 +782,8 @@ class Runner:
                 completed = self.result_store.completed_task_ids(
                     scorer_name=self.config.scorer_name,
                 )
+                if self.config.audit.enabled:
+                    completed &= {t for t, si in audit_completed if si == 0}
                 _validate_stateful_checkpoint_resume(
                     memory_scope,
                     work_items,
@@ -1260,6 +1289,27 @@ class Runner:
                     response,
                     score,
                 )
+                if self.audit_stage is not None:
+
+                    def evaluate_repair(repaired_response, *, deadline):
+                        repaired_score = self.scorer.score(
+                            persisted_task, repaired_response, deadline=deadline
+                        )
+                        measure_observations(
+                            self.metrics, persisted_task, repaired_response, repaired_score
+                        )
+                        return repaired_score
+
+                    # Audit checkpoints carry no attempt_id: only the final row
+                    # below is this attempt's single terminal record.
+                    response, score = self.audit_stage.run(
+                        persisted_task,
+                        response,
+                        score,
+                        evaluate=evaluate_repair,
+                        store=self.result_store,
+                        sample_index=sample_index,
+                    )
                 # Required persistence failure cannot be treated as a subject
                 # failure: even a failed close may have written a complete row.
                 try:
@@ -1651,6 +1701,25 @@ class Runner:
 
         # Generate summary report.
         summary = self.report_generator.generate(self.result_store, self.config)
+        if self.audit_stage is not None:
+            from alphadiana.audit.reporting import summarize_audits
+
+            audits = summarize_audits(self.result_store.load())
+            logger.info("Auditor outcomes: %s", audits["counts"])
+            for row in audits["records"]:
+                logger.info(
+                    "Auditor %s[%d]: %s (%s)",
+                    row["task_id"], row["sample_index"], row["outcome"], row["reason"],
+                )
+            # Original scores stay unchanged; an unfinished, invalid or
+            # inconclusive audit fails the existing strict-report gate.
+            if audits["incomplete"]:
+                summary.strict_report_issues.append(
+                    "audit_incomplete=" + ",".join(
+                        f"{k}:{v}" for k, v in sorted(audits["counts"].items())
+                    )
+                )
+                summary.strict_report_failed = True
         pass_label = "pass" if summary.samples_independent else "sequential-any"
         avg_label = "avg" if summary.samples_independent else "sequential-mean"
         if summary.score_contract.get("kind") == "continuous":

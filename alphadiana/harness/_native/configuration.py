@@ -42,6 +42,8 @@ FIELDS = frozenset(
         "sampling_params",
         "bash_timeout",
         "max_turns",
+        "max_model_calls",
+        "output_files",
         "max_tool_calls",
         "final_response_retries",
         "reasoning",
@@ -143,12 +145,17 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
     from .deploy.bridge import (
+        output_file_names,
         validate_pi_final_response_retries,
+        validate_pi_model_call_budget,
         validate_pi_progress_logging,
         validate_pi_runtime_settings,
     )
 
     validate_pi_final_response_retries(config, harness)
+    validate_pi_model_call_budget(config, harness)
+    if "output_files" in config:
+        output_file_names(config["output_files"])
     validate_pi_progress_logging(config, harness)
     if "runtime_settings" in config:
         if harness != "pi":

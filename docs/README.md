@@ -59,6 +59,9 @@ and request or token evidence, see [observability](architecture/observability.md
   Check the selected benchmark and harness guides for their component-specific
   options.
 
+- [Optional SkySynth KV Auditor](validation/auditor.md) adds executed regression
+  probes and repair behind an explicit, default-off switch.
+
 ## Results and analysis
 
 | Task | Reference |
