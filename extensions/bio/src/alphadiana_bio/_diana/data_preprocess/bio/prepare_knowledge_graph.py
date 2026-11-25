@@ -10,7 +10,6 @@ import argparse
 import bz2
 import csv
 import gzip
-import hashlib
 import io
 import json
 import math
@@ -27,12 +26,12 @@ from alphacore.storage import atomic_json
 
 from alphadiana.benchmarks.bio.knowledge_graph import (
     KGEdge,
+    KGFileReference,
     KGNode,
     KGSnapshotManifest,
     KGSource,
     admit_file,
 )
-from alphadiana.benchmarks.bio.score_artifact import BoundFile, canonical_digest
 
 
 def _name(value):
@@ -179,7 +178,7 @@ def _json_events(path):
         while data.peek() != "}":
             key = data.value()
             if not isinstance(key, str):
-                raise ValueError("KG JSON object requires named keys")
+                raise ValueError("KG JSON object requires named keys")  # noqa: TRY004 -- invalid file content
             data.take(":")
             if key in {"nodes", "edges", "links"}:
                 for row in data.array():
@@ -371,7 +370,7 @@ def prepare_snapshot(
     max_input_bytes: int = 4 * 1024**3,
     max_edges: int = 20_000_000,
     max_nodes: int = 2_000_000,
-) -> BoundFile:
+) -> KGFileReference:
     """Publish a new snapshot once; incomplete preparation never has a manifest."""
     if any(
         type(v) is not int or v < 1 for v in (max_input_bytes, max_edges, max_nodes)
@@ -401,10 +400,6 @@ def prepare_snapshot(
             for source in parsed:
                 paths = {}
                 for role, ref in source.inputs.items():
-                    if ref.reference_path is None:
-                        raise ValueError(
-                            "KG source input requires an independent reference_path"
-                        )
                     target = Path(temporary) / (
                         source.source_id + "-" + role + "".join(Path(ref.path).suffixes)
                     )
@@ -473,8 +468,9 @@ def prepare_snapshot(
                                 "KG edge budget exceeded; no graph was published"
                             )
                         edge = KGEdge(
-                            edge_id=canonical_digest(
-                                [source.source_id, source.revision, locator]
+                            edge_id="/".join(
+                                quote(part, safe="")
+                                for part in (source.source_id, source.revision, locator)
                             ),
                             source_id=source.source_id,
                             subject=a,
@@ -497,17 +493,13 @@ def prepare_snapshot(
         db.commit()
         count = db.execute("SELECT count(*) FROM nodes").fetchone()[0]
         db.close()
-        h = hashlib.sha256()
-        with (out / "graph.sqlite3").open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                h.update(chunk)
-        digest = "sha256:" + h.hexdigest()
         shutil.copyfile(out / "graph.sqlite3", out / "graph.reference.sqlite3")
         (out / "graph.reference.sqlite3").chmod(0o400)
         manifest = KGSnapshotManifest(
-            database=BoundFile(
+            schema_version=2,
+            preparation_revision="bio-kg-curation-v2",
+            database=KGFileReference(
                 path="graph.sqlite3",
-                sha256=digest,
                 reference_path="graph.reference.sqlite3",
             ),
             sources=parsed,
@@ -516,10 +508,8 @@ def prepare_snapshot(
         )
         atomic_json(out / "manifest.reference.json", manifest.model_dump(mode="json"))
         atomic_json(out / "manifest.json", manifest.model_dump(mode="json"))
-        payload = (out / "manifest.json").read_bytes()
-        return BoundFile(
+        return KGFileReference(
             path=str((out / "manifest.json").resolve()),
-            sha256="sha256:" + hashlib.sha256(payload).hexdigest(),
             reference_path=str((out / "manifest.reference.json").resolve()),
         )
     except BaseException:
