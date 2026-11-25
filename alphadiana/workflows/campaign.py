@@ -79,8 +79,18 @@ def _without_credentials(value, *, environment=False):
     return value
 
 
-def configuration_digest(config: ExperimentConfig) -> str:
+def _campaign_value(config: ExperimentConfig) -> dict:
+    # Frozen campaigns predate the Auditor; keep their digests unchanged and
+    # never snapshot the audit model's resolved credentials.
+    if config.audit.enabled:
+        raise ValueError("Auditor runs are not supported by frozen campaigns")
     value = asdict(config)
+    value.pop("audit")
+    return value
+
+
+def configuration_digest(config: ExperimentConfig) -> str:
+    value = _campaign_value(config)
     if SNAPSHOT_KEY in value["agent_config"]:
         value["agent_config"]["skill_folder"] = (
             "frozen:" + value["agent_config"][SNAPSHOT_KEY]["sha256"]
@@ -140,7 +150,7 @@ def _credential_references(value, *, resolve=False, environment=False):
 
 def _snapshot(config: ExperimentConfig, source: dict) -> str:
     """Freeze resolved public values, retaining only credential references."""
-    value = asdict(config)
+    value = _campaign_value(config)
 
     def credential_reference(key, resolved, raw):
         from alphadiana.workflows.config.experiment_config import _is_blank_config_value
@@ -463,6 +473,7 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
             "metrics",
             "run_id",
             "redo_all",
+            "audit",
         }
         if set(merged) - config_fields:
             raise ValueError(
@@ -480,6 +491,8 @@ def plan_campaign(source: Mapping | str | Path) -> CampaignPlan:
             if isinstance(component, dict):
                 _credential_references(component.get("config", {}))
         config = ExperimentConfig.from_mapping(merged)
+        if config.audit.enabled:
+            raise ValueError("Auditor runs are not supported by frozen campaigns")
         from alphadiana.workflows.campaign_assets import freeze_agent_assets
 
         freeze_agent_assets(config.agent_config)

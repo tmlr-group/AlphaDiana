@@ -242,3 +242,14 @@ manifest, task JSON, lifecycle events, and artifacts live under
 Edit YAML with `sed`, not a `yaml.safe_dump` round-trip — PyYAML drops comments and block
 scalars and produces huge spurious diffs. When committing under `configs/`, list named files
 in `git add` (or use `git add -u`); never use wildcards.
+
+### Optional Auditor stage
+
+`audit.enabled: true` adds independent audit sessions after the original score.
+Configure `agent_config`, `max_model_calls`, `calls_per_session`,
+`probe_timeout_sec`, `total_time_sec`, `max_probe_repairs`, `max_compile_fixes`,
+`probe_sessions`, `reaudit_reserve_calls` and `max_repair_rounds`.
+The supported initial adapter is Pi Podman with the `skysynth_kvstore` benchmark
+and scorer; `task_retries` must be zero. Auditor outcomes remain separate from
+original scores. See [Auditor integration](../validation/auditor.md) for the
+complete example, execution boundaries and evidence contract.

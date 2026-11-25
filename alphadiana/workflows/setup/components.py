@@ -28,6 +28,7 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.math_optimization.benchmark  # noqa: F401
     import alphadiana.benchmarks.aime.benchmark  # noqa: F401
     import alphadiana.benchmarks.custom.benchmark  # noqa: F401
+    import alphadiana.benchmarks.skysynth_kvstore.benchmark  # noqa: F401
     import alphadiana.benchmarks.evox.benchmark  # noqa: F401
     import alphadiana.benchmarks.gpqa.benchmark  # noqa: F401
     import alphadiana.benchmarks.hle.benchmark  # noqa: F401

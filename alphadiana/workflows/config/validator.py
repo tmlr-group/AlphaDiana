@@ -44,7 +44,9 @@ class ConfigValidator:
         return None
 
     def validate(self, config: ExperimentConfig) -> list[str]:
-        errors: list[str] = []
+        from alphadiana.audit.config import validate_audit_run
+
+        errors: list[str] = validate_audit_run(config)
         if config.ale_feedback is not None:
             from alphadiana.workflows.ale_feedback import validate_ale_feedback
 
