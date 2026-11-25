@@ -1,5 +1,9 @@
 # Micro runs
 
+These YAML files are generated for published paths. Use the
+[maintained micro runs](../experiments/micro_runs/README.md) for new commands
+and config edits. The examples below use the published paths.
+
 Runnable micro experiments for AlphaDiana. The release distinguishes the experiments reported in the [paper](https://openreview.net/forum?id=4vARlk9o95) from later framework extensions.
 
 ## Paper coverage

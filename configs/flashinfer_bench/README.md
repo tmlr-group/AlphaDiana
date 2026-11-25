@@ -1,8 +1,8 @@
 # FlashInfer profiles
 
-These YAML files preserve the original paths. Use the
-[FlashInfer experiment profiles](../experiments/flashinfer_bench/README.md)
-for current runs and update both copies when a historical profile changes.
+These generated YAML files retain the original paths for existing commands.
+Use the [maintained FlashInfer profiles](../experiments/flashinfer_bench/README.md)
+for new commands and config edits.
 
 - [`direct.yaml`](direct.yaml)
 - [`qwen38_low.yaml`](qwen38_low.yaml)
