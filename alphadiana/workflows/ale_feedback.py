@@ -9,6 +9,7 @@ import os
 import stat
 import tempfile
 import threading
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,15 +18,42 @@ from alphadiana.harness.base import AgentResponse
 
 SOURCE_NAME = ALE_WORKSPACE_SOURCE
 MAX_SOURCE_BYTES = 512 * 1024
+_FINAL_REASONS = {"stop", "completed", "length"}
+_ROUND_FIELDS = {"round", "finish_reason", "token_usage", "wall_time_sec"}
+_PUBLIC_FIELDS = {
+    "evaluation_mode",
+    "absolute_score",
+    "judge_result",
+    "allow_score_non_ac",
+    "score_type",
+    "public_seed_count",
+    "case_results",
+    "source_sha256",
+}
+_CASE_FIELDS = {"verdict", "absolute_score", "message"}
+_PUBLIC_VERDICTS = {
+    "ACCEPTED",
+    "COMPILATION_ERROR",
+    "WRONG_ANSWER",
+    "RUNTIME_ERROR",
+    "TIME_LIMIT_EXCEEDED",
+    "MEMORY_LIMIT_EXCEEDED",
+    "OUTPUT_LIMIT_EXCEEDED",
+}
 
 
 def validate_ale_feedback(config) -> None:
     settings = config.ale_feedback
     if settings is None:
         return
-    if not isinstance(settings, dict) or set(settings) != {"rounds", "parallel_judges"}:
+    limits = {"rounds", "parallel_judges"}
+    if (
+        not isinstance(settings, dict)
+        or not limits <= settings.keys()
+        or (settings.keys() - limits - {"resume_prefix"})
+    ):
         raise ValueError("ale_feedback requires rounds and parallel_judges")
-    if any(type(value) is not int or value < 1 for value in settings.values()):
+    if any(type(settings[key]) is not int or settings[key] < 1 for key in limits):
         raise ValueError("ale_feedback limits must be positive integers")
     if (config.agent_name, config.benchmark_name, config.scorer_name) != (
         "pi",
@@ -59,6 +87,16 @@ def validate_ale_feedback(config) -> None:
         raise ValueError(
             "ale_feedback requires fresh-task attempts without automatic replay"
         )
+    if "resume_prefix" in settings:
+        prefix = settings["resume_prefix"]
+        _validate_prefix(prefix, rounds=settings["rounds"])
+        problem = prefix["task_id"].removeprefix("ale_bench_")
+        if config.num_samples != 1 or config.benchmark_config.get("problem_ids") != [
+            problem
+        ]:
+            raise ValueError(
+                "ALE resume_prefix requires one explicitly matching task and sample"
+            )
 
 
 def _candidate(workspace: Path) -> str | None:
@@ -100,10 +138,172 @@ def _selection_score(report, direction):
     raise ValueError("Unsupported ALE score direction")
 
 
+def _finite_number(value):
+    return type(value) is int or type(value) is float and math.isfinite(value)
+
+
+def _require_public_round(public, source_digest, *, task=None):
+    if (
+        not isinstance(public, dict)
+        or not _PUBLIC_FIELDS <= public.keys()
+        or (
+            public.keys()
+            - _PUBLIC_FIELDS
+            - {"reported_case_count", "submission_source"}
+        )
+    ):
+        raise ValueError("ALE resume_prefix requires a projected public judge receipt")
+    seed_count = 50 if task is None else task.metadata["public_seed_count"]
+    verdict = public["judge_result"]
+    direction = public["score_type"]
+    if (
+        public["evaluation_mode"] != "public"
+        or public.get("submission_source", "workspace") != "workspace"
+        or public["source_sha256"] != source_digest
+        or type(public["allow_score_non_ac"]) is not bool
+        or type(public["public_seed_count"]) is not int
+        or public["public_seed_count"] != seed_count
+        or (
+            "reported_case_count" in public
+            and (
+                type(public["reported_case_count"]) is not int
+                or public["reported_case_count"] != seed_count
+            )
+        )
+        or not _finite_number(public["absolute_score"])
+        or direction not in ("maximize", "minimize")
+        or (task is not None and direction != task.metadata["score_type"])
+        or not isinstance(verdict, str)
+        or verdict not in _PUBLIC_VERDICTS
+    ):
+        raise ValueError(
+            "ALE resume_prefix public judge receipt does not match the source or task"
+        )
+    cases = public["case_results"]
+    if (
+        not isinstance(cases, list)
+        or len(cases) != seed_count
+        or any(
+            not isinstance(case, dict)
+            or case.keys() != _CASE_FIELDS
+            or not isinstance(case["verdict"], str)
+            or case["verdict"] not in _PUBLIC_VERDICTS
+            or not _finite_number(case["absolute_score"])
+            or (case["message"] is not None and not isinstance(case["message"], str))
+            for case in cases
+        )
+    ):
+        raise ValueError("ALE resume_prefix requires all official public case results")
+    if (verdict == "ACCEPTED") != all(case["verdict"] == "ACCEPTED" for case in cases):
+        raise ValueError(
+            "ALE resume_prefix public verdict disagrees with its case results"
+        )
+
+
+def _validate_prefix(prefix, *, rounds, task=None):
+    if not isinstance(prefix, dict) or prefix.keys() != {
+        "task_id",
+        "rounds",
+        "sources",
+    }:
+        raise ValueError("ALE resume_prefix requires task_id, rounds and sources")
+    task_id = prefix["task_id"]
+    if (
+        not isinstance(task_id, str)
+        or not task_id.startswith("ale_bench_")
+        or (task is not None and task_id != task.task_id)
+    ):
+        raise ValueError("ALE resume_prefix task_id does not match the official task")
+    entries, sources = prefix["rounds"], prefix["sources"]
+    if (
+        not isinstance(entries, list)
+        or not 1 <= len(entries) < rounds
+        or not isinstance(sources, dict)
+    ):
+        raise ValueError("ALE resume_prefix must leave at least one round pending")
+    expected_sources = set()
+    for number, entry in enumerate(entries, 1):
+        if (
+            not isinstance(entry, dict)
+            or not _ROUND_FIELDS <= entry.keys()
+            or type(entry["round"]) is not int
+            or entry["round"] != number
+            or not isinstance(entry["finish_reason"], str)
+            or entry["finish_reason"] not in _FINAL_REASONS
+            or not _finite_number(entry["wall_time_sec"])
+            or entry["wall_time_sec"] < 0
+            or not isinstance(entry["token_usage"], dict)
+            or any(
+                not isinstance(key, str) or not _finite_number(value) or value < 0
+                for key, value in entry["token_usage"].items()
+            )
+        ):
+            raise ValueError("ALE resume_prefix requires contiguous completed rounds")
+        if (
+            entry.keys() == _ROUND_FIELDS | {"outcome"}
+            and entry["outcome"] == "no_submission"
+        ):
+            continue
+        if entry.keys() != _ROUND_FIELDS | {"source_sha256", "public"}:
+            raise ValueError(
+                "ALE resume_prefix round must record no submission or a public judgment"
+            )
+        expected_sources.add(str(number))
+        source = sources.get(str(number))
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(
+                "ALE resume_prefix requires submitted source for every judged round"
+            )
+        try:
+            content = source.encode("utf-8")
+        except UnicodeError as exc:
+            raise ValueError("ALE resume_prefix source must be UTF-8") from exc
+        source_digest = hashlib.sha256(content).hexdigest()
+        if len(content) > MAX_SOURCE_BYTES or source_digest != entry["source_sha256"]:
+            raise ValueError(
+                "ALE resume_prefix source size or digest does not match the judgment"
+            )
+        _require_public_round(entry["public"], source_digest, task=task)
+    if sources.keys() != expected_sources:
+        raise ValueError("ALE resume_prefix has unexpected source files")
+
+
+def _public_feedback(report):
+    if report is None:
+        return "\n\nThe previous round produced no solution.cpp."
+    cases = [
+        {
+            "verdict": case["verdict"],
+            "absolute_score": case["absolute_score"],
+            "message": (case["message"] or "")[:400],
+        }
+        for case in report["case_results"]
+    ]
+    return "\n\nPrevious official public results (seeds 0–49): " + json.dumps(
+        cases, ensure_ascii=False
+    )
+
+
+def _add_usage(usage, tokens):
+    for key, value in tokens.items():
+        if type(value) in (int, float):
+            usage[key] = usage.get(key, 0) + value
+
+
+def _round_state(entry, source, direction, best):
+    public = entry.get("public")
+    if source is not None:
+        score = _selection_score(public, direction)
+        if score is not None and (best is None or score > best[0]):
+            best = (score, entry["round"], source)
+    return best, _public_feedback(public)
+
+
 class ALEFeedback:
     def __init__(self, config):
         validate_ale_feedback(config)
         self.round_count = config.ale_feedback["rounds"]
+        self._resume_prefix = deepcopy(config.ale_feedback.get("resume_prefix"))
         self._judge_slots = threading.BoundedSemaphore(
             config.ale_feedback["parallel_judges"]
         )
@@ -118,6 +318,20 @@ class ALEFeedback:
         usage = {}
         best = None
         latest_feedback = ""
+        direction = task.metadata["score_type"]
+        resume_source = None
+        if self._resume_prefix is not None:
+            _validate_prefix(self._resume_prefix, rounds=self.round_count, task=task)
+            report["rounds"] = deepcopy(self._resume_prefix["rounds"])
+            report["resumed_rounds"] = len(report["rounds"])
+            for entry in report["rounds"]:
+                resume_source = self._resume_prefix["sources"].get(str(entry["round"]))
+                if resume_source is not None:
+                    snapshots[f"round-{entry['round']}/solution.cpp"] = resume_source
+                _add_usage(usage, entry["token_usage"])
+                best, latest_feedback = _round_state(
+                    entry, resume_source, direction, best
+                )
         response = AgentResponse(answer=None)
         statement = public_task.problem.replace(
             "\n\nReturn a complete contest submission as a single fenced code block. ",
@@ -127,7 +341,9 @@ class ALEFeedback:
         try:
             with tempfile.TemporaryDirectory(prefix="diana-ale-feedback-") as directory:
                 work = Path(directory)
-                for number in range(1, self.round_count + 1):
+                if resume_source is not None:
+                    (work / SOURCE_NAME).write_bytes(resume_source.encode("utf-8"))
+                for number in range(len(report["rounds"]) + 1, self.round_count + 1):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RuntimeError("ALE feedback was cancelled between rounds")
                     prompt = (
@@ -144,10 +360,8 @@ class ALEFeedback:
                         ),
                         retained_workspace=work,
                     )
-                    for key, value in response.token_usage.items():
-                        if type(value) in (int, float):
-                            usage[key] = usage.get(key, 0) + value
-                    if response.finish_reason not in {"stop", "completed", "length"}:
+                    _add_usage(usage, response.token_usage)
+                    if response.finish_reason not in _FINAL_REASONS:
                         raise RuntimeError("Pi did not complete the current ALE round")
                     entry = {
                         "round": number,
@@ -160,34 +374,20 @@ class ALEFeedback:
                     source = _candidate(work)
                     if source is None:
                         entry["outcome"] = "no_submission"
-                        latest_feedback = (
-                            "\n\nThe previous round produced no solution.cpp."
-                        )
-                        continue
-                    snapshots[f"round-{number}/solution.cpp"] = source
-                    entry["source_sha256"] = hashlib.sha256(
-                        source.encode("utf-8")
-                    ).hexdigest()
-                    with self._judge_slots:
-                        if cancel_event is not None and cancel_event.is_set():
-                            raise RuntimeError(
-                                "ALE feedback was cancelled before public evaluation"
-                            )
-                        judged = self._public.score_source(task, source)
-                    entry["public"] = judged.metadata
-                    score = _selection_score(
-                        judged.metadata, task.metadata["score_type"]
-                    )
-                    if score is not None and (best is None or score > best[0]):
-                        best = (score, number, source)
-                    cases = [
-                        {**case, "message": (case["message"] or "")[:400]}
-                        for case in judged.metadata["case_results"]
-                    ]
-                    latest_feedback = (
-                        "\n\nPrevious official public results (seeds 0–49): "
-                        + json.dumps(cases, ensure_ascii=False)
-                    )
+                    else:
+                        # Preserve this source as partial evidence even if judging fails.
+                        snapshots[f"round-{number}/solution.cpp"] = source
+                        entry["source_sha256"] = hashlib.sha256(
+                            source.encode("utf-8")
+                        ).hexdigest()
+                        with self._judge_slots:
+                            if cancel_event is not None and cancel_event.is_set():
+                                raise RuntimeError(
+                                    "ALE feedback was cancelled before public evaluation"
+                                )
+                            judged = self._public.score_source(task, source)
+                        entry["public"] = judged.metadata
+                    best, latest_feedback = _round_state(entry, source, direction, best)
         except Exception as exc:
             partial = getattr(exc, "partial_response", response)
             if getattr(exc, "case_evidence", None) is not None:

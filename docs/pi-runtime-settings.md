@@ -47,9 +47,11 @@ and provider retries are disabled; agent-level transient retries are bounded by
 `transient_retries` and the enclosing task deadline. There is no episode rerun.
 Configuration/context preparation failures abort the session and cannot publish
 partial text as a valid answer.
-Before each generation or compaction request, `/tokenize` uses the same
-`transient_retries` setting as its own retry limit; tokenizer attempts do not
-consume assistant turns. Only transient connection failures, HTTP
+Before each generation or compaction request, `/tokenize` allows two additional
+attempts by default. Set `runtime_settings.tokenize_retries` to a value from
+0 to 10 to override that limit (0 disables tokenizer retries). This is separate
+from `transient_retries`, which controls only model-call retries. Tokenizer
+attempts do not consume assistant turns. Only transient connection failures, HTTP
 408/429/500/502/503/504 and an attempt that exceeds its timeout are retried. Each
 attempt times out after the optional `runtime_settings.tokenize_timeout_s`
 (default 60 seconds). Cancellation stops a pending tokenizer request or its retry
