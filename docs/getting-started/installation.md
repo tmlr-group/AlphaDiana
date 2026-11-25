@@ -61,8 +61,7 @@ python -m pip check
 ```
 
 If a requirement has changed, select a reviewed provider combination and resolve
-the ordinary dependencies for that source revision before continuing. The current
-AlphaDiana 0.2.3 source declares `alphacore>=0.1.4,<0.2`. The November 15
+the ordinary dependencies for that source revision before continuing. The AlphaDiana 0.2.3 release declared `alphacore>=0.1.4,<0.2`. The November 15
 approved bundle supplies AlphaCore 0.1.4 and the separately validated
 AlphaDiana 0.2.1 wheel. Installing this checkout in editable mode replaces
 that AlphaDiana wheel with the current source. The checkout's
@@ -70,7 +69,7 @@ that AlphaDiana wheel with the current source. The checkout's
 AlphaCore 0.1.1. [Source requirements](../../pyproject.toml)
 
 Continue to [offline Quickstart](offline-quick-start.md). For a real endpoint,
-see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../dashboard.md#install).
+see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../workspaces/dashboard.md#install).
 
 ### Installer contract checks
 
@@ -339,3 +338,20 @@ alphadiana report results/
 - [openclaw](../harnesses/openclaw.md) — gateway, ROCK, and Podman runtime paths.
 - [zeroclaw](../harnesses/zeroclaw.md) — sandbox/container execution and ROCK auto-deploy modes.
 - [opencode](../harnesses/opencode.md) — host, Docker, Podman, and SWE task-container modes.
+
+## Bio and robotics extensions
+
+Install the same release of Diana and its companion wheels to use their
+existing imports and benchmark keys. When the matching wheels are in your
+index or wheelhouse, the historical extras `alphadiana[bio]` and
+`alphadiana[robotics]` select the companions.
+
+To build the three wheels from a clean checkout or source export, run:
+
+```sh
+python -m pip wheel --no-deps --wheel-dir dist . ./extensions/bio ./extensions/robotics
+```
+
+Install Diana and any needed companions from that wheelhouse with the approved
+Core dependency set. See [extension owners](../../extensions/README.md) for
+their registry entry points and workload documentation.

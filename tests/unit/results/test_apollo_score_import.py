@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.bio.apollo_artifact import import_apollo_run
-from alphadiana.bio.example import create_fixture
-from alphadiana.bio.score_artifact import canonical_digest
+from alphadiana.benchmarks.bio.score_artifact import canonical_digest
 from alphadiana.data_preprocess.bio.state_readout_precheck import EvidenceFile
+from alphadiana.results.bio.locked_run import import_apollo_run
+from alphadiana.workflows.bio_example import create_fixture
 from tests.unit.data_preprocess.bio.test_state_readout_precheck import make_spec
 
 

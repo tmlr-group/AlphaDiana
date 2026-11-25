@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from alphadiana.analysis.export import ReportGenerator, RunSummary
-from alphadiana.scorer.answers import (
+from alphadiana.scorer.answer_candidates import (
     extract_numeric_answer_candidate,
     parse_numeric_answer,
 )
@@ -518,10 +518,9 @@ class Runner:
                 errors = validate(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
-            if self.config.benchmark_name == "perturbhd":
-                from alphadiana.workflows.config.validator import validate_perturbhd_resume
-
-                errors = validate_perturbhd_resume(self.config)
+            validate_resume = getattr(benchmark_cls, "validate_resume", None)
+            if callable(validate_resume):
+                errors = validate_resume(self.config)
                 if errors:
                     raise ValueError("Invalid benchmark execution: " + "; ".join(errors))
 

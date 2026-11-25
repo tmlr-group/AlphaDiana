@@ -3,7 +3,7 @@ import hashlib,json
 from pathlib import Path
 import pytest
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.opencode_agents import read_sessions
+from alphadiana.harness.opencode.agent_session_evidence import read_sessions
 
 
 def test_real_aime_native_message_ownership(tmp_path):

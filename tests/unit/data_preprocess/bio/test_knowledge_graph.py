@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from alphadiana.bio.knowledge_graph import (
+from alphadiana.benchmarks.bio.knowledge_graph import (
     KGFileReference,
     KGSource,
     KnowledgeGraphSnapshot,
@@ -246,7 +246,7 @@ def test_equal_bytes_do_not_replace_sqlite_structure_checks(tmp_path):
 def test_large_node_input_does_not_leave_a_stale_deduplication_entry(
     tmp_path, monkeypatch
 ):
-    from alphadiana.bio.knowledge_graph import KGNode
+    from alphadiana.benchmarks.bio.knowledge_graph import KGNode
     from alphadiana.data_preprocess.bio import prepare_knowledge_graph as module
 
     original = module._rows

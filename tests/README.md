@@ -2,15 +2,16 @@
 
 | Directory | Scope |
 | --- | --- |
-| `unit/` | Capability and workflow tests, grouped by their existing domain; some explicitly opt into external-runtime fixtures |
-| `contracts/` | Public import/serialization/registry ownership and repository-layout contracts |
-| `integration/` | Cross-capability, installed-provider, artifact and environment boundaries |
-| `fixtures/` | Shared recorded fixtures; domain-specific fixtures remain next to their tests |
+| [Unit](unit/) | Capability and workflow tests grouped by owner |
+| [Contracts](contracts/) | Public imports, serialization, migration checks and repository layout |
+| [Integration](integration/) | Cross-capability, installed-provider, artifact and environment boundaries |
+| [Fixtures](fixtures/) | Shared recorded inputs. Domain-specific fixtures live next to their tests. |
+| [Models](models/) | TLA+ models and TLC drivers for job lifecycle invariants |
+| [Proofs](proofs/) | Lean reference implementations, proofs and Python comparison drivers |
+| [UI](ui/) | Browser exploration of the installed dashboard on local fixtures |
 
-The structural move retains every pre-existing test function and parameterization.
-Only module imports, repository-relative locations and owner assertions change.
-External tests retain their prerequisite gates. Directory names do not authorize
-GPU, containers, model downloads or external service execution.
+External tests declare their prerequisites. Check the fixture and environment
+requirements before running GPU, container or service integration cases.
 
 Run `python -m pytest -q tests` in the qualified development environment. For
 release acceptance, use the selected freshly installed artifact environment and

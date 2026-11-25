@@ -13,6 +13,8 @@ instructions, tool loop and state over the course of a task.
 
 [Workflows](#how-it-fits-together) · [Quick start](#quick-start) · [Installation](#install) · [Documentation](docs/README.md) · [Repository layout](#repository-layout) · [Website](https://alphadiana.org/) · [Paper](https://arxiv.org/abs/2610.20675)
 
+[Optional Bio and robotics extensions](extensions/README.md) · [Supported benchmarks](docs/benchmarks/README.md)
+
 ## How it fits together
 
 | Goal | Systems | What you get |
@@ -164,7 +166,7 @@ flowchart TB
    measurements depend on the harness evidence. Reopen saved runs to analyze,
    compare, or export them through the Python API, CLI, or dashboard.
    [Python API and analysis](docs/getting-started/python-api.md) ·
-   [Dashboard](docs/dashboard.md)
+   [Dashboard](docs/workspaces/dashboard.md)
 
 ## Install
 
@@ -211,6 +213,7 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 ├── install/              Environment, verified wheel and optional ROCK setup
 ├── scripts/              Operator commands, preflight and validation tools
 ├── tests/                Unit, contract and integration tests plus fixtures
+├── extensions/           Optional Bio and robotics companion wheel sources
 ├── artifacts/            First-party wheel manifest and registry settings
 ├── docs/                 Guides, contracts, migration history and run evidence
 ├── .agents/              Shared development skill bindings
@@ -223,13 +226,13 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 | Component | What belongs there |
 | --- | --- |
 | [`api.py`](alphadiana/api.py), [`command_api.py`](alphadiana/command_api.py) | Python factories and the provider operations used by the CLI. |
-| [`workflows/`](alphadiana/workflows/), [`evaluation_service/`](alphadiana/evaluation_service/) | Configuration, dispatch, single rollouts and campaigns. The service owns application jobs, lifecycle and recovery. |
-| [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Agent contract, native runtime bridges, session policy, agent skills, capture evidence and the optional AlphaApollo adapter. |
-| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Benchmark task contracts and verifier adapters. Preprocessing builds prepared datasets and records their sources. |
-| [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility and run statistics. |
+| [`workflows/`](alphadiana/workflows/) | Configuration, dispatch, single rollouts and campaigns. |
+| [`services/`](alphadiana/services/) | Evaluation jobs and recovery, plus research workspace operations. |
+| [`harness/`](alphadiana/harness/README.md), [`integrations/`](alphadiana/integrations/) | Harnesses, native bridges, session policy and capture evidence. [Apollo](alphadiana/harness/apollo/README.md) is a harness. System compatibility imports live under integrations. |
+| [`benchmarks/`](alphadiana/benchmarks/), [`data_preprocess/`](alphadiana/data_preprocess/README.md) | Built-in benchmark task contracts, verifier adapters and prepared datasets. Bio and robotics owners are under [extensions/](extensions/README.md). |
+| [`scorer/`](alphadiana/scorer/), [`results/`](alphadiana/results/) | Answer normalization and scoring, canonical result writes, artifact reads, checkpoint eligibility, run statistics and source-linked review. |
 | [`measurement/`](alphadiana/measurement/), [`analysis/`](alphadiana/analysis/README.md) | Evidence and measurement contracts, analysis of saved runs and exports. |
-| [`research/`](alphadiana/research/), [`review/`](alphadiana/review/) | Local research workspace and source-linked review, including immutable review and case revisions. |
-| [`bio/`](alphadiana/bio/), [`testing/`](alphadiana/testing/) | Bio score artifacts, reference manifests and AlphaApollo result import. Reusable fixtures and helpers live in `testing/`. |
+| [`testing/`](alphadiana/testing/) | Reusable fixtures and helpers. |
 
 ## Develop and extend
 
@@ -240,8 +243,9 @@ composed explicitly in
 The [validation guide](docs/development/validation.md) explains source checks,
 independent wheel validation and how to record workload-specific prerequisites.
 
-When updating old imports or launch commands, use the
-[0.2 migration](docs/migrations/0.2-canonical-layout.md). The
+Use the [package map](alphadiana/README.md#path-migration) for current import
+paths and the [0.2 migration](docs/migrations/0.2-canonical-layout.md) for the
+original 0.2 cutover. The
 [documentation index](docs/README.md) lists current setup guides and the
 historical configuration and acceptance records.
 

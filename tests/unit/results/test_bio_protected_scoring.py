@@ -5,11 +5,14 @@ from types import SimpleNamespace
 
 import pytest
 
-import alphadiana.bio.manifest as manifests
+import alphadiana.benchmarks.bio.manifest as manifests
+from alphadiana.benchmarks.bio.manifest import (
+    BioContext,
+    BioManifestTask,
+    ProtectedEvaluator,
+)
 from alphadiana.benchmarks.perturbhd.benchmark import PerturbHDBenchmark
 from alphadiana.benchmarks.perturbhd.scorer import PerturbHDScorer
-from alphadiana.bio.example import create_fixture
-from alphadiana.bio.manifest import BioContext, BioManifestTask, ProtectedEvaluator
 from alphadiana.harness.direct_bio.agent import DirectBioAgent
 from alphadiana.scorer.bio import (
     FinalEvaluationBundle,
@@ -17,6 +20,7 @@ from alphadiana.scorer.bio import (
     TestOnceLedger,
     evaluate_perturb_hd,
 )
+from alphadiana.workflows.bio_example import create_fixture
 
 
 @pytest.fixture

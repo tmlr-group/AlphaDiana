@@ -2,7 +2,10 @@
 
 from importlib import import_module
 
-__version__ = "0.2.3"
+from alphadiana._extensions import extension_import_paths
+
+__path__ += extension_import_paths()
+__version__ = "0.2.4"
 __all__ = [
     "AgentSpec",
     "DatasetSpec",

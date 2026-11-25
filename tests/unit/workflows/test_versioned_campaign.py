@@ -492,7 +492,7 @@ def test_perturbhd_campaign_resume_uses_campaign_pi_identity(
     from alphadiana.results.store import ResultStore
     from alphadiana.scorer.base import ScoreResult
     from alphadiana.testing.bio_pi_fixture import create_fixture
-    from alphadiana.workflows.config.validator import validate_perturbhd_resume
+    from alphadiana.benchmarks.perturbhd.resume import validate_perturbhd_resume
     from alphadiana.workflows.runner import Runner
 
     fixture = create_fixture(tmp_path / "bio-fixture", grants=("echo",))

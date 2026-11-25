@@ -467,7 +467,7 @@ def test_registered_approval_cannot_be_the_candidate_specification(tmp_path):
 
 
 def test_scientific_names_in_ready_payload_survive_persistence(tmp_path):
-    from alphadiana.bio.score_artifact import BioMethod
+    from alphadiana.benchmarks.bio.score_artifact import BioMethod
     from alphadiana.results.store import _redact_for_persistence
 
     target = "HALLMARK_PROTEIN_SECRETION"
@@ -695,7 +695,7 @@ def test_registered_approval_preserves_raw_scientific_json(tmp_path, kind):
 def test_npz_aliases_cannot_hide_a_changed_array():
     from io import BytesIO
 
-    from alphadiana.bio.content import compare_contents
+    from alphadiana.benchmarks.bio.content import compare_contents
 
     before, after = BytesIO(), BytesIO()
     np.savez(before, **{"a": [1.0], "a.npy": [2.0]})
@@ -708,7 +708,7 @@ def test_npz_directory_budget_precedes_zipfile_allocation(monkeypatch):
     from io import BytesIO
     from zipfile import ZipFile
 
-    from alphadiana.bio import content
+    from alphadiana.benchmarks.bio import content
 
     raw = BytesIO()
     with ZipFile(raw, "w") as archive:
@@ -725,7 +725,7 @@ def test_npz_directory_budget_precedes_zipfile_allocation(monkeypatch):
 def test_npy_header_body_is_bounded_before_numpy_reads_it(version, width):
     from io import BytesIO
 
-    from alphadiana.bio.content import _check_npy_header
+    from alphadiana.benchmarks.bio.content import _check_npy_header
 
     class BoundedHeader(BytesIO):
         def read(self, size=-1):
@@ -742,7 +742,7 @@ def test_npy_header_body_is_bounded_before_numpy_reads_it(version, width):
 def test_npz_comparison_accepts_equivalent_fortran_and_endian_storage():
     from io import BytesIO
 
-    from alphadiana.bio.content import compare_contents
+    from alphadiana.benchmarks.bio.content import compare_contents
 
     left, right = BytesIO(), BytesIO()
     values = np.arange(70000, dtype=float).reshape(1000, 70)
@@ -766,7 +766,7 @@ def test_npz_rejects_unbounded_codecs_before_opening_a_member(monkeypatch, codec
     from io import BytesIO
     from zipfile import ZipFile
 
-    from alphadiana.bio import content
+    from alphadiana.benchmarks.bio import content
 
     member, payload = BytesIO(), BytesIO()
     np.save(member, np.asarray([1.0]))
@@ -784,7 +784,7 @@ def test_npz_rejects_a_zip64_locator_inside_classic_directory_comment():
     from io import BytesIO
     from zipfile import ZipFile, ZipInfo
 
-    from alphadiana.bio.content import _check_zip_directory
+    from alphadiana.benchmarks.bio.content import _check_zip_directory
 
     payload = BytesIO()
     info = ZipInfo("values.npy")

@@ -5,11 +5,18 @@ and observational metrics. Configuration selects a key; the centralized
 `workflows/setup/components.py` imports built-in modules, then `Runner.setup()` resolves each
 key, instantiates the class, and calls `setup()`.
 
-Registration is import-triggered, not discovered by scanning the filesystem. A new implementation normally requires no orchestration-logic change, but its module must be included in `workflows/setup/components.py` so registration executes.
+Built-ins register through explicit imports. The installed [Bio extension](../../extensions/bio/README.md)
+and [robotics extension](../../extensions/robotics/README.md) keep their own
+registration modules and use the same registries.
 
-## Live inventory
+## Available components
 
-The tables below reflect the registrations imported by `workflows/setup/components.py` in the current source tree.
+Use `alphadiana list-benchmarks` for the full list in the active installation.
+The tables below show representative providers. The benchmark catalog links
+the [full guide index](../benchmarks/README.md) and the matching companions.
+The [Bio registration module](../../extensions/bio/src/alphadiana_bio/registration.py)
+and [robotics registration module](../../extensions/robotics/src/alphadiana_robotics/registration.py)
+list the imports each companion enables.
 
 ### Benchmarks
 
@@ -20,9 +27,9 @@ The tables below reflect the registrations imported by `workflows/setup/componen
 | `gpqa_diamond` | GPQA Diamond |
 | `hle` | Humanity's Last Exam |
 | `imo_answerbench` | IMO AnswerBench |
-| `liberopro` | LIBERO-Pro perturbation cells for Direct VLA |
+| `liberopro` | LIBERO-Pro task cells · robotics extension |
 | `mmmu_pro` | MMMU-Pro multimodal tasks |
-| `robocasa` | RoboCasa365 target50 tasks for Direct VLA |
+| `robocasa` | RoboCasa365 target50 tasks · robotics extension |
 | `swe_bench` | SWE-bench |
 | `terminal_bench2` | TerminalBench 2 |
 
@@ -40,7 +47,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `deepseek_harness` | Generic DeepSeek native harness in rootless Podman |
 | `sweagent` | Native SWE-Agent executor for SWE tasks |
 | `terminus2` | Native Terminus2 executor in Harbor-owned TB2 trials |
-| `direct_vla` | Native VLA policy executor for LIBERO-Pro and RoboCasa task streams |
+| `direct_vla` | Native VLA policy executor · robotics extension |
 | `swebench_docker` | SWE-bench task-container adapter |
 | `terminal_bench2_docker` | TerminalBench 2 baseline adapter |
 | `terminal_bench2_openclaw` | TerminalBench 2 OpenClaw adapter |
@@ -68,7 +75,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `imo_verify` | Required verifier for `imo_answerbench` |
 | `swe_bench` | Official SWE-bench evaluation adapter |
 | `terminal_bench2` | Verifier reward scorer |
-| `native_episode` | Native simulator success for robotics episodes |
+| `native_episode` | Native simulator success · robotics extension |
 
 ### Observational metrics
 
@@ -112,8 +119,9 @@ metric names remain independent.
 
 1. Implement the appropriate base class.
 2. Register a stable, lowercase config key in that module.
-3. Add the module import to the relevant function in `workflows/setup/components.py`.
-4. Put adapter-specific checks in `validate_experiment_config()` and keep only cross-component rules in the core validator.
+3. Add the import to the owning registration module. Built-ins compose in `workflows/setup/components.py`.
+4. Put adapter checks in `validate_experiment_config()`. A benchmark can own pairing in
+   `validate_component_selection()` and saved-result admission in `validate_resume()`.
 5. Add focused registry/setup tests and one real smoke before claiming runtime support.
 6. Document the new key in the relevant inventory and runbook.
 

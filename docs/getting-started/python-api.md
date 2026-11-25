@@ -26,7 +26,7 @@ podman build \
 
 This builds a local container image from [`Containerfile.podman-controller`](../../alphadiana/harness/opencode/deploy/Containerfile.podman-controller). The recipe starts from Ubuntu 22.04 and installs Node.js 22, OpenCode **1.3.2**, and task tools. The final directory supplies the build context; `-t` assigns the image name `localhost/alphadiana-opencode-podman:latest`.
 
-Use that same image name in `controller_image` below. OpenCode runs inside this controller and calls the configured model endpoint for inference. See the [Podman setup guide](../benchmarks/podman.md) for runtime checks.
+Use that same image name in `controller_image` below. OpenCode runs inside this controller and calls the configured model endpoint for inference. See the [Podman setup guide](../harnesses/podman-runtime-readiness.md) for runtime checks.
 
 ### Run and analyze
 

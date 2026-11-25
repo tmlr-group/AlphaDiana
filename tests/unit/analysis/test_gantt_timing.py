@@ -1,7 +1,7 @@
 """Gantt intervals follow explicit clocks and exclude nested parents from overlap."""
 import pytest
 from alphadiana.results.flow_timing import graph_timing
-from alphadiana.results.opencode import apply_native_interval
+from alphadiana.harness.opencode.event_evidence import apply_native_interval
 
 def node(id,start,duration,clock='clock',**extra):return dict(id=id,type='behavior',kind='tool_call',label=id,started_at=start,duration_sec=duration,clock_domain=clock,**extra)
 def graph(nodes,edges=None):return {'nodes':nodes,'edges':edges or []}

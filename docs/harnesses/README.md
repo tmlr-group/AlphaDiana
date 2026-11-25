@@ -20,7 +20,7 @@ These memory paths are opt-in and now exist in the current source. They are not 
 | `pi`, `deepseek_harness` | [Rootless Podman native agents](native-podman.md) |
 | `sweagent` | [Native SWE-Agent on SWE-bench Verified Mini](../benchmarks/swebench-verified-mini.md) |
 | `terminus2` | [Native Terminus2 with Harbor on Terminal-Bench 2](../benchmarks/terminal-bench-2.md) |
-| `direct_vla` | [LIBERO-PRO and RoboCasa Direct VLA](../benchmarks/robotics.md) |
+| `direct_vla` | [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md) |
 
 These executors retain their native agent loops. Their guides define runtime
 identities, task environments, and verification prerequisites.
@@ -92,5 +92,8 @@ Do not infer capture from config inspection alone. Verify task metadata and side
 
 Harness tool controls, prompt filtering, and container execution are separate mechanisms. None alone is a formal security guarantee. Review mounts, network access, secrets, controller mode, task artifacts, and sandbox provenance for the exact run.
 
+- [Podman runtime readiness](podman-runtime-readiness.md)
 - [Pi and DeepSeek Harness (rootless Podman)](native-podman.md)
 - [Pi native-token SFT and GRPO capture](pi-training.md)
+- [Pi runtime settings](pi-runtime-settings.md) and [live progress](pi-live-progress.md)
+- [Native response delivery](native-response-delivery.md)

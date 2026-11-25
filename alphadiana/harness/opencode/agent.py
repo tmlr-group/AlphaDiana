@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate, extract_boxed
+from alphadiana.scorer.answer_candidates import extract_answer_candidate, extract_boxed
 from alphadiana.harness.attachments import iter_binary_attachments, write_attachments
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import resolve_agent_setting
@@ -30,7 +30,12 @@ from alphadiana.harness.environments.container_runtime import (
     PodmanError,
     podman_proxy_env,
 )
-from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
+from alphadiana.harness.base import (
+    Agent,
+    AgentResponse,
+    copy_runtime_skill_folder,
+    resolve_runtime_skill_folder,
+)
 from alphadiana.harness.proxies.logprob_capture import (
     extract_openai_logprob_records,
     finalize_logprob_capture,
@@ -1226,7 +1231,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,
@@ -1414,7 +1419,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,

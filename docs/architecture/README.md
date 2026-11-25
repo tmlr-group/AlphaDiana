@@ -57,7 +57,7 @@ Provider failures, context overflow, control-plane failures, verifier anomalies,
 
 Registry state belongs to each capability, with shared mechanics in `alphadiana/_registry.py`; deferred built-in composition lives in `alphadiana/workflows/setup/components.py`. Low-level logprob conversion and entropy math live in `alphadiana/results/logprobs.py`. `results/statistics.py` owns latest-sample selection, reliability, and common run statistics; `analysis/export.py` projects those statistics into run reports and exports figures. Action-space reports live in `analysis/actions/action_space_report.py`. Public `ad.*` entry points remain; old internal module paths migrate according to the [import map](../../alphadiana/analysis/README.md).
 
-For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Business services live under `alphadiana/evaluation_service/`; Core GUI owns presentation and transport. Use the [0.2 migration](../migrations/0.2-canonical-layout.md) for replacements for the removed dashboard paths.
+For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Diana owns application services under [`alphadiana/services/`](../../alphadiana/services/). Core GUI owns presentation and transport. Use the [package map](../../alphadiana/README.md#path-migration) for current dashboard imports. The [0.2 migration](../migrations/0.2-canonical-layout.md) records the original cutover.
 
 ## Terminology
 
@@ -67,6 +67,7 @@ For module ownership, see the [analysis map](../../alphadiana/analysis/README.md
 
 ## Next steps
 
+- [Command provider API](command-api.md) — entry points used by the Core CLI.
 - [Engine & Runner](./engine-and-runner.md) — lifecycle, concurrency, and checkpointing.
 - [Registries](./registries.md) — the complete live component inventory.
 - [Sandboxes & Isolation](./sandboxes.md) — session contracts and backend boundaries.
