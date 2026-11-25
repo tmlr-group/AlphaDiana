@@ -363,34 +363,14 @@ class Artifacts:
                     adapter = native_events
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
-        if adapter is None and record.get("agent_name") == "terminus2":
-            from alphadiana.harness.terminus2.harbor_evidence import native_events, read_trajectory
+        if adapter is None:
+            from alphadiana.results.harbor import read_saved_evidence
 
             try:
-                native = read_trajectory(self, record)
+                native = read_saved_evidence(self, record)
                 if native is not None:
-                    trajectory, provenance = native
-                    evidence = {
-                        **evidence,
-                        "harbor_native": trajectory,
-                        "harbor_provenance": provenance,
-                    }
-                    adapter = native_events
-            except (OSError, ValueError, TypeError, KeyError) as exc:
-                error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
-        if adapter is None and record.get("agent_name") == "terminal_bench2_pi_harbor":
-            from alphadiana.harness.pi.harbor_evidence import native_events, read_trace
-
-            try:
-                native = read_trace(record, self)
-                if native is not None:
-                    rows, provenance = native
-                    evidence = {
-                        **evidence,
-                        "pi_native": rows,
-                        "pi_provenance": provenance,
-                    }
-                    adapter = native_events
+                    saved_evidence, adapter = native
+                    evidence = {**evidence, **saved_evidence}
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
         graph = build_information_flow(record, evidence, adapter=adapter)

@@ -6,6 +6,11 @@ for task selection, the disposable Docker task environment, timeouts, and the
 official verifier reward. AlphaDiana owns orchestration, persistence, reporting,
 and optional post-run observations.
 
+The [Pi harness](../../alphadiana/harness/pi/harbor.py) owns the live trial
+configuration, Pi launch entry point, and collection of completed evidence.
+The [result reader](../../alphadiana/results/harbor.py) opens saved Pi and
+Terminus trials for reporting.
+
 ## Execution boundary
 
 This is an evaluation adapter, not an optimizer. An external workflow may

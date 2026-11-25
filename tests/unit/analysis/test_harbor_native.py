@@ -9,11 +9,18 @@ from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.information_flow import build_information_flow
 
 
-def test_legacy_harbor_module_aliases_terminus_evidence_reader():
-    from alphadiana.harness.terminus2 import harbor_evidence
-    from alphadiana.results import harbor
+def test_existing_harbor_import_reads_saved_terminus_evidence(native_run):
+    from alphadiana.results.harbor import native_events, read_trajectory
 
-    assert harbor is harbor_evidence
+    source, record, capture, _ = native_run
+    trajectory, provenance = read_trajectory(source, record)
+    assert trajectory == capture["trajectory"]
+    assert provenance["kind"] == "native_harbor_atif"
+    events = native_events(record, {
+        "harbor_native": trajectory,
+        "harbor_provenance": provenance,
+    })
+    assert any(event["kind"] == "tool_batch" for event in events)
 
 
 @pytest.fixture
