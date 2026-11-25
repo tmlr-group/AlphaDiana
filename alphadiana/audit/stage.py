@@ -78,6 +78,7 @@ class _AuditRun:
         self.files = {}
         self.current = None
         self.reserve = 0
+        self.focus_areas = tuple(task.metadata.get("audit_focus") or ())
         self.id = uuid.uuid4().hex
 
     def remaining(self, reserve=0):
@@ -114,6 +115,7 @@ class _AuditRun:
                     "reaudit_reserve_calls",
                 )
             },
+            "focus_areas": list(self.focus_areas),
             "usage": {
                 "model_calls_charged": self.calls,
                 "exact_call_usage_available": not self.unknown_usage,
@@ -313,24 +315,31 @@ class _AuditRun:
 
     def audit(self):
         # One passing probe covers only its own requirement. A version earns
-        # no_finding only after probe_sessions independent directions pass. A
-        # direction that spends its test-side repairs without any verdict covers
-        # nothing, so it is reissued while the bounded direction count allows.
-        # An unresolved candidate failure is a verdict and keeps its slot.
+        # no_finding only after probe_sessions independent directions pass.
+        # With task contract areas, Diana assigns each slot one area; otherwise
+        # the model picks a requirement not yet in covered.json. A direction
+        # that spends its test-side repairs without any verdict covers nothing,
+        # so its slot gets one fresh direction. An unresolved candidate failure
+        # is a verdict and keeps its slot.
         covered = []
         unresolved = 0
-        for direction in range(2 * self.config.probe_sessions):
-            if len(covered) + unresolved == self.config.probe_sessions:
-                break
-            status, claimed, probe = self.probe_direction(covered, direction)
-            if status == "confirmed":
-                return claimed, probe
-            if status == "passed":
-                covered.append({n: claimed[n] for n in ("requirement", "scope")})
-            unresolved += status == "unresolved"
+        direction = 0
+        slots = self.focus_areas or (None,) * self.config.probe_sessions
+        for focus in slots:
+            for _ in range(2):
+                status, claimed, probe = self.probe_direction(covered, direction, focus)
+                direction += 1
+                if status == "confirmed":
+                    return claimed, probe
+                if status == "passed":
+                    covered.append({n: claimed[n] for n in ("requirement", "scope")})
+                    break
+                if status == "unresolved":
+                    unresolved += 1
+                    break
         if unresolved:
             return AuditDecision("inconclusive", "unresolved_findings"), None
-        if len(covered) == self.config.probe_sessions:
+        if len(covered) == len(slots):
             return AuditDecision(
                 "no_finding",
                 "no_violation_within_recorded_scope",
@@ -406,7 +415,7 @@ class _AuditRun:
                 "workspace. Export candidate.cc."
             )
 
-    def probe_direction(self, covered, direction):
+    def probe_direction(self, covered, direction, focus=None):
         """Run one fresh probe direction and its bounded test-side repairs."""
         feedback = {}
         previous = {}
@@ -427,10 +436,11 @@ class _AuditRun:
                 attachments["feedback.json"] = json.dumps(feedback).encode()
             if covered:
                 attachments["covered.json"] = json.dumps(covered).encode()
+            assigned = {} if focus is None else {"focus": focus}
             if pinned is not None:
-                attachments["direction.json"] = json.dumps(
-                    {"requirement": pinned}
-                ).encode()
+                assigned["requirement"] = pinned
+            if assigned:
+                attachments["direction.json"] = json.dumps(assigned).encode()
             problem = (
                 "Use upstream-auditor.md hunt/challenge/validated-regression procedure for a bounded sequential "
                 "API correctness audit. Infrastructure adaptations: Diana executes your C++ independently and "
@@ -438,7 +448,10 @@ class _AuditRun:
                 "Read requirements, interface, original tests and candidate. Do not assume a defect exists. "
                 "If covered.json exists, it lists requirements already probed without a violation in this "
                 "candidate; probe a different requirement or failure mode that is not covered there. "
-                "probe_skeleton.cc compiles and holds only mechanics (headers, check(), values, store and "
+                "If direction.json has a focus, Diana assigned this direction that requirement of "
+                "spec/requirements.json: probe it. "
+                + self.limits()
+                + "probe_skeleton.cc compiles and holds only mechanics (headers, check(), values, store and "
                 "crash helpers); you may copy it to probe.cc and write your checks in probe(). It does not "
                 "suggest what to test. Include every header you use and keep helper calls matching their "
                 "declarations. "
@@ -446,7 +459,7 @@ class _AuditRun:
                 "and finding.json with string fields requirement, expected, scope and status "
                 "(suspected_violation or no_finding). status is only your expectation: Diana decides the "
                 "outcome from the reference and candidate executions. "
-                "If direction.json exists, this direction is fixed to its requirement: copy that "
+                "If direction.json has a requirement, this direction is fixed to it: copy that "
                 "requirement exactly into finding.json and keep probing it. "
                 "Test observable contract behavior with explicit checks: "
                 "return exit code 1 with a diagnostic on a violated expectation, and 0 on success. "
@@ -454,7 +467,8 @@ class _AuditRun:
                 "Do not run C++ in this model session, access network or inspect outside the workspace. "
                 "A suspicion is not confirmation. Avoid large exhaustive test rewrites. "
                 "If feedback.json exists, copy previous_probe.cc to probe.cc and fix test-side mistakes using "
-                "the actual receipt; preserve meaningful assertions, never weaken a test just to pass. "
+                "the actual receipt and its diagnosis; preserve meaningful assertions, never weaken a test "
+                "just to pass. "
                 "If it has compile_error, fix only those compiler errors and keep the test logic unchanged. "
                 "Write outputs at workspace root. Finish after exporting the two files."
             )
@@ -501,6 +515,7 @@ class _AuditRun:
                     {
                         "probe_digest": _digest(probe),
                         "direction": direction,
+                        "focus": focus,
                         "claimed": claimed,
                         "compile_failed": True,
                         "compile_ref": compiled.log_ref,
@@ -516,11 +531,13 @@ class _AuditRun:
                 "receipts": {
                     k: json.loads(self.files[v.log_ref]) for k, v in pair.items()
                 },
+                "diagnosis": self.diagnose(pair),
             }
             self.current["attempts"].append(
                 {
                     "probe_digest": _digest(probe),
                     "direction": direction,
+                    "focus": focus,
                     "claimed": claimed,
                     **feedback,
                 }
@@ -550,6 +567,48 @@ class _AuditRun:
                 feedback["regression"] = asdict(finding.regression)
             self.checkpoint()
         return ("unresolved" if unresolved else "exhausted"), None, None
+
+    def limits(self):
+        """The verifier's actual per-run limits, stated without task semantics."""
+        cgroups = self.stage.verifier.provenance.get("aggregate_cgroup_limits", True)
+        return (
+            f"Each probe run is limited to {self.config.probe_timeout_sec} s, 128 processes or "
+            "threads, 256 open files, a 512 MB /tmp and no network"
+            + (", with one CPU and 1 GB of memory" if cgroups else "")
+            + "; keep workloads small enough to finish well within that. "
+        )
+
+    def diagnose(self, pair):
+        """Explain the receipts a probe fix must act on; decides nothing."""
+        ref, cand = pair["reference"].status, pair["candidate"].status
+        if ref == "test_failed":
+            return (
+                "The trusted reference fails this probe, so its expectation is not what the "
+                "contract requires. Re-read the contract and correct the expectation; do not "
+                "keep a check the reference fails."
+            )
+        if ref == "timeout":
+            return (
+                "The probe did not finish within "
+                f"{self.config.probe_timeout_sec} s even on the trusted reference. Use a much "
+                "smaller workload."
+            )
+        if ref == "execution_failed":
+            return (
+                "The probe crashed, was killed or did not build on the trusted reference; see its "
+                "receipt. Check thread and process use, memory and /tmp use, and the exit path."
+            )
+        if cand in ("timeout", "execution_failed"):
+            return (
+                "The probe passes the trusted reference but the candidate crashed or timed out. "
+                "Crashes are inconclusive; make a violation show as a completed failing check."
+            )
+        if cand == "test_failed":
+            return (
+                "The probe passes the trusted reference and fails the candidate; Diana is "
+                "validating it as a regression."
+            )
+        return "Both runs passed."
 
     def validate_finding(self, probe, claimed, candidate_run):
         attachments = self.public_inputs()

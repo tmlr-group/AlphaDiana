@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -20,6 +21,47 @@ def read_input(root: Path, name: str) -> str:
     if path.stat().st_size > 1024 * 1024:
         raise ValueError(f"Task input exceeds 1 MiB: {name}")
     return path.read_text(encoding="utf-8")
+
+
+# Contract areas come from the task's own spec by this fixed rule, never from a
+# per-case choice: each string leaf of a "leaves" section is one area, and a
+# "whole" section is one area of its joined string leaves. Keys starting with
+# "_" are comments. Other sections state no behavior to check.
+AREA_SECTIONS = (
+    ("api", "leaves"),
+    ("concurrency", "whole"),
+    ("consistency_and_recovery", "leaves"),
+    ("memory_constraint", "whole"),
+)
+
+
+def _string_leaves(path, value):
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            yield from _string_leaves(f"{path}[{i}]", item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not key.startswith("_"):
+                yield from _string_leaves(f"{path}.{key}", item)
+
+
+def contract_areas(requirements: str) -> list[str]:
+    """One audit area per requirement of spec/requirements.json, verbatim."""
+    spec = json.loads(requirements)
+    if not isinstance(spec, dict):
+        raise TypeError("spec/requirements.json must be a JSON object")
+    areas = []
+    for section, mode in AREA_SECTIONS:
+        if section not in spec:
+            continue
+        leaves = list(_string_leaves(section, spec[section]))
+        if mode == "leaves":
+            areas += [f"{path}: {text}" for path, text in leaves]
+        elif leaves:
+            areas.append(" ".join(f"{p}: {t}" for p, t in leaves))
+    return areas
 
 
 @register_benchmark("skysynth_kvstore")
@@ -111,6 +153,7 @@ class KvstoreBenchmark(Benchmark):
                 metadata={
                     "kvstore_inputs": inputs,
                     "kvstore_initial_tests": list(tests),
+                    "audit_focus": contract_areas(inputs["spec/requirements.json"]),
                     "kvstore_input_digests": {
                         n: hashlib.sha256(c.encode()).hexdigest()
                         for n, c in inputs.items()
