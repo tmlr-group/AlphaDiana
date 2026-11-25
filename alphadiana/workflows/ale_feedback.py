@@ -9,11 +9,16 @@ import os
 import stat
 import tempfile
 import threading
+import time
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from alphadiana.benchmarks.ale_bench import ALE_WORKSPACE_SOURCE, ALEBenchScorer
+from alphadiana.benchmarks.ale_bench import (
+    ALE_WORKSPACE_SOURCE,
+    ALEBenchEvaluationError,
+    ALEBenchScorer,
+)
 from alphadiana.harness.base import AgentResponse
 
 SOURCE_NAME = ALE_WORKSPACE_SOURCE
@@ -310,10 +315,46 @@ class ALEFeedback:
         self._public = ALEBenchScorer()
         self._public.setup({**config.scorer_config, "evaluation_mode": "public"})
 
+    def _judge(self, score, task, submission, *, split, attempts, cancel_event):
+        delays = iter((1, 5, 10))
+        while True:
+            try:
+                with self._judge_slots:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise RuntimeError(
+                            f"ALE feedback was cancelled before {split} evaluation"
+                        )
+                    result = score(task, submission)
+            except ALEBenchEvaluationError as exc:
+                evidence = getattr(exc, "case_evidence", None)
+                if not evidence or evidence.get("evaluation_mode") != split:
+                    raise
+                if evidence.get("judge_result") != "INTERNAL_ERROR" and not any(
+                    case["verdict"] == "INTERNAL_ERROR" for case in evidence["cases"]
+                ):
+                    raise
+                delay = next(delays, None)
+                attempts.append(
+                    {"judge_result": "INTERNAL_ERROR", "retry_delay_seconds": delay}
+                )
+                if delay is None:
+                    raise
+                if cancel_event is None:
+                    time.sleep(delay)
+                elif cancel_event.wait(delay):
+                    raise RuntimeError(
+                        f"ALE feedback was cancelled during {split} retry"
+                    ) from exc
+            else:
+                if "judge_result" in result.metadata:
+                    attempts.append({"judge_result": result.metadata["judge_result"]})
+                return result
+
     def solve(self, agent, task, public_task, *, cancel_event=None):
         if task.metadata["public_seed_count"] != 50:
             raise ValueError("ALE feedback requires all 50 official public cases")
-        report = {"rounds": []}
+        public_attempts = {}
+        report = {"rounds": [], "public_attempts": public_attempts}
         snapshots = {}
         usage = {}
         best = None
@@ -380,12 +421,14 @@ class ALEFeedback:
                         entry["source_sha256"] = hashlib.sha256(
                             source.encode("utf-8")
                         ).hexdigest()
-                        with self._judge_slots:
-                            if cancel_event is not None and cancel_event.is_set():
-                                raise RuntimeError(
-                                    "ALE feedback was cancelled before public evaluation"
-                                )
-                            judged = self._public.score_source(task, source)
+                        judged = self._judge(
+                            self._public.score_source,
+                            task,
+                            source,
+                            split="public",
+                            attempts=public_attempts.setdefault(str(number), []),
+                            cancel_event=cancel_event,
+                        )
                         entry["public"] = judged.metadata
                     best, latest_feedback = _round_state(entry, source, direction, best)
         except Exception as exc:
@@ -419,15 +462,18 @@ class ALEFeedback:
         )
 
     def score_final(self, scorer, task, response, *, cancel_event=None):
-        with self._judge_slots:
-            if cancel_event is not None and cancel_event.is_set():
-                raise RuntimeError(
-                    "ALE feedback was cancelled before private evaluation"
-                )
-            try:
-                return scorer.score(task, response)
-            except Exception as exc:
-                if getattr(exc, "case_evidence", None) is not None:
-                    response.metadata["ale_feedback"]["judge_error"] = exc.case_evidence
-                    exc.partial_response = response
-                raise
+        report = response.metadata["ale_feedback"]
+        try:
+            return self._judge(
+                scorer.score,
+                task,
+                response,
+                split="private",
+                attempts=report.setdefault("private_attempts", []),
+                cancel_event=cancel_event,
+            )
+        except Exception as exc:
+            if getattr(exc, "case_evidence", None) is not None:
+                report["judge_error"] = exc.case_evidence
+            exc.partial_response = response
+            raise
