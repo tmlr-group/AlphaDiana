@@ -161,6 +161,45 @@ def test_error_policy_rejects_existing_dataset(tmp_path: Path) -> None:
         _prepare_aime_jsonl(tmp_path, policy=ExistingPolicy.ERROR)
 
 
+@pytest.mark.parametrize(
+    "policy,change_source,expected_error",
+    [
+        (ExistingPolicy.ERROR, False, FileExistsError),
+        (ExistingPolicy.REUSE, True, ValueError),
+        (ExistingPolicy.REUSE, False, None),
+    ],
+)
+def test_prepare_preserves_a_dataset_published_during_staging(
+    tmp_path: Path, monkeypatch, policy, change_source, expected_error
+) -> None:
+    first_published = None
+    original_write = io.write_manifest
+
+    def publish_competing_build(manifest, path):
+        nonlocal first_published
+        original_write(manifest, path)
+        monkeypatch.setattr(io, "write_manifest", original_write)
+        if change_source:
+            rows = _aime_rows()
+            rows[0]["answer"] = 43
+            _write_jsonl(tmp_path / "aime.jsonl", rows)
+        competing = _prepare_aime_jsonl(tmp_path)
+        first_published = competing.build_id, competing.manifest_path.stat().st_ino
+
+    monkeypatch.setattr(io, "write_manifest", publish_competing_build)
+    if expected_error is None:
+        prepared = _prepare_aime_jsonl(tmp_path, policy=policy)
+        assert prepared.build_id == first_published[0]
+    else:
+        with pytest.raises(expected_error, match="already exists|different spec"):
+            _prepare_aime_jsonl(tmp_path, policy=policy)
+
+    root = tmp_path / "prepared" / "aime_test"
+    retained = open_dataset(root / "v1")
+    assert (retained.build_id, retained.manifest_path.stat().st_ino) == first_published
+    assert not tuple(root.glob(".aime_test-*"))
+
+
 def test_digest_tampering_is_detected(tmp_path: Path) -> None:
     prepared = _prepare_aime_jsonl(tmp_path)
     prepared.private_splits["test"].write_text("{}\n", encoding="utf-8")
