@@ -17,6 +17,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from alphacore.storage import FileLease, LeaseBusyError
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
@@ -469,6 +470,18 @@ def _build_spec(
     return spec
 
 
+def _reuse_dataset(destination: Path, build_id: str) -> PreparedDataset:
+    from alphadiana.data_preprocess.io import open_dataset
+
+    prepared = open_dataset(destination)
+    if prepared.build_id != build_id:
+        raise ValueError(
+            f"existing dataset at {destination} was built from a different spec; "
+            "use a new dataset_version or if_exists='refresh'"
+        )
+    return prepared
+
+
 def prepare_dataset(
     request: BuildRequest,
     normalizer: Normalizer,
@@ -563,13 +576,7 @@ def prepare_dataset(
     )[:16]
 
     if destination.exists() and request.if_exists is ExistingPolicy.REUSE:
-        prepared = io.open_dataset(destination)
-        if prepared.build_id != build_id:
-            raise ValueError(
-                f"existing dataset at {destination} was built from a different spec; "
-                "use a new dataset_version or if_exists='refresh'"
-            )
-        return prepared
+        return _reuse_dataset(destination, build_id)
 
     raw_splits = (
         normalized_source_rows
@@ -647,9 +654,24 @@ def prepare_dataset(
             splits=split_manifests,
         )
         io.write_manifest(manifest, temp_root / "manifest.json")
-        io.commit_directory(temp_root, destination, replace=destination.exists())
-    except BaseException:
+        lock_path = destination.parent.resolve() / f".{destination.name}.prepare.lock"
+        try:
+            lease = FileLease.acquire(lock_path)
+        except LeaseBusyError as exc:
+            raise LeaseBusyError(
+                f"prepared dataset publication is already in progress at {destination}; retry later"
+            ) from exc
+        with lease:
+            # Staging runs independently. Recheck policy after acquiring the
+            # publication lease in case another build finished while we staged.
+            if destination.exists():
+                if request.if_exists is ExistingPolicy.ERROR:
+                    raise FileExistsError(f"prepared dataset already exists: {destination}")
+                if request.if_exists is ExistingPolicy.REUSE:
+                    return _reuse_dataset(destination, build_id)
+            io.commit_directory(
+                temp_root, destination, replace=request.if_exists is ExistingPolicy.REFRESH
+            )
+            return io.open_dataset(destination)
+    finally:
         shutil.rmtree(temp_root, ignore_errors=True)
-        raise
-
-    return io.open_dataset(destination)
