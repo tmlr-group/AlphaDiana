@@ -92,9 +92,10 @@ with candidate extensions or enabled native training capture.
   for the required final deliverable without further tools. Reminders do not
   accumulate in the session or create assistant turns. Keep the same budget
   policy for baseline and candidates.
-  The existing hard cutoff is unchanged: after the last permitted tool-use turn,
-  Pi is aborted and reports `finish_reason=length`; no extra finalization call is
-  granted. A normal final answer on that turn still completes normally. A turn
+  The last permitted tool-use or length-truncated turn keeps its response and
+  completed tool results and reports `finish_reason=length`. The cap also applies
+  when Pi would retry a generation after overflow compaction. A normal final
+  answer on the last turn still completes normally. A turn
   limit cannot interrupt a long generation or tool call; any configured task deadline
   still applies. Enabled native training retains its existing hard cutoff but receives
   no transient reminders, preserving exact-prefix/token-capture validation.
