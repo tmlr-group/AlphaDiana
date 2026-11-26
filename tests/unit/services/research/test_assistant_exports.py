@@ -398,7 +398,9 @@ def test_export_cancel_restart_resume_preserves_page_digests(evidence, monkeypat
         jobs.close()
 
 
-def test_recover_export_preserves_completion_while_acquiring_lease(evidence, monkeypatch):
+def test_recover_export_preserves_completion_while_acquiring_lease(
+    evidence, monkeypatch
+):
     writer = ExportJobs(evidence)
     recovering = ExportJobs(evidence)
     original_export = GovernanceWorkspace.export_cohort
