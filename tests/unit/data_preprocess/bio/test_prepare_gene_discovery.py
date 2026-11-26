@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,16 +16,20 @@ from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
 
 
+def _nullable_string_writes(anndata, enabled: bool):
+    settings = getattr(anndata, "settings", None)
+    if hasattr(settings, "allow_write_nullable_strings"):
+        return settings.override(allow_write_nullable_strings=enabled)
+    return nullcontext()
+
+
 def test_state_basal_write_preserves_nullable_strings_in_legacy_encoding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
     ad = pytest.importorskip("anndata")
     h5py = pytest.importorskip("h5py")
     np = pytest.importorskip("numpy")
     pd = pytest.importorskip("pandas")
-    settings = getattr(ad, "settings", None)
-    if hasattr(settings, "allow_write_nullable_strings"):
-        monkeypatch.setattr(settings, "allow_write_nullable_strings", False)
     basal = ad.AnnData(
         X=np.array([[1, 2], [3, 4]]),
         obs=pd.DataFrame(
@@ -41,7 +46,8 @@ def test_state_basal_write_preserves_nullable_strings_in_legacy_encoding(
     )
     path = tmp_path / "basal.h5ad"
 
-    prepare_module._write_state_basal(basal, path)
+    with _nullable_string_writes(ad, False):
+        prepare_module._write_state_basal(basal, path)
 
     with h5py.File(path) as stored:
         for axis in ("obs", "var"):
@@ -73,9 +79,6 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     ad = pytest.importorskip("anndata")
     np = pytest.importorskip("numpy")
     pd = pytest.importorskip("pandas")
-    settings = getattr(ad, "settings", None)
-    if hasattr(settings, "allow_write_nullable_strings"):
-        monkeypatch.setattr(settings, "allow_write_nullable_strings", True)
     model_dir = tmp_path / "model"
     evaluation_dir = model_dir / "eval_best.ckpt"
     checkpoint = model_dir / "checkpoints" / "best.ckpt"
@@ -84,16 +87,17 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     checkpoint.write_bytes(b"checkpoint")
     checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     prediction = evaluation_dir / "adata_pred.h5ad"
-    if with_released_prediction:
-        ad.AnnData(X=np.zeros((1, 2)), obs={"gene": ["A"]}).write_h5ad(prediction)
-    ad.AnnData(
-        X=np.zeros((8, 2)),
-        obs={
-            "gene": ["non-targeting"] * 8,
-            "cell_line": ["k562"] * 8,
-            "gem_group": ["1"] * 8,
-        },
-    ).write_h5ad(evaluation_dir / "adata_real.h5ad")
+    with _nullable_string_writes(ad, True):
+        if with_released_prediction:
+            ad.AnnData(X=np.zeros((1, 2)), obs={"gene": ["A"]}).write_h5ad(prediction)
+        ad.AnnData(
+            X=np.zeros((8, 2)),
+            obs={
+                "gene": ["non-targeting"] * 8,
+                "cell_line": ["k562"] * 8,
+                "gem_group": ["1"] * 8,
+            },
+        ).write_h5ad(evaluation_dir / "adata_real.h5ad")
     parquet = split = None
     if inference_only:
         split = tmp_path / "split_manifest.json"
