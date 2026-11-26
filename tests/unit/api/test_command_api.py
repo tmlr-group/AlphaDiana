@@ -1,5 +1,6 @@
 """Provider gates remain effective without the legacy command-line parser."""
 
+import json
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -132,6 +133,31 @@ def test_proxy_warning_never_logs_secret_value(monkeypatch, caplog):
     assert api.warn_proxy()
     assert "HTTPS_PROXY" in caplog.text
     assert "private-password" not in caplog.text
+
+
+def test_report_reads_each_result_file_by_its_exact_run_id(tmp_path):
+    for run_id, correct in (("trial", True), ("trial.jsonl", False)):
+        record = {
+            "task_id": "one",
+            "correct": correct,
+            "score": float(correct),
+            "score_status": "valid_scored",
+        }
+        (tmp_path / f"{run_id}.jsonl").write_text(json.dumps(record) + "\n")
+    (tmp_path / "empty.jsonl").touch()
+    (tmp_path / "folder.jsonl").mkdir()
+
+    reports = api.saved_reports(tmp_path)
+    assert [report.filename for report in reports] == [
+        "empty.jsonl",
+        "trial.jsonl",
+        "trial.jsonl.jsonl",
+    ]
+    assert reports[0].summary is None
+    assert reports[1].summary.run_id == "trial"
+    assert reports[1].summary.accuracy == 1
+    assert reports[2].summary.run_id == "trial.jsonl"
+    assert reports[2].summary.accuracy == 0
 
 
 def test_public_evox_checkout_helpers_preserve_identity():

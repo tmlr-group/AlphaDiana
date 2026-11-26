@@ -204,13 +204,15 @@ def saved_reports(results_dir: str | Path) -> list[SavedReport]:
 
     generator = ReportGenerator()
     reports = []
-    for filename in sorted(name for name in os.listdir(results_dir) if name.endswith(".jsonl")):
-        store = ResultStore(output_dir=str(results_dir), run_id=filename.replace(".jsonl", ""))
+    for path in sorted(Path(results_dir).iterdir()):
+        if path.suffix != ".jsonl" or not path.is_file():
+            continue
+        store = ResultStore(output_dir=str(results_dir), run_id=path.stem)
         if not store.load():
-            reports.append(SavedReport(filename, None, None))
+            reports.append(SavedReport(path.name, None, None))
             continue
         summary = generator.generate(store)
-        reports.append(SavedReport(filename, summary, generator.to_markdown(summary)))
+        reports.append(SavedReport(path.name, summary, generator.to_markdown(summary)))
     return reports
 
 
