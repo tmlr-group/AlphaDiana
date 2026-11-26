@@ -1036,13 +1036,7 @@ class JobManager:
 
         _log(f"Job {job_id} started (run_id={run_id})")
         _log(f"Agent: {req.agent_name}, Benchmark: {req.benchmark_name}")
-        def _mask(k: str, v: object) -> object:
-            if 'key' in k.lower() and isinstance(v, str) and len(v) > 12:
-                return f"{v[:6]}...{v[-4:]}"
-            elif 'key' in k.lower():
-                return '***'
-            return v
-        _log(f"Agent config: { {k: _mask(k, v) for k, v in req.agent_config.items()} }")
+        _log(f"Agent config fields: {', '.join(sorted(req.agent_config))}")
 
         try:
             config = ExperimentConfig(
