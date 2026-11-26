@@ -63,6 +63,12 @@ restored and formerly active jobs are marked `interrupted`; their old worker
 processes do not resume automatically. Use the Jobs page's resume flow to continue
 from the saved checkpoint.
 
+Job receipts use the runner's persisted run ID. A submitted ID such as
+`group/run` appears as `group_run` in the job response and in result filenames.
+Both spellings identify the same job for active-run admission. On startup,
+the job manager converts IDs in older job receipts so it can recover progress
+from the existing result files.
+
 The launcher loads checkout-local ROCK port settings when available. Sandbox
 deployment controls additionally require the ROCK SDK and healthy checkout-owned
 ROCK services; browsing DirectLLM results does not.
