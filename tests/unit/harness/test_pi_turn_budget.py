@@ -14,7 +14,9 @@ from alphadiana.harness._native.invocation import validate_config
 NODE = os.environ.get("ALPHADIANA_NODE_BIN") or shutil.which("node")
 
 
-def probe_extension(tmp_path, monkeypatch, script, *, config=None, deadline=None):
+def probe_extension(
+    tmp_path, monkeypatch, script, *, config=None, deadline=None, final_error=None
+):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(bridge.time, "time", lambda: 1000)
     run = subprocess.run
@@ -49,17 +51,21 @@ const end = (reason) => handlers.get('turn_end')(
             text=True,
             timeout=10,
         )
+        messages = [
+            {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "fixture"}],
+                "stopReason": "stop",
+            }
+        ]
+        if final_error:
+            messages.append(
+                {"role": "assistant", "content": [], "stopReason": final_error}
+            )
         return SimpleNamespace(
             stderr="",
-            stdout=json.dumps(
-                {
-                    "type": "message_end",
-                    "message": {
-                        "role": "assistant",
-                        "content": [{"type": "text", "text": "fixture"}],
-                        "stopReason": "stop",
-                    },
-                }
+            stdout="\n".join(
+                json.dumps({"type": "message_end", "message": m}) for m in messages
             ),
         )
 
@@ -136,6 +142,45 @@ assert.match(last.content, /Remaining assistant turns: 0 /);
         "completed_turns": 20,
         "termination_reason": "max_turns",
     }
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required to execute the Pi extension")
+def test_sdk_continuation_cannot_restart_an_exhausted_solve(tmp_path, monkeypatch):
+    result = probe_extension(
+        tmp_path,
+        monkeypatch,
+        """
+const ctx = {abort: () => aborted++};
+for (const hook of ['agent_start', 'turn_start']) handlers.get(hook)({}, ctx);
+end('length');
+assert.equal(aborted, 0);
+// Recovery while there is one turn left can start a fresh SDK agent run.
+for (const hook of ['agent_start', 'turn_start']) handlers.get(hook)({}, ctx);
+assert.equal(aborted, 0);
+end('stop');
+assert.equal(aborted, 0);
+for (const hook of ['agent_start', 'turn_start']) handlers.get(hook)({}, ctx);
+assert.equal(aborted, 2);
+end('aborted'); // Some SDK paths still publish an aborted turn after cancellation.
+""",
+        config={"max_turns": 2},
+    )
+    assert result["response_json"]["turn_budget"]["completed_turns"] == 2
+    assert result["finish_reason"] == "stop"
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required to execute the Pi extension")
+@pytest.mark.parametrize("reason", ["error", "aborted"])
+def test_exhausted_failed_attempt_keeps_its_failure(tmp_path, monkeypatch, reason):
+    # With a budget marker the host could return a prior assistant as the answer.
+    with pytest.raises(RuntimeError, match="Pi model request did not complete"):
+        probe_extension(
+            tmp_path,
+            monkeypatch,
+            f"end('toolUse'); end('{reason}'); assert.equal(aborted, 1);",
+            config={"max_turns": 2},
+            final_error=reason,
+        )
 
 
 @pytest.mark.skipif(not NODE, reason="Node is required to execute the Pi extension")
@@ -236,6 +281,102 @@ def test_without_turn_limit_does_not_install_budget_extension(tmp_path, monkeypa
         )["finish_reason"]
         == "stop"
     )
+
+
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"), reason="Requires the pinned Pi CLI"
+)
+def test_exhausted_followup_keeps_the_real_final_answer(tmp_path, monkeypatch):
+    from alphadiana.testing.native_model_fixture import model_server
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    extension = tmp_path / "enqueue-once.mjs"
+    extension.write_text("""
+export default function(pi) {
+  let queued = false;
+  pi.on('agent_end', () => {
+    if (!queued) {
+      queued = true;
+      pi.sendUserMessage('A follow-up', {deliverAs: 'followUp'});
+    }
+  });
+}
+""")
+    with model_server() as (url, requests):
+        result = bridge.pi_run(
+            {
+                "config": {
+                    "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+                    "model": "fixture",
+                    "api_base": url.replace("host.containers.internal", "127.0.0.1"),
+                    "max_turns": 1,
+                    "disable_tools": True,
+                    "candidate_entry": extension.name,
+                    "candidate_path": str(extension),
+                },
+                "work_dir": str(tmp_path),
+                "problem": "Provide the final answer.",
+            }
+        )
+    assert len(requests) == 1
+    assert result["finish_reason"] == "stop" and result["answer"]
+    assert result["response_json"]["turn_budget"]["completed_turns"] == 1
+
+
+@pytest.mark.skipif(
+    not os.environ.get("ALPHADIANA_PI_BIN"), reason="Requires the pinned Pi CLI"
+)
+@pytest.mark.parametrize("limit, expected_generations", [(2, 2), (None, 3)])
+def test_length_recovery_respects_turn_budget(
+    tmp_path, monkeypatch, limit, expected_generations
+):
+    from alphadiana.testing.native_model_fixture import model_server
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    # A real completed tool turn leaves enough history for Pi to compact.
+    # Its next generation returns length below the model's requested output cap.
+    with model_server(
+        final_finish_reason="length",
+        shell_command="printf touched > witness; printf '%49000s' X",
+    ) as (url, requests):
+        result = bridge.pi_run(
+            {
+                "config": {
+                    "pi_bin": os.environ["ALPHADIANA_PI_BIN"],
+                    "model": "fixture",
+                    "api_base": url.replace("host.containers.internal", "127.0.0.1"),
+                    "context_window": 40000,
+                    "max_tokens": 32000,
+                    **({"max_turns": limit} if limit is not None else {}),
+                },
+                "work_dir": str(tmp_path),
+                "problem": "Read the workspace marker with the supplied shell tool.",
+            }
+        )
+    turns = [request for request in requests if request.get("tools")]
+    assert len(turns) == expected_generations
+    events = result["response_json"]["native_events"]
+    assert (tmp_path / "witness").read_text() == "touched"
+    if limit is not None:
+        assert len(requests) == len(turns)
+        assert result["finish_reason"] == "length"
+        assistants = [
+            event["message"]
+            for event in events
+            if event["type"] == "message_end"
+            and event["message"]["role"] == "assistant"
+        ]
+        assert [m["stopReason"] for m in assistants] == ["toolUse", "length"]
+        assert result["answer"] == "0"
+        assert not (tmp_path / "solution.cpp").exists()
+        assert result["response_json"]["turn_budget"]["completed_turns"] == limit
+        assert sum(event["type"] == "agent_start" for event in events) == 1
+        assert sum(event["type"] == "turn_start" for event in events) == limit
+    else:
+        assert any(
+            event["type"] == "compaction_end" and event["willRetry"] for event in events
+        )
+        assert sum(event["type"] == "agent_start" for event in events) == 2
 
 
 @pytest.mark.parametrize("limit", [True, 0, -1, 1.5, "20"])

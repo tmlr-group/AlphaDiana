@@ -86,6 +86,12 @@ if (process.env.ALPHAHEBE_TEST_PI_SDK) {
     await runtimeExtension({on: (name, fn) => handlers.set(name, fn)}, policy,
       process.env.ALPHAHEBE_TEST_PI_SDK);
     let aborted = false;
+    const cancelled = await handlers.get("before_provider_request")({payload}, {
+      signal: AbortSignal.abort(), model, abort: () => { aborted = true; },
+    });
+    assert.equal(cancelled, undefined);
+    assert.equal(aborted, false);
+    assert.equal(requests.length, 0);
     const result = await handlers.get("session_before_compact")({
       preparation: {firstKeptEntryId: "fixture-kept", messagesToSummarize: [
         {role: "user", content: "Public conversation fixture.", timestamp: 0}],
