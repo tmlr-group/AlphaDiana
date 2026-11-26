@@ -96,7 +96,17 @@ def test_http_analysis_matches_python_and_downloads(dashboard, tmp_path, monkeyp
     # Compare JSON representations: canonical dataclass tuples serialize as lists.
     expected = json.loads(json.dumps(ad.analyzer(paths).compute()))
     assert outputs["report"] == expected
-    assert set(expected["analyses"]) == {"execution", "request_entropy", "entropy"}
+    assert set(expected["analyses"]) == {
+        "execution",
+        "request_entropy",
+        "entropy",
+        "workflow",
+    }
+    attempts = expected["analyses"]["workflow"]["tables"]["attempts"]
+    assert [(row["run"], row["task_id"]) for row in attempts] == [
+        ("run", "t"),
+        ("with_entropy", "t"),
+    ]
     assert expected["analyses"]["entropy"]["coverage"]["run"]["missing_sidecars"] == 1
     assert expected["analyses"]["entropy"]["tables"]["post_tool_entropy"]
     assert [p.read_bytes() for p in paths] == originals
