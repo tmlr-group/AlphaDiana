@@ -370,3 +370,30 @@ def test_legacy_job_history_recovers_results_from_the_canonical_run(tmp_path):
         )
     finally:
         manager.close()
+
+
+def test_job_log_omits_agent_configuration_values(tmp_path, monkeypatch):
+    from alphadiana.workflows import runner
+
+    def fail_setup(*_args, **_kwargs):
+        raise RuntimeError("fixture setup failed")
+
+    monkeypatch.setattr(runner, "Runner", fail_setup)
+    req = request()
+    req.agent_config = {
+        "gateway_token": "fixture-gateway-secret",
+        "env": {"nested_token": "fixture-nested-secret"},
+    }
+    manager = JobManager(str(tmp_path))
+    try:
+        job = manager.create_job(req)
+        worker = manager._threads[job.job_id]
+        worker.join(timeout=10)
+        assert not worker.is_alive()
+        log = manager.get_raw_log_content(job.job_id)
+        assert "fixture setup failed" in log
+        assert "fixture-gateway-secret" not in log
+        assert "fixture-nested-secret" not in log
+        assert "Agent config fields: env, gateway_token" in log
+    finally:
+        manager.close(timeout=10)
