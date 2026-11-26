@@ -641,9 +641,24 @@ export default function(pi) {{
   const maxTools = {json.dumps(config.get("max_tool_calls"))};
   const deadlineMs = {json.dumps(deadline_ms, allow_nan=False)};
   let turns = 0;
+  let lastStopReason;
   let deliveryRetries = 0;
   let admitted = 0;
   let denied = 0;
+  const guardNextTurn = (_event, ctx) => {{
+    if (turns < maxTurns) return;
+    // Keep a failed last request an execution failure. A budget marker selects
+    // the last completed assistant message in the host's result projection.
+    if (lastStopReason !== 'error' && lastStopReason !== 'aborted') {{
+      writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{
+        max_turns: maxTurns, completed_turns: turns, termination_reason: 'max_turns',
+        ...(lastStopReason === 'stop' ? {{preserved_final_stop: true}} : {{}})
+      }}));
+    }}
+    ctx.abort();
+  }};
+  pi.on('agent_start', guardNextTurn);
+  pi.on('turn_start', guardNextTurn);
   if (maxTools !== null) {{
     const recordTools = () => writeFileSync({json.dumps(str(tool_budget_file))},
       JSON.stringify({{max_tool_calls: maxTools, admitted, denied}}));
@@ -677,11 +692,14 @@ export default function(pi) {{
     }});
   }}
   pi.on('turn_end', (event, ctx) => {{
+    // An aborted continuation can emit its own terminal event without a request.
+    if (turns >= maxTurns) return;
     turns += 1;
     if (maxTools !== null && (admitted >= maxTools || turns >= maxTurns - 1)) {{
       pi.setActiveTools([]);
     }}
     const message = event.message;
+    lastStopReason = message?.stopReason;
     const content = message?.content ?? [];
     const hasText = content.some(block => block.type === 'text' && block.text?.trim());
     const hasTools = content.some(block => block.type === 'toolCall');
@@ -701,12 +719,9 @@ export default function(pi) {{
         'Continue from these previous public working notes rather than restarting: ' +
         JSON.stringify(notes), {{deliverAs: 'followUp'}});
     }}
-    if (turns >= maxTurns && event.message?.stopReason === 'toolUse') {{
-      writeFileSync({json.dumps(str(budget_file))}, JSON.stringify({{
-        max_turns: maxTurns, completed_turns: turns, termination_reason: 'max_turns'
-      }}));
-      ctx.abort();
-    }}
+    // Pi has persisted the assistant and tool results. Stop here before overflow
+    // recovery can omit the length response, compact, and start another run.
+    if (lastStopReason !== 'stop') guardNextTurn(event, ctx);
   }});
 }}
 """
@@ -913,7 +928,9 @@ export default function(pi) {{
             if text_blocks(m.get("content", []), "thinking")
         ],
         "token_usage": usage,
-        "finish_reason": "length" if budget else final.get("stopReason"),
+        "finish_reason": "length"
+        if budget and not budget.get("preserved_final_stop")
+        else final.get("stopReason"),
     }
 
 

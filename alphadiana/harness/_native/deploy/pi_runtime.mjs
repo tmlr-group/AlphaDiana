@@ -162,6 +162,9 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
   };
   pi.on("before_provider_request", async (event, context) => {
     if (failed) { context.abort(); throw new Error("Runtime request preparation previously failed"); }
+    // Pi can still enter this hook with the turn already cancelled. Its aborted
+    // signal prevents transport; no tokenization or preparation failure occurred.
+    if (context.signal?.aborted) return;
     try { return await preparePayload(event.payload, context, settings, "generation", context.signal); }
     catch (error) { fail(context, error, "generation"); throw error; }
   });
