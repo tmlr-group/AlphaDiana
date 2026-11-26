@@ -26,7 +26,8 @@ def count_cell_types(
 
     A sequence of sample columns defines a composite identifier. Covariates
     from cell observations must be constant within a sample. The returned
-    AnnData contains samples in `obs` and cell types in `var`.
+    AnnData contains samples in first-observed order in `obs` and cell types in
+    `var`.
     """
     sample_columns = [sample] if isinstance(sample, str) else list(sample)
     if not sample_columns:
@@ -46,6 +47,8 @@ def count_cell_types(
         .unstack(level="cell_type")
         .fillna(0)
     )
+    sample_order = pd.Index(ids.unique(), name=counts.index.name)
+    counts = counts.reindex(sample_order.intersection(counts.index, sort=False))
     metadata = [pd.DataFrame(index=counts.index)]
     if covariate_uns is not None:
         metadata.append(pd.DataFrame(cells.uns[covariate_uns], index=counts.index))
