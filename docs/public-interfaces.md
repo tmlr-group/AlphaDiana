@@ -49,20 +49,30 @@ available usage. Diana retains the canonical trajectory and workflow in
 import alphadiana as ad
 
 artifacts = ad.runner(run_id="apollo-arithmetic", output_dir="evaluation").compute(
-    agent=ad.agent("apollo", config_path="solver.yaml", output_root="solver-evidence"),
+    agent=ad.agent(
+        "apollo", version="execution-api.v1",
+        config_path="solver.yaml", output_root="solver-evidence",
+    ),
     data=ad.dataset("custom", problems=[{"id": "sum", "problem": "Return 2 + 3", "answer": "5"}]),
     scorer=ad.scorer.create("numeric"),
 )
-record, = artifacts.records()
+(record,) = artifacts.records()
 ```
 
 This requires a runnable Apollo `solver.yaml` and its configured model provider.
-Apollo owns each invocation directory and its cleanup and cancellation controls.
-Diana owns evaluation resume. It can reopen completed result records without
-dispatching Apollo again. Failed or incomplete execution can retain partial
-trajectory evidence and remains unscored. The in-process harness refuses
-attachments, a separate Diana sandbox, and strict isolation. Use a validated
-isolation profile for protected evaluator data.
+Diana allocates a fresh invocation path. Apollo writes its execution evidence
+there and handles runtime cleanup and cancellation. Diana can reopen completed
+evaluation records without dispatching Apollo again. Failed or incomplete
+execution can retain partial trajectory evidence and remains unscored.
+The in-process harness refuses attachments, a separate Diana sandbox, and strict
+isolation. Use a validated isolation profile for protected evaluator data.
+
+Apollo's data-preparation wrappers use
+`alphadiana.data_preprocess.command_api.PREPARATION_API_VERSION == 1`.
+`get_builder("prepare_deep_research")` and
+`get_builder("prepare_deep_search")` return the corresponding dataset modules,
+which own schema, conversion, and persistence. An unregistered builder name
+raises `KeyError`.
 
 ## Supply evaluation evidence to Hebe
 
