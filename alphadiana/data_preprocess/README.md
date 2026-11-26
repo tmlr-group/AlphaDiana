@@ -11,6 +11,12 @@ datasets or Arrow; Parquet and Hub sources load their dependencies when used.
 Importing this package does not load scorer, benchmark, harness, or execution
 registries. File hashes use AlphaCore.
 
+If another writer is publishing the same dataset version, a competing
+publication raises `alphacore.storage.LeaseBusyError`. Retry once the other
+publication finishes. An already published same-spec build remains reusable.
+`if_exists="error"` raises `FileExistsError` for an existing build, and only
+`if_exists="refresh"` replaces one.
+
 `read_prepared` joins private evaluator fields after checking both file digests.
 `read_public_prepared` reads only manifest-verified public rows. Private files
 can be absent. This is a data projection, not a filesystem sandbox: callers
