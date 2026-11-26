@@ -67,6 +67,7 @@ For module ownership, see the [analysis map](../../alphadiana/analysis/README.md
 
 ## Next steps
 
+- [Integration interfaces](../public-interfaces.md) — versioned Core, Apollo, and Hebe contracts.
 - [Command provider API](command-api.md) — entry points used by the Core CLI.
 - [Engine & Runner](./engine-and-runner.md) — lifecycle, concurrency, and checkpointing.
 - [Registries](./registries.md) — the complete live component inventory.
