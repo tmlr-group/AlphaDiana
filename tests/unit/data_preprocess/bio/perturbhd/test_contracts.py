@@ -240,13 +240,14 @@ def test_official_split_build_requires_owned_generation_receipt() -> None:
     )
 
     assert receipt.schema_version == 2
-    previous_v2 = {
-        **receipt.model_dump(mode="json"),
-        "runner_revision": "sha256:ca118c1cbf5b26af44eafbb01fa42a0ae0755c85f135cbb04370820f5f53c224",
-    }
-    reopened_v2 = PerturbHDSplitGenerationReceipt.model_validate_json(json.dumps(previous_v2))
-    assert reopened_v2.model_dump(mode="json") == previous_v2
-    assert reopened_v2.digest == canonical_digest(previous_v2)
+    for revision in (
+        "sha256:ca118c1cbf5b26af44eafbb01fa42a0ae0755c85f135cbb04370820f5f53c224",
+        "sha256:4bcfaee1a536ddd39b0baaa690480b6f3050a4daeeb0a15f8a530bf23bdebf2b",
+    ):
+        previous_v2 = {**receipt.model_dump(mode="json"), "runner_revision": revision}
+        reopened_v2 = PerturbHDSplitGenerationReceipt.model_validate_json(json.dumps(previous_v2))
+        assert reopened_v2.model_dump(mode="json") == previous_v2
+        assert reopened_v2.digest == canonical_digest(previous_v2)
     historical = {
         **receipt.model_dump(mode="json"),
         "schema_version": 1,
