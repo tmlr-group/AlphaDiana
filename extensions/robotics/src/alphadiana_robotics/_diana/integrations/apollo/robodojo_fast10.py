@@ -64,6 +64,8 @@ def method_head(method: Path, search_path: Sequence[Path] = ()) -> dict:
     method that inherits recipes kept elsewhere.
     """
 
+    if method.suffix.lower() != ".yaml":
+        raise ValueError(f"method recipe {method} must use the .yaml extension")
     paths = [method.parent, *(p for p in search_path if p != method.parent)]
     return {
         "hydra": {"searchpath": [f"file://{p}" for p in paths]},
@@ -116,6 +118,8 @@ def write(
     search_path: Sequence[Path] = (),
 ) -> Path:
     scorer, protocols = AGENTS[agent]
+    if not method.is_file():
+        raise FileNotFoundError(method)
     tasks = RoboDojoBenchmark().load_tasks(
         {"root": str(root), "dataset_name": dataset_name}
     )
@@ -188,7 +192,10 @@ def main(argv=None) -> None:
     from alphaapollo.workflows.config import compose_config_mapping
 
     method = args.method.resolve()
-    search_path = [apollo_run_recipes()]
+    if not method.is_file():
+        raise FileNotFoundError(method)
+    runs = apollo_run_recipes()
+    search_path = [runs] if runs.is_dir() else []
     # Compose the method as its case recipes will: with the same search path.
     with tempfile.TemporaryDirectory() as tmp:
         head = Path(tmp) / f"head_{method.stem}.yaml"
