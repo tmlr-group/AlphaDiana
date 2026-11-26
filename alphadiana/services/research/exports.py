@@ -65,11 +65,13 @@ class ExportJobs(WorkspaceStore):
             action,
         )
 
-    def _change(self, identity, transform):
+    def _change(self, identity, transform, *, allowed_statuses=None):
         with self._read() as db:
             db.execute("BEGIN IMMEDIATE")
             revision = self._object(db, "public_export", identity)
             body = revision["content"]
+            if allowed_statuses is not None and body["status"] not in allowed_statuses:
+                return revision
             transform(body)
             result = self._save_object(
                 db, "public_export", identity, revision["version"], body
@@ -212,13 +214,13 @@ class ExportJobs(WorkspaceStore):
         try:
             lease = FileLease.acquire(directory / "writer.lock")
         except LeaseBusyError:
-            return revision
+            return self.get_export(export_id=export_id)
         try:
-            if revision["content"]["status"] in {"running", "queued"}:
-                return self._change(
-                    export_id, lambda body: body.update(status="paused")
-                )
-            return revision
+            return self._change(
+                export_id,
+                lambda body: body.update(status="paused"),
+                allowed_statuses={"running", "queued"},
+            )
         finally:
             lease.close()
 
