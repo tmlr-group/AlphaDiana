@@ -229,6 +229,37 @@ def test_resource_sampler_retains_bad_receipt_without_stopping(tmp_path):
     asyncio.run(run())
 
 
+def test_measured_pool_keeps_legacy_calls_and_forwards_affinity(monkeypatch):
+    pytest.importorskip("alphacore_serving")
+    from types import SimpleNamespace
+
+    from alphacore_serving.pool import Pool, Tenant
+
+    from scripts.validation.serving_workload.observer import MeasuredPool
+
+    pool = MeasuredPool({"tenant": Tenant()})
+    pool.observations = []
+    replica = SimpleNamespace(name="replica")
+    calls = []
+
+    async def legacy(_pool, tenant, identity, deadline, excluded):
+        calls.append((tenant, identity, deadline, excluded))
+        return replica
+
+    async def current(_pool, tenant, identity, deadline, excluded, affinity):
+        calls.append((tenant, identity, deadline, excluded, affinity))
+        return replica
+
+    args = ("tenant", object(), 100, frozenset({"unavailable"}))
+    monkeypatch.setattr(Pool, "acquire", legacy)
+    assert asyncio.run(pool.acquire(*args)) is replica
+    monkeypatch.setattr(Pool, "acquire", current)
+    assert asyncio.run(pool.acquire(*args, "route")) is replica
+
+    assert calls == [args, (*args, "route")]
+    assert [entry["outcome"] for entry in pool.observations] == ["granted", "granted"]
+
+
 @pytest.mark.parametrize("cancel_during_scale", [False, True])
 def test_full_orchestrator_with_real_owned_fixture_servers(
     tmp_path, monkeypatch, cancel_during_scale
