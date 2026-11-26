@@ -5,6 +5,7 @@ import threading
 import time
 
 import pytest
+from alphacore.storage import FileLease
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
@@ -395,6 +396,46 @@ def test_export_cancel_restart_resume_preserves_page_digests(evidence, monkeypat
         assert sum(page["count"] for page in result["content"]["pages"]) == 5
     finally:
         jobs.close()
+
+
+def test_recover_export_preserves_completion_while_acquiring_lease(evidence, monkeypatch):
+    writer = ExportJobs(evidence)
+    recovering = ExportJobs(evidence)
+    original_export = GovernanceWorkspace.export_cohort
+    acquire = FileLease.acquire
+    entered, release = threading.Event(), threading.Event()
+
+    def pause_worker(self, **kwargs):
+        if "after" in kwargs:
+            entered.set()
+            assert release.wait(5)
+        return original_export(self, **kwargs)
+
+    monkeypatch.setattr(GovernanceWorkspace, "export_cohort", pause_worker)
+    try:
+        prepared = writer.prepare_export(run_ids=["saved"], request_id="prepare")
+        identity = prepared["id"]
+        writer.start_export(export_id=identity, request_id="start")
+        assert entered.wait(5)
+        assert writer.get_export(export_id=identity)["content"]["status"] == "running"
+
+        def finish_writer_before_acquire(path):
+            release.set()
+            wait_export(writer, identity, {"completed"})
+            writer.close()
+            return acquire(path)
+
+        monkeypatch.setattr(FileLease, "acquire", finish_writer_before_acquire)
+        result = recovering.recover_export(export_id=identity)
+        assert result["content"]["status"] == "completed"
+        assert result["content"]["cursor"] is None
+        assert result["content"]["count"] == 5
+        assert result == writer.get_export(export_id=identity)
+        assert writer.export_page(export_id=identity, index=0)["count"] == 5
+    finally:
+        release.set()
+        writer.close()
+        recovering.close()
 
 
 def test_export_changed_sources_fail_without_claiming_completeness(evidence):
