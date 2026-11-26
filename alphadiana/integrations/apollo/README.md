@@ -167,6 +167,12 @@ python -m alphadiana.integrations.apollo.robodojo_fast10 \
 alphadiana run fast10-agent/experiment.yaml
 ```
 
+  A method recipe may also live outside AlphaApollo and inherit its run recipes:
+  the writer adds the installed checkout's `examples/robotics/configs/runs` to each
+  case recipe's search path. Diana's general baselines (Vanilla model, Pi coding
+  agent) are such recipes; see
+  [General RoboDojo baselines](../../../extensions/robotics/docs/benchmarks/robotics-general-baselines.md).
+
 ### Concurrent episodes, infrastructure-invalid outcomes and reportable runs
 
 `gpu_slots` lets `apollo_robotics` and `apollo_direct_vla` run RoboDojo
