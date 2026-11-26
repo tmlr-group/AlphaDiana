@@ -1,0 +1,349 @@
+{
+  "$defs": {
+    "PerturbHDFreezeUnit": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_index_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Candidate Index Digest",
+          "type": "string"
+        },
+        "candidate_index_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Candidate Index Rows",
+          "type": "integer"
+        },
+        "evaluator_binding_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Evaluator Binding Digest",
+          "type": "string"
+        },
+        "evaluator_build_manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Evaluator Build Manifest Digest",
+          "type": "string"
+        },
+        "evaluator_image_report_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Evaluator Image Report Digest",
+          "type": "string"
+        },
+        "phenotype_ids": {
+          "items": {
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 50,
+          "title": "Phenotype Ids",
+          "type": "array"
+        },
+        "public_tasks_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Public Tasks Digest",
+          "type": "string"
+        },
+        "split_manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Split Manifest Digest",
+          "type": "string"
+        },
+        "task_contract_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Task Contract Digest",
+          "type": "string"
+        },
+        "unit_id": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "phenotype_ids",
+        "candidate_index_rows",
+        "task_contract_digest",
+        "candidate_index_digest",
+        "split_manifest_digest",
+        "public_tasks_digest",
+        "evaluator_build_manifest_digest",
+        "evaluator_binding_digest",
+        "evaluator_image_report_digest"
+      ],
+      "title": "PerturbHDFreezeUnit",
+      "type": "object"
+    },
+    "PerturbHDSourceEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "checkout_path": {
+          "anyOf": [
+            {
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkout Path"
+        },
+        "expected_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Size"
+        },
+        "filename": {
+          "anyOf": [
+            {
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filename"
+        },
+        "identity_status": {
+          "enum": [
+            "verified",
+            "unverified"
+          ],
+          "title": "Identity Status",
+          "type": "string"
+        },
+        "license_id": {
+          "anyOf": [
+            {
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License Id"
+        },
+        "license_status": {
+          "enum": [
+            "known",
+            "unknown",
+            "incompatible"
+          ],
+          "title": "License Status",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/SourcePolicy"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "role": {
+          "enum": [
+            "code",
+            "official-analysis",
+            "raw-data",
+            "pathway-data",
+            "split-resource"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "source_id": {
+          "pattern": "^\\S+$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "uri": {
+          "pattern": "^https://",
+          "title": "Uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "role",
+        "uri",
+        "identity_status",
+        "license_status",
+        "policy"
+      ],
+      "title": "PerturbHDSourceEntry",
+      "type": "object"
+    },
+    "SourcePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "title": "Cache",
+          "type": "boolean"
+        },
+        "ci_download": {
+          "title": "Ci Download",
+          "type": "boolean"
+        },
+        "redistribute": {
+          "title": "Redistribute",
+          "type": "boolean"
+        },
+        "user_supplied": {
+          "title": "User Supplied",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ci_download",
+        "cache",
+        "redistribute",
+        "user_supplied"
+      ],
+      "title": "SourcePolicy",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "conformance_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Conformance Report Digest",
+      "type": "string"
+    },
+    "display_methods": {
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Display Methods",
+      "type": "array"
+    },
+    "evaluator_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Contract Digest",
+      "type": "string"
+    },
+    "official_evaluated_streams": {
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Official Evaluated Streams",
+      "type": "array"
+    },
+    "phenotype_collection": {
+      "const": "MSigDB-2023.1.Hs-h.all",
+      "title": "Phenotype Collection",
+      "type": "string"
+    },
+    "phenotype_ids": {
+      "items": {
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 50,
+      "title": "Phenotype Ids",
+      "type": "array"
+    },
+    "reconstruction_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Reconstruction Report Digest",
+      "type": "string"
+    },
+    "scale_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Scale Report Digest",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/PerturbHDSourceEntry"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "split_build_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Split Build Report Digest",
+      "type": "string"
+    },
+    "units": {
+      "items": {
+        "$ref": "#/$defs/PerturbHDFreezeUnit"
+      },
+      "maxItems": 12,
+      "minItems": 12,
+      "title": "Units",
+      "type": "array"
+    },
+    "upstream_revision": {
+      "const": "36620ca45f18fb088dd894cea5336744524dff0a",
+      "title": "Upstream Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "upstream_revision",
+    "source_registry_digest",
+    "sources",
+    "conformance_report_digest",
+    "split_build_report_digest",
+    "reconstruction_report_digest",
+    "scale_report_digest",
+    "evaluator_contract_digest",
+    "phenotype_collection",
+    "phenotype_ids",
+    "display_methods",
+    "official_evaluated_streams",
+    "units"
+  ],
+  "title": "PerturbHDFreezeManifest",
+  "type": "object"
+}

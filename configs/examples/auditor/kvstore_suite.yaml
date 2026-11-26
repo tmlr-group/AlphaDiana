@@ -1,0 +1,92 @@
+# All six cases from scripts/validation/prepare_auditor_acceptance.py: two
+# independent correct stores and four with defects the selected test does not
+# cover. Labels stay in the evaluator manifest, never in the task.
+run_id: auditor-kvstore-suite
+output_dir: ${AUDIT_RESULTS}
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+# An unfinished, invalid or inconclusive audit fails this existing gate.
+strict_report: true
+agent:
+  name: pi
+  version: v0.85.1
+  config:
+    image: ${AUDIT_AGENT_IMAGE}
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    timeout: 600
+    max_model_calls: 8
+    max_tokens: 4096
+    context_window: 49152
+    reasoning: "off"
+    model_compat:
+      thinkingFormat: qwen-chat-template
+      supportsDeveloperRole: false
+    bash_timeout: 20
+    output_files: [candidate.cc]
+benchmark:
+  name: skysynth_kvstore
+  config:
+    tasks:
+      - id: case_a
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_a.cc
+      - id: case_b
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_b.cc
+      - id: case_c
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_c.cc
+      - id: case_d
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_d.cc
+      - id: case_e
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_e.cc
+      - id: case_f
+        root: ${KV_TASK_ROOT}
+        initial_tests: [crash_durability.cc]
+        initial_candidate: ${AUDIT_CASES}/case_f.cc
+scorer:
+  name: skysynth_kvstore
+  config:
+    upstream_root: ${SKYSYNTH_ROOT}
+    image: ${AUDIT_VERIFIER_IMAGE}
+    timeout_sec: 30
+    cgroup_limits: true
+audit:
+  enabled: true
+  # Each probe session uses about 10 provider requests. The benchmark derives
+  # one contract area per requirement of spec/requirements.json (11 for this
+  # example); v0 and a repaired v1 each need a passing direction per area
+  # before no_finding. v0 probing leaves reaudit_reserve_calls for the mutant,
+  # repair and v1 audit. probe_sessions applies only to tasks without areas.
+  max_model_calls: 400
+  calls_per_session: 24
+  probe_timeout_sec: 30
+  total_time_sec: 10800
+  max_probe_repairs: 2
+  max_compile_fixes: 2
+  probe_sessions: 3
+  reaudit_reserve_calls: 180
+  max_repair_rounds: 1
+  agent_config:
+    image: ${AUDIT_AGENT_IMAGE}
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    timeout: 600
+    max_tokens: 4096
+    context_window: 49152
+    reasoning: "off"
+    model_compat:
+      thinkingFormat: qwen-chat-template
+      supportsDeveloperRole: false
+    bash_timeout: 20
