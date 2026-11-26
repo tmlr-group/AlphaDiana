@@ -1,0 +1,2 @@
+include docs/public-interfaces.md
+include examples/evaluate_local.py

@@ -11,7 +11,7 @@ model–harness pairs, evaluate changes to tools, skills or memory, or analyze
 recorded trajectories and resource use. A harness controls the model's
 instructions, tool loop and state over the course of a task.
 
-[Workflows](#how-it-fits-together) · [Quick start](#quick-start) · [Installation](#install) · [Documentation](docs/README.md) · [Repository layout](#repository-layout) · [Website](https://alphadiana.org/) · [Paper](https://arxiv.org/abs/2610.20675)
+[Workflows](#how-it-fits-together) · [Quick start](#quick-start) · [Installation](#install) · [Documentation](docs/README.md) · [Integration interfaces](docs/public-interfaces.md) · [Repository layout](#repository-layout) · [Website](https://alphadiana.org/) · [Paper](https://arxiv.org/abs/2610.20675)
 
 [Optional Bio and robotics extensions](extensions/README.md) · [Supported benchmarks](docs/benchmarks/README.md)
 
