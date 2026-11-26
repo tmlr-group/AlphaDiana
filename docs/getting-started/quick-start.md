@@ -120,6 +120,11 @@ An unresolved placeholder becomes a blank string, and for `direct_llm` a blank
 | `output_dir` | Where `<run_id>.jsonl` and `<run_id>/` are written | `./results` |
 | `metadata` | Free-form notes embedded into each record | `{}` |
 
+An installed CLI resolves relative output directories from the working directory.
+A source checkout keeps paths relative to the checkout root. To resume a run
+created by an older installed CLI under its Python `site-packages/results`
+directory, pass that directory's absolute path with `-o output_dir=…`.
+
 ### Useful `direct_llm` agent.config keys
 
 | Key | Meaning | Default |
