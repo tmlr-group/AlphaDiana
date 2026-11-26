@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from alphadiana.results.paths import normalize_evaluation_run_id
 from alphadiana.results.statistics import RunStatistics
 from alphadiana.services.evaluation.models import CreateJobRequest, JobStatus
 
@@ -243,6 +244,8 @@ class JobManager:
             all_jobs: list[JobStatus] = []
             for rec in records:
                 job = JobStatus(**rec)
+                # Older receipts stored the requested ID before Runner normalized it.
+                job.run_id = normalize_evaluation_run_id(job.run_id)
                 if job.deployment_state == "dispatching":
                     job.deployment_state = "unknown"
                 if job.worker_state in {"not_started", "running", "draining"}:
@@ -277,10 +280,11 @@ class JobManager:
     def _ensure_run_id_not_active(self, run_id: str) -> None:
         """Reject a new job when the same run_id is already active."""
         for job in self._jobs.values():
-            if job.run_id.replace("/", "_") == run_id.replace("/", "_"):
-                self._require_known_deployment(job)
+            if job.run_id != run_id:
+                continue
+            self._require_known_deployment(job)
             worker = self._threads.get(job.job_id)
-            if job.run_id == run_id and (
+            if (
                 job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
             ):
                 raise ValueError(f"run {run_id} already active")
@@ -554,15 +558,17 @@ class JobManager:
         from pathlib import Path
 
         deleted: dict[str, Any] = {"run_id": run_id, "jobs_removed": 0, "files_removed": []}
+        evaluation_run_id = normalize_evaluation_run_id(run_id)
 
         # Check for running jobs with this run_id
         with self._lock:
             self._require_owner()
             for job in self._jobs.values():
-                if job.run_id.replace("/", "_") == run_id.replace("/", "_"):
-                    self._require_known_deployment(job)
+                if job.run_id != evaluation_run_id:
+                    continue
+                self._require_known_deployment(job)
                 worker = self._threads.get(job.job_id)
-                if job.run_id == run_id and (
+                if (
                     job.status in self._ACTIVE_STATUSES or (worker is not None and worker.is_alive())
                 ):
                     raise ValueError(f"Cannot delete: job {job.job_id} is {job.status}")
@@ -805,7 +811,7 @@ class JobManager:
     def create_job(self, req: CreateJobRequest, *, replace_job_id: str | None = None) -> JobStatus:
         """Create and start a new evaluation job in a background thread."""
         job_id = uuid.uuid4().hex[:12]
-        run_id = req.run_id or self._deterministic_run_id(req)
+        run_id = normalize_evaluation_run_id(req.run_id or self._deterministic_run_id(req))
 
         benchmark_label = req.metadata.get("benchmark_label", req.benchmark_name)
         # Extract model name from agent config
@@ -852,7 +858,7 @@ class JobManager:
         import time as _time
 
         job_id = uuid.uuid4().hex[:12]
-        run_id = req.run_id or self._deterministic_run_id(req)
+        run_id = normalize_evaluation_run_id(req.run_id or self._deterministic_run_id(req))
         benchmark_label = req.metadata.get("benchmark_label", req.benchmark_name)
         model = req.agent_config.get("model", "") or req.metadata.get("base_model", "")
         persisted_req = self._mask_request(req)
@@ -1281,10 +1287,6 @@ class JobManager:
 
     def refresh_progress(self, job_id: str) -> None:
         """Refresh job progress by reading the JSONL file and job logs."""
-        import json
-        import re
-        from pathlib import Path
-
         with self._lock:
             job = self._jobs.get(job_id)
             if not job or job.status not in ("running", "pending"):
