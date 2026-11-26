@@ -3,7 +3,7 @@
 # and only the seven robot tools: no read/bash/edit/write, no workspace and no programs,
 # so the model makes one robot call per tool call. The prompt is the robot-only prompt
 # without our method's "Pick, carry, place" procedure. Every other setting is the
-# default's. See docs/benchmarks/robotics-general-baselines.md.
+# default's. See extensions/robotics/docs/benchmarks/robotics-general-baselines.md.
 defaults:
   - robodojo_default_toolset
   - _self_
