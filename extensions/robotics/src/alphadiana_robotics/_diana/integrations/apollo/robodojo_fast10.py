@@ -7,7 +7,9 @@ The official-loop diagnostic carries forward the native worker's selected layout
 is copied from the composed method recipe; credentials stay in the method
 recipe's own interpolations. ``apollo_robotics`` runs agents on fast10;
 ``apollo_direct_vla`` runs Direct VLA on fast10 or on the diagnostic
-robodojo_fast5x50_officialloop_v1 catalog.
+robodojo_fast5x50_officialloop_v1 catalog. A method recipe outside AlphaApollo's run
+recipes, such as Diana's general baselines (``general_baselines/``), may inherit
+them: they follow the method's own directory on the Hydra search path.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
@@ -39,17 +43,50 @@ AGENTS = {
 # and evidence finalization; an Apollo-owned clock expiry stays a scored failure.
 AGENT_TIMEOUT_S = 7800
 
+# Diana-owned Apollo method recipes of the general RoboDojo baselines (Vanilla model and
+# Pi coding agent), which inherit AlphaApollo's default recipes.
+GENERAL_BASELINES = Path(__file__).with_name("general_baselines")
+
+
+def apollo_run_recipes() -> Path:
+    """AlphaApollo's run recipes in the installed AlphaApollo checkout."""
+
+    import alphaapollo
+
+    root = Path(alphaapollo.__file__).resolve().parents[1]
+    return root / "examples" / "robotics" / "configs" / "runs"
+
+
+def method_head(method: Path, search_path: Sequence[Path] = ()) -> dict:
+    """The Hydra head of a recipe that inherits ``method``.
+
+    ``search_path`` lists further recipe directories after the method's own, for a
+    method that inherits recipes kept elsewhere.
+    """
+
+    if method.suffix.lower() != ".yaml":
+        raise ValueError(f"method recipe {method} must use the .yaml extension")
+    paths = [method.parent, *(p for p in search_path if p != method.parent)]
+    return {
+        "hydra": {"searchpath": [f"file://{p}" for p in paths]},
+        "defaults": [method.stem, "_self_"],
+    }
+
 
 def case_recipe(
-    method: Path, task: dict, worker_command: list[str], *, clock: bool = True
+    method: Path,
+    task: dict,
+    worker_command: list[str],
+    *,
+    clock: bool = True,
+    search_path: Sequence[Path] = (),
 ) -> dict:
     case = task["case"]
     command = list(worker_command)
     if case["layout_id"] and task.get("protocol") != robodojo_fast5x50.PROTOCOL:
         command += ["--resume-layout-cursor", str(case["layout_id"])]
     recipe = {
-        "hydra": {"searchpath": [f"file://{method.parent}"]},
-        "defaults": [method.stem, "_self_"],
+        **method_head(method, search_path),
         "environment": {
             "options": {"backend": {"options": {"worker_command": command}}}
         },
@@ -78,8 +115,11 @@ def write(
     output: Path,
     worker_command: list[str],
     agent: str = "apollo_robotics",
+    search_path: Sequence[Path] = (),
 ) -> Path:
     scorer, protocols = AGENTS[agent]
+    if not method.is_file():
+        raise FileNotFoundError(method)
     tasks = RoboDojoBenchmark().load_tasks(
         {"root": str(root), "dataset_name": dataset_name}
     )
@@ -92,7 +132,11 @@ def write(
         stream = task.metadata["robotics"]
         path = recipes / f"{stream['case']['case_id']}.yaml"
         recipe = case_recipe(
-            method, stream, worker_command, clock=agent == "apollo_robotics"
+            method,
+            stream,
+            worker_command,
+            clock=agent == "apollo_robotics",
+            search_path=search_path,
         )
         path.write_text(yaml.safe_dump(recipe))
         paths[task.task_id] = str(path)
@@ -127,6 +171,7 @@ def write(
             {
                 "method_recipe": str(method),
                 "method_sha256": hashlib.sha256(method.read_bytes()).hexdigest(),
+                "search_path": [str(p) for p in search_path],
                 "worker_command": worker_command,
             },
             indent=2,
@@ -147,7 +192,15 @@ def main(argv=None) -> None:
     from alphaapollo.workflows.config import compose_config_mapping
 
     method = args.method.resolve()
-    composed = compose_config_mapping(method)
+    if not method.is_file():
+        raise FileNotFoundError(method)
+    runs = apollo_run_recipes()
+    search_path = [runs] if runs.is_dir() else []
+    # Compose the method as its case recipes will: with the same search path.
+    with tempfile.TemporaryDirectory() as tmp:
+        head = Path(tmp) / f"head_{method.stem}.yaml"
+        head.write_text(yaml.safe_dump(method_head(method, search_path)))
+        composed = compose_config_mapping(head)
     command = composed["environment"]["options"]["backend"]["options"]["worker_command"]
     print(
         write(
@@ -158,6 +211,7 @@ def main(argv=None) -> None:
             output=args.output.resolve(),
             worker_command=command,
             agent=args.agent,
+            search_path=search_path,
         )
     )
 
