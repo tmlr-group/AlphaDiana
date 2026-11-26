@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from alphacore.storage import FileLease, LeaseBusyError
 
 from alphadiana.data_preprocess import (
     MANIFEST_SCHEMA_VERSION,
@@ -198,6 +199,24 @@ def test_prepare_preserves_a_dataset_published_during_staging(
     retained = open_dataset(root / "v1")
     assert (retained.build_id, retained.manifest_path.stat().st_ino) == first_published
     assert not tuple(root.glob(".aime_test-*"))
+
+
+def test_prepared_publication_reports_busy_lease_and_cleans_staging(tmp_path: Path) -> None:
+    dataset_root = tmp_path / "prepared" / "aime_test"
+    dataset_root.mkdir(parents=True)
+    lock_path = dataset_root / ".v1.prepare.lock"
+
+    with FileLease.acquire(lock_path):
+        with pytest.raises(LeaseBusyError, match="publication.*retry"):
+            _prepare_aime_jsonl(tmp_path)
+        assert not (dataset_root / "v1").exists()
+        assert not tuple(dataset_root.glob(".aime_test-*"))
+
+    published = _prepare_aime_jsonl(tmp_path)
+    with FileLease.acquire(lock_path):
+        assert _prepare_aime_jsonl(tmp_path) == published
+        with pytest.raises(FileExistsError):
+            _prepare_aime_jsonl(tmp_path, policy=ExistingPolicy.ERROR)
 
 
 def test_digest_tampering_is_detected(tmp_path: Path) -> None:
