@@ -74,6 +74,10 @@ remain deferred until a build is requested. `utils/swebench.py` and
 
 Recoverable task failures may be retried on fresh infrastructure according to `task_retries` and `task_retry_on_recoverable_only`. This retry layer is distinct from checkpoint resume across separate CLI invocations.
 
+A cancellation request wakes the retry wait and stops queued callbacks before
+they begin. Active callbacks retain ownership until they finish and release their
+resources.
+
 ## Checkpoint resume
 
 The result JSONL is the checkpoint source. For the current scorer, `ResultStore.completed_sample_ids()` accepts only records that load as `valid_scored`. Changing the scorer therefore does not silently reuse old scores.
