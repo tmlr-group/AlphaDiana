@@ -182,10 +182,11 @@ LEGACY_SPLIT_ENVIRONMENT_DIGEST = canonical_digest(LEGACY_SPLIT_ENVIRONMENT_IDEN
 
 # v2 records the qualified runtime and package versions. Distribution metadata
 # and entire installed trees are not execution inputs or stability guards.
-_PREVIOUS_V2_SPLIT_RUNNER_REVISION = (
-    "sha256:ca118c1cbf5b26af44eafbb01fa42a0ae0755c85f135cbb04370820f5f53c224"
+_HISTORICAL_V2_SPLIT_RUNNER_REVISIONS = (
+    "sha256:ca118c1cbf5b26af44eafbb01fa42a0ae0755c85f135cbb04370820f5f53c224",
+    "sha256:4bcfaee1a536ddd39b0baaa690480b6f3050a4daeeb0a15f8a530bf23bdebf2b",
 )
-SPLIT_RUNNER_REVISION = "sha256:4bcfaee1a536ddd39b0baaa690480b6f3050a4daeeb0a15f8a530bf23bdebf2b"
+SPLIT_RUNNER_REVISION = "sha256:e8712ae74c6bf0a33e0efda3859802b4a1dc928be2a1eb82aa1fc471a13582b3"
 SPLIT_ENVIRONMENT_IDENTITY = {
     **{
         key: LEGACY_SPLIT_ENVIRONMENT_IDENTITY[key]
@@ -522,7 +523,7 @@ class PerturbHDSplitGenerationReceipt(BaseModel):
             ((LEGACY_SPLIT_RUNNER_REVISION,), LEGACY_SPLIT_ENVIRONMENT_DIGEST)
             if self.schema_version == 1
             else (
-                (SPLIT_RUNNER_REVISION, _PREVIOUS_V2_SPLIT_RUNNER_REVISION),
+                (SPLIT_RUNNER_REVISION, *_HISTORICAL_V2_SPLIT_RUNNER_REVISIONS),
                 SPLIT_ENVIRONMENT_DIGEST,
             )
         )
