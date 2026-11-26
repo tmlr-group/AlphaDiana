@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from alphadiana.audit.config import AuditConfig
+from alphadiana.results.paths import normalize_evaluation_run_id
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -62,7 +63,8 @@ def _resolve_output_dir(value: Any) -> str:
     raw = "./results" if _is_blank_config_value(value) else str(value)
     path = Path(raw).expanduser()
     if not path.is_absolute():
-        path = REPO_ROOT / path
+        root = REPO_ROOT if (REPO_ROOT / "pyproject.toml").is_file() else Path.cwd()
+        path = root / path
     return str(path.resolve())
 
 
@@ -248,7 +250,7 @@ class ExperimentConfig:
         self.audit = AuditConfig.parse(self.audit)
         if not self.run_id:
             self.run_id = uuid.uuid4().hex[:12]
-        self.run_id = self.run_id.replace("/", "_")
+        self.run_id = normalize_evaluation_run_id(self.run_id)
 
     @classmethod
     def from_yaml(

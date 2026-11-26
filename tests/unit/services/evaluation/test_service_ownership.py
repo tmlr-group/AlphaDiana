@@ -304,3 +304,96 @@ def test_cancel_blocks_same_run_until_drain_without_blocking_other_runs(tmp_path
         for event in release.values():
             event.set()
         manager.close(timeout=10)
+
+
+@pytest.mark.parametrize("after_deploy", [False, True])
+def test_admission_and_worker_share_the_canonical_run_id(
+    tmp_path, monkeypatch, after_deploy
+):
+    manager = JobManager(str(tmp_path))
+    entered, release = threading.Event(), threading.Event()
+    worker_ids = []
+
+    def worker(_job_id, run_id, _request, **_kwargs):
+        worker_ids.append(run_id)
+        entered.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(manager, "_run_job", worker)
+    try:
+        req = request("group/run")
+        if after_deploy:
+            job = manager.create_job_after_deploy(
+                req, object(), "deployment", deployment_options={}
+            )
+        else:
+            job = manager.create_job(req)
+        assert entered.wait(5)
+        assert worker_ids == ["group_run"]
+        assert job.run_id == "group_run"
+        assert json.loads((tmp_path / ".jobs.json").read_text())[0]["run_id"] == "group_run"
+        with pytest.raises(ValueError, match="run group_run already active"):
+            manager.create_job(request("group_run"))
+    finally:
+        release.set()
+        manager.close(timeout=10)
+
+
+def test_legacy_job_history_recovers_results_from_the_canonical_run(tmp_path):
+    job = {
+        "job_id": "old",
+        "run_id": "group/run",
+        "status": "running",
+        "agent": "direct_llm",
+        "benchmark": "aime",
+        "model": "",
+        "created_at": "2026-11-26T00:00:00+00:00",
+        "total_tasks": 1,
+    }
+    history = tmp_path / ".jobs.json"
+    history.write_text(json.dumps([job]))
+    record = {
+        "task_id": "one",
+        "correct": True,
+        "score": 1.0,
+        "score_status": "valid_scored",
+    }
+    (tmp_path / "group_run.jsonl").write_text(json.dumps(record) + "\n")
+
+    manager = JobManager(str(tmp_path))
+    try:
+        restored = manager.get_job("old")
+        assert (restored.run_id, restored.status, restored.progress) == (
+            "group_run",
+            "completed",
+            1,
+        )
+    finally:
+        manager.close()
+
+
+def test_job_log_omits_agent_configuration_values(tmp_path, monkeypatch):
+    from alphadiana.workflows import runner
+
+    def fail_setup(*_args, **_kwargs):
+        raise RuntimeError("fixture setup failed")
+
+    monkeypatch.setattr(runner, "Runner", fail_setup)
+    req = request()
+    req.agent_config = {
+        "gateway_token": "fixture-gateway-secret",
+        "env": {"nested_token": "fixture-nested-secret"},
+    }
+    manager = JobManager(str(tmp_path))
+    try:
+        job = manager.create_job(req)
+        worker = manager._threads[job.job_id]
+        worker.join(timeout=10)
+        assert not worker.is_alive()
+        log = manager.get_raw_log_content(job.job_id)
+        assert "fixture setup failed" in log
+        assert "fixture-gateway-secret" not in log
+        assert "fixture-nested-secret" not in log
+        assert "Agent config fields: env, gateway_token" in log
+    finally:
+        manager.close(timeout=10)
