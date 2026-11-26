@@ -358,6 +358,51 @@ def test_recipe_writer_freezes_one_recipe_per_case(prepared, tmp_path):
     assert not ConfigValidator().validate(loaded)
 
 
+def test_writer_command_runs_a_diana_method_that_inherits_apollo_recipes(
+    prepared, tmp_path, monkeypatch, capsys
+):
+    """A general-baseline method recipe lives in Diana and inherits Apollo's default."""
+
+    pytest.importorskip("alphaapollo")
+    runs = recipes.apollo_run_recipes()
+    if not (runs / "robodojo_default_toolset_gpt.yaml").is_file():
+        pytest.skip("an AlphaApollo checkout with its RoboDojo run recipes is required")
+    for name in (
+        "ALPHAAPOLLO_ROBODOJO_DATASET",
+        "ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT",
+        "APOLLO_ROBODOJO_CHECKOUT",
+        "ALPHAAPOLLO_ROBOTICS_RUN_DIR",
+        "ALPHAAPOLLO_WORKSPACE_NODE",
+        "ALPHAAPOLLO_WORKSPACE_PI_PACKAGE",
+    ):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    monkeypatch.setenv("APOLLO_ROBODOJO_WORKER_LAUNCHER", "launcher")
+    _, config = prepared
+    method = recipes.GENERAL_BASELINES / "robodojo_general_vanilla_gpt.yaml"
+    recipes.main(
+        [
+            "--method", str(method),
+            "--root", config["root"],
+            "--python", sys.executable,
+            "--output", str(tmp_path / "out"),
+        ]
+    )
+    path = Path(capsys.readouterr().out.strip())
+    frozen = json.loads((tmp_path / "out" / "method.json").read_text())
+    assert frozen["method_recipe"] == str(method)
+    assert frozen["search_path"] == [str(runs)]
+    assert frozen["worker_command"] == ["launcher"]
+    experiment = yaml.safe_load(path.read_text())
+    assert experiment["run_id"] == "robodojo_fast10_robodojo_general_vanilla_gpt"
+    for case_path in experiment["agent"]["config"]["config_paths"].values():
+        recipe = yaml.safe_load(Path(case_path).read_text())
+        assert recipe["hydra"]["searchpath"] == [
+            f"file://{recipes.GENERAL_BASELINES}",
+            f"file://{runs}",
+        ]
+        assert recipe["defaults"] == ["robodojo_general_vanilla_gpt", "_self_"]
+
+
 FAST_TASKS = (
     "arrange_largest_number",
     "classify_objects",
