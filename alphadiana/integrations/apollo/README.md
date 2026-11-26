@@ -173,6 +173,33 @@ alphadiana run fast10-agent/experiment.yaml
   agent) are such recipes; see
   [General RoboDojo baselines](../../../extensions/robotics/docs/benchmarks/robotics-general-baselines.md).
 
+The method may be any Apollo agent recipe on the RoboDojo backend, for example
+Apollo's GPT default `robodojo_default_toolset_gpt.yaml` (Pi with an external
+provider) under a host overlay that sets the rd-sim `worker_command`. The writer
+resolves that command once and freezes it into every case recipe; the case
+recipe adds only its search path, the layout cursor, coverage and the 6000 s
+clock, and a slot adds only the worker port. Running such a recipe also depends on:
+
+- **The episode interpreter.** Diana starts the worker as
+  `<python_executable> -I robotics_worker.py`, and `-I` ignores `PYTHONPATH`.
+  Install `alphadiana` and `alphadiana-robotics` in that interpreter (a wheel or
+  a `.pth` file) beside the Apollo provider.
+- **One environment per run.** Every episode inherits the runner's environment,
+  so the recipe's `${oc.env:...}` values (`ALPHAAPOLLO_ROBODOJO_DATASET`,
+  `APOLLO_ROBODOJO_CHECKOUT`, `ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT`,
+  `ALPHAAPOLLO_ROBOTICS_RUN_DIR`, the Pi CLI and agent directory) hold for the
+  whole run. Use a new `ALPHAAPOLLO_ROBOTICS_RUN_DIR` for each run. Concurrent
+  episodes share it: the agent workspaces and the workspace archive (tool
+  receipts, `workspace-archive/<environment_execution_id>`) are written there,
+  outside the Diana record. The record's `episode.json` names the id under
+  `driver_attempts[].decision.evidence.agent.robotics_execution.environment_execution_id`.
+  The artifact root is content-addressed and may be shared.
+- **The rd-sim bind root.** The rd-sim launcher mounts only the `root` of
+  `RDSIM_LAUNCH_CONFIG`; keep Diana's `output_dir` and the run directory below it.
+- **GPU memory.** `gpu_slots` does not see GPU memory held by other processes.
+  Size `per_gpu` to what they leave free (one RoboDojo simulator holds about
+  6.5 GB).
+
 ### Concurrent episodes, infrastructure-invalid outcomes and reportable runs
 
 `gpu_slots` lets `apollo_robotics` and `apollo_direct_vla` run RoboDojo
