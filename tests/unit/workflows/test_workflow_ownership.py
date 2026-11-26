@@ -50,6 +50,30 @@ def test_canonical_registry_registration_and_patch_reach_actual_workflow(monkeyp
     assert runner.Runner.setup.__globals__["AgentRegistry"] is marker
 
 
+def test_source_config_keeps_relative_output_anchored_to_source(tmp_path, monkeypatch):
+    from alphadiana.workflows.config import experiment_config
+
+    monkeypatch.chdir(tmp_path)
+    config = experiment_config.ExperimentConfig.from_mapping({"output_dir": "custom-results"})
+    assert Path(config.output_dir) == experiment_config.REPO_ROOT / "custom-results"
+
+
+def test_installed_config_uses_working_directory_for_relative_output(tmp_path, monkeypatch):
+    from alphadiana.workflows.config import experiment_config
+
+    installed = tmp_path / "site-packages"
+    workspace = tmp_path / "workspace"
+    installed.mkdir()
+    workspace.mkdir()
+    monkeypatch.setattr(experiment_config, "REPO_ROOT", installed)
+    monkeypatch.chdir(workspace)
+    build = experiment_config.ExperimentConfig.from_mapping
+
+    assert Path(build({}).output_dir) == workspace / "results"
+    assert Path(build({"output_dir": "custom-results"}).output_dir) == workspace / "custom-results"
+    assert Path(build({"output_dir": str(tmp_path / "elsewhere")}).output_dir) == tmp_path / "elsewhere"
+
+
 def test_versioned_campaign_and_single_rollout_entry_points_have_one_owner():
     from alphadiana.workflows import campaign_api, single_rollout
 
