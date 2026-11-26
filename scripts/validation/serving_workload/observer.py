@@ -13,12 +13,16 @@ REQUEST_ID = contextvars.ContextVar("diana_request", default="unattributed")
 
 
 class MeasuredPool(Pool):
-    async def acquire(self, tenant, identity, deadline, excluded=frozenset(), affinity=None):
+    async def acquire(
+        self, tenant, identity, deadline, excluded=frozenset(), affinity=None
+    ):
         start = time.monotonic()
         entry = {"id": REQUEST_ID.get(), "tenant": tenant, "start": start}
         try:
             options = {} if affinity is None else {"affinity": affinity}
-            replica = await super().acquire(tenant, identity, deadline, excluded, **options)
+            replica = await super().acquire(
+                tenant, identity, deadline, excluded, **options
+            )
             entry.update(outcome="granted", replica=replica.name)
             return replica
         except BaseException as error:
