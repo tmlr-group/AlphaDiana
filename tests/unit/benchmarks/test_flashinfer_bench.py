@@ -23,6 +23,7 @@ from alphadiana.data_preprocess.flashinfer import (
     verify_selected_blobs,
 )
 from alphadiana.harness.base import AgentResponse
+from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.store import ResultStore
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
@@ -837,13 +838,16 @@ def test_offline_reopen_reconciles_trace_contents(dataset, scorer, tmp_path, fau
         str(tmp_path), "conflict", run_metadata={"benchmark_name": "flashinfer_bench"}
     )
     store.append(task, response, scorer.score(task, response))
+    artifacts = Artifacts(tmp_path / "conflict.jsonl")
     if fault == "score":
-        path = tmp_path / "conflict.jsonl"
+        path = artifacts.path
         record = json.loads(path.read_text())
         record["correct"], record["score"] = False, 0
         path.write_text(json.dumps(record) + "\n")
     else:
-        path = next(tmp_path.rglob("traces.json"))
+        (record,) = artifacts.records()
+        path = artifacts.file(record, "flashinfer_traces")
+        assert path is not None
         traces = json.loads(path.read_text())
         if fault == "status":
             traces[0]["evaluation"]["status"] = "INCORRECT_NUMERICAL"
