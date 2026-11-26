@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from alphadiana.audit.config import AuditConfig
+from alphadiana.results.paths import normalize_evaluation_run_id
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -248,7 +249,7 @@ class ExperimentConfig:
         self.audit = AuditConfig.parse(self.audit)
         if not self.run_id:
             self.run_id = uuid.uuid4().hex[:12]
-        self.run_id = self.run_id.replace("/", "_")
+        self.run_id = normalize_evaluation_run_id(self.run_id)
 
     @classmethod
     def from_yaml(

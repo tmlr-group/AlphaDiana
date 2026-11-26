@@ -3,6 +3,11 @@
 from pathlib import Path
 
 
+def normalize_evaluation_run_id(run_id: str) -> str:
+    """Use the same file name for an evaluation run and its job receipt."""
+    return run_id.replace("/", "_")
+
+
 def relative_result_path(name: str, *, label: str) -> Path:
     """Keep hierarchical names without allowing ambiguous path components."""
     if not isinstance(name, str) or not name.strip() or "\0" in name:
