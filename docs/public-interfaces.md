@@ -72,7 +72,7 @@ Apollo's data-preparation wrappers use
 `get_builder("prepare_deep_research")` and
 `get_builder("prepare_deep_search")` return the corresponding dataset modules,
 which own schema, conversion, and persistence. An unregistered builder name
-raises `KeyError`.
+raises `ValueError`.
 
 ## Supply evaluation evidence to Hebe
 

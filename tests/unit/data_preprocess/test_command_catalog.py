@@ -9,10 +9,17 @@ from alphadiana.data_preprocess.command_api import (
 )
 
 
+RESEARCH_OWNERS = {
+    "prepare_deep_research": "research.deep_research_bench",
+    "prepare_deep_research_datasets": "research.deep_research_datasets",
+    "prepare_deep_search": "research.deep_search",
+}
+
+
 @pytest.mark.parametrize("name", [name for name in available_builders() if name != "math.prepare"])
 def test_builder_help_uses_canonical_catalog_and_keeps_exit_status(name, capsys):
     provider = get_builder(name)
-    assert provider.__name__ == "alphadiana.data_preprocess." + name
+    assert provider.__name__ == "alphadiana.data_preprocess." + RESEARCH_OWNERS.get(name, name)
     command = import_module("alphacore_cli.evaluation.data_" + name.replace(".", "_"))
     with pytest.raises(SystemExit) as result:
         command.main(["--help"])
