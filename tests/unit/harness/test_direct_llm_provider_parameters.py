@@ -2,6 +2,9 @@
 
 from types import SimpleNamespace
 
+import httpx
+import pytest
+
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.direct_llm.agent import DirectLLMAgent
 
@@ -73,6 +76,54 @@ def test_omitted_timeouts_keep_existing_defaults():
         assert agent._stream_total_timeout == 600
     finally:
         agent.teardown()
+
+
+def test_teardown_closes_the_owned_sync_client():
+    agent = DirectLLMAgent()
+    agent.setup({"model": "fixture", "api_base": "https://fixture.invalid/v1", "api_key": "fixture"})
+    client = agent._client
+    try:
+        assert not client.is_closed()
+        agent.teardown()
+        assert client.is_closed()
+        agent.teardown()
+    finally:
+        client.close()
+
+
+def test_failed_reconfiguration_closes_the_previous_client():
+    agent = DirectLLMAgent()
+    config = {"model": "fixture", "api_base": "https://fixture.invalid/v1", "api_key": "fixture"}
+    agent.setup(config)
+    client = agent._client
+    try:
+        with pytest.raises(ValueError, match="logprobs_format"):
+            agent.setup({**config, "logprobs_format": "invalid"})
+        assert client.is_closed()
+    finally:
+        client.close()
+
+
+def test_failed_sdk_construction_closes_the_owned_transport(monkeypatch):
+    transports = []
+
+    class RecordingClient(httpx.Client):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            transports.append(self)
+
+    monkeypatch.setattr(httpx, "Client", RecordingClient)
+    try:
+        with pytest.raises(Exception, match="Invalid port") as error:
+            DirectLLMAgent().setup(
+                {"model": "fixture", "api_base": "http://fixture.invalid:bad", "api_key": "fixture"}
+            )
+        assert type(error.value).__name__ == "InvalidURL"
+        assert len(transports) == 1
+        assert transports[0].is_closed
+    finally:
+        for transport in transports:
+            transport.close()
 
 
 def test_128k_profile_disables_both_client_deadlines(monkeypatch):
