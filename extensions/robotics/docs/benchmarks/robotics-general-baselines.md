@@ -77,15 +77,15 @@ and with this "Workspace and programs" section:
 
 Diana owns four Apollo method recipes in
 [`general_baselines/`](../../src/alphadiana_robotics/_diana/integrations/apollo/general_baselines/).
-Each inherits an AlphaApollo default recipe and changes only the toolset and, for the
-Vanilla model, the grant:
+Each inherits an AlphaApollo default recipe and changes only the toolset, `execution.run_id`
+and, for the Vanilla model, the grant:
 
 | Recipe | Inherits | Changes |
 |---|---|---|
-| `robodojo_general_vanilla_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset; tools = seven robot tools; `driver.options.workspace: null` |
-| `robodojo_general_pi_coding_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset |
+| `robodojo_general_vanilla_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset; `run_id`; tools = seven robot tools; `driver.options.workspace: null` |
+| `robodojo_general_pi_coding_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset; `run_id` |
 | `robodojo_general_vanilla.yaml` (Qwen) | `robodojo_default_toolset.yaml` | as the GPT Vanilla recipe |
-| `robodojo_general_pi_coding.yaml` (Qwen) | `robodojo_default_toolset.yaml` | toolset |
+| `robodojo_general_pi_coding.yaml` (Qwen) | `robodojo_default_toolset.yaml` | toolset; `run_id` |
 
 So the GPT arm runs `gpt-6.1-terra` with thinking `low`, no sampling and no context
 limit, and the Qwen arm the default Qwen settings (thinking `medium`,
