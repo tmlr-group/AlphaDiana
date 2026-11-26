@@ -63,7 +63,8 @@ def _resolve_output_dir(value: Any) -> str:
     raw = "./results" if _is_blank_config_value(value) else str(value)
     path = Path(raw).expanduser()
     if not path.is_absolute():
-        path = REPO_ROOT / path
+        root = REPO_ROOT if (REPO_ROOT / "pyproject.toml").is_file() else Path.cwd()
+        path = root / path
     return str(path.resolve())
 
 
