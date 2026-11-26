@@ -71,6 +71,8 @@ class TaskDispatcher:
         for attempt in range(self._task_retries + 1):
             try:
                 if self._attempt_limiter is None:
+                    if self.cancelled:
+                        raise RuntimeError("Attempt cancelled before dispatch")
                     return solve_fn(task)
                 while not self._attempt_limiter.acquire(timeout=0.05):
                     if self.cancelled:
@@ -92,7 +94,7 @@ class TaskDispatcher:
                         task_id, attempt + 1, self._task_retries + 1,
                         exc, delay + jitter,
                     )
-                    if self._cancel is not None and self._attempt_limiter is not None:
+                    if self._cancel is not None:
                         if self._cancel.wait(delay + jitter):
                             raise RuntimeError("Attempt cancelled during retry wait") from exc
                     else:
