@@ -1,12 +1,136 @@
 # General RoboDojo baselines
 
+The general baselines answer one question: how far does a general agent get on the
+same robot tools and infrastructure as our method, without our method? They run the
+same Apollo episodes, model settings and clocks as the RoboDojo default (P1, AlphaApollo
+toolset `robodojo_default_v1_2_4_programs`) and differ from it only in the tools
+granted and the prompt sections. Runs use the frozen Fast subset
+(`robodojo_fast10_v1`, #335) through the `apollo_robotics` route.
+
+The older served-relay setup (Pi drives six low-level tools through Diana) stays
+available as an optional lower bound; see
+[Low-level direct control](#low-level-direct-control-optional-lower-bound).
+
+## Vanilla model and Pi coding agent
+
+### What is ours and what is shared
+
+Skills, the VLA, perception-model tools and workflows belong to our method. Everything
+else in the default is shared infrastructure that a general baseline may use.
+
+| Part of the default (P1) | Owner | In the baselines |
+|---|---|---|
+| Robot tools `observe`, `locate`, `move`, `grasp`, `release`, `wait`, `finish`: descriptions, schemas, execution (v1.2.4) | shared | yes, identical |
+| `locate` by multi-view clicks and calibrated triangulation (no learned perception model) | shared | yes |
+| Workspace tools `read`, `bash`, `edit`, `write`; `robot` module; `robot_cli` relay (32 actions per bash call, stop after a failed grasp or move) | shared | Pi coding agent only |
+| Prompt sections "Robot and scene", "Work from evidence", "Locate", "Recover", "Finish" | shared | yes, word for word |
+| "Workspace and programs": the workspace, heredoc programs, the `robot` interface, the relay's stop | shared | Pi coding agent only |
+| "Workspace and programs": when to run operations as one program, where to end it, what to check in it | ours (workflow) | no |
+| "Pick, carry, place" procedure and P1's line splitting it into two programs | ours (workflow) | no |
+| Skills (`pick_and_place`, staged and measured skills) | ours | no (the toolset refuses skills) |
+| `vla_act` | ours | no |
+| Perception-model locate variants (single-view MoGe-2, L2; `locate_objects`, L6) | ours | no |
+| Math workflow, subgoal verification | ours | no |
+| Model, thinking, sampling, context, image window, compaction, continuation, clocks, calibration, image frame, tool timeout | shared | yes, identical |
+
+"Work from evidence" and "Recover" are kept as general agent-behaviour rules. This is
+a boundary choice, not a measured result. To move them to our side, add a second
+general toolset in AlphaApollo whose prompt also leaves them out, and point the recipes
+at it.
+
+### Modes
+
+| Mode | Tools | Prompt sections |
+|---|---|---|
+| Vanilla model | the seven robot tools only, one robot call per tool call; no workspace, no programs | opening, Robot and scene, Work from evidence (with the record-keeping line), Locate, Recover, Finish |
+| Pi coding agent | the seven robot tools, `read`, `bash`, `edit`, `write`, `robot_cli` (32 actions per bash call) | opening, Robot and scene, Work from evidence, Locate, Workspace and programs (mechanics only), Recover, Finish |
+
+Both use AlphaApollo toolset `robodojo_general_v1_2_4`: P1's tools, descriptions and
+execution, with a prompt built by AlphaApollo (a toolset owns its prompt and refuses a
+configured one). Without the general tools its prompt is v1.2.4's robot-only prompt
+without "Pick, carry, place"; with them it is P1's prompt without "Pick, carry, place"
+and with this "Workspace and programs" section:
+
+```text
+## Workspace and programs
+- The working directory is /workspace. You can write only under notes/ and
+  scripts/. There is no network.
+- Use read to examine files instead of cat or sed. Use write only for new files or
+  complete rewrites. Use edit for targeted changes.
+- Use bash for file operations like ls, grep and find, and to run programs. Run a
+  short program in the same call, without a file:
+    python - <<'EOF'
+    from robot import move, grasp
+    ...
+    EOF
+  Save a program under scripts/ only when you will run it again.
+- In a program, `from robot import observe, locate, move, grasp, release, wait`
+  gives functions with the same keyword arguments as the tools of the same names.
+  [... the rest of P1's interface bullet ...]
+- A program sees numbers, not images. When it returns you get what it printed and
+  the newest camera images.
+- A program is stopped after the first grasp without contact or the first move that
+  ends unreachable or stalled more than 1.5 cm from its target.
+```
+
+### Method recipes
+
+Diana owns four Apollo method recipes in
+[`general_baselines/`](../../src/alphadiana_robotics/_diana/integrations/apollo/general_baselines/).
+Each inherits an AlphaApollo default recipe and changes only the toolset and, for the
+Vanilla model, the grant:
+
+| Recipe | Inherits | Changes |
+|---|---|---|
+| `robodojo_general_vanilla_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset; tools = seven robot tools; `driver.options.workspace: null` |
+| `robodojo_general_pi_coding_gpt.yaml` | `robodojo_default_toolset_gpt.yaml` | toolset |
+| `robodojo_general_vanilla.yaml` (Qwen) | `robodojo_default_toolset.yaml` | as the GPT Vanilla recipe |
+| `robodojo_general_pi_coding.yaml` (Qwen) | `robodojo_default_toolset.yaml` | toolset |
+
+So the GPT arm runs `gpt-6.1-terra` with thinking `low`, no sampling and no context
+limit, and the Qwen arm the default Qwen settings (thinking `medium`,
+`thinking_token_budget` 1536, 131072-token context, temperature 1, top_p 0.95, seed 0).
+Both keep the 2 + 6 image window, JPEG images, compaction 16384/20000,
+`continue_limit` 2, fast10_v1, the 6000 s clock, calibration, the upright image frame
+and the 120 s tool timeout. `tests/unit/integrations/test_robodojo_general_baselines.py`
+composes each recipe and its default and fails if anything else differs.
+
+The recipes need an AlphaApollo checkout that has the `robodojo_general_v1_2_4` toolset
+and accepts `workspace: null`. The Fast writer puts AlphaApollo's
+`examples/robotics/configs/runs` (from the installed checkout) after the method's own
+directory on each case recipe's search path, so a method recipe outside AlphaApollo can
+inherit its recipes. `method.json` records that search path.
+
+### Running a Fast campaign
+
+Run exactly as the P1 default through `apollo_robotics`, with the same environment
+(Pi login or endpoint, `ALPHAAPOLLO_*` and `APOLLO_ROBODOJO_*` variables, `gpu_slots`),
+and change only `--method`:
+
+```bash
+BASELINES=$(python -c 'from alphadiana.integrations.apollo import robodojo_fast10 as r; print(r.GENERAL_BASELINES)')
+for mode in vanilla pi_coding; do
+  python -m alphadiana.integrations.apollo.robodojo_fast10 \
+    --method "$BASELINES/robodojo_general_${mode}_gpt.yaml" \
+    --root /path/to/prepared --python "$APOLLO_PYTHON" \
+    --output "fast10-general-${mode}-gpt"
+  alphadiana run "fast10-general-${mode}-gpt/experiment.yaml"
+done
+```
+
+Use the recipes without `_gpt` for the Qwen arm. Results: not run yet.
+
+## Low-level direct control (optional lower bound)
+
 Design: [#331](https://example.invalid/private-reference).
 Pi directly controls RoboDojo's dual-arm robot through a generic interface:
-no VLA, no perception models, no motion primitives and no domain tools. Runs use
-the frozen Fast subset (`robodojo_fast10_v1`, #335) and the concurrent,
-infrastructure-aware `apollo_robotics` route (#333).
+no VLA, no perception models, no motion primitives and no domain tools, and none of
+the default's robot tools. It is a lower bound on what direct low-level control
+reaches, not the general baseline above. Runs use the frozen Fast subset
+(`robodojo_fast10_v1`, #335) and the concurrent, infrastructure-aware
+`apollo_robotics` route (#333).
 
-## How a run is wired
+### How a run is wired
 
 `apollo_robot_pi` is `apollo_robotics` with one difference: while Apollo's
 worker runs the episode, Diana runs Pi against it. For each Fast case:
@@ -48,7 +172,7 @@ HTTP errors are still retried and then reported as `agent_failed`, and so is an
 overflow while Pi summarizes for compaction. The `api` endpoint has no
 `/tokenize`, so a provider-side context error there is still `agent_failed`.
 
-## Interface and modes
+### Interface and modes
 
 | Tool | Purpose |
 |---|---|
@@ -79,7 +203,7 @@ Both modes share the robot tool schemas, `DEFAULT_SYSTEM_PROMPT`,
 messages keep their pixels in each model request. Tool receipts store result
 digests instead of images.
 
-### Turns without a tool call
+#### Turns without a tool call
 
 If the model ends a turn without a tool call (for example, reasoning only) while
 the episode is still running, the Pi extension sends one neutral follow-up:
@@ -96,7 +220,7 @@ text-only turn uses one turn of the budget and the loop continues; an external
 Pi gets a public lifecycle follow-up; the Codex app server gets up to 3
 "episode unfinished, continue" continuations.
 
-### Pi version
+#### Pi version
 
 Both modes run Diana's pinned Pi, the version in
 `alphadiana/harness/_native/deploy/package-lock.json`. The `pi-coding` image is
@@ -106,7 +230,7 @@ same version, or setup fails. Install it with
 `package-lock.json`, or copy `/opt/pi` out of the image. Each record carries
 `metadata.general_baseline.pi` (runtime, version, and the image for Podman).
 
-## Writing a Fast campaign
+### Writing a Fast campaign
 
 ```bash
 python -m alphadiana.integrations.apollo.robodojo_fast10_general \
@@ -129,7 +253,7 @@ for a smoke run. `--modes llm-tools` writes only one mode.
 dataset with `prepare_robodojo.prepare(..., eval_seed=1, fast=True,
 dataset_name="robodojo_fast10")`.
 
-## Variables
+### Variables
 
 Diana expands the experiment's `${VAR}` references when it loads it, so the
 written files contain no credentials:
