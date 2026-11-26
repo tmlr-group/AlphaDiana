@@ -17,7 +17,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from alphacore.storage import FileLease
+from alphacore.storage import FileLease, LeaseBusyError
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
@@ -655,7 +655,13 @@ def prepare_dataset(
         )
         io.write_manifest(manifest, temp_root / "manifest.json")
         lock_path = destination.parent.resolve() / f".{destination.name}.prepare.lock"
-        with FileLease.acquire(lock_path):
+        try:
+            lease = FileLease.acquire(lock_path)
+        except LeaseBusyError as exc:
+            raise LeaseBusyError(
+                f"prepared dataset publication is already in progress at {destination}; retry later"
+            ) from exc
+        with lease:
             # Staging runs independently. Recheck policy after acquiring the
             # publication lease in case another build finished while we staged.
             if destination.exists():
