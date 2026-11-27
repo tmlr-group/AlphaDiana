@@ -188,7 +188,7 @@ alphadiana/
   measurement/, analysis/  # Observational metrics, reference-free measurement, offline analysis & exports
   audit/                   # Optional executed regression probing (e.g. SkySynth KV Auditor)
 extensions/                # Optional Bio (alphadiana-bio) and Robotics (alphadiana-robotics) companions
-configs/                   # Macro runs, micro ablations, examples, acceptance, flashinfer, gears, robotics
+configs/                   # Experiment profiles, examples, acceptance and validation
 examples/                  # Executable Python examples and CI fixtures
 docs/                      # Guides, registries, architecture, and validation records
 tests/                     # Unit, contract, and integration tests
