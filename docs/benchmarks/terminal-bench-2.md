@@ -39,15 +39,19 @@ Entry points:
 - Runner:
   `scripts/validation/run_podman_terminal_bench2_readiness.sh`
 
-Follow [Prepare Tasks](#prepare-tasks) first. Set the endpoint URL, API key
-and served model name for the model you will use.
+Follow [Prepare Tasks](#prepare-tasks) and [Prepare Runtime Source Images](#prepare-runtime-source-images)
+first. The runner discovers all three macro configs by default. Build all
+three runtime images for that run, or point `PODMAN_TB2_CONFIG_DIR` at a
+directory containing only the configs you want to validate. The provider probe
+uses the OpenCode runtime image by default. If you omit that image, set
+`PODMAN_TB2_PREFLIGHT_PROVIDER_IMAGE` to an available image with Node.js for the
+probe. Set the endpoint URL, API key and served model name.
 
 ```bash
 export TERMINAL_BENCH2_DIR="${TERMINAL_BENCH2_DIR:?prepare the task root first}"
 export OPENAI_BASE_URL="${OPENAI_BASE_URL:-http://127.0.0.1:8011/v1}"
 export OPENAI_API_KEY="${OPENAI_API_KEY:?set the endpoint credential}"
 export OPENAI_MODEL_NAME="${OPENAI_MODEL_NAME:-qwen3.5-27b}"
-export TB2_OPENCODE_RUNTIME_IMAGE=localhost/alphadiana/tb2-opencode-controller:latest
 export ALPHADIANA_TB2_LOGS_DIR="$PWD/logs/podman-terminal-bench2-readiness/task-logs"
 export PODMAN_TB2_RUN_PREFIX=podman_tb2_$(date +%Y%m%d_%H%M%S)
 
@@ -360,7 +364,7 @@ checked-in macro configs use Podman.
 ### OpenClaw
 
 ```bash
-export TB2_OPENCLAW_RUNTIME_IMAGE=localhost/alphadiana-openclaw:latest
+export TB2_OPENCLAW_RUNTIME_IMAGE=localhost/alphadiana-openclaw-swebench-runtime-source:latest
 podman build -f alphadiana/harness/openclaw/deploy/Dockerfile \
   -t "$TB2_OPENCLAW_RUNTIME_IMAGE" alphadiana/harness/openclaw/deploy
 ```

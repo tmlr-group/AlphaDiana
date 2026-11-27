@@ -11,6 +11,7 @@ From the Diana checkout, with the clean environment active, run:
 
 <!-- quickstart-check: diana-run -->
 ```sh
+quick_root="${quick_root:-$(mktemp -d)}"
 python -I examples/evaluate_local.py --output "$quick_root/evaluation"
 python -m json.tool "$quick_root/evaluation/example-summary.json"
 ```

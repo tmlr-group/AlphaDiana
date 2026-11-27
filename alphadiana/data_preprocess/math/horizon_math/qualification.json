@@ -10,9 +10,9 @@
     "google-genai>=1.60.0"
   ],
   "evidence_sources": {
-    "0-39": "https://example.invalid/private-reference",
-    "40-79": "https://example.invalid/private-reference",
-    "80-135": "https://example.invalid/private-reference"
+    "0-39": "README.md#catalog-indices-0-to-39",
+    "40-79": "README.md#catalog-indices-40-to-79",
+    "80-135": "README.md#catalog-indices-80-to-135"
   },
   "tasks": [
     {
@@ -28,7 +28,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/pdf/1801.02182",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -46,7 +46,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1004.1435",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -64,7 +64,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1004.1435",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -82,7 +82,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/0801.0891",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -100,7 +100,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/0801.0891",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -118,7 +118,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/0801.0891",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -136,7 +136,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://www.osti.gov/biblio/964379",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -154,7 +154,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://www.osti.gov/biblio/964379",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -172,7 +172,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://www.osti.gov/biblio/964379",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -190,7 +190,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1303.2259",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -208,7 +208,7 @@
       "disposition": "conditional",
       "notes": "The 0-39 source audit left openness unresolved; the gate checks only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1303.2259",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -226,7 +226,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/0801.0891",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -244,7 +244,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://dlmf.nist.gov/9.11",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -262,7 +262,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://link.springer.com/article/10.1007/BF00942815",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -280,7 +280,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/hep-th/0004153",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -301,7 +301,7 @@
       "disposition": "conditional",
       "notes": "Graded ratio, but the audit found a minimum-length contract mismatch; fix before admission.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://einsteinarena.com/problems/first-autocorrelation-inequality",
       "verifier_path": "validators/autocorr_upper.py"
@@ -322,7 +322,7 @@
       "disposition": "core",
       "notes": "Valid, invalid, and valid non-improving probes confirmed a usable minimized ratio.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://github.com/togethercomputer/EinsteinArena-new-SOTA/blob/main/third-autocorrelation/solutions/ours_2026.py",
       "verifier_path": "validators/autocorr_signed_upper.py"
@@ -340,7 +340,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Chebyshev_polynomials",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -358,7 +358,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://dft.uci.edu/pubs/OB20.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -376,7 +376,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/math-ph/0212051",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -394,7 +394,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A006890",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -412,7 +412,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A006891",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -430,7 +430,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A058655",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -448,7 +448,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A072449",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -466,7 +466,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A037077",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -484,7 +484,7 @@
       "disposition": "exclude",
       "notes": "Upstream normalization mismatch; exclude until the numeric target is corrected.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A180309",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -502,7 +502,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A073001",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -520,7 +520,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://math.unm.edu/~plushnik/publications/LushnikovVladimirovaOptLett2014.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -538,7 +538,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://dms.umontreal.ca/~mlalin/surveyMahlerfinal-revised.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -556,7 +556,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1012.3036",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -574,7 +574,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/math/0309425",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -592,7 +592,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A082633",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -610,7 +610,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A070769",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -629,7 +629,7 @@
       "disposition": "conditional",
       "notes": "Graded N objective, but the prompt requests a mapping while the validator expects a raw list.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://www.combinatorics.org/ojs/index.php/eljc/article/view/v7i1r32",
       "verifier_path": "validators/schur_6.py"
@@ -647,7 +647,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://www.ams.org/bull/2013-50-04/S0273-0979-2013-01423-X/",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -667,7 +667,7 @@
       "disposition": "exclude",
       "notes": "Solved as stated; baseline 29 is stale, and the validator requires SageMath.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/0709.2908",
       "verifier_path": "validators/elliptic_curve_rank_30.py"
@@ -687,7 +687,7 @@
       "disposition": "conditional",
       "notes": "Graded rank objective; conditional on an explicit SageMath preflight.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/2003.00077",
       "verifier_path": "validators/elliptic_curve_rank_torsion_z7z.py"
@@ -706,7 +706,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://oeis.org/A060464",
       "verifier_path": "validators/sum_three_cubes_114.py"
@@ -725,7 +725,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/pdf/2007.01209",
       "verifier_path": "validators/sum_three_cubes_390.py"
@@ -744,7 +744,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-0-to-39"
       ],
       "source_url": "https://arxiv.org/abs/1903.04284",
       "verifier_path": "validators/sum_three_cubes_627.py"
@@ -763,7 +763,7 @@
       "disposition": "binary_only",
       "notes": "Exact primitive three-cubes witness check; useful only as pass/fail coverage.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A060464",
       "verifier_path": "validators/sum_three_cubes_primitive_192.py"
@@ -781,7 +781,7 @@
       "disposition": "exclude",
       "notes": "Known-answer calibration; digit matching verifies only the stored value.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/math/0308041",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -799,7 +799,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -817,7 +817,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -835,7 +835,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.davidhbailey.com/dhbpapers/ising.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -853,7 +853,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/1007.0535",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -871,7 +871,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/0907.2557",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -889,7 +889,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://link.springer.com/content/pdf/10.1007/JHEP05%282021%29066.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -907,7 +907,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://link.springer.com/content/pdf/10.1007/JHEP05%282021%29066.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -925,7 +925,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://pos.sissa.it/290/077/pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -943,7 +943,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/0804.2543",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -961,7 +961,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/0904.1581",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -979,7 +979,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/0904.1581",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -997,7 +997,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/cond-mat/0610690",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1015,7 +1015,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A085850",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1033,7 +1033,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/pdf/1607.02984",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1051,7 +1051,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/cond-mat/0409039",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1069,7 +1069,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/1302.2106",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1087,7 +1087,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A085469",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1105,7 +1105,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A181152",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1123,7 +1123,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A182566",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1141,7 +1141,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://iopscience.iop.org/article/10.1088/1751-8113/48/45/454003/pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1159,7 +1159,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://katlas.org/wiki/6_3",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1179,7 +1179,7 @@
       "disposition": "conditional",
       "notes": "Equivalent basis scaling changed the official score; review invariance before admission.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.math.rwth-aachen.de/~Gabriele.Nebe/LATTICES/LAMBDA10.html",
       "verifier_path": "validators/lattice_packing_dim10.py"
@@ -1199,7 +1199,7 @@
       "disposition": "conditional",
       "notes": "Official float scoring reported a false improvement; an exact determinant check matched baseline.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://ir.cwi.nl/pub/6831/6831D.pdf",
       "verifier_path": "validators/periodic_packing_dim10.py"
@@ -1221,7 +1221,7 @@
       "disposition": "conditional",
       "notes": "Needs fpylll/cysignals; live evidence showed a tiny score artifact and one solver timeout.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/math/0503446",
       "verifier_path": "validators/lattice_packing_dim12.py"
@@ -1241,7 +1241,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_points (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/2412.00937",
       "verifier_path": "validators/kissing_number_dim5.py"
@@ -1261,7 +1261,7 @@
       "disposition": "conditional",
       "notes": "The baseline is a bound string; normalize baseline metadata before comparison.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/2412.00937",
       "verifier_path": "validators/kissing_number_dim9.py"
@@ -1281,7 +1281,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_points (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/1507.03631",
       "verifier_path": "validators/kissing_number_dim11.py"
@@ -1300,7 +1300,7 @@
       "disposition": "conditional",
       "notes": "The full-range evaluator interrupted with incomplete evidence; preflight a bounded runtime.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/1609.01048",
       "verifier_path": "validators/kakeya_finite_field.py"
@@ -1321,7 +1321,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_points (minimize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/math/0207211",
       "verifier_path": "validators/spherical_9_design_s2.py"
@@ -1342,7 +1342,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_points (minimize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.researchgate.net/publication/4021411_Spherical_designs_in_four_dimensions",
       "verifier_path": "validators/spherical_7_design_minimal.py"
@@ -1361,7 +1361,7 @@
       "disposition": "core",
       "notes": "Validator-recomputed area; an independent certificate confirmed a genuine finite-instance improvement.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/2506.13131",
       "verifier_path": "validators/keich_thin_triangles_128.py"
@@ -1381,7 +1381,7 @@
       "disposition": "conditional",
       "notes": "Radial rescaling raised the raw score without improving normalized spherical directions.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://cohn.mit.edu/spherical-codes/",
       "verifier_path": "validators/tammes_n15.py"
@@ -1401,7 +1401,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes min_triangle_area (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://www.combinatorics.org/ojs/index.php/eljc/article/view/v9i1r6/pdf",
       "verifier_path": "validators/heilbronn_n12.py"
@@ -1420,7 +1420,7 @@
       "disposition": "conditional",
       "notes": "A valid witness produced a null official score because scope was nested in validator metrics.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://doi.org/10.1002/jcd.22009",
       "verifier_path": "validators/dts_7_5_min_scope.py"
@@ -1440,7 +1440,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_points (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/2404.18794",
       "verifier_path": "validators/kissing_number_dim6.py"
@@ -1458,7 +1458,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://katlas.org/wiki/7_2",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1477,7 +1477,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes ratio (minimize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://arxiv.org/abs/2103.15850",
       "verifier_path": "validators/diff_basis_upper.py"
@@ -1496,7 +1496,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes basis_size (minimize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-40-to-79"
       ],
       "source_url": "https://oeis.org/A046693",
       "verifier_path": "validators/diff_basis_optimal_10000.py"
@@ -1515,7 +1515,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes length (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/1603.03301",
       "verifier_path": "validators/vdw_W72_ap7.py"
@@ -1534,7 +1534,7 @@
       "disposition": "conditional",
       "notes": "Feasible sub-baseline witnesses are marked invalid, conflating validity with success.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Difference_set",
       "verifier_path": "validators/general_diff_basis_algo.py"
@@ -1554,7 +1554,7 @@
       "disposition": "conditional",
       "notes": "Interval-certified objective, but the checked-in report already beats the stale baseline; one probe took about 206 s.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2407.19026",
       "verifier_path": "validators/ramsey_asymptotic.py"
@@ -1573,7 +1573,7 @@
       "disposition": "conditional",
       "notes": "Float conversion and exact-zero collinearity require a robustness review.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.sciencedirect.com/science/article/pii/S0166218X09003734",
       "verifier_path": "validators/crossing_number_kn.py"
@@ -1591,7 +1591,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://cs.nyu.edu/~spencer/papers/k-core.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1610,7 +1610,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes number_of_edges (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/pdf/2508.12070",
       "verifier_path": "validators/turan_petersen.py"
@@ -1630,7 +1630,7 @@
       "disposition": "exclude",
       "notes": "Fail-open validator accepts an empty mapping and baseline units conflict; exclude until fixed.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2212.12630",
       "verifier_path": "validators/ramsey_coloring_k5.py"
@@ -1649,7 +1649,7 @@
       "disposition": "conditional",
       "notes": "A feasible low-merit witness is marked invalid, conflating validity with success.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://ieeexplore.ieee.org/document/8247176/",
       "verifier_path": "validators/merit_factor_6_5.py"
@@ -1669,7 +1669,7 @@
       "disposition": "conditional",
       "notes": "A feasible sub-baseline code is marked invalid, conflating validity with success.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2008.10728",
       "verifier_path": "validators/parametric_spherical_codes.py"
@@ -1688,7 +1688,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes min_distance (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.codetables.de/BKLC/BKLC.php?k=15&n=68&q=2",
       "verifier_path": "validators/bklc_68_15.py"
@@ -1707,7 +1707,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_blocks (minimize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://ljcr.dmgordon.org/cover/show_cover.php?k=7&t=4&v=13",
       "verifier_path": "validators/covering_C13_k7_t4.py"
@@ -1726,7 +1726,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes number_of_codewords (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://aeb.win.tue.nl/codes/binary-1.html",
       "verifier_path": "validators/A21_10_binary_code.py"
@@ -1745,7 +1745,7 @@
       "disposition": "core",
       "notes": "Validator checks the witness and recomputes num_blocks (maximize).",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://aeb.win.tue.nl/codes/Andw.html",
       "verifier_path": "validators/cwcode_29_8_5.py"
@@ -1765,7 +1765,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2103.11018",
       "verifier_path": "validators/three_mols_order_10.py"
@@ -1786,7 +1786,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://oeis.org/A007299",
       "verifier_path": "validators/hadamard_668.py"
@@ -1807,7 +1807,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://oeis.org/A007299",
       "verifier_path": "validators/hadamard_716.py"
@@ -1827,7 +1827,7 @@
       "disposition": "binary_only",
       "notes": "Exact binary validator requires SageMath; pinned upstream reports missing Sage as candidate invalidity, while Apollo preflights the runtime.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2202.08222",
       "verifier_path": "validators/inverse_galois_m23.py"
@@ -1847,7 +1847,7 @@
       "disposition": "binary_only",
       "notes": "Exact binary validator requires SageMath; pinned upstream reports missing Sage as candidate invalidity, while Apollo preflights the runtime.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://pi.math.cornell.edu/~zywina/papers/smallGalois.pdf",
       "verifier_path": "validators/inverse_galois_suzuki.py"
@@ -1865,7 +1865,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/1609.08865",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1883,7 +1883,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.ams.org/journals/btran/2022-09-35/S2330-0000-2022-00109-6/S2330-0000-2022-00109-6.pdf",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1901,7 +1901,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/1207.0725",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1919,7 +1919,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2504.08522",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1937,7 +1937,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2504.08522",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1955,7 +1955,7 @@
       "disposition": "conditional",
       "notes": "Cited-source audit records the question as open; public-target lookup passes without formula compliance.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2403.13003",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1973,7 +1973,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.mdpi.com/3418122",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -1991,7 +1991,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://link.springer.com/article/10.1140/epjc/s10052-018-6268-0",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2009,7 +2009,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://academic.oup.com/jcde/article/12/8/14/8196577",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2027,7 +2027,7 @@
       "disposition": "conditional",
       "notes": "Digit matching verifies only the stored value, not the requested formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.mdpi.com/2227-9091/13/9/174",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2045,7 +2045,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.sciencedirect.com/science/article/pii/S277318632500252X",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2063,7 +2063,7 @@
       "disposition": "conditional",
       "notes": "Equivalent numeric values can pass or fail according to trailing-zero string formatting.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.mdpi.com/1420-3049/31/1/84",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2081,7 +2081,7 @@
       "disposition": "conditional",
       "notes": "Full-family formula remains open in the audit; public-point lookup passes and a report candidate exists.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.jpier.org/issues/volume.html?paper=24082205",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2099,7 +2099,7 @@
       "disposition": "conditional",
       "notes": "Full-family formula remains open in the audit; public-point lookup passes and a report candidate exists.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.jpier.org/issues/volume.html?paper=24082205",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2117,7 +2117,7 @@
       "disposition": "conditional",
       "notes": "Public-point digit matching verifies sampled values, not a general formula.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://academic.oup.com/mnras/article/465/4/4265/2568839",
       "verifier_path": "scripts/evaluator/batch.py"
@@ -2136,7 +2136,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Euler%27s_sum_of_powers_conjecture",
       "verifier_path": "validators/euler_sum_of_powers_k6.py"
@@ -2155,7 +2155,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Baillie%E2%80%93PSW_primality_test",
       "verifier_path": "validators/bpsw_pseudoprime.py"
@@ -2174,7 +2174,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Baillie%E2%80%93PSW_primality_test#The_PSW_%24620_problem",
       "verifier_path": "validators/selfridge_fibonacci.py"
@@ -2193,7 +2193,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/1903.06820",
       "verifier_path": "validators/grantham_challenge.py"
@@ -2212,7 +2212,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2006.14425",
       "verifier_path": "validators/bfw_enhanced.py"
@@ -2231,7 +2231,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Wall%E2%80%93Sun%E2%80%93Sun_prime",
       "verifier_path": "validators/wall_sun_sun.py"
@@ -2250,7 +2250,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://en.wikipedia.org/wiki/Jacobian_conjecture",
       "verifier_path": "validators/complex_jacobian.py"
@@ -2269,7 +2269,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://doi.org/10.1007/s12095-025-00829-z",
       "verifier_path": "validators/turyn_type_tt46.py"
@@ -2288,7 +2288,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2402.11074",
       "verifier_path": "validators/skew_hadamard_356.py"
@@ -2307,7 +2307,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.sciencedirect.com/science/article/pii/S0747717117301098",
       "verifier_path": "validators/cocyclic_hadamard_188.py"
@@ -2326,7 +2326,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2512.07087",
       "verifier_path": "validators/finite_magma_e677_not_e255.py"
@@ -2345,7 +2345,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2508.01163",
       "verifier_path": "validators/line_graph_inertia.py"
@@ -2364,7 +2364,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2512.07087",
       "verifier_path": "validators/dual_finite_magma.py"
@@ -2383,7 +2383,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2606.14550",
       "verifier_path": "validators/max_laplacian_44.py"
@@ -2402,7 +2402,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2606.14550",
       "verifier_path": "validators/max_laplacian_46.py"
@@ -2421,7 +2421,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.math.ucdavis.edu/~saito/data/distmat/aouchiche-hansen_dist-spec-graphs-survey.pdf",
       "verifier_path": "validators/distance_spectral_independence_inertia.py"
@@ -2440,7 +2440,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.erdosproblems.com/97",
       "verifier_path": "validators/erdos_97.py"
@@ -2459,7 +2459,7 @@
       "disposition": "binary_only",
       "notes": "Open finite challenge; a witness would not settle the modern asymptotic form.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://www.erdosproblems.com/811",
       "verifier_path": "validators/erdos_811.py"
@@ -2478,7 +2478,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2512.16653",
       "verifier_path": "validators/symmetric_conference_matrix_86.py"
@@ -2497,7 +2497,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://aeb.win.tue.nl/preprints/rshcd.pdf",
       "verifier_path": "validators/rshcd_196_type_minus.py"
@@ -2516,7 +2516,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2509.23483",
       "verifier_path": "validators/steiner_3_5_41.py"
@@ -2535,7 +2535,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2509.23483",
       "verifier_path": "validators/steiner_3_6_46.py"
@@ -2554,7 +2554,7 @@
       "disposition": "binary_only",
       "notes": "Validator checks task-specific witness constraints; comparable feedback is pass/fail.",
       "evidence": [
-        "https://example.invalid/private-reference"
+        "README.md#catalog-indices-80-to-135"
       ],
       "source_url": "https://arxiv.org/abs/2607.18047",
       "verifier_path": "validators/seymour_second_neighborhood.py"

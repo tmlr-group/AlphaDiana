@@ -31,9 +31,9 @@ _EXPECTED_MECHANISMS = {
     "binary": 32,
 }
 _EVIDENCE_BY_RANGE = {
-    "0-39": "https://example.invalid/private-reference",
-    "40-79": "https://example.invalid/private-reference",
-    "80-135": "https://example.invalid/private-reference",
+    "0-39": "README.md#catalog-indices-0-to-39",
+    "40-79": "README.md#catalog-indices-40-to-79",
+    "80-135": "README.md#catalog-indices-80-to-135",
 }
 _MATH_STATUSES = frozenset({"open", "known", "unclear"})
 _DISPOSITIONS = frozenset({"core", "conditional", "binary_only", "exclude"})
@@ -84,9 +84,9 @@ def load_qualification(
 
     The catalog hash binds indices and task IDs without copying prompts, target
     values, or answers into the qualification manifest. Mathematical status and
-    disposition come from the linked task-level audits, not from the catalog's
-    ``solvability`` difficulty label. Returned dependency lists combine common
-    official-CLI startup requirements with each row's task requirements.
+    disposition are recorded in the task-level qualification notes. Returned
+    dependency lists combine the official CLI's startup requirements with
+    each row's task requirements.
     """
 
     records, catalog_sha256 = _load_problem_records(upstream_root)
@@ -124,8 +124,15 @@ def load_qualification(
         raise HorizonMathQualificationError(
             "qualification common_dependencies do not match the audited evaluator startup"
         )
-    if payload.get("evidence_sources") != _EVIDENCE_BY_RANGE:
-        raise HorizonMathQualificationError("qualification evidence_sources are not canonical")
+    evidence_sources = payload.get("evidence_sources")
+    if (
+        not isinstance(evidence_sources, dict)
+        or evidence_sources.keys() != _EVIDENCE_BY_RANGE.keys()
+        or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_sources.values())
+    ):
+        raise HorizonMathQualificationError("qualification evidence_sources must cite each catalog range")
+    if qualification_path is None and evidence_sources != _EVIDENCE_BY_RANGE:
+        raise HorizonMathQualificationError("bundled qualification evidence_sources are not canonical")
 
     tasks = payload.get("tasks")
     if isinstance(tasks, (str, bytes)) or not isinstance(tasks, Sequence):
@@ -161,10 +168,10 @@ def load_qualification(
                 f"qualification row {index} source_url does not match the catalog"
             )
 
-        expected_evidence = _evidence_for_index(index)
+        expected_evidence = evidence_sources[_evidence_range_for_index(index)]
         if row["evidence"] != [expected_evidence]:
             raise HorizonMathQualificationError(
-                f"qualification row {index} must cite its canonical range audit"
+                f"qualification row {index} must cite its declared range evidence"
             )
         expected_verifier = (
             "scripts/evaluator/batch.py"
@@ -277,12 +284,12 @@ def _catalog_mechanism(record: Mapping[str, Any], *, index: int) -> str:
     )
 
 
-def _evidence_for_index(index: int) -> str:
+def _evidence_range_for_index(index: int) -> str:
     if index < 40:
-        return _EVIDENCE_BY_RANGE["0-39"]
+        return "0-39"
     if index < 80:
-        return _EVIDENCE_BY_RANGE["40-79"]
-    return _EVIDENCE_BY_RANGE["80-135"]
+        return "40-79"
+    return "80-135"
 
 
 __all__ = [

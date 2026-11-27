@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -123,7 +124,19 @@ class HLEVerifiedBenchmark(Benchmark):
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         dataset_path = str(config.get("dataset", _DEFAULT_DATASET)).strip()
-        revision = str(config.get("revision", _DEFAULT_REVISION)).strip()
+        local_path = Path(dataset_path).expanduser()
+        local_source = local_path.is_dir() or local_path.is_file()
+        if local_source:
+            dataset_path = str(local_path)
+            revision = None
+        else:
+            default_revision = (
+                _DEFAULT_REVISION
+                if dataset_path in {_DEFAULT_DATASET, "skylenage/HLE-Verified"}
+                else None
+            )
+            requested_revision = config.get("revision", default_revision)
+            revision = str(requested_revision).strip() if requested_revision else None
         split = str(config.get("split", "train")).strip()
         data_config = config.get("data_config")
         streaming = bool(config.get("streaming", False))
@@ -149,6 +162,12 @@ class HLEVerifiedBenchmark(Benchmark):
             revision=revision,
             streaming=streaming,
         )
+        source_metadata = {"source": dataset_path, "revision": revision, "split": split}
+        if local_source:
+            source_metadata["source_kind"] = "local"
+            fingerprint = getattr(dataset, "_fingerprint", None)
+            if isinstance(fingerprint, str) and fingerprint:
+                source_metadata["dataset_fingerprint"] = fingerprint
         tasks: list[BenchmarkTask] = []
         seen_ids: set[str] = set()
         for index, raw_item in _selected_rows(dataset, config):
@@ -181,9 +200,7 @@ class HLEVerifiedBenchmark(Benchmark):
                     problem=question,
                     ground_truth=str(answer),
                     metadata={
-                        "source": dataset_path,
-                        "revision": revision,
-                        "split": split,
+                        **source_metadata,
                         "dataset_index": index,
                         "item_id": item_id,
                         "answer_type": answer_type,
