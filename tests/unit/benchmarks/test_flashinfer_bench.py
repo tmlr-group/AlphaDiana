@@ -1114,7 +1114,7 @@ def test_ten_generations_overlap_but_official_evaluation_is_serial(
     config = ExperimentConfig.from_yaml(
         str(
             Path(__file__).resolve().parents[3]
-            / "configs/flashinfer_bench/qwen38_no_thinking_128k.yaml"
+            / "configs/experiments/flashinfer_bench/qwen38_no_thinking_128k.yaml"
         )
     )
     config.output_dir = str(tmp_path / "parallel")
