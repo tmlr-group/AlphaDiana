@@ -34,8 +34,9 @@ provider directly from the task container; use a container-reachable hosted
 endpoint or, on Linux, set `sandbox.config.network_mode=host` when targeting a
 host-loopback model. Do not hard-code a bridge IP in a checked-in config.
 
-If the dataset is slow to fetch from Hugging Face, set a mirror with
-`export HF_ENDPOINT=https://hf-mirror.com`. Install the SWE extras once with
+If the dataset is slow to fetch from Hugging Face, see the
+[anonymous mirror setup](../getting-started/troubleshooting.md#dataset-fails-to-download).
+Install the SWE extras once with
 `pip install -e '.[agents,benchmarks,swebench]'`.
 
 ## Supported Modes

@@ -1,4 +1,4 @@
-"""Smoke selected pinned SkyDiscover evaluators through Hebe's adapter.
+"""Smoke selected pinned SkyDiscover evaluators through Diana's adapter.
 
 Run only with a trusted checkout: the original evaluator executes Python source.
 """
@@ -10,12 +10,12 @@ import json
 import math
 from pathlib import Path
 
-from alphadiana.results.status import infer_score_status
-from alphadiana.harness.base import AgentResponse
-from alphahebe.integrations.diana.benchmarks.evox_problems import (
+from alphadiana.benchmarks.evox.problems import (
     EvoXProblemsBenchmark,
     EvoXProblemsScorer,
 )
+from alphadiana.harness.base import AgentResponse
+from alphadiana.results.status import infer_score_status
 
 REVISION = "700711ec4c37d0be677456f66d38461310c0bcf8"
 

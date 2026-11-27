@@ -1,8 +1,10 @@
 # AIME
 
-AIME runs use `benchmark.name: aime`. The selected dataset and scorer are part
-of each config. The README quick start selects AIME 2026 with `numeric` scoring. The loader's suggested default scorer is
-`numeric`, but the runner requires an explicit `scorer.name`.
+Use the [prepared dataset manifest](#run-from-a-prepared-dataset-manifest) to
+reproduce AIME 2026 task content and IDs with `integer_answer` scoring. The
+[DirectLLM quick start](../getting-started/quick-start.md) and the macro configs
+use `benchmark.name: aime` with `numeric` scoring. The runner requires an
+explicit `scorer.name` for either protocol.
 
 ## Prerequisites
 
@@ -51,6 +53,30 @@ requires a live sandbox/container session.
 The macro YAMLs select the full AIME 2026 split. Use
 `-o benchmark.config.max_tasks=1` for a first smoke, then remove the override
 only after reviewing the model, sample count, output directory, and concurrency.
+
+## Run from a prepared dataset manifest
+
+Use this recipe to reproduce the dataset content and task IDs. It uses the
+prepared AIME protocol with `integer_answer` scoring. Use the macro configurations
+above when comparing against runs that used the legacy numeric scoring protocol.
+
+```bash
+prepared_root="${ALPHAAPOLLO_DATA_DIR:-$HOME/.alphaapollo/data_preprocess}"
+python -m alphacore_cli.evaluation.data_prepare_aime \
+  --data-source MathArena/aime_2026 \
+  --revision d61f486805306e6e6b5913504c07763a99e1b112 \
+  --dataset-name aime2026_frozen --dataset-version v1 \
+  --splits train --format jsonl --output-root "$prepared_root"
+
+alphadiana validate configs/examples/aime2026_prepared.yaml \
+  -o "benchmark.config.root=$prepared_root"
+alphadiana run configs/examples/aime2026_prepared.yaml \
+  -o "benchmark.config.root=$prepared_root"
+```
+
+Keep the manifest and its dataset files together. The reader checks the
+manifest-defined files before constructing the tasks. Keep the evaluator's
+answer-bearing files within the evaluation environment.
 
 ## Evidence
 

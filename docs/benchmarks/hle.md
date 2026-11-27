@@ -15,9 +15,11 @@ export OPENAI_API_KEY=sk-EMPTY
 export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 ```
 
-`cais/hle` is gated on HuggingFace. On a fresh machine, export `HF_TOKEN` before running:
+`cais/hle` is gated on Hugging Face. Request access and use the official Hub
+with your token on a fresh machine:
 
 ```bash
+unset HF_ENDPOINT HF_HUB_DISABLE_IMPLICIT_TOKEN
 export HF_TOKEN=hf_...
 ```
 
@@ -192,7 +194,7 @@ Environment:
 ```bash
 source scripts/activate.sh
 export PYTHONPATH=$PWD
-export HF_ENDPOINT=https://hf-mirror.com
+unset HF_ENDPOINT HF_HUB_DISABLE_IMPLICIT_TOKEN
 export HF_TOKEN=hf_...
 export OPENAI_BASE_URL=https://openrouter.ai/api/v1
 export OPENAI_MODEL_NAME=qwen/qwen3.5-27b

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source this helper to prepare verified providers for an explicit Diana candidate.
+# Source this helper to select approved providers for the Diana checkout.
 
 _ALPHADIANA_SYSTEM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 _ALPHADIANA_SYSTEM_SELECTION=""
@@ -9,15 +9,19 @@ _ALPHADIANA_SYSTEM_PACKAGES=()
 resolve_alpha_system_wheels() {
     local extras="${1:-}" packages="alphacore" output work
     local fetch_python="${ALPHADIANA_FETCH_PYTHON:-python3}"
-    local fetch_args
+    local fetch_args selection
+    local bundle="${ALPHADIANA_ARTIFACT_BUNDLE:-}"
+    local manifest="${ALPHADIANA_ARTIFACT_MANIFEST:-}"
+    local registry="${ALPHADIANA_ARTIFACT_REGISTRY:-}"
     if [ -n "${ALPHADIANA_WHEELHOUSE:-}" ]; then
-        echo "ALPHADIANA_WHEELHOUSE does not establish artifact identity. Use ALPHADIANA_ARTIFACT_BUNDLE for a verified offline bundle." >&2
+        echo "Use ALPHADIANA_ARTIFACT_BUNDLE with an approved manifest and wheels directory." >&2
         return 2
     fi
     case ",${extras}," in *,cli,*) packages="${packages},alphacore-cli" ;; esac
     case ",${extras}," in *,dashboard,*) packages="${packages},alphacore-gui" ;; esac
     case ",${extras}," in *,apollo,*) packages="${packages},alphaapollo" ;; esac
-    if [ "$packages" = "$_ALPHADIANA_SYSTEM_SELECTION" ]; then
+    selection="$packages|$bundle|$manifest|$registry|${ALPHADIANA_ARTIFACT_OUTPUT:-}"
+    if [ "$selection" = "$_ALPHADIANA_SYSTEM_SELECTION" ]; then
         return 0
     fi
     if [ -n "${ALPHADIANA_ARTIFACT_OUTPUT:-}" ]; then
@@ -26,17 +30,14 @@ resolve_alpha_system_wheels() {
         work="$(mktemp -d "${TMPDIR:-/tmp}/alphadiana-artifacts.XXXXXX")" || return
         output="${work}/providers"
     fi
-    fetch_args=("$fetch_python" "$_ALPHADIANA_SYSTEM_ROOT/scripts/fetch_artifacts.py"
-        --manifest "$_ALPHADIANA_SYSTEM_ROOT/artifacts/combination.json"
-        --registry "$_ALPHADIANA_SYSTEM_ROOT/artifacts/registry.json"
-        --output "$output" --packages "$packages" --candidate alphadiana)
-    if [ -n "${ALPHADIANA_ARTIFACT_BUNDLE:-}" ]; then
-        fetch_args+=(--bundle "$ALPHADIANA_ARTIFACT_BUNDLE")
-    fi
+    fetch_args=("$fetch_python" "$_ALPHADIANA_SYSTEM_ROOT/scripts/prepare_source_wheels.py"
+        --output "$output" --packages "$packages")
+    if [ -n "$bundle" ]; then fetch_args+=(--bundle "$bundle"); fi
+    if [ -n "$manifest" ]; then fetch_args+=(--manifest "$manifest"); fi
+    if [ -n "$registry" ]; then fetch_args+=(--registry "$registry"); fi
     "${fetch_args[@]}" || return
     output="$(cd "$output" && pwd -P)" || return
-    # These files came from the verified selected bundle; filenames alone are
-    # never an approval mechanism. Keep the output and receipt for reproduction.
+    # Keep the selected manifest and receipt with the installation.
     ALPHADIANA_SYSTEM_WHEELS=("${output}/wheels/"*.whl)
     if [ ! -f "${ALPHADIANA_SYSTEM_WHEELS[0]}" ]; then
         echo "Artifact fetch returned no selected provider wheels." >&2
@@ -45,15 +46,14 @@ resolve_alpha_system_wheels() {
     IFS=, read -r -a _ALPHADIANA_SYSTEM_PACKAGES <<< "$packages"
     export ALPHADIANA_SYSTEM_ARTIFACTS="$output"
     export PIP_CONSTRAINT="${output}/constraints.txt"
-    _ALPHADIANA_SYSTEM_SELECTION="$packages"
+    _ALPHADIANA_SYSTEM_SELECTION="$selection"
 }
 
 install_alpha_system_wheels() {
     local extras="${1:-}"
     shift
     resolve_alpha_system_wheels "$extras" || return
-    # Reinstall exact provider bytes; later dependency resolution retains these
-    # constraints and blocks every unselected first-party distribution.
+    # Later dependency resolution retains the selected provider constraints.
     "$@" install --constraint "$PIP_CONSTRAINT" --no-deps --force-reinstall \
         "${_ALPHADIANA_SYSTEM_PACKAGES[@]}"
 }
