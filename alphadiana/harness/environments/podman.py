@@ -14,7 +14,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanResult
+from alphacore.execution.container_runtime.podman_cli import PodmanCLI
+from alphacore.execution.container_runtime.podman_cli import PodmanResult as PodmanResult
 from alphacore.execution.container_runtime.ports import PublishedPort, first_published_port
 from alphadiana.harness.environments.base import ExecutionResult, Sandbox, SandboxSession
 from alphadiana.harness.environments.registry import register_sandbox
