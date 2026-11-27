@@ -1,10 +1,8 @@
 # AlphaDiana documentation
 
-Start with the [quick start](../README.md#quick-start),
-[benchmarks](../README.md#benchmarks),
-[harnesses](../README.md#harnesses-axes-and-environments),
-[scoring and analysis](../README.md#scoring-metrics-and-analysis), or
-[ecosystem overview](../README.md#ecosystem-how-it-fits-together). This index
+Start with [Scope at a glance](../README.md#scope-at-a-glance),
+[Quick Start](../README.md#quick-start), or
+[Ecosystem](../README.md#ecosystem). This index
 follows an evaluation from setup through scoring, analysis, and extension.
 
 The [benchmark catalog](benchmarks/README.md) shows the built-in suites and
