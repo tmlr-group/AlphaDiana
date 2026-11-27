@@ -76,7 +76,7 @@ and request or token evidence, see [observability](architecture/observability.md
 | --- | --- |
 | Find JSONL, trajectories, per-task artifacts and score validity | [Scoring and results](architecture/scoring-and-results.md) |
 | Read completion, retries and lifecycle evidence | [Engine and runner](architecture/engine-and-runner.md), [architecture overview](architecture/README.md) |
-| Score authorized AlphaApollo captures for AlphaHebe SFT | [Training export example](https://example.invalid/private-reference) |
+| Inspect the evidence contract for AlphaHebe | [Evaluator integration](public-interfaces.md#supply-evaluation-evidence-to-hebe), [native capture API](harnesses/native-capture-api.md) |
 | Reopen or rescore existing records | [Reopen and rescore](getting-started/python-api.md#reopen-and-rescore) |
 | Compare runs, export figures or extend measurements | [Analysis guides](analysis/README.md), [built-in measurements](getting-started/python-api.md#built-in-measurements), [analysis implementation](../alphadiana/analysis/README.md) |
 | Measure energy distance between groups of cells | [Pertpy energy distance](../extensions/bio/docs/analysis/pertpy-energy-distance.md) |

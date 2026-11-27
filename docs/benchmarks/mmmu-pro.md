@@ -67,8 +67,8 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 export PODMAN_MMMU_PRO_MAX_TOKENS=8192
 export PODMAN_MMMU_PRO_ENABLE_THINKING=1
 export PODMAN_MMMU_PRO_VLM_IMAGE_URL=https://qianwen-res.oss-accelerate.aliyuncs.com/Qwen3.5/demo/RealWorld/RealWorld-04.png
-export HF_HOME=<hf-cache-dir>
-export HF_DATASETS_CACHE=<hf-datasets-cache-dir>
+export HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
+export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-$HF_HOME/datasets}"
 export PODMAN_MMMU_RUN_PREFIX=podman_mmmu_pro_$(date +%Y%m%d_%H%M%S)
 
 bash scripts/validation/run_podman_mmmu_pro_readiness.sh all

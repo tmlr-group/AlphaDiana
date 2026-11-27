@@ -160,14 +160,14 @@ Install the agent extra and build an immutable runtime image as described in
 identity values before running:
 
 ```bash
-export HARNESS_IMAGE=sha256:<immutable-image-id>
+export HARNESS_IMAGE="${HARNESS_IMAGE:?set the immutable image ID from the build}"
 export OPENAI_MODEL_NAME=served-model
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1
-export OPENAI_API_KEY=<evaluation-key>
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the evaluation key}"
 export POLICY_PUBLICATION=policy-step-001
-export POLICY_WEIGHTS_DIGEST=<sha256>
-export POLICY_TOKENIZER_DIGEST=<sha256>
-export POLICY_TEMPLATE_DIGEST=<sha256>
+export POLICY_WEIGHTS_DIGEST="${POLICY_WEIGHTS_DIGEST:?set the policy weights digest}"
+export POLICY_TOKENIZER_DIGEST="${POLICY_TOKENIZER_DIGEST:?set the policy tokenizer digest}"
+export POLICY_TEMPLATE_DIGEST="${POLICY_TEMPLATE_DIGEST:?set the policy template digest}"
 export MODEL_REVISION=revision-1
 
 python -m alphacore_cli.evaluation.commands run configs/examples/pi_training_sft.yaml

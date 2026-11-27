@@ -92,13 +92,13 @@ Required setup:
 # The command shape is validated against Harbor 0.13.1.
 uv tool install 'harbor==0.13.1'
 
-export TERMINAL_BENCH2_DIR=/path/to/local/terminal-bench/tasks
+export TERMINAL_BENCH2_DIR="${TERMINAL_BENCH2_DIR:?prepare the Terminal-Bench 2 task root}"
 export META_HARNESS_PI_INSTALL=/path/to/exact/pi-install
 export META_HARNESS_NODE_BIN=/path/to/exact/node
 export PI_MODELS_PATH=/path/to/models.json
 export PI_EXTENSION_PATH=/path/to/candidate.ts
 export ALPHADIANA_PI_HARBOR_JOBS_DIR=/path/to/harbor-jobs
-export OPENAI_API_KEY=<model-endpoint-key>
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the model endpoint key}"
 
 alphadiana validate configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml
 alphadiana run configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml

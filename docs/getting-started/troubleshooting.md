@@ -120,7 +120,8 @@ are filled from the environment for the standard agents (`direct_llm`,
 ```bash
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1
 export OPENAI_API_KEY=sk-EMPTY
-export OPENAI_MODEL_NAME=<model>
+read -r -p 'Served model name: ' OPENAI_MODEL_NAME
+export OPENAI_MODEL_NAME
 ```
 
 Note that defaults only apply when the YAML field is blank; a value present in
@@ -144,9 +145,11 @@ lower-case `api_base` empty so the runner can deploy and resolve the gateway.
 Use the normal provider variables:
 
 ```bash
-export OPENAI_BASE_URL=https://provider.example/v1
-export OPENAI_API_KEY=<provider-key>
-export OPENAI_MODEL_NAME=<provider-model>
+read -r -p 'Provider base URL: ' OPENAI_BASE_URL
+read -r -p 'Provider model name: ' OPENAI_MODEL_NAME
+read -r -s -p 'Provider API key: ' OPENAI_API_KEY
+printf '\n'
+export OPENAI_BASE_URL OPENAI_MODEL_NAME OPENAI_API_KEY
 ```
 
 If you intentionally use a predeployed gateway, set `agent.config.api_base` to

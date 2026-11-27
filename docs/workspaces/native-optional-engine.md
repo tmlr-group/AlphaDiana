@@ -5,8 +5,20 @@ owners. The optional Langfuse engine is packaged under Core infrastructure;
 it does not introduce another Runner or scorer. Default imports and offline
 inspection need no engine, SDK, Node runtime or model calls.
 
-Install the paired Core/GUI/Diana wheels, then follow Core's
-[service operations](https://example.invalid/private-reference).
+Install the paired Core/GUI/Diana wheels for the [workspace profile](native-research-workspace.md#install-and-operate).
+On a Linux host with rootless Podman, create an engine profile, allow the
+first start to fetch the pinned images, and check service health:
+
+```sh
+python -m alphacore.services.langfuse --directory ./engine init
+python -m alphacore.services.langfuse --directory ./engine start --pull
+python -m alphacore.services.langfuse --directory ./engine doctor
+```
+
+`init` creates a private profile directory containing backend credentials.
+`doctor` reports process and service readiness. To stop the profile, run
+`python -m alphacore.services.langfuse --directory ./engine stop`.
+
 The supported CPU profile uses six digest-pinned rootless Podman services,
 Langfuse 4.77.0 and loopback-only ports. Lifecycle operations are explicit CLI
 commands. `--engine-profile` on the packaged GUI adds read-only status for the
