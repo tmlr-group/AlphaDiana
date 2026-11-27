@@ -216,7 +216,7 @@ model endpoint, AIME data, and the OpenCode Podman controller.
 ├── extensions/           Optional Bio and robotics companion wheel sources
 ├── artifacts/            First-party wheel manifest and registry settings
 ├── docs/                 Guides, contracts, migration history and run evidence
-├── .agents/              Shared development skill bindings
+├── .agents/              Local coding-agent development skills
 ├── .github/              CI, artifact workflows and contribution templates
 └── pyproject.toml        Package metadata, extras and command entry points
 ```

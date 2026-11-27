@@ -1,5 +1,5 @@
 include AGENTS.md INSTALL.md NOTICE.txt SKILLS.md
-recursive-include .agents *.md *.json *.yaml
+recursive-include .agents *.md *.yaml LICENSE
 recursive-include docs *.md *.json *.png
 recursive-include alphadiana README.md
 recursive-include configs *.md *.yaml *.json
