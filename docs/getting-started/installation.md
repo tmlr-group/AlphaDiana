@@ -89,8 +89,8 @@ contain `manifest.json` and `wheels/`. For OCI retrieval, set
 `ALPHADIANA_ARTIFACT_MANIFEST` and `ALPHADIANA_ARTIFACT_REGISTRY` to the matched
 approval and transport files. Select a combination compatible with the source
 requirements in [pyproject.toml](../../pyproject.toml). The
-[November 15 bundle](#run-the-current-source-checkout) provides Core 0.1.4 for
-the compatible Python providers.
+setup scripts check whether the selected wheels satisfy the source and its
+requested extras before replacing any installed providers.
 
 ROCK-backed runs require Linux, Docker, Conda, and checkout-owned ROCK services.
 Use Python 3.10–3.12 for this stack; its dependencies do not support Python 3.13.
@@ -112,8 +112,10 @@ The alternative `bash install/develop.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
 that environment directly. It uses the same approved bundle or registry selection,
-installs the CLI and analysis extras by default, and accepts `ALPHADIANA_EXTRAS=cli,dashboard,analysis`
-to add the GUI or `ALPHADIANA_EXTRAS=` for the library only. It starts no services:
+installs the CLI, analysis, benchmarks and agents extras by default. Select
+`ALPHADIANA_EXTRAS=workspace` for the workspace with CLI and GUI, or set
+`ALPHADIANA_EXTRAS=` for the library only. The script prepares only the Python
+environment:
 
 ```bash
 source "$(conda info --base)/etc/profile.d/conda.sh"

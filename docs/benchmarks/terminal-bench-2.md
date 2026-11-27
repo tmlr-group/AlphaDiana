@@ -39,13 +39,14 @@ Entry points:
 - Runner:
   `scripts/validation/run_podman_terminal_bench2_readiness.sh`
 
-Run shape:
+Follow [Prepare Tasks](#prepare-tasks) first. Set the endpoint URL, API key
+and served model name for the model you will use.
 
 ```bash
-export TERMINAL_BENCH2_DIR=<official-terminal-bench-2-task-root>
-export OPENAI_BASE_URL=<openai-compatible-base-url>
-export OPENAI_API_KEY=<api-key-or-placeholder>
-export OPENAI_MODEL_NAME=<model-name>
+export TERMINAL_BENCH2_DIR="${TERMINAL_BENCH2_DIR:?prepare the task root first}"
+export OPENAI_BASE_URL="${OPENAI_BASE_URL:-http://127.0.0.1:8011/v1}"
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the endpoint credential}"
+export OPENAI_MODEL_NAME="${OPENAI_MODEL_NAME:-qwen3.5-27b}"
 export TB2_OPENCODE_RUNTIME_IMAGE=localhost/alphadiana/tb2-opencode-controller:latest
 export ALPHADIANA_TB2_LOGS_DIR="$PWD/logs/podman-terminal-bench2-readiness/task-logs"
 export PODMAN_TB2_RUN_PREFIX=podman_tb2_$(date +%Y%m%d_%H%M%S)
@@ -85,17 +86,14 @@ OpenRouter/Qwen pilot status on April 19, 2026:
   This is repaired official-checkout evidence, not a stock upstream invocation.
 - `opencode` native in-container pilot:
   `pilot_20260420_qwen35_27b_terminal_bench2_opencode_t3_r2` completed `3/3`
-  normal task records (`score=0,0,1`) and was uploaded to
-  `pilot_run/pilot_20260420_qwen35_27b_terminal_bench2_opencode_t3_r2/`
+  normal task records (`score=0,0,1`).
 - `openclaw` native in-container pilot:
   after removing the bad `/app/TASK.md` prompt assumption, the rerun
   `pilot_20260420_qwen35_27b_terminal_bench2_openclaw_t3_r4` completed `3/3`
-  normal task records with `3/3 score=1` and was uploaded to
-  `pilot_run/pilot_20260420_qwen35_27b_terminal_bench2_openclaw_t3_r4/`
+  normal task records with `3/3 score=1`.
 - `zeroclaw` native in-container pilot:
   `pilot_20260420_qwen35_27b_terminal_bench2_zeroclaw_t3_repair_r5`
-  completed `3/3` normal task records (`score=0,1,1`) and was uploaded to
-  `pilot_run/pilot_20260420_qwen35_27b_terminal_bench2_zeroclaw_t3_repair_r5/`
+  completed `3/3` normal task records (`score=0,1,1`).
 
 Local follow-up on April 19, 2026:
 
@@ -125,13 +123,11 @@ Local OpenCode/logprob follow-up on April 25, 2026:
 
 ## Prerequisites
 
-Run from the repo root:
+Activate an environment with the [AlphaDiana CLI and benchmarks extra](../getting-started/installation.md).
+Run from the AlphaDiana checkout root on a Linux host with rootless Podman:
 
 ```bash
-source scripts/activate.sh
-export PYTHONPATH=$PWD
-
-export OPENAI_BASE_URL=http://127.0.0.1:8011/v1
+export OPENAI_BASE_URL="http://127.0.0.1:${QWEN_VLLM_PORT:-8011}/v1"
 export OPENAI_API_KEY=sk-EMPTY
 export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 ```
@@ -148,15 +144,9 @@ from the environment (`${OPENAI_MODEL_NAME}`), so for those switching the env
 vars is enough. The `zeroclaw` config additionally accepts
 `-o agent.config.logs_base_dir=...` when redirecting log output.
 
-You also need:
-
-- Docker
-- a local `terminal-bench` task checkout
-- pre-pulled task images
-- runtime source images for the native in-container agents:
-  `tmlrgroup/alphadiana:v1` for `openclaw`,
-  `alphadiana/tb2-opencode-controller:latest` for `opencode`,
-  and `zeroclaw-reasoning:0.6.9` for `zeroclaw`
+Prepare the [public task checkout](#prepare-tasks),
+[task images](#pre-pull-task-images), and the
+[runtime source image](#prepare-runtime-source-images) for your harness.
 
 ## Official DirectLLM Baseline
 
@@ -218,12 +208,7 @@ Local repair follow-up in the same official checkout:
   - `adaptive-rejection-sampler` from
     `pilot_20260419_qwen35_27b_terminal_bench2_directllm_adaptive_rejection_sampler_r6`:
     normal trajectory, `reward=1`, `exception_type=null`, verifier `9/9 passed`
-- the accepted repaired bundle was uploaded to
-  `T-MARS/alphadiana-benchmark-results` under
-  `pilot_run/pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3_repair_r1/`
-
-Treat that repaired bundle as the current local smoke-valid signal for the
-official `direct_llm` path on OpenRouter/Qwen.
+These records describe the historical repaired smoke on OpenRouter/Qwen.
 
 ## Native Terminus2 through Runner and the Python API
 
@@ -260,7 +245,7 @@ vLLM endpoint (Qwen3.5-27B; the serve-side flags match the official spec):
 
 ```bash
 python -m vllm.entrypoints.openai.api_server \
-  --model Qwen/Qwen3.5-27B --host 0.0.0.0 --port <port> \
+  --model Qwen/Qwen3.5-27B --host 0.0.0.0 --port "${QWEN_VLLM_PORT:-8011}" \
   --trust-remote-code --enable-auto-tool-choice --tool-call-parser qwen3_coder \
   --tensor-parallel-size 2 --gpu-memory-utilization 0.9 \
   --max-model-len 262144 --generation-config vllm \
@@ -295,26 +280,25 @@ dispatch live in `alphadiana/workflows/rollout_campaign.py`
 
 ## Prepare Tasks
 
-Clone a local task checkout:
+Fetch the same public Terminal-Bench 2 task snapshot used by these examples.
+Each task is an immediate child of the checkout root.
 
 ```bash
-git clone --depth=1 https://github.com/laude-institute/terminal-bench.git /tmp/terminal-bench
-```
-
-Set the full-run task root:
-
-```bash
-export TERMINAL_BENCH2_DIR=/tmp/terminal-bench/tasks
+TERMINAL_BENCH2_SOURCE_ROOT=$(mktemp -d)
+git -C "$TERMINAL_BENCH2_SOURCE_ROOT" init
+git -C "$TERMINAL_BENCH2_SOURCE_ROOT" fetch --depth=1 \
+  https://github.com/harbor-framework/terminal-bench-2.git \
+  2fd12b88aafdd04a52c298e3940bcb189f9766d6
+git -C "$TERMINAL_BENCH2_SOURCE_ROOT" checkout --detach FETCH_HEAD
+export TERMINAL_BENCH2_DIR="$TERMINAL_BENCH2_SOURCE_ROOT"
 ```
 
 To run only a staged subset, point the same variable at that subset:
 
 ```bash
-rm -rf /tmp/terminal-bench-smoke-dbwal
-mkdir -p /tmp/terminal-bench-smoke-dbwal
-cp -a /tmp/terminal-bench/tasks/db-wal-recovery /tmp/terminal-bench-smoke-dbwal/
-
-export TERMINAL_BENCH2_DIR=/tmp/terminal-bench-smoke-dbwal
+smoke_root=$(mktemp -d)
+cp -a "$TERMINAL_BENCH2_SOURCE_ROOT/db-wal-recovery" "$smoke_root/"
+export TERMINAL_BENCH2_DIR="$smoke_root"
 ```
 
 For the April 19 OpenRouter pilot, the approved staged trio was:
@@ -323,51 +307,45 @@ For the April 19 OpenRouter pilot, the approved staged trio was:
 - `fix-git`
 - `break-filter-js-from-html`
 
-Example staging flow with environment variables instead of a hardcoded local
-path:
-
-```bash
-export TERMINAL_BENCH2_SOURCE_ROOT=/path/to/terminal-bench-2/tasks
-export TERMINAL_BENCH2_PILOT_ROOT=/path/to/staged-terminal-bench-2-qwen-t3
-
-rm -rf "$TERMINAL_BENCH2_PILOT_ROOT"
-mkdir -p "$TERMINAL_BENCH2_PILOT_ROOT"
-cp -a "$TERMINAL_BENCH2_SOURCE_ROOT"/db-wal-recovery "$TERMINAL_BENCH2_PILOT_ROOT"/
-cp -a "$TERMINAL_BENCH2_SOURCE_ROOT"/fix-git "$TERMINAL_BENCH2_PILOT_ROOT"/
-cp -a "$TERMINAL_BENCH2_SOURCE_ROOT"/break-filter-js-from-html "$TERMINAL_BENCH2_PILOT_ROOT"/
-```
-
 The macro configs assume `TERMINAL_BENCH2_DIR` points at a directory whose
 immediate children are task directories.
 
-Current loader note on April 22, 2026:
-pointing `TERMINAL_BENCH2_DIR` at a normal checkout root is valid. The loader
-skips non-task directories such as `.git` and `jobs`. On the current local
-April 22 checkout used for the OpenRouter full-run follow-up, that meant
-`91` immediate directories on disk but `89` loaded task roots.
+The loader skips non-task directories such as `.git` and `jobs`.
 
 ## Pre-pull Task Images
 
 Before any smoke or full run:
 
 ```bash
-python - <<'PY' | sort -u | xargs -r -n1 docker pull
-import os, tomllib
+python - <<'PY'
+import os
+import subprocess
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # Included in the benchmarks extra on Python 3.10.
+
+images = set()
 for task_toml in Path(os.environ["TERMINAL_BENCH2_DIR"]).glob("*/task.toml"):
     with task_toml.open("rb") as f:
         data = tomllib.load(f)
     image = data.get("environment", {}).get("docker_image")
     if image:
-        print(image)
+        images.add(image)
+for image in sorted(images):
+    registry = image.split("/", 1)[0]
+    if "." not in registry and ":" not in registry and registry != "localhost":
+        image = f"docker.io/{image}"
+    subprocess.run(["podman", "pull", image], check=True)
 PY
 ```
 
 For the default smoke task specifically:
 
 ```bash
-docker pull alexgshaw/db-wal-recovery:20251031
+podman pull docker.io/alexgshaw/db-wal-recovery:20251031
 ```
 
 ## Prepare Runtime Source Images
@@ -376,12 +354,31 @@ docker pull alexgshaw/db-wal-recovery:20251031
 `opencode`, `openclaw`, and `zeroclaw` now run inside a derived task image, so
 they need runtime source images instead of controller containers.
 
-Prepare the checked-in sources once:
+Build the image for your harness from the AlphaDiana checkout root. The
+checked-in macro configs use Podman.
+
+### OpenClaw
 
 ```bash
-docker pull tmlrgroup/alphadiana:v1
-docker image inspect alphadiana/tb2-opencode-controller:latest >/dev/null
-docker pull zeroclaw-reasoning:0.6.9
+export TB2_OPENCLAW_RUNTIME_IMAGE=localhost/alphadiana-openclaw:latest
+podman build -f alphadiana/harness/openclaw/deploy/Dockerfile \
+  -t "$TB2_OPENCLAW_RUNTIME_IMAGE" alphadiana/harness/openclaw/deploy
+```
+
+### OpenCode
+
+```bash
+export TB2_OPENCODE_RUNTIME_IMAGE=localhost/alphadiana/tb2-opencode-controller:latest
+podman build -f alphadiana/harness/opencode/deploy/Containerfile.podman-controller \
+  -t "$TB2_OPENCODE_RUNTIME_IMAGE" alphadiana/harness/opencode/deploy
+```
+
+### ZeroClaw
+
+```bash
+export TB2_ZEROCLAW_RUNTIME_IMAGE=localhost/zeroclaw-reasoning:0.6.9
+podman build -f alphadiana/harness/zeroclaw/deploy/Dockerfile \
+  -t "$TB2_ZEROCLAW_RUNTIME_IMAGE" alphadiana/harness/zeroclaw/deploy
 ```
 
 The first native-agent smoke/full run automatically builds a derived
@@ -521,7 +518,7 @@ Observed results for that pilot:
   runtime logs out of the top-level assistant text
 - the full April 20 native TB2 reruns are now the accepted pilot evidence:
   `pilot_20260420_qwen35_27b_terminal_bench2_opencode_t3_r2` wrote `3/3`
-  normal task JSONs and was uploaded,
+  normal task JSONs,
   `pilot_20260420_qwen35_27b_terminal_bench2_openclaw_t3_r4` wrote `3/3`
   normal task JSONs after fixing the in-container prompt contract to stop
   assuming `/app/TASK.md`,
@@ -594,32 +591,31 @@ the TB2 native in-container path:
 - the task JSON is normal as long as the run writes a scored record, even if
   the verifier reward is `0`
 
-### Reproduce The 2026-04-20 In-Container Smoke
+### Run the ZeroClaw single-task smoke
 
-Prepare the staged smoke task and runtime source image first:
+Stage `db-wal-recovery` under [Prepare Tasks](#prepare-tasks), then build the
+ZeroClaw source image under [Prepare Runtime Source Images](#prepare-runtime-source-images).
 
 ```bash
 export OPENAI_BASE_URL=https://openrouter.ai/api/v1/
-export OPENAI_API_KEY=sk-...
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the OpenRouter API key}"
 export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
-export PYTHONPATH=$PWD
-export TERMINAL_BENCH2_DIR=/path/to/terminal-bench-smoke-dbwal
+test -f "${TERMINAL_BENCH2_DIR:?stage db-wal-recovery first}/db-wal-recovery/task.toml"
+podman image inspect "${TB2_ZEROCLAW_RUNTIME_IMAGE:?build the ZeroClaw image first}" >/dev/null
 export TMPDIR="${ALPHADIANA_TMPDIR:?set ALPHADIANA_TMPDIR to a writable data-volume path}"
 mkdir -p "$TMPDIR"
 
-docker pull alexgshaw/db-wal-recovery:20251031
-docker pull zeroclaw-reasoning:0.6.9
+podman pull docker.io/alexgshaw/db-wal-recovery:20251031
 ```
 
 Run the smoke:
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/terminal_bench2_zeroclaw_qwen35_27b.yaml \
-  -o run_id=smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2 \
-  -o output_dir=./results/smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2
+  -o run_id=smoke_tb2_zeroclaw_dbwal
 ```
 
-Observed local verification on 2026-04-20:
+Historical verification on 2026-04-20:
 
 - run_id: `smoke_20260420_qwen35_27b_tb2_zeroclaw_incontainer_r2`
 - result: `1/1` completed, `predicted=0`, no `error`

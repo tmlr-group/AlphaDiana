@@ -17,8 +17,8 @@ resolve_alpha_system_wheels() {
         echo "Use ALPHADIANA_ARTIFACT_BUNDLE with an approved manifest and wheels directory." >&2
         return 2
     fi
-    case ",${extras}," in *,cli,*) packages="${packages},alphacore-cli" ;; esac
-    case ",${extras}," in *,dashboard,*) packages="${packages},alphacore-gui" ;; esac
+    case ",${extras}," in *,cli,*|*,workspace,*) packages="${packages},alphacore-cli" ;; esac
+    case ",${extras}," in *,dashboard,*|*,workspace,*) packages="${packages},alphacore-gui" ;; esac
     case ",${extras}," in *,apollo,*) packages="${packages},alphaapollo" ;; esac
     selection="$packages|$bundle|$manifest|$registry|${ALPHADIANA_ARTIFACT_OUTPUT:-}"
     if [ "$selection" = "$_ALPHADIANA_SYSTEM_SELECTION" ]; then
@@ -49,11 +49,15 @@ resolve_alpha_system_wheels() {
     _ALPHADIANA_SYSTEM_SELECTION="$selection"
 }
 
+check_alpha_source_dependencies() {
+    # Resolve the full source installation with the exact wheels before replacing providers.
+    "$@" --dry-run "${ALPHADIANA_SYSTEM_WHEELS[@]}"
+}
+
 install_alpha_system_wheels() {
     local extras="${1:-}"
     shift
     resolve_alpha_system_wheels "$extras" || return
-    # Later dependency resolution retains the selected provider constraints.
     "$@" install --constraint "$PIP_CONSTRAINT" --no-deps --force-reinstall \
         "${_ALPHADIANA_SYSTEM_PACKAGES[@]}"
 }
