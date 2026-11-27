@@ -370,9 +370,9 @@ def _pseudo_likelihood(
             score[k] = -0.5 * np.sum(
                 stacked[:, 1 + lo : 1 + hi] * Z[:, lo:hi]
             ) + 0.5 * np.sum(projected * projected)
-            for l in range(len(sigma)):
-                lo_l, hi_l = bounds[l], bounds[l + 1]
-                information[k, l] = 0.5 * np.sum(
+            for other in range(len(sigma)):
+                lo_l, hi_l = bounds[other], bounds[other + 1]
+                information[k, other] = 0.5 * np.sum(
                     z_stacked[lo:hi, 1 + lo_l : 1 + hi_l]
                     * z_stacked[lo_l:hi_l, 1 + lo : 1 + hi].T
                 )
