@@ -77,11 +77,9 @@ if has_bio:
     assert json.loads(schema.read_text(encoding="utf-8")) == BioManifest.model_json_schema()
     assert pickle.loads(b"calphadiana.bio.manifest\nBioManifest\n.") is BioManifest
 if has_robotics:
-    from importlib.resources import files
     from alphadiana.benchmarks.robotics._catalogs import catalog_bytes
     from alphadiana.data_preprocess.command_api import get_builder
-    name = "robocasa365_target50.jsonl"
-    assert catalog_bytes(name) == files("alphadiana.benchmarks.robotics").joinpath(name).read_bytes()
+    assert catalog_bytes("robocasa365_target50.jsonl")
     assert get_builder("robotics.prepare_robodojo").__name__.endswith("prepare_robodojo")
 
 print(json.dumps({"profile": profile, "benchmarks": benchmarks}))

@@ -38,12 +38,10 @@ episodes separately. Panel60 and Memory60 remain diagnostic selections.
 ## Sources and licensing
 
 The two JSONL catalogs were originally copied from AlphaApollo `main`, retrieved
-on 2026-10-22. Their canonical producer and packaged authority now live under
+on 2026-10-22. Their canonical producer and packaged authority live under
 `alphadiana/data_preprocess/robotics/snapshots`, with the existing upstream
 revision/digest sidecars. `benchmark.py` reads those resources without importing
-preparation or simulator code. The two files in this directory remain generated,
-byte-identical compatibility views for existing resource readers; they are not
-independently editable task definitions. Current catalog and runtime references
+preparation or simulator code. Current catalog and runtime references
 are listed below.
 
 - [LIBERO-Pro catalog](../../data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
@@ -55,20 +53,7 @@ Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
 tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
 18 atomic seen, 16 composite seen, and 16 composite unseen tasks.
 
-After regenerating canonical snapshots through their existing pinned-source
-producers, refresh or check the compatibility views explicitly from the source
-checkout:
-
-```python
-from pathlib import Path
-from alphadiana.benchmarks.robotics._catalogs import sync_legacy_views
-
-views = Path("extensions/robotics/src/alphadiana_robotics/_diana/benchmarks/robotics")
-sync_legacy_views(views)  # Writes only the two named compatibility catalogs.
-sync_legacy_views(views, check=True)
-```
-
-Tests compare both packaged paths and freeze complete benchmark/public task
+Tests freeze complete benchmark/public task
 projections. `liberopro_assets.jsonl` binds the assets for LIBERO-Pro and the
 standard LIBERO catalog defines its own tasks. The [issue-613 RoboCasa snapshot](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.jsonl)
 has the same task rows as the current RoboCasa snapshot. Its
