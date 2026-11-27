@@ -610,7 +610,10 @@ class ResearchService:
                     "scope": scope,
                     "permitted": scope in actor.scopes,
                     "input_schema": self._schema(handler),
-                    "description": f"Diana workspace operation {name}",
+                    "description": (
+                        f"Native Diana operation {name}; "
+                        "workspace-scoped canonical receipt and permissions."
+                    ),
                     "annotations": self._mcp_annotations(name, scope),
                 }
                 for name, (scope, handler) in operations.items()
