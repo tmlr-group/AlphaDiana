@@ -1,3 +1,7 @@
+include INSTALL.md
 include NOTICE.txt
+include docs/README.md
+include docs/getting-started/installation.md
+include docs/getting-started/offline-quick-start.md
 include docs/public-interfaces.md
 include examples/evaluate_local.py
