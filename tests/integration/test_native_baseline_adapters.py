@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness.terminus2 import agent as terminus
+
 
 @pytest.mark.parametrize("reference", ["sha256:" + "a" * 64, "runtime:v1"])
 def test_tb2_docker_build_uses_local_identity_as_a_valid_from_reference(
@@ -39,8 +42,6 @@ def test_tb2_docker_build_uses_local_identity_as_a_valid_from_reference(
     assert arguments == {"RUNTIME_IMAGE": reference}
     assert bool(aliases) == reference.startswith("sha256:")
 
-from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.terminus2 import agent as terminus
 
 
 @pytest.mark.parametrize("reward", [0, 1, 0.5, True, None])
