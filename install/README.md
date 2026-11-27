@@ -20,5 +20,5 @@ in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`; activation remains
 The developer installer intentionally installs the current checkout editable.
 Release/server acceptance instead installs hash-verified offline wheels into a
 fresh isolated environment, without editable packages or sibling `PYTHONPATH`.
-Follow the root README's offline artifact installation instructions. This relocation does not grant
+Follow the [candidate wheel installation guide](../docs/getting-started/installation.md#create-a-clean-environment); approved bundle retrieval remains a separate maintainer input. This relocation does not grant
 authorization to start containers, services or download model weights.

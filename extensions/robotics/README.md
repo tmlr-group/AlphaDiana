@@ -10,3 +10,9 @@ Registered benchmark, agent and scorer keys remain available with it installed.
 - [Catalog authority and compatibility views](src/alphadiana_robotics/_diana/benchmarks/robotics/README.md#sources-and-licensing)
 - [Direct VLA harness](src/alphadiana_robotics/_diana/harness/direct_vla/README.md)
 - [Registration entry point](src/alphadiana_robotics/registration.py)
+
+## Distribution notices
+
+The companion ships [LICENSE](LICENSE) and [NOTICE.txt](NOTICE.txt). Its Apache
+license text is copied from the repository root for standalone distribution.
+Preserve the component-specific third-party notices and provenance resources.

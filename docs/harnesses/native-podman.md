@@ -218,7 +218,7 @@ The subprocess profile identity is `sdk-minimal/subprocess-v1`. Existing
 non-Mac deployments retain the default `persistent` profile unless they explicitly
 select the subprocess profile. Changing modes changes the experiment protocol;
 do not resume a previous persistent-shell run with new semantics. See the
-[native Mac qualification record](../validation/deepseek-native-macos-20261114.md).
+native Mac qualification record (retained in the development evidence archive).
 
 DeepSeek also accepts `request_retries` (a nonnegative integer) and
 `stream_idle_timeout` (positive seconds, at most the task timeout). These reach
@@ -292,7 +292,7 @@ Installed Node/Pi and the actual DeepSeek SDK Python remain explicit prerequisit
 Privileged helpers, launchd/service-mediated detached work, and hostile code that
 tries to escape its owning runtime are outside this trusted host profile.
 
-See [native Mac qualification](../validation/native-macos-process-ownership.md)
+See native Mac qualification (retained in the development evidence archive)
 for the tested source, process failure cases, runtime checks and limitations.
 
 ## Candidate modules
@@ -496,5 +496,55 @@ and external MCP services are unsupported in this profile and fail preflight.
 This is a filesystem/network boundary on the qualified Mac, not a CPU/memory
 quota or protection against kernel exploits. Software admitted by the owner can
 read all bytes inside its read roots. Defaults and Podman execution are unchanged.
-See [qualification evidence](../validation/native-generation-isolation.md) for
+See qualification evidence (retained in the development evidence archive) for
 actual malicious plugin and child-process checks and their experimental limits.
+
+## Ownership protocol
+
+`macos_process.py` uses a unique Seatbelt container label as the invocation
+identity. Its allow-default profile deliberately retains trusted host access.
+This is **not** a filesystem or protected-evaluation sandbox. The label can be
+queried for protected Apple executables whose environment is hidden, and survives
+fork, exec, detached sessions and parent death. A new profile cannot replace the
+label on the qualified host.
+
+A mode-0600 invocation lease is fsynced before spawn. The standalone wrapper and
+external cleanup lock that lease. The wrapper applies and verifies its label
+before executing any target code. Cleanup that wins the lock removes the lease,
+preventing a late wrapper from launching. Cleanup that follows launch enumerates
+same-user processes by exact kernel label and creation identity, freezes the
+family, terminates it and checks that no live member remains. It never infers
+ownership from PID alone, a shared process group, or a polled parent chain.
+
+Existing unrelated application sandboxes can deny label queries. Their exact
+PID/creation identities are captured before dispatch and excluded only while
+unchanged. A new unreadable process is an error, not an unowned assumption. Failed
+cleanup retains the lease for reconciliation. The public
+`native_harness.cleanup_process_execution(execution_id, process_root)` continues
+to reclaim invocations after an evaluator is forcibly terminated. Normal cleanup
+preserves a different invocation in the same execution.
+
+The platform-specific lease schema is `alphadiana.native-macos-lease.v1`. Linux
+creation-time and historical start-tick lease contracts are unchanged. Results
+record `process_ownership: macos-seatbelt-label-v1` alongside `runtime: process`.
+
+## Platform prerequisites
+
+Setup runs a bounded ownership capability probe without model or target calls.
+Missing APIs, failure to label the wrapper, failure of protected-child inheritance,
+and nested/restricted sandboxes refuse execution. Runtime ownership setup is
+charged against the invocation deadline; cleanup has its separate bounded grace.
+
+The implementation uses the Seatbelt SPI declarations present in
+[Apple WebKit's SandboxSPI.h](https://github.com/WebKit/WebKit/blob/main/Source/WTF/wtf/spi/darwin/SandboxSPI.h)
+and the compiled profile layout used in
+[Chromium's Seatbelt implementation](https://chromium.googlesource.com/chromium/src/+/refs/tags/122.0.6261.148/sandbox/mac/seatbelt.cc).
+These are private APIs: availability is probed, and OS updates require renewed
+qualification rather than a silent fallback.
+
+Use actual installed Node/Python/compiler executables. Apple developer-tool shims
+such as `/usr/bin/python3` invoke `xcrun`, which rejects an App Sandbox label even
+when its profile allows ordinary host access. Resolve the actual developer tool
+outside the invocation and place its directory on the inherited `PATH`. Privileged
+helpers, launchd/service-mediated work and hostile ownership escape are outside
+this trusted profile. No claim is made for a container-like isolation boundary.

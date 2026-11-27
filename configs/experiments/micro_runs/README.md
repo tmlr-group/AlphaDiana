@@ -56,7 +56,7 @@ For Kimi-K2.6, use a compatible OpenAI-style provider endpoint. For ZeroClaw + K
 ## Validate
 
 ```bash
-find configs/micro_runs -name '*.yaml' -print0 | sort -z | \
+find configs/experiments/micro_runs -name '*.yaml' -print0 | sort -z | \
   while IFS= read -r -d '' config; do
     python -m alphacore_cli.evaluation.commands validate "$config" || exit 1
   done

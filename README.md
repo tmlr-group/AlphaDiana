@@ -47,7 +47,7 @@ Follow setup, execution, measurement, and extension in the table below; links le
 | **RUN** | [Benchmarks](docs/benchmarks/README.md) | **25+ suites:** Math & QA (AIME, GPQA, HLE, IMO, MMMU-Pro) · SWE & Systems (SWE-bench, TB2, Harbor, KVStore)<br>Algorithms & Kernels (ALE-Bench, Frontier-CS, FlashInfer, EvoX, Math Opt) · [Bio](extensions/bio/README.md) & [Robotics](extensions/robotics/README.md) |
 | | [Execution](docs/configuration/README.md) | CLI / YAML, Python API, [Dashboard](docs/workspaces/dashboard.md) · sampling, budgets, concurrency, resume |
 | **MEASURE** | [Scoring](docs/architecture/scoring-and-results.md) | Exact, numeric, symbolic, LLM judge, official verifiers, continuous metrics (`score_status` validity) |
-| | [Analysis](docs/getting-started/python-api.md#built-in-measurements) | Accuracy, Pass@k, Avg@k, tokens, time, post-tool entropy, LLM action/failure labels, offline `rescore()` |
+| | [Analysis](docs/analysis/saved-run-analysis.md#built-in-measurements) | Accuracy, Pass@k, Avg@k, tokens, time, post-tool entropy, LLM action/failure labels, offline `rescore()` |
 | **EXTEND** | [Plugins](docs/architecture/registries.md) | Benchmarks, Harnesses, Sandboxes, Scorers, Observational & Reference-Free Metrics, Companion Wheels |
 
 <details>
@@ -63,11 +63,14 @@ Follow setup, execution, measurement, and extension in the table below; links le
 
 ### 1. Install
 
-Install the Python API, CLI, and plotting profile (see the [Installation Guide](docs/getting-started/installation.md#install-the-package) for verified wheels, container setup, and optional `[dashboard]`, `[bio]`, `[robotics]` profiles):
+The current candidate is **0.2.4**. Follow the [Installation Guide](docs/getting-started/installation.md#install-the-package)
+for compatible dependencies and the candidate wheel route. Public installation
+is currently blocked by unavailable first-party distributions. The unrelated
+public-index `alphacore` package cannot provide this dependency.
 
-```bash
-pip install -e ".[cli,analysis]"
-```
+After obtaining the required candidate wheels, select the OpenCode walkthrough
+profile (`analysis,benchmarks,agents`) in the guide and add `cli` for the commands
+below. It includes the dependencies for figure exports.
 
 > Want a zero-credential check first? Run the [Offline Quickstart](docs/getting-started/offline-quick-start.md) (`python -I examples/evaluate_local.py`).
 
@@ -127,7 +130,7 @@ rescored = saved.rescore(ad.scorer.create("numeric", tolerance=1e-6))
 ad.analyzer(saved, judge=True).export("figures/aime_demo_annotated")
 ```
 
-See the [full Python API guide](docs/getting-started/python-api.md#reopen-and-rescore) for CLI equivalents, custom analysis plugins, and container snapshot replay.
+See the [full Python API guide](docs/getting-started/python-api.md#reopen-and-rescore) for CLI equivalents and container snapshot replay. See [saved-run analysis](docs/analysis/saved-run-analysis.md) for plugins and measurements.
 
 </details>
 

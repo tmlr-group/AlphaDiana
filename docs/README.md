@@ -10,10 +10,10 @@ the [extensions](../extensions/README.md) that supply Bio and robotics.
 
 The directory READMEs route readers to [analysis](analysis/README.md),
 [workspaces](workspaces/README.md), [workflows](workflows/README.md) and
-[harnesses](harnesses/README.md). Use [validation records](validation/README.md)
-to find evidence tied to an earlier run or build.
+[harnesses](harnesses/README.md). Each guide distinguishes runtime contracts
+from candidate-specific validation evidence.
 
-[Start](#install-and-run) · [Runtimes](#harnesses-and-environments) · [Benchmarks](#benchmarks-and-experiment-design) · [Results](#results-and-analysis) · [Develop](#develop-and-integrate) · [Validation records](validation/README.md)
+[Start](#install-and-run) · [Runtimes](#harnesses-and-environments) · [Benchmarks](#benchmarks-and-experiment-design) · [Results](#results-and-analysis) · [Develop](#develop-and-integrate)
 
 ## Install and run
 
@@ -66,7 +66,7 @@ and request or token evidence, see [observability](architecture/observability.md
   Check the selected benchmark and harness guides for their component-specific
   options.
 
-- [Optional SkySynth KV Auditor](validation/auditor.md) adds executed regression
+- [Optional SkySynth KV Auditor](benchmarks/kv-auditor.md) adds executed regression
   probes and repair behind an explicit, default-off switch.
 
 ## Results and analysis
@@ -77,9 +77,9 @@ and request or token evidence, see [observability](architecture/observability.md
 | Read completion, retries and lifecycle evidence | [Engine and runner](architecture/engine-and-runner.md), [architecture overview](architecture/README.md) |
 | Inspect the evidence contract for AlphaHebe | [Evaluator integration](public-interfaces.md#supply-evaluation-evidence-to-hebe), [native capture API](harnesses/native-capture-api.md) |
 | Reopen or rescore existing records | [Reopen and rescore](getting-started/python-api.md#reopen-and-rescore) |
-| Compare runs, export figures or extend measurements | [Analysis guides](analysis/README.md), [built-in measurements](getting-started/python-api.md#built-in-measurements), [analysis implementation](../alphadiana/analysis/README.md) |
+| Compare runs, export figures or extend measurements | [Analysis guides](analysis/README.md), [built-in measurements](analysis/saved-run-analysis.md#built-in-measurements), [analysis implementation](../alphadiana/analysis/README.md) |
 | Measure energy distance between groups of cells | [Pertpy energy distance](../extensions/bio/docs/analysis/pertpy-energy-distance.md) |
-| Label saved behavior using an explicit analysis model | [Optional model judgments](getting-started/python-api.md#optional-model-judgments) |
+| Label saved behavior using an explicit analysis model | [Optional model judgments](analysis/saved-run-analysis.md#optional-model-judgments) |
 | Launch and monitor jobs or inspect records in a browser | [Evaluation dashboard](workspaces/dashboard.md), [workspace guide index](workspaces/README.md) |
 | Review source-linked outputs and freeze regression cases | [Review workspace](workspaces/native-review-workspace.md), [research workspace](workspaces/native-research-workspace.md) |
 | Inspect native observations, tool calls, and execution timing | [Workflow observability](workflows/workflow-observability.md), [observation lifecycle](workspaces/native-observation-lifecycle.md) |
@@ -101,3 +101,5 @@ measurements depend on what the selected runtime actually captured.
 | Consume capture and training trajectory evidence | [Native capture API](harnesses/native-capture-api.md), [Pi training contract](harnesses/pi-training.md) |
 | Integrate Bio STATE preflight | [Saved readout precheck](../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md) |
 | Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
+
+Release maintainers: [document selection and artifact checks](development/release-documents.md).
