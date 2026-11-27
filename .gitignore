@@ -40,7 +40,9 @@ ENV/
 *.sublime-project
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/README.md
+!.claude/skills
 
 # Redis dump
 dump.rdb
