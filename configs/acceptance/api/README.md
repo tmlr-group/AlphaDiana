@@ -67,3 +67,11 @@ ad.analyzer("results/api_accept_aime2026_directllm.jsonl").export("figures/aime"
 ```
 
 For direct typed composition, see the [Python API guide](../../../docs/getting-started/python-api.md).
+
+## Maintaining the matrix
+
+- `manifest.json` owns cell coverage; `fixtures.json` owns semantic task pins; each YAML owns a resolved evaluation recipe.
+- Keep the documented 28-cell completion requirement and immutable native evidence when changing the matrix.
+- A partial run must report the missing or failed cells. A configuration-validation pass is separate from completed execution.
+
+Parent guide: [Acceptance configurations](../README.md).

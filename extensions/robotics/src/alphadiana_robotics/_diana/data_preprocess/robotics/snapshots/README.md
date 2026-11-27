@@ -21,3 +21,29 @@ catalog bytes identify the recorded input snapshots.
 
 Legacy scene snapshots must be regenerated, then their prepared builds rebuilt
 with builder version 5. A runtime scene sweep is no longer required.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`libero_task_catalog.jsonl`](libero_task_catalog.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
+| [`libero_task_catalog.meta.json`](libero_task_catalog.meta.json) | JSON resource with `protocol`, `row_count`, `sha256`, `upstream_pins` fields. |
+| [`liberopro_task_catalog.jsonl`](liberopro_task_catalog.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
+| [`liberopro_task_catalog.meta.json`](liberopro_task_catalog.meta.json) | JSON resource with `protocol`, `row_count`, `sha256`, `upstream_pins` fields. |
+| [`robocasa365_target50.jsonl`](robocasa365_target50.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
+| [`robocasa365_target50.meta.json`](robocasa365_target50.meta.json) | JSON resource with `protocol`, `upstream_pins`, `source_registry`, `source_registry_sha256` fields. |
+| [`robocasa365_target50_issue613.jsonl`](robocasa365_target50_issue613.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
+| [`robocasa365_target50_issue613.meta.json`](robocasa365_target50_issue613.meta.json) | JSON resource with `protocol`, `upstream_pins`, `source_registry`, `source_registry_sha256` fields. |
+
+## Domain contract and usage
+
+- These files are the canonical task catalog authority, with content/revision sidecars and asset bindings.
+- Refresh catalogs through the owning preparer. Compatibility copies under benchmarks are not an independent authority.
+- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
+
+## Verification
+
+Start with [robotics preparation tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
+Live model, simulator, and GPU checks require their documented runtime inputs.
+
+Parent guide: [Robotics data preparation](../README.md).

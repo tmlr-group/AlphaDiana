@@ -27,3 +27,19 @@ export MEMORY_EMBEDDING_MODEL="${MEMORY_EMBEDDING_MODEL:?set the embedding model
 ```
 
 The configured embedding model must return 1024-dimensional vectors and accept the OpenAI `dimensions: 1024` request field. OpenCode memory uses native session continuation, while ZeroClaw uses its built-in SQLite memory, so those six cells do not require this separate endpoint.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`cross_sample/`](cross_sample/README.md) | These AIME profiles configure memory across sampled attempts of a question. |
+| [`cross_task/`](cross_task/README.md) | These AIME profiles configure memory carried across tasks within an experiment. |
+| [`intra_task/`](intra_task/README.md) | These AIME profiles configure memory scoped to the current task. |
+
+## Compatibility path ownership
+
+- This folder preserves published paths. The matching [canonical experiment owner](../../experiments/micro_runs/Memory/README.md) owns new recipes and detailed reproduction instructions.
+- Edit canonical YAML, then run `python scripts/validation/sync_experiment_configs.py --write` from the repository root.
+- Run the same command with `--check` to verify byte identity. Keep Tool/Skill paper comparisons and the Memory extension labeled separately.
+
+Parent guide: [micro_runs: compatibility paths](../README.md).

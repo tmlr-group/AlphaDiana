@@ -6,7 +6,6 @@ For the opt-in container runtime shared by several benchmark paths, see the [Pod
 
 > [!CAUTION] **Evidence availability** This repository checkout does not include `results/` or the reviewer-facing `context/` archive. Dated run IDs on the benchmark pages are provenance pointers, not independently verifiable artifacts in this branch. Before citing an exact result or promoting a support claim, obtain the matching task JSONs, raw run log, and audit context from the release evidence archive.
 
-
 ## The `BenchmarkTask` data model
 
 Every loader emits `BenchmarkTask` instances defined in `alphadiana/benchmarks/base.py`:
@@ -219,3 +218,12 @@ see [Math optimization](math-optimization.md).
 `robocasa` and `robodojo`. Install the matching companion to run these
 existing configurations. Running `alphadiana list-benchmarks` reports suites
 available in the active installation.
+
+## Reading and maintaining this section
+
+- Choose a benchmark by its task, preparation, scorer, and runtime requirements. A similar name does not establish the same protocol.
+- Keep public feedback separate from protected evaluation references. Link experiment recipes instead of copying them into each page.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

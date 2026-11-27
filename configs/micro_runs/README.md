@@ -7,3 +7,19 @@ Maintain the full reproduction instructions there.
 Run `python scripts/validation/sync_experiment_configs.py --check` from the
 repository root to verify compatibility. See the
 [experiment owner](../experiments/README.md#maintaining-experiment-yaml) before editing.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`Memory/`](Memory/README.md) | Memory is a runnable AlphaDiana framework extension. |
+| [`Skill/`](Skill/README.md) | These configs reproduce the Skill experiment reported in Table 3 of the AlphaDiana paper. |
+| [`Tool/`](Tool/README.md) | These configs reproduce the Tool experiment reported in Table 2 of the AlphaDiana paper. |
+
+## Compatibility path ownership
+
+- This folder preserves published paths. The matching [canonical experiment owner](../experiments/micro_runs/README.md) owns new recipes and detailed reproduction instructions.
+- Edit canonical YAML, then run `python scripts/validation/sync_experiment_configs.py --write` from the repository root.
+- Run the same command with `--check` to verify byte identity. Keep Tool/Skill paper comparisons and the Memory extension labeled separately.
+
+Parent guide: [Configuration map](../README.md).
