@@ -20,41 +20,30 @@ exits non-zero.
 
 ### Dataset fails to download
 
-Benchmarks that pull from the Hugging Face Hub (AIME, HLE, GPQA, MMMU-Pro, and
-others) raise a `RuntimeError` when the dataset cannot be fetched. The AIME
-loader, for example, wraps the failure with an actionable message that echoes
-the current mirror setting:
+Benchmarks that fetch from Hugging Face raise a `RuntimeError` when the dataset
+cannot be fetched. Check connectivity to the official Hub or use a local
+snapshot. ROCK leaves the Hub endpoint setting to the caller.
 
-```
-Failed to load AIME dataset from Hugging Face. If direct access is
-unavailable, source `scripts/rock_env.sh` first or set
-HF_ENDPOINT=https://hf-mirror.com and retry. Current HF_ENDPOINT=<unset>.
-Original error: ...
-```
-
-On hosts where `huggingface.co` is unreachable, point the client at a mirror
-before running:
-
-```bash
-export HF_ENDPOINT=https://hf-mirror.com
-```
-
-`scripts/rock_env.sh` sets this for you. Sourcing it is the recommended fix
-when direct Hub access times out.
+For a public dataset, an anonymous mirror is optional. Set `HF_ENDPOINT` and
+`HF_HUB_DISABLE_IMPLICIT_TOKEN=1` for that command so the Hub client omits the
+token from its cache or environment. Use the official Hub for authenticated
+dataset access.
 
 ### Gated datasets need a token
 
 Some datasets are gated and require an access token. HLE
 (`cais/hle`) is the canonical example: request access at
-`https://huggingface.co/datasets/cais/hle`, then export your token before the
-run.
+`https://huggingface.co/datasets/cais/hle`, then use the official Hub and
+export your token before the run.
 
 ```bash
+unset HF_ENDPOINT HF_HUB_DISABLE_IMPLICIT_TOKEN
 export HF_TOKEN=your_token
 ```
 
-Without `HF_TOKEN`, a gated dataset fails to load even though the mirror and
-network are fine.
+If the official Hub is unreachable from the evaluation host, prepare an
+authorized local snapshot on a machine with access and configure the loader
+to use it.
 
 ### Caching across runs
 
@@ -64,7 +53,7 @@ variables before running:
 
 | Variable | Purpose |
 | --- | --- |
-| `HF_ENDPOINT` | Hub mirror (e.g. `https://hf-mirror.com`) |
+| `HF_ENDPOINT` | Optional alternate Hub endpoint for public downloads |
 | `HF_TOKEN` | Access token for gated datasets |
 | `HF_HOME` | Root of the Hugging Face cache |
 | `HF_DATASETS_CACHE` | Dataset-specific cache directory |
@@ -362,8 +351,8 @@ smoke. The `_campaign.yaml` file is a rollout manifest for
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Dataset load `RuntimeError` | `huggingface.co` unreachable | `export HF_ENDPOINT=https://hf-mirror.com` |
-| Dataset load fails on a gated set | No access token | `export HF_TOKEN=...` and request access |
+| Dataset load `RuntimeError` | `huggingface.co` unreachable | Restore Hub access or configure a local snapshot |
+| Dataset load fails on a gated set | Missing access or token | Follow [the gated dataset setup](#gated-datasets-need-a-token) |
 | Agent requests fail oddly | Proxy vars leaking into sandbox | `source scripts/rock_env.sh` |
 | `api_key` rejected at validation | Literal `EMPTY` value | use `sk-EMPTY` |
 | OpenClaw provider returns gateway-auth `401` | Runtime config explicitly put the provider URL in lower-case gateway `api_base` | remove that `api_base`; keep the provider in `OPENAI_BASE_URL` / `agent.config.OPENAI_BASE_URL` |

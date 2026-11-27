@@ -165,8 +165,7 @@ class SWEBenchBenchmark(Benchmark):
             hf_endpoint = os.environ.get("HF_ENDPOINT", "").strip()
             raise RuntimeError(
                 "Failed to load SWE-bench dataset from Hugging Face. "
-                "If direct access is unavailable, set "
-                "`HF_ENDPOINT=https://hf-mirror.com` and retry. "
+                "Check connectivity to the official Hub. "
                 f"Current HF_ENDPOINT={hf_endpoint or '<unset>'}. "
                 f"Original error: {exc}"
             ) from exc

@@ -2,6 +2,8 @@
 
 Use the [CLI installation profile](installation.md#create-a-clean-environment)
 with an existing model endpoint and access to the selected AIME dataset.
+To reproduce AIME 2026 from a fixed data revision, use the
+[prepared AIME example](../benchmarks/aime.md#run-from-a-prepared-dataset-manifest).
 For a first run without an endpoint or dataset download, use the
 [offline Quickstart](offline-quick-start.md).
 

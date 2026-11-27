@@ -16,8 +16,8 @@ external prerequisites and any existing lint baseline. Compare node IDs through
 the explicit old/new test-file mapping; a renamed path is not a removed test.
 Focused structural gates are `tests/contracts`, the harness capture/native
 ownership tests under `tests/unit/harness`, and the integration layer/installer
-contracts. Installer artifact tests require `ALPHA_ARTIFACT_TEST_BUNDLE` pointing
-to the approved bundle; they must not silently fetch a different combination.
+contracts. The source-installer contract tests use a synthetic approved bundle.
+For installed qualification use the actual selected provider combination.
 
 Build a wheel from the frozen source and install it non-editable into a fresh
 environment with the approved Core artifact. Outside the checkout, validate

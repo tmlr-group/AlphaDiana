@@ -24,7 +24,7 @@ Model loading, sampling and ordinary inspection perform no full-weight hashing.
 
 ### Requirement, owner, public entry and result
 
-Evidence paths below are relative to `/data/xuan/diana-a800-runs` on A800.
+Evidence paths below are relative to `<local-workdir>` on A800.
 The training report links its exact A100 evidence paths. Raw protected captures,
 credentials and model files remain outside GitHub.
 
@@ -115,8 +115,8 @@ and does not restore retired imports. Its production changes are:
 Core/Apollo source remains unchanged. Hebe now has a scoped owned-publication
 loading repair described in its A800 capture report. The original research
 checkouts and running dashboard are unchanged. The task checkout is
-`/data/xuan/diana-a800-acceptance`; environments, wheels, commands and raw evidence
-are in `/data/xuan/diana-a800-runs`. The original Diana wheel remains in `wheels`;
+`<local-workdir>`; environments, wheels, commands and raw evidence
+are in `<local-workdir>`. The original Diana wheel remains in `wheels`;
 the candidate is `wheels-repaired/alphadiana-0.2.0-py3-none-any.whl`. It is a local
 candidate, not a newly approved or published release.
 
