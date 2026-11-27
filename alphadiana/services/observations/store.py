@@ -12,6 +12,7 @@ from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 
 DESTINATION = "workspace"
+SERVICE_NAME = "diana.native"
 PROFILE = "diana.observation-index.v1"
 FINGERPRINT = contracts.digest(PROFILE)
 ATTRIBUTE_PREFIX = "alpha.observation."
