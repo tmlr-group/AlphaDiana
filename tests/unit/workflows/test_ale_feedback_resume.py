@@ -3,6 +3,7 @@
 import hashlib
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -67,9 +68,17 @@ def test_resume_only_launches_round_five_and_audits_the_earliest_tied_best(proto
     prefix = prefix_for(protocol)
     feedback = ALEFeedback(resume_config(protocol, prefix))
     requests = []
+    progress = []
+
+    def record_progress(phase, **fields):
+        progress.append({"phase": phase, **fields})
 
     class Agent:
         def _solve(self, task, *, retained_workspace):
+            assert progress[-1] == {
+                "phase": "solver", "current_round": 5, "total_rounds": 5,
+                "completed_rounds": 4, "completed_public_rounds": 3,
+            }
             requests.append(task)
             path = retained_workspace / "solution.cpp"
             assert path.read_bytes() == protocol.sources[3].encode()
@@ -82,7 +91,8 @@ def test_resume_only_launches_round_five_and_audits_the_earliest_tied_best(proto
             )
 
     response = feedback.solve(
-        Agent(), protocol.task, ale.ALEBenchBenchmark().public_task(protocol.task)
+        Agent(), protocol.task, ale.ALEBenchBenchmark().public_task(protocol.task),
+        progress=SimpleNamespace(update=record_progress),
     )
     assert len(requests) == 1 and requests[0].attachments == {}
     prompt = requests[0].problem
