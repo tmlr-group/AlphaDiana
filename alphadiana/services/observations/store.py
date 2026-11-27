@@ -6,7 +6,7 @@ import json
 import re
 from datetime import datetime
 
-from alphacore.observability import MAX_BYTES
+from alphacore.trace_encoding import MAX_BYTES
 
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict

@@ -456,7 +456,12 @@ def test_restored_pre_dispatch_checkpoint_queries_before_posting(tmp_path):
         )["content"]
     from alphadiana.services.observations.queue import envelope
 
-    targets.backend.publish(envelope([item["span"] for item in batch["observations"]]))
+    targets.backend.publish(
+        envelope(
+            [item["span"] for item in batch["observations"]],
+            service_name="diana.native",
+        )
+    )
     reopened = ObservationQueue(tmp_path, targets=targets)
     assert (
         reopened.advance(stream_id=identity, request_id="restored-cut")["state"]

@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from alphacore.observability import envelope
+from alphacore.trace_encoding import envelope
 from alphacore.storage import FileLease, LeaseBusyError
 
 from alphadiana.results.review import contracts
