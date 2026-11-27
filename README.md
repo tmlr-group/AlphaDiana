@@ -266,4 +266,4 @@ We thank contributors, collaborators and open-source communities behind
 [OpenClaw](https://github.com/openclaw/openclaw), [ROCK](https://github.com/alibaba/ROCK)
 and other tools.
 
-[Related research on AlphaApollo](https://alphaapollo.org/) · [License](LICENSE)
+[Related research on AlphaApollo](https://alphaapollo.org/) · [License](LICENSE) · [Notices](NOTICE.txt)
