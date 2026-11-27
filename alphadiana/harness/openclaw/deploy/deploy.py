@@ -1,6 +1,6 @@
-from __future__ import annotations
-
 """Deploy OpenClaw gateway in a ROCK sandbox."""
+
+from __future__ import annotations
 import argparse
 import asyncio
 import json
