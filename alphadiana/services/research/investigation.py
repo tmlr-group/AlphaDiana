@@ -64,9 +64,9 @@ def validate_draft(root, operation, arguments, *, actor=None, mask=None):
 
 def investigate(root, queries, *, actor=None, mask=None):
     from alphadiana.results.review.workspace import ReviewWorkspace
+    from alphadiana.services.observations.run_index import ObservationIndex
     from alphadiana.services.research.assets import AssetWorkspace
     from alphadiana.services.research.experiments import ExperimentWorkspace
-    from alphadiana.services.research.indexing import ObservationIndex
     from alphadiana.services.research.inspection import WorkflowInspection
     from alphadiana.services.research.monitoring import MonitoringWorkspace
 

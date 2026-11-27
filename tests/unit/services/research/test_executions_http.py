@@ -144,16 +144,16 @@ def test_failure_never_retries_and_missing_credential_never_dispatches(
 
 
 @pytest.mark.parametrize("failed", [False, True])
-def test_gateway_lineage_survives_native_completion_failure_and_reopen(
+def test_request_identity_survives_native_completion_failure_and_reopen(
     tmp_path, receiver, failed
 ):
     url, state = receiver
     state.update(
         error=failed,
         gateway_headers={
-            "langfuse-request-id": "gateway-request",
-            "langfuse-trace-id": "a" * 32,
-            "langfuse-observation-id": "b" * 16,
+            "x-request-id": "serving-request",
+            "x-irrelevant-trace-id": "a" * 32,
+            "x-irrelevant-observation-id": "b" * 16,
         },
     )
     trial = prepared(tmp_path, url)
@@ -164,14 +164,16 @@ def test_gateway_lineage_survives_native_completion_failure_and_reopen(
         runtime.start_execution(execution_id=trial["id"], request_id="start")
         result = wait_done(runtime, trial["id"])
         assert result["status"] == ("failed" if failed else "completed")
-        gateway = (
-            result["error"]["gateway"]
+        identity = (
+            result["error"]["response_identity"]
             if failed
-            else result["results"][0]["backend_metadata"]["gateway"]
+            else result["results"][0]["backend_metadata"]["response_identity"]
         )
-        assert gateway["request_id"] == "gateway-request"
+        assert identity["request_id"] == "serving-request"
         events = runtime.execution_events(execution_id=trial["id"], limit=1000)["items"]
-        assert len([e for e in events if e["kind"] == "gateway_response_received"]) == 1
+        assert (
+            len([e for e in events if e["kind"] == "provider_response_received"]) == 1
+        )
         assert len(state["calls"]) == 1
     finally:
         runtime.close()
@@ -190,7 +192,7 @@ def test_invalid_structured_reply_retains_paid_reply_usage_and_gateway(
     url, state = receiver
     state.update(
         first_text=first_text,
-        gateway_headers={"langfuse-request-id": "gateway-request"},
+        gateway_headers={"x-request-id": "serving-request"},
     )
     trial = prepared(
         tmp_path, url, settings={"response_format": {"type": "json_object"}}
@@ -207,7 +209,8 @@ def test_invalid_structured_reply_retains_paid_reply_usage_and_gateway(
         assert retained["content"] == first_text + "world"
         assert retained["usage"]["completion_tokens"] == 2
         assert (
-            retained["backend_metadata"]["gateway"]["request_id"] == "gateway-request"
+            retained["backend_metadata"]["response_identity"]["request_id"]
+            == "serving-request"
         )
         assert len(state["calls"]) == 1
     finally:

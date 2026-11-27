@@ -14,6 +14,7 @@ from alphadiana.results.paths import relative_result_path, require_active_run
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import SOURCE_LIMIT, public_record
 from alphadiana.results.store import _redact_for_persistence
+from alphadiana.services.observations.store import ATTRIBUTE_PREFIX
 
 INLINE_BYTES = 32 * 1024
 
@@ -123,14 +124,15 @@ def project(source, line, record, *, mask, trace_id, stamp_ns):
     # This is an index event. Never substitute index admission time for a model
     # execution interval, or duplicate canonical Analyzer usage on parent spans.
     attributes = {
-        "langfuse.observation.type": "event",
-        "langfuse.observation.input": contracts.canonical(ref),
-        "langfuse.observation.output": content,
-        "langfuse.observation.metadata.diana_source": ref,
-        "langfuse.observation.metadata.diana_projection_sha256": public_sha,
-        "langfuse.observation.metadata.diana_inline_coverage": coverage,
-        "langfuse.observation.metadata.diana_clock_basis": "index_admission_not_execution",
-        "langfuse.observation.metadata.diana_capture_kind": source["kind"],
+        ATTRIBUTE_PREFIX + "type": "event",
+        ATTRIBUTE_PREFIX + "input": contracts.canonical(ref),
+        ATTRIBUTE_PREFIX + "output": content,
+        ATTRIBUTE_PREFIX + "metadata.diana_source": ref,
+        ATTRIBUTE_PREFIX + "metadata.diana_projection_sha256": public_sha,
+        ATTRIBUTE_PREFIX + "metadata.diana_inline_coverage": coverage,
+        ATTRIBUTE_PREFIX
+        + "metadata.diana_clock_basis": "index_admission_not_execution",
+        ATTRIBUTE_PREFIX + "metadata.diana_capture_kind": source["kind"],
     }
     identity = (
         {
@@ -146,7 +148,7 @@ def project(source, line, record, *, mask, trace_id, stamp_ns):
     )
     attributes.update(
         {
-            "langfuse.observation.metadata.diana_" + key: value
+            ATTRIBUTE_PREFIX + "metadata.diana_" + key: value
             for key, value in identity.items()
             if value is not None
         }

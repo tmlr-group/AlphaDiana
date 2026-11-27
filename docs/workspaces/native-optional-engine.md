@@ -1,4 +1,7 @@
-# Optional observation storage backend
+# Historical observation storage deployment
+
+Use this record with the matching archived release. Current deployments use the
+[native observation lifecycle](native-observation-lifecycle.md).
 
 Diana's native workspace keeps its current result, review, experiment and job
 owners. The optional Langfuse engine is packaged under Core infrastructure;

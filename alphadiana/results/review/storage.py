@@ -17,7 +17,7 @@ from alphadiana.results.paths import checked_result_file
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_CONTENT_BYTES = 8 * 1024 * 1024
 
 
@@ -35,9 +35,9 @@ class WorkspaceStore:
         self.path = self.directory / "review.sqlite3"
         with self._read() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in {0, 1, SCHEMA_VERSION}:
+            if version not in {0, 1, 2, SCHEMA_VERSION}:
                 raise ValueError("Unsupported review workspace schema")
-            if version == SCHEMA_VERSION:
+            if version >= 2:
                 expected = {
                     "rubrics",
                     "queues",
@@ -53,6 +53,8 @@ class WorkspaceStore:
                     "execution_events",
                     "deliveries",
                 }
+                if version == SCHEMA_VERSION:
+                    expected.add("observation_index_entries")
                 actual = {
                     row[0]
                     for row in db.execute(
@@ -63,8 +65,9 @@ class WorkspaceStore:
                     raise ValueError(
                         "Workspace schema is incomplete; restore a checked backup"
                     )
-                os.chmod(self.path, 0o600)
-                return
+                if version == SCHEMA_VERSION:
+                    os.chmod(self.path, 0o600)
+                    return
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS rubrics (id TEXT PRIMARY KEY, body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS queues (id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -89,7 +92,15 @@ class WorkspaceStore:
                 CREATE TABLE IF NOT EXISTS execution_events (execution_id TEXT NOT NULL,sequence INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(execution_id,sequence));
                 CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
             """)
-            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS observation_index_entries ("
+                    "trace_id TEXT NOT NULL,span_id TEXT NOT NULL,"
+                    "observed_ns INTEGER NOT NULL,body TEXT NOT NULL,"
+                    "PRIMARY KEY(trace_id,span_id))"
+                )
+                db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         os.chmod(self.path, 0o600)
 
     def _connect(self):

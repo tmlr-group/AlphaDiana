@@ -59,11 +59,7 @@ class GovernanceWorkspace(WorkspaceStore):
                 "native_rbac": "available" if self.identity_path else "local_only",
                 "prompt_skill_assets": "available",
                 "monitoring": "available",
-                "otlp_engine": "not_used_by_native_profile",
-                "postgres_clickhouse": "not_used_by_native_profile",
-                "langfuse_enterprise": "not_enabled",
-                "langfuse_gateway": "not_configured",
-                "halo": "not_configured",
+                "observation_index": "available",
                 "native_assistant": "explicit_budget_required",
                 "topics": "not_qualified",
                 "sso": "external_provider_required",
@@ -495,12 +491,12 @@ class GovernanceWorkspace(WorkspaceStore):
         }
 
     def retention_preview(self, *, run_ids):
+        from alphadiana.services.observations.queue import ObservationQueue
+        from alphadiana.services.observations.run_index import ObservationIndex
         from alphadiana.services.research.evaluation_lifecycle import (
             retention_dependencies,
         )
-        from alphadiana.services.research.indexing import ObservationIndex
         from alphadiana.services.research.media import MediaWorkspace
-        from alphadiana.services.research.observation_queue import ObservationQueue
 
         if (
             not isinstance(run_ids, list)
@@ -635,14 +631,14 @@ class GovernanceWorkspace(WorkspaceStore):
                     return {**receipt, "state": "deleted", "frozen_inputs": "retained"}
 
             def action(db):
+                from alphadiana.services.observations.queue import (
+                    ObservationQueue,
+                )
+                from alphadiana.services.observations.run_index import ObservationIndex
                 from alphadiana.services.research.evaluation_lifecycle import (
                     retention_dependencies,
                 )
-                from alphadiana.services.research.indexing import ObservationIndex
                 from alphadiana.services.research.media import MediaWorkspace
-                from alphadiana.services.research.observation_queue import (
-                    ObservationQueue,
-                )
 
                 dependencies, blockers = retention_dependencies(db, preview["run_ids"])
                 if blockers or dependencies != preview.get(
