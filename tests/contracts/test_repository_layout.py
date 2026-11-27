@@ -10,21 +10,29 @@ from scripts.validation.sync_experiment_configs import sync_experiment_configs
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_tracked_directories_have_readmes():
+def test_tracked_directories_have_guides():
     if not (ROOT / ".git").exists():
-        pytest.skip("Directory README coverage requires the Git index")
+        pytest.skip("Directory guide coverage requires the Git index")
     index = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
     tracked = {Path(name) for name in index.decode().split("\0") if name}
+    github_guide = Path(".github/WORKFLOW.md")
+    assert github_guide.with_name("README.md") not in tracked, (
+        f"Keep GitHub contribution and automation documentation in {github_guide}."
+    )
     directories = {parent for path in tracked for parent in path.parents}
     missing = []
     for directory in sorted(directories):
-        readme = directory / "README.md"
-        if readme not in tracked or not (ROOT / readme).is_file():
-            missing.append(readme.as_posix())
-        elif not (ROOT / readme).read_text(encoding="utf-8").strip():
-            missing.append(f"{readme.as_posix()} (empty)")
+        guide = (
+            github_guide
+            if directory == github_guide.parent
+            else directory / "README.md"
+        )
+        if guide not in tracked or not (ROOT / guide).is_file():
+            missing.append(guide.as_posix())
+        elif not (ROOT / guide).read_text(encoding="utf-8").strip():
+            missing.append(f"{guide.as_posix()} (empty)")
     assert not missing, (
-        f"{len(missing)} directories need a tracked README.md describing their purpose "
+        f"{len(missing)} directories need a tracked guide describing their purpose "
         "and the files or outputs they own.\n" + "\n".join(missing)
     )
 
