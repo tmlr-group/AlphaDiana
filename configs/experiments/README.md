@@ -13,9 +13,9 @@ documentation in `configs/examples/`.
 ## Maintaining experiment YAML
 
 Edit experiment YAML here and use these paths in new commands and examples.
-The [legacy path list](../legacy_experiment_paths.txt) records 79 published
+The [legacy path list](../legacy_experiment_paths.txt) records 76 published
 paths under `configs/macro_runs/`, `configs/micro_runs/`, `configs/robotics/`,
-`configs/gears/`, and `configs/flashinfer_bench/`. New profiles live here only.
+and `configs/gears/`. New profiles live here only.
 
 After editing a profile with a published legacy path, regenerate the legacy
 files from the repository root and commit them with the source changes.

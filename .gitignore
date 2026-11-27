@@ -65,8 +65,6 @@ dump.rdb
 !/configs/experiments/**
 !/configs/acceptance/
 !/configs/acceptance/**
-!/configs/flashinfer_bench/
-!/configs/flashinfer_bench/**
 !/configs/gears
 !/configs/gears/
 !/configs/gears/**
