@@ -102,14 +102,16 @@ def test_docker_cleanup_confirms_removal_before_deleting_workdir(tmp_path, monke
     def run(command, **kwargs):
         calls.append(command)
         if command[1] == 'stop':
-            if stop_timeout:raise subprocess.TimeoutExpired(command, 30)
+            if stop_timeout:
+                raise subprocess.TimeoutExpired(command, 30)
             return SimpleNamespace(returncode=1, stdout='', stderr='constructed stop failure')
         if command[1] == 'rm':
             return SimpleNamespace(returncode=bool(remaining), stdout='', stderr='constructed remove failure' if remaining else '')
         return SimpleNamespace(returncode=0, stdout=remaining, stderr='')
     monkeypatch.setattr(sandbox.subprocess, 'run', run)
     temporary = tempfile.TemporaryDirectory(dir=tmp_path)
-    workdir = Path(temporary.name); (workdir / 'marker').write_text('retained evidence')
+    workdir = Path(temporary.name)
+    (workdir / "marker").write_text("retained evidence")
     runtime = sandbox.TerminalBench2RuntimeContext(
         task=SimpleNamespace(task_id='task'), docker_image='fixture', container_id='owned-container',
         logs_dir=tmp_path/'logs', workdir=workdir, helper_paths={'marker':workdir/'marker'}, _tempdir=temporary)
@@ -134,7 +136,10 @@ def test_docker_cleanup_waits_for_observed_removal_in_progress(monkeypatch, remo
     """Replay Docker 29's captured auto-remove response without retrying deletion."""
     from types import SimpleNamespace
     from alphadiana.harness.environments import terminal_bench2 as sandbox
-    calls = []; probes = []
+
+    calls = []
+    probes = []
+
     def run(command, **kwargs):
         calls.append(command)
         if command[1] == 'rm':
@@ -145,11 +150,14 @@ def test_docker_cleanup_waits_for_observed_removal_in_progress(monkeypatch, remo
         return SimpleNamespace(returncode=0, stdout='', stderr='')
     monkeypatch.setattr(sandbox.subprocess, 'run', run)
     monkeypatch.setattr(sandbox.time, 'sleep', lambda _: None)
-    times=iter([0,1,2,3] if removal_finishes else [0,1,2,121]);monkeypatch.setattr(sandbox.time, 'monotonic', lambda: next(times))
+    times = iter([0, 1, 2, 3] if removal_finishes else [0, 1, 2, 121])
+    monkeypatch.setattr(sandbox.time, "monotonic", lambda: next(times))
     owner=sandbox.TerminalBench2ContainerMixin()
-    if removal_finishes:owner._stop_container('owned','task')
+    if removal_finishes:
+        owner._stop_container("owned", "task")
     else:
-        with pytest.raises(RuntimeError, match='remains'):owner._stop_container('owned','task')
+        with pytest.raises(RuntimeError, match="remains"):
+            owner._stop_container("owned", "task")
     assert len([c for c in calls if c[1]=='rm'])==1
     assert len(probes)==(2 if removal_finishes else 1)
 
@@ -157,9 +165,15 @@ def test_docker_cleanup_waits_for_observed_removal_in_progress(monkeypatch, remo
 def test_docker_removal_deadline_prevents_a_late_probe(monkeypatch):
     from types import SimpleNamespace
     from alphadiana.harness.environments import terminal_bench2 as sandbox
-    clock=[0.0];probes=[]
+
+    clock = [0.0]
+    probes = []
+
     def run(command, **kwargs):
-        if command[1]=='rm':return SimpleNamespace(returncode=1, stderr='removal is already in progress')
+        if command[1] == "rm":
+            return SimpleNamespace(
+                returncode=1, stderr="removal is already in progress"
+            )
         if command[1]=='ps':
             probes.append(kwargs['timeout'])
             clock[0]=119.9 if len(probes)==1 else 140.1
