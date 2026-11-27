@@ -226,12 +226,23 @@ def test_old_bridge_response_requires_no_upgrade_until_feature_enabled(
     from alphadiana.harness.pi.agent import PiAgent
 
     class LegacyRuntime:
-        rootless = lambda self: True
-        image_exists = lambda self, image: True
-        host_loopback_network = lambda self, **kwargs: "none"
-        stop = lambda *args, **kwargs: None
-        rm = lambda *args, **kwargs: None
-        create = lambda *args, **kwargs: None
+        def rootless(self):
+            return True
+
+        def image_exists(self, image):
+            return True
+
+        def host_loopback_network(self, **kwargs):
+            return "none"
+
+        def stop(*args, **kwargs):
+            return None
+
+        def rm(*args, **kwargs):
+            return None
+
+        def create(*args, **kwargs):
+            return None
 
         def start_attached(self, *args, **kwargs):
             request = json.loads(kwargs["input_text"])
