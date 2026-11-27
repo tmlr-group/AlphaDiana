@@ -130,3 +130,17 @@ distinct prepared task IDs and manifest options, while the native panel and
 layout fingerprints remain unchanged. Use a separate dataset directory or
 version. Apollo must consume the matching extended budgets; preparation alone
 does not prove native execution. The fixed memory comparison rejects extensions.
+
+## Preparation contract
+
+- Dataset preparation is usable independently of evaluation registries and native agent runtimes.
+- The owning preparer binds declared sources, row identities, splits, and public/private projections before evaluation.
+- Keep source provenance and prepared schema identities stable; change them through the existing preparation entry point.
+- See [the prepared dataset SDK](README.md) for executable usage and data contracts.
+
+## Verification
+
+Use [tests for this capability](../../tests/unit/data_preprocess/README.md) to select affected tests.
+Check the documented public entry point as well as local helpers when changing a contract.
+
+Parent guide: [Package ownership](../README.md).

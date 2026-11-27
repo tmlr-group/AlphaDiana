@@ -7,3 +7,45 @@ Maintain the full reproduction instructions there.
 Run `python scripts/validation/sync_experiment_configs.py --check` from the
 repository root to verify compatibility. See the
 [experiment owner](../experiments/README.md#maintaining-experiment-yaml) before editing.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`aime2026_directllm_qwen35_27b.yaml`](aime2026_directllm_qwen35_27b.yaml) | Experiment recipe: aime2026 directllm qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_openclaw_qwen35_27b.yaml`](aime2026_openclaw_qwen35_27b.yaml) | Experiment recipe: aime2026 openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_opencode_qwen35_27b.yaml`](aime2026_opencode_qwen35_27b.yaml) | Experiment recipe: aime2026 opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_zeroclaw_qwen35_27b.yaml`](aime2026_zeroclaw_qwen35_27b.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_directllm_qwen35_27b.yaml`](gpqa_directllm_qwen35_27b.yaml) | Experiment recipe: gpqa directllm qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_openclaw_qwen35_27b.yaml`](gpqa_openclaw_qwen35_27b.yaml) | Experiment recipe: gpqa openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_opencode_qwen35_27b.yaml`](gpqa_opencode_qwen35_27b.yaml) | Experiment recipe: gpqa opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_zeroclaw_qwen35_27b.yaml`](gpqa_zeroclaw_qwen35_27b.yaml) | Experiment recipe: gpqa zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`hle_directllm_qwen35_27b.yaml`](hle_directllm_qwen35_27b.yaml) | Experiment recipe: hle directllm qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`hle_openclaw_qwen35_27b.yaml`](hle_openclaw_qwen35_27b.yaml) | Experiment recipe: hle openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`hle_opencode_qwen35_27b.yaml`](hle_opencode_qwen35_27b.yaml) | Experiment recipe: hle opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`hle_zeroclaw_qwen35_27b.yaml`](hle_zeroclaw_qwen35_27b.yaml) | Experiment recipe: hle zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`imo_answerbench_directllm_qwen35_27b.yaml`](imo_answerbench_directllm_qwen35_27b.yaml) | Experiment recipe: imo answerbench directllm qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`imo_answerbench_openclaw_qwen35_27b.yaml`](imo_answerbench_openclaw_qwen35_27b.yaml) | Experiment recipe: imo answerbench openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`imo_answerbench_opencode_qwen35_27b.yaml`](imo_answerbench_opencode_qwen35_27b.yaml) | Experiment recipe: imo answerbench opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`imo_answerbench_zeroclaw_qwen35_27b.yaml`](imo_answerbench_zeroclaw_qwen35_27b.yaml) | Experiment recipe: imo answerbench zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`math_optimization_opencode.yaml`](math_optimization_opencode.yaml) | Experiment recipe: math optimization opencode; inspect its benchmark, agent, and runtime inputs. |
+| [`mmmu_pro_directllm_qwen35_27b.yaml`](mmmu_pro_directllm_qwen35_27b.yaml) | Experiment recipe: mmmu pro directllm qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`mmmu_pro_openclaw_qwen35_27b.yaml`](mmmu_pro_openclaw_qwen35_27b.yaml) | Experiment recipe: mmmu pro openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`mmmu_pro_opencode_qwen35_27b.yaml`](mmmu_pro_opencode_qwen35_27b.yaml) | Experiment recipe: mmmu pro opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`mmmu_pro_zeroclaw_qwen35_27b.yaml`](mmmu_pro_zeroclaw_qwen35_27b.yaml) | Experiment recipe: mmmu pro zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`swe_bench_verified_openclaw_qwen35_27b.yaml`](swe_bench_verified_openclaw_qwen35_27b.yaml) | Experiment recipe: swe bench verified openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`swe_bench_verified_opencode_qwen35_27b.yaml`](swe_bench_verified_opencode_qwen35_27b.yaml) | Experiment recipe: swe bench verified opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`](swe_bench_verified_sweagent_qwen35_27b_campaign.yaml) | Experiment recipe: swe bench verified sweagent qwen35 27b campaign; inspect its benchmark, agent, and runtime inputs. |
+| [`swe_bench_verified_zeroclaw_qwen35_27b.yaml`](swe_bench_verified_zeroclaw_qwen35_27b.yaml) | Experiment recipe: swe bench verified zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`terminal_bench2_openclaw_qwen35_27b.yaml`](terminal_bench2_openclaw_qwen35_27b.yaml) | Experiment recipe: terminal bench2 openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`terminal_bench2_opencode_qwen35_27b.yaml`](terminal_bench2_opencode_qwen35_27b.yaml) | Experiment recipe: terminal bench2 opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+| [`terminal_bench2_pi_harbor.yaml`](terminal_bench2_pi_harbor.yaml) | Experiment recipe: terminal bench2 pi harbor; inspect its benchmark, agent, and runtime inputs. |
+| [`terminal_bench2_zeroclaw_qwen35_27b.yaml`](terminal_bench2_zeroclaw_qwen35_27b.yaml) | Experiment recipe: terminal bench2 zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+
+## Compatibility path ownership
+
+- This folder preserves published paths. The matching [canonical experiment owner](../experiments/macro_runs/README.md) owns new recipes and detailed reproduction instructions.
+- Edit canonical YAML, then run `python scripts/validation/sync_experiment_configs.py --write` from the repository root.
+- Run the same command with `--check` to verify byte identity. Keep Tool/Skill paper comparisons and the Memory extension labeled separately.
+
+Parent guide: [Configuration map](../README.md).

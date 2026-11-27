@@ -12,13 +12,27 @@
 Set the bundle or manifest and registry described in the
 [installation guide](../docs/getting-started/installation.md#optional-rock-service-installation).
 Run from the repository root: `bash install/develop.sh`. `install/develop.sh` and
-`install/setup/*` forward to these canonical entries and preserve their original
-arguments, exit status and sourceable shell functions. Environment state remains
+`install/setup/*` are the canonical implementations of these workflows. Environment state remains
 in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`; activation remains
 `scripts/activate.sh` and `scripts/rock_env.sh`.
 
 The developer installer intentionally installs the current checkout editable.
 Release/server acceptance instead installs hash-verified offline wheels into a
 fresh isolated environment, without editable packages or sibling `PYTHONPATH`.
-Follow the [candidate wheel installation guide](../docs/getting-started/installation.md#create-a-clean-environment); approved bundle retrieval remains a separate maintainer input. This relocation does not grant
-authorization to start containers, services or download model weights.
+Follow the [candidate wheel installation guide](../docs/getting-started/installation.md#create-a-clean-environment); approved bundle retrieval remains a separate maintainer input. Select the intended runtime profile before starting its containers or services.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`setup/`](setup/README.md) | Setup commands prepare local dependencies and services, run security checks and manage ROCK port allocation. |
+| [`develop.sh`](develop.sh) | Canonical Conda/editable-checkout developer installer and first-party dependency selection. |
+
+## Canonical installer ownership
+
+- `develop.sh` and `setup/` contain the canonical installer implementations. Run them from the repository root.
+- The developer route installs the checkout editable. Release acceptance installs verified wheels into a fresh isolated environment.
+- Local state is recorded in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`; activation stays in `scripts/`.
+- Inspect the selected profile before running: installers can create environments, install dependencies, allocate ports, and start selected services.
+
+Parent guide: [AlphaDiana repository](../README.md).
