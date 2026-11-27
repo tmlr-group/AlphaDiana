@@ -74,4 +74,4 @@ simulator assets. The separately provisioned [LIBERO-Pro](https://github.com/Zxy
 and [RoboCasa](https://github.com/robocasa/robocasa) code and assets retain their
 own upstream terms; the catalog license does not grant rights to those assets.
 
-Native parallel execution is described in [Direct VLA through Apollo](../../../../../../../docs/migrations/direct-vla-native-harness.md).
+Native parallel execution is described in [Direct VLA through Apollo](../../../../../../../docs/harnesses/direct-vla-native-harness.md).

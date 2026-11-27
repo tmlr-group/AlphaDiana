@@ -23,26 +23,3 @@ and indicates when to install a companion.
 Each capability owns its registry. `workflows/setup/components.py` composes
 built-ins explicitly. The public `ad.*` factories and installed provider protocol
 remain unchanged; optional Apollo is never needed merely to import Diana.
-
-## Path migration
-
-The [Bio extension](../extensions/bio/README.md) owns task and score contracts,
-saved evidence, [the Pi Bio tool](../extensions/bio/src/alphadiana_bio/_diana/harness/pi/README.md)
-and [locked Bio run import](../extensions/bio/src/alphadiana_bio/_diana/results/bio/README.md).
-The [robotics extension](../extensions/robotics/README.md) owns robot task
-catalogs and episode-specific harnesses.
-
-Use [`alphadiana.services.evaluation`](services/evaluation/README.md) for new
-evaluation code. The
-[evaluation compatibility imports](services/_compat/evaluation_service/README.md)
-support Core GUI, older endpoint checks and historical dashboard model names.
-The [research compatibility imports](services/_compat/research/README.md)
-support the Core GUI launcher and workspace browser check. The
-[review Python API](../docs/workspaces/native-review-workspace.md) and
-[Bio compatibility entry points](../extensions/bio/src/alphadiana_bio/_diana/bio/README.md) also keep
-their historical imports.
-
-The [0.2 migration](../docs/migrations/0.2-canonical-layout.md) records the
-earlier namespace removals. Use the original approved environment to open
-pickles that reference those removed modules. The separately installed Core
-applications own CLI and GUI presentation.

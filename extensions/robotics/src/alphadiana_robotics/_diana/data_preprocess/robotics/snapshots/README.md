@@ -17,7 +17,7 @@ benchmark catalog readers. Historical copies under `benchmarks/robotics` are
 generated compatibility views and are checked byte-for-byte; benchmark runtime
 does not select them as a second authority. See that directory's README for
 the explicit refresh/check command. Existing sidecars, producer pins and all
-catalog bytes remain unchanged by the issue-139 ownership consolidation.
+catalog bytes identify the recorded input snapshots.
 
 Legacy scene snapshots must be regenerated, then their prepared builds rebuilt
 with builder version 5. A runtime scene sweep is no longer required.

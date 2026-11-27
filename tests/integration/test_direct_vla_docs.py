@@ -1,4 +1,4 @@
-"""Migration examples must validate through Diana's public configuration path."""
+"""Direct VLA examples must validate through Diana's public configuration path."""
 
 import sys
 from pathlib import Path
@@ -9,7 +9,7 @@ from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
 
 RECIPE = "examples/robotics/configs/runs/libero_openpi_pi05_episode_parallel.yaml"
-DOCS = Path(__file__).resolve().parents[2] / "docs" / "migrations"
+DOCS = Path(__file__).resolve().parents[2] / "docs" / "harnesses"
 
 
 def apollo_recipe() -> Path:
@@ -23,23 +23,12 @@ def recipe():
     path = apollo_recipe()
     if not path.is_file():
         pytest.skip(f"Apollo source checkout with {RECIPE} is not available")
+    assert path.is_absolute()
     return path
 
 
-@pytest.mark.parametrize(
-    "doc,max_concurrent",
-    [
-        ("direct-vla-native-harness.md", 8),
-        ("resident-direct-vla.md", 16),
-    ],
-)
-def test_migration_example_validates_through_the_public_entry_point(
-    recipe, doc, max_concurrent
-):
-    text = (DOCS / doc).read_text(encoding="utf-8")
-    assert "redo_all=True" in text
-    assert 'apollo_config="config/' not in text
-    assert 'apollo_config="path/to/' not in text
+@pytest.mark.parametrize("max_concurrent", [8, 16])
+def test_direct_vla_example_validates_through_the_public_entry_point(recipe, max_concurrent):
     config = ExperimentConfig(
         benchmark_name="libero",
         agent_name="direct_vla",
@@ -58,8 +47,12 @@ def test_migration_example_validates_through_the_public_entry_point(
     assert ConfigValidator().validate(config) == []
 
 
-def test_both_examples_resolve_one_existing_absolute_recipe(recipe):
-    for doc in ("direct-vla-native-harness.md", "resident-direct-vla.md"):
-        text = (DOCS / doc).read_text(encoding="utf-8")
-        assert "libero_openpi_pi05_episode_parallel.yaml" in text
-    assert recipe.is_absolute() and recipe.is_file()
+@pytest.mark.parametrize(
+    "doc", ["direct-vla-native-harness.md", "resident-direct-vla.md"]
+)
+def test_both_examples_reference_the_recipe(doc):
+    text = (DOCS / doc).read_text(encoding="utf-8")
+    assert RECIPE in text
+    assert "redo_all=True" in text
+    assert 'apollo_config="config/' not in text
+    assert 'apollo_config="path/to/' not in text

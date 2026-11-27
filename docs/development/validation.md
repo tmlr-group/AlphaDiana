@@ -25,35 +25,13 @@ canonical installed provenance, public aliases, packaged native bridge/prompt
 resources, the deterministic example and applicable contract suites. Installed
 checks must not inject a source checkout or sibling `PYTHONPATH`.
 
-Historical server evidence remains bound to its original source and wheel hashes.
-This structural change requires new Mac qualification. Deferred GPU/container,
-ordinary Pi, Hebe numeric, training and Codex profiles are not executed or claimed
-by these checks; their issues retain the explicit owner decisions.
+## Verify repository changes
 
-## Structure migrations
-
-Use the [structure preferences](structure.md) and the package map before editing.
-Capture the entry point, input, expected observable behavior and cleanup for
-each case. Run the smallest reproduction first if the work fixes a regression.
-
-1. Use `improve-codebase-architecture` to trace dependencies and compare the
-   paths a reader follows before and after. Record actual consumers.
-2. Use `codebase-design` to specify the owning module, public method, supported
-   inputs, ordering, errors and side effects. Reuse an existing boundary.
-3. Use `write-clear-code` to implement the smallest coherent move. Make repeated
-   errors hard to express with the API, types or a focused check. Point the
-   diagnostic to the supported entry point and fix examples that teach the error.
-4. Use `code-review` on a fixed base and head. Review Spec against the feature
-   map and Standards against the package contracts. Give reviewers the same
-   commands and inputs. Record an independent navigation exercise before
-   claiming a measured improvement in discoverability.
-
-Run the checks below in a single review before promoting them to CI. Keep model
-checking, executable reference comparisons and observed user outcomes visible
-as separate results. Any future publication automation must use the existing
-approval and release flow.
-[Lauren Tan's talk](https://ai.engineer/talks/O_zcc6Xl12g-all-code-is-slop-except-mine) ·
-[pstack verification workflow](https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/SKILL.md)
+Use the [structure preferences](structure.md) and the package map to identify the
+affected entry points. For each case, record the input, expected observable
+behavior and cleanup. Run the smallest reproduction first when fixing a
+regression. Keep Java/Lean model checks, installed-wheel comparisons and
+observed runtime results separate in the evidence.
 
 ### Feature map
 
@@ -72,7 +50,7 @@ Core artifacts. Install Diana wheels built from the exact revisions under
 review. Pass each built wheel to the driver to check the installed package
 files directly against the wheel. The existing interpreter-only invocation
 supports prepared environments and records which wheel checks were supplied.
-The historical control is Diana `57053039`, before #329. Use distinct
+The recorded control for the saved-run comparison is Diana `57053039`. Use distinct
 fresh output paths outside the source tree. Keep the reports through review
 and remove fixture directories when the evidence is archived. Each driver
 returns failure if its required check cannot complete.

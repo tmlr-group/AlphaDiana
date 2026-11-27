@@ -11,9 +11,8 @@
 5. The report generator reads persisted records and the run manifest to produce `RunSummary` and Markdown output.
 6. After owned work drains, `Runner.teardown()` releases agent and sandbox resources and the run lease. A torn-down Runner is terminal; create a new Runner for later supported work.
 
-Version 0.2 removes the `engine.*` namespace. Evaluation-specific environment
-policy lives under `harness/environments`; generic container and workspace
-mechanisms delegate to Core. Candidate-only Python evaluation uses
+Evaluation-specific environment policy lives under `harness/environments`.
+Core supplies generic container and workspace mechanisms. Candidate-only Python evaluation uses
 `harness/native_program`. Official verifier/replay consumers use these explicit
 evaluation contracts without importing concrete agent adapters.
 The [evaluation service](../../alphadiana/services/evaluation/) owns admission
@@ -95,7 +94,7 @@ The completion split is:
 | Missing/unobserved verifier reward | No |
 | Record produced by another scorer | No |
 
-`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping for a new or legacy untracked run. Existing tracked attempt histories refuse in-place redo; use a distinct `run_id`. An admitted attempt without an attributable terminal row also refuses resume before setup, regardless of whether its previous lease is free. See [attempt authority](../refactor/issue-139-attempt-authority.md).
+`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping for a new or legacy untracked run. Existing tracked attempt histories refuse in-place redo; use a distinct `run_id`. An admitted attempt without an attributable terminal row also refuses resume before setup, regardless of whether its previous lease is free.
 
 ## Lifecycle events and live status
 
@@ -181,39 +180,16 @@ The configuration key `metrics` and saved `evaluation_metrics` /
 usage, and token/request entropy. It produces measurement tables and figure
 specifications for `analysis/export.py`; it does not run per-task plugins.
 
-### Import migration
+### Extend per-task measurements
 
-Old internal entrypoints were removed; update callers as follows:
-
-| Previous path | Current path |
-| --- | --- |
-| `alphadiana.benchmarks.swe_bench.harness` | `alphadiana.harness.swebench_docker.agent` |
-| `alphadiana.benchmarks.swe_bench.sweagent` | `alphadiana.harness.sweagent` |
-| `alphadiana.benchmarks.terminal_bench2.harness.<adapter>` | `alphadiana.harness.<executor>.terminal` (OpenClaw/OpenCode/ZeroClaw), `direct_llm.terminal`, `terminus2.agent`, or `pi.harbor` |
-| TB2 `harness.common` and `snapshot` | `alphadiana.harness.environments.terminal_bench2` |
-| Snapshot functions imported from TB2 `replay` | `alphadiana.harness.environments.terminal_bench2` |
-| `alphadiana.metrics.base` / `answer_length` | `alphadiana.measurement.observations` |
-| `alphadiana.metrics.registry` | `alphadiana.measurement.registry` |
-
-For example:
+Implement custom metrics with the observation interface and register them under
+the name used in the experiment's `metrics` configuration:
 
 ```python
 from alphadiana.measurement.observations import EvaluationMetric, MetricResult
 from alphadiana.measurement.registry import register_metric
 ```
 
-Custom plugins keep their registry names and configuration. External deep-import
-callers must update their paths; their usage is not discoverable from this repo.
-
-### Executor import migration
-
-Internal benchmark-named harness packages are removed. Configuration registry keys
-remain unchanged. Import DirectLLMAgent from `alphadiana.harness.direct_llm.agent`;
-SWEAgent from `alphadiana.harness.sweagent`; SWEBenchDockerAgent from
-`alphadiana.harness.swebench_docker.agent`. Terminus2 execution and its child
-job live in `alphadiana.harness.terminus2.agent` and `.job`. The Pi Harbor
-harness owns both trial submission and the installed-agent entry point in
-`alphadiana.harness.pi.harbor`. The published `.pi.harbor_adapter` and
-`.pi.harbor_results` imports resolve there. `.container_patch.agent` resolves
-to the SWE-bench Docker agent. `alphadiana.results.harbor` reads saved
-Pi JSONL and Terminus ATIF evidence through the result API.
+See the [harness package map](../../alphadiana/harness/README.md) for executor
+entry points. `alphadiana.results.harbor` reads saved Pi JSONL and Terminus ATIF
+evidence through the result API.

@@ -198,11 +198,7 @@ inferences before them. Compare per-step inputs and actions as well as
 outcomes, and record invalid or missing cases. Historical benchmark totals are
 context, not acceptance targets.
 
-References: Diana [#127](https://example.invalid/private-reference)
-and [#82](https://example.invalid/private-reference), Apollo
-[#585](https://example.invalid/private-reference) and
-[#572](https://example.invalid/private-reference), and the
-[upstream evaluation harness](https://github.com/allenai/vla-evaluation-harness).
+See the [upstream evaluation harness](https://github.com/allenai/vla-evaluation-harness).
 
 ### Explicit RoboCasa subset protocols
 
