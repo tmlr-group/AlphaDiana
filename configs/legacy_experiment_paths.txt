@@ -1,6 +1,3 @@
-flashinfer_bench/direct.yaml
-flashinfer_bench/qwen38_low.yaml
-flashinfer_bench/qwen38_no_thinking_128k.yaml
 gears/norman_seed42_cell_mean.yaml
 gears/norman_seed42_gears.yaml
 gears/norman_seed42_train_mean.yaml
