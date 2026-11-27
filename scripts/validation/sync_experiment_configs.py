@@ -6,7 +6,6 @@ from stat import S_IMODE
 from tempfile import TemporaryDirectory
 
 LEGACY_FAMILIES = {
-    "flashinfer_bench": "flashinfer_bench",
     "gears": "bio",
     "macro_runs": "macro_runs",
     "micro_runs": "micro_runs",
