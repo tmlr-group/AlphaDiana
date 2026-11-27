@@ -30,6 +30,8 @@ class AIMEBenchmark(Benchmark):
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         try:
             from datasets import load_dataset
+
+            del load_dataset  # Probe the API before validating or loading inputs.
         except ImportError:
             raise RuntimeError(
                 "The 'datasets' library is required for AIME benchmark. "
