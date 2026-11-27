@@ -1,4 +1,4 @@
-"""Durable bounded remote indexing; transport acknowledgement is not visibility."""
+"""Durable bounded indexing of committed native observation sources."""
 
 from __future__ import annotations
 
@@ -15,12 +15,13 @@ from alphacore.storage import FileLease, LeaseBusyError
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.results.review.storage import WorkspaceStore
-from alphadiana.services.research.observation_sources import (
+from alphadiana.services.observations.sources import (
     project,
     public_observation,
     source_bytes,
     source_contract,
 )
+from alphadiana.services.observations.store import DESTINATION, FINGERPRINT
 
 
 def _sha(raw):
@@ -72,15 +73,18 @@ class ObservationQueue(WorkspaceStore):
             return self._stream(db, stream_id)
 
     def streams(self):
-        return self.objects("observation_stream")
+        streams = self.objects("observation_stream")
+        for row in streams:
+            row["archived"] = row["content"]["target_sha256"] != FINGERPRINT
+        return streams
 
     def resume(self, *, stream_id, request_id):
-        from alphadiana.services.research.observation_lifecycle import resume
+        from alphadiana.services.observations.lifecycle import resume
 
         return resume(self, stream_id=stream_id, request_id=request_id)
 
     def flush(self, *, stream_id, request_id, max_steps=6, seconds=10):
-        from alphadiana.services.research.observation_lifecycle import flush
+        from alphadiana.services.observations.lifecycle import flush
 
         return flush(
             self,
@@ -91,7 +95,7 @@ class ObservationQueue(WorkspaceStore):
         )
 
     def purge(self, *, stream_id, request_id, retry_delete=False):
-        from alphadiana.services.research.observation_lifecycle import purge
+        from alphadiana.services.observations.lifecycle import purge
 
         return purge(
             self, stream_id=stream_id, request_id=request_id, retry_delete=retry_delete
@@ -144,9 +148,19 @@ class ObservationQueue(WorkspaceStore):
 
     @staticmethod
     def retention_state(db, run_ids):
-        from alphadiana.services.research.observation_lifecycle import retention_state
+        from alphadiana.services.observations.lifecycle import retention_state
 
         return retention_state(db, run_ids)
+
+    def query(self, *, stream_id, cursor=None, limit=50):
+        stream = self.stream(stream_id=stream_id)["content"]
+        if self.targets.fingerprint(stream["destination"]) != stream["target_sha256"]:
+            raise ReviewConflict("Observation destination binding changed")
+        return self._mask()(
+            self.targets.target(stream["destination"]).observations(
+                trace_id=stream["trace_id"], cursor=cursor, limit=limit
+            )
+        )
 
     def batches(self, *, stream_id):
         with self._read() as db:
@@ -193,11 +207,12 @@ class ObservationQueue(WorkspaceStore):
                 existing = self._stream(db, row["id"])
                 body = existing["content"]
                 if body["source"] == source and body["status"] != "purged":
-                    if body["target_sha256"] != fingerprint:
+                    if body["target_sha256"] == fingerprint:
+                        return existing
+                    if destination != DESTINATION or fingerprint != FINGERPRINT:
                         raise ReviewConflict(
                             "Source already has another observation destination"
                         )
-                    return existing
             identity = uuid4().hex
             body = {
                 "schema": "diana.observation-stream.v1",
@@ -397,7 +412,7 @@ class ObservationQueue(WorkspaceStore):
                 )
             batch = pending["content"]
             if batch["status"] == "reconciliation_failed":
-                raise ValueError("Recheck this batch after repairing remote visibility")
+                raise ValueError("Recheck this batch after repairing index visibility")
             if batch["attempts"] == 0 and not batch["scan_complete"]:
                 self._reconcile(
                     stream_id,
@@ -528,7 +543,7 @@ class ObservationQueue(WorkspaceStore):
             batch = self._object(db, "observation_batch", batch_id)["content"]
         target = self._target(stream)
         if batch["status"] == "reconciliation_failed":
-            raise ValueError("Recheck this batch after repairing remote visibility")
+            raise ValueError("Recheck this batch after repairing index visibility")
         if target.project()["state"] != "verified":
             raise ValueError("Observation project binding is unavailable or changed")
         result = self._target(stream).observations(
@@ -585,7 +600,7 @@ class ObservationQueue(WorkspaceStore):
                 or row.get("output") != item["output"]
             ):
                 raise ReviewConflict(
-                    "Remote observation identity/IO conflicts with its admitted source"
+                    "Indexed observation identity/IO conflicts with its admitted source"
                 )
             found.add(row["id"])
         cursor = result["cursor"]
@@ -595,7 +610,7 @@ class ObservationQueue(WorkspaceStore):
             or len(cursor) > 4096
             or cursor == batch["cursor"]
         ):
-            raise ValueError("Remote observation cursor did not advance")
+            raise ValueError("Observation cursor did not advance")
         if batch["page_count"] >= 1000:
             raise ValueError("Observation reconciliation exceeds 1000 cursor pages")
 

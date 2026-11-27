@@ -83,7 +83,7 @@ and request or token evidence, see [observability](architecture/observability.md
 | Launch and monitor jobs or inspect records in a browser | [Evaluation dashboard](workspaces/dashboard.md), [workspace guide index](workspaces/README.md) |
 | Review source-linked outputs and freeze regression cases | [Review workspace](workspaces/native-review-workspace.md), [research workspace](workspaces/native-research-workspace.md) |
 | Inspect native observations, tool calls, and execution timing | [Workflow observability](workflows/workflow-observability.md), [observation lifecycle](workspaces/native-observation-lifecycle.md) |
-| Set up optional storage or inspect its validation scope | [Optional engine](workspaces/native-optional-engine.md), [beta acceptance](validation/native-beta-acceptance.md) |
+| Index committed evidence and recover observation streams | [Observation lifecycle](workspaces/native-observation-lifecycle.md), [workspace recovery](workspaces/native-research-workspace.md#export-backup-and-recovery) |
 | Test energy distance or compare sample-level expression | [Pertpy statistical tests](../extensions/bio/docs/analysis/pertpy-statistics.md) |
 | Cluster a saved BioLLM embedding and reopen its UMAP | [BioLLM clustering report](../extensions/bio/docs/analysis/biollm-clustering.md) |
 

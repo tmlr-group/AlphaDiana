@@ -169,7 +169,11 @@ class ObservationScheduler(MonitorScheduler):
 
     def tick(self):
         streams = self.operation("mirror.streams")
-        active = [row for row in streams if row["content"]["status"] != "purged"]
+        active = [
+            row
+            for row in streams
+            if not row.get("archived") and row["content"]["status"] != "purged"
+        ]
         selected = (active[self._cursor :] + active[: self._cursor])[:2]
         self._cursor = (self._cursor + len(selected)) % len(active) if active else 0
         processed, errors = 0, []
@@ -229,7 +233,9 @@ class ObservationScheduler(MonitorScheduler):
             selected = [
                 row
                 for row in streams
-                if row["content"]["enabled"] and row["content"]["status"] == "active"
+                if not row.get("archived")
+                and row["content"]["enabled"]
+                and row["content"]["status"] == "active"
             ][:2]
             errors = []
             for row in selected:
