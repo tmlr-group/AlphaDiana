@@ -74,6 +74,3 @@ micro_runs/Tool/gpqa_zeroclaw_kimi_k26_tool_full.yaml
 micro_runs/Tool/gpqa_zeroclaw_kimi_k26_tool_minimal.yaml
 micro_runs/Tool/gpqa_zeroclaw_qwen35_27b_tool_full.yaml
 micro_runs/Tool/gpqa_zeroclaw_qwen35_27b_tool_minimal.yaml
-robotics/liberopro_direct.yaml
-robotics/robocasa_direct.yaml
-robotics/robodojo_fast10_direct.yaml

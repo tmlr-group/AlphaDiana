@@ -3,8 +3,9 @@ from importlib import import_module
 
 from alphadiana._extensions import extension_available
 
-from .core import ExistingPolicy, OutputFormat
-from .io import default_root
+from .core import ExistingPolicy as ExistingPolicy
+from .core import OutputFormat as OutputFormat
+from .io import default_root as default_root
 
 PREPARATION_API_VERSION = 1
 
@@ -16,7 +17,6 @@ _BUILDERS = {"math.prepare": "alphadiana.data_preprocess.math.prepare",
  'prepare_deep_search': 'alphadiana.data_preprocess.research.deep_search',
  'robotics.generate_libero_catalog': 'alphadiana.data_preprocess.robotics.generate_libero_catalog',
  'robotics.generate_robocasa_snapshot': 'alphadiana.data_preprocess.robotics.generate_robocasa_snapshot',
- 'robotics.prepare_calvin': 'alphadiana.data_preprocess.robotics.prepare_calvin',
  'robotics.prepare_libero': 'alphadiana.data_preprocess.robotics.prepare_libero',
  'robotics.prepare_liberopro': 'alphadiana.data_preprocess.robotics.prepare_liberopro',
  'robotics.prepare_robocasa': 'alphadiana.data_preprocess.robotics.prepare_robocasa',

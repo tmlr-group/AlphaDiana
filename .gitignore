@@ -63,9 +63,6 @@ dump.rdb
 !/configs/experiments/**
 !/configs/acceptance/
 !/configs/acceptance/**
-!/configs/robotics
-!/configs/robotics/
-!/configs/robotics/**
 !/configs/flashinfer_bench/
 !/configs/flashinfer_bench/**
 !/configs/gears
