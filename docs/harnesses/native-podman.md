@@ -323,8 +323,7 @@ container creation.
 Local model services can use `host.containers.internal`; response runtime
 metadata records the actual selected `podman_network`. Explicit measurement
 transport policies remain unchanged, with `pasta` additionally available via
-`MeasurementConfig(transport_network="pasta", ...)`. See the
-[compatibility validation](../refactor/issue-139-podman6-transport.md).
+`MeasurementConfig(transport_network="pasta", ...)`.
 This is container filesystem/process isolation, not
 a network egress filter. A malicious plugin can access its container's model
 credential; use evaluation-scoped credentials.

@@ -59,6 +59,4 @@ invalid or missing results. Report per-task valid denominators, and compute the
 official total by averaging within each of the five capability dimensions and
 then across dimensions. A generic overall record mean is not that public score.
 
-The coordinated migration's Linux CPU evidence is reported in its PRs. Published
-benchmark accuracy and end-to-end GPU performance remain separate acceptance
-work; this change does not certify those results.
+See [resident Direct VLA evaluations](resident-direct-vla.md) for externally served policies.

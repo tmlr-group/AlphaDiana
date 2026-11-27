@@ -23,33 +23,8 @@ Persisted records, traces, score status and latest-sample statistics live in `al
 
 Default action annotations use LLM segmentation of the full trajectory. Fixed-target audit and historical custom spans require explicit protocols. Keyword classification never substitutes for an unsuccessful LLM annotation.
 
-## Import migration
-
-Public `ad.runner(...)`, `ad.analyzer(...)` and `Artifacts` behavior remains. Package-level documented analysis functions load their actual owner lazily. The former internal forwarding files are removed; migrate deep imports:
-
-| Previous path | Current owner |
-| --- | --- |
-| `analyzer` | `pipeline` for Analyzer/TableAnalysis; `measurements` for plugins and contracts |
-| `entropy`, `entropy_analysis`, `resource_usage` | `measurements` |
-| `report`, `run_summary`, `figures` | `export` for ReportGenerator/RunSummary/rendering; `results.statistics` for RunStatistics/reliability/selection |
-| `result_reader`, `io/*` | `results.reader`, `results.store`, `results.trace`, `results.status` |
-| `logprobs`, `io/logprob_artifacts` | `alphadiana.results.logprobs` |
-| `action_annotations`, `annotations/actions`, `annotations/segmentation`, `legacy/character_spans` | `actions.llm_annotations` |
-| `annotations/failures`, `annotations/judge` | `failure_annotations`, `judge_client` |
-| `action_events`, `actions/events` | `actions.keyword_baseline` |
-| `action_report`, `reports`, `actions/report` | `actions.action_space_report` |
-| `actions/clustering` | `actions.features` |
-| `actions/metrics`, `actions/cases` | `actions.trajectories` |
-| `actions/trajectory_reports` | `actions.trajectory_report` |
-| `insights/measurements` | `insights.claims` |
-| `action_protocol`, `action_prompt.md` | `actions/protocol`, `actions/action_prompt.md` |
-
-Human audits created after this migration hash the relocated protocol files. Existing audits retain their original source revision and hashes.
-
 ## Report language
 
 Offline report writers generate English reports. Behavior insight exports contain one Markdown report, `behavior_insights.md`. Trajectory exports contain `gpqa_trajectory_appendix.tex` and `gpqa_trajectory_discussion.md`; the latter uses the `discussion` output key and `render_trajectory_discussion` public renderer.
 
-The former `render_behavior_insights_zh` and `render_chinese_discussion` exports are removed. Use `render_behavior_insights_markdown` and `render_trajectory_discussion`, respectively. Consumers of `markdown_zh` or `chinese_discussion` output keys should use `markdown` or `discussion`. New exports do not write `*_zh.md` reports.
-
-Report and corpus helpers use their purpose as the API name: `write_behavior_insight_outputs`, `write_trajectory_outputs`, and `load_insight_corpus_specs`. These replace `write_phase15_outputs`, `write_phase14_outputs`, and `load_phase15_corpus_specs`. The output filename map is `BEHAVIOR_INSIGHT_OUTPUT_FILENAMES`. Historical result directories and environment variable names remain valid.
+Report and corpus helpers include `write_behavior_insight_outputs`, `write_trajectory_outputs`, and `load_insight_corpus_specs`. The output filename map is `BEHAVIOR_INSIGHT_OUTPUT_FILENAMES`.

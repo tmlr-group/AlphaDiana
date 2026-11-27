@@ -173,7 +173,7 @@ JSONL itself, not a separate file: completion means a record whose
 scored-zero `valid_scored` samples and count as complete; explicit legacy
 timeout records are normalized the same way on load. Non-timeout provider or
 runtime errors, context overflow, taint, and unresolved no-answer rows remain
-incomplete and can be retried only when their attempt has an attributable terminal record. A tracked admission without such a record refuses resume before setup; a free lease is not proof that no effect occurred. See [attempt authority](../refactor/issue-139-attempt-authority.md).
+incomplete and can be retried only when their attempt has an attributable terminal record. A tracked admission without such a record refuses resume before setup; a free lease is not proof that no effect occurred. See [runner resume behavior](../architecture/engine-and-runner.md).
 
 ## `run_id` conventions
 

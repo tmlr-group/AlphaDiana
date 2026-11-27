@@ -46,10 +46,3 @@ Diana's own implementation and white-box tests; downstream consumers should use
 this port once the exact new provider artifact and their trust anchors are
 coordinated. A source test pass is not an installed producer/consumer acceptance
 claim.
-
-See [the issue 139 contract and stage record](../refactor/issue-139-contracts.md)
-for the producer inventory, offline artifact sequence and remaining validation.
-
-The [source validation record](../refactor/issue-139-capture-validation.json)
-binds the focused Python 3.10/3.13 contracts, retained initial fixture failure,
-and pending installed consumer acceptance.
