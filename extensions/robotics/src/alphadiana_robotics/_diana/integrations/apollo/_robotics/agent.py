@@ -227,22 +227,7 @@ class ApolloRoboticsAgent(Agent):
             }
         return response
 
-    def solve(self, task, sandbox=None):
-        # Every record, even one refused before execution, carries its
-        # attempt label and outcome.
-        response = AgentResponse(
-            answer=None,
-            metadata={
-                "execution_mode": self.name,
-                "robotics_attempt": dict(self.attempt),
-            },
-        )
-        if self.provenance is not None:
-            response.metadata["robotics_provenance"] = self.provenance
-        try:
-            admitted = self._admit_task(task, sandbox)
-        except ValueError as exc:
-            raise self._protocol_error(str(exc), response) from exc
+    def _prepare_episode_request(self, admitted, response: AgentResponse):
         path, config_sha256, expected, lifecycle, execution_id, layout_cursor = admitted
         artifact_root = Path(lifecycle).resolve().parent.parent / "artifacts"
         directory = artifact_root / "apollo_robotics" / execution_id
@@ -262,13 +247,98 @@ class ApolloRoboticsAgent(Agent):
             request["layout_cursor"] = layout_cursor
         if self.driver != "agent":
             request["driver"] = self.driver
-        response.metadata.update(
-            apollo_execution_id=execution_id, artifact_root=str(artifact_root)
-        )
-        environment = {**os.environ, **self._recipe_env}
         invocation = uuid.uuid4().hex
-        environment["ALPHADIANA_PROCESS_INVOCATION"] = invocation
-        response.metadata["process_invocation"] = invocation
+        environment = {
+            **os.environ,
+            **self._recipe_env,
+            "ALPHADIANA_PROCESS_INVOCATION": invocation,
+        }
+        response.metadata.update(
+            apollo_execution_id=execution_id,
+            artifact_root=str(artifact_root),
+            process_invocation=invocation,
+        )
+        return artifact_root, directory, root, request, environment, invocation
+
+    def _classify_episode_error(self, exc, task, directory, root, phase, response):
+        response.finish_reason = type(exc).__name__
+        refused = directory / "protocol_error.json"
+        if isinstance(exc, SlotsCancelled) and self.halted is not None:
+            return self._protocol_error(
+                f"Run halted after a protocol error: {self.halted}", response
+            )
+        if isinstance(exc, EpisodeIdentityError) or refused.is_file():
+            # The worker or its evidence is bound to another case or
+            # recipe: a protocol error, never an infra-invalid episode.
+            return self._protocol_error(str(exc), response)
+        return infra_execution_error(
+            exc,
+            task=task,
+            root=root,
+            phase=phase,
+            driver=self.driver,
+            terminating=self.terminating,
+            response=response,
+        )
+
+    def _dispatch_worker(
+        self, directory, request, environment, invocation, slot, response
+    ) -> None:
+        request_path = directory / "request.json"
+        request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
+        worker_cls = facade_attr("_Worker", _Worker, _ORIG_WORKER)
+        worker = worker_cls(invocation, None if slot is None else slot.worker_port)
+        if self.halted is not None:
+            raise EpisodeIdentityError(
+                f"Run halted after a protocol error: {self.halted}"
+            )
+
+        def started_worker(process):
+            worker.process = process
+            with self._inflight_lock:
+                self._inflight[invocation] = worker
+            if self.halted is not None:
+                worker.signal()
+                raise EpisodeIdentityError(
+                    f"Run halted after a protocol error: {self.halted}"
+                )
+            if self.terminating:  # the signal arrived while it started
+                worker.signal()
+
+        self._run_worker(
+            [
+                self.config["python_executable"],
+                "-I",
+                str(_WORKER_SCRIPT),
+                "--request",
+                str(request_path),
+            ],
+            directory=directory,
+            environment=environment,
+            response=response,
+            on_start=started_worker,
+            on_terminate=worker.terminate,
+        )
+
+    def solve(self, task, sandbox=None):
+        # Every record, even one refused before execution, carries its
+        # attempt label and outcome.
+        response = AgentResponse(
+            answer=None,
+            metadata={
+                "execution_mode": self.name,
+                "robotics_attempt": dict(self.attempt),
+            },
+        )
+        if self.provenance is not None:
+            response.metadata["robotics_provenance"] = self.provenance
+        try:
+            admitted = self._admit_task(task, sandbox)
+        except ValueError as exc:
+            raise self._protocol_error(str(exc), response) from exc
+        artifact_root, directory, root, request, environment, invocation = (
+            self._prepare_episode_request(admitted, response)
+        )
         slot = None
         phase = "worker"
         started = time.monotonic()
@@ -286,41 +356,8 @@ class ApolloRoboticsAgent(Agent):
                 environment["ROBODOJO_GPU"] = str(slot.gpu)
                 response.metadata["robotics_slot"] = slot.to_dict()
                 started = time.monotonic()
-            request_path = directory / "request.json"
-            request_path.write_text(json.dumps(request, indent=2), encoding="utf-8")
-            worker_cls = facade_attr("_Worker", _Worker, _ORIG_WORKER)
-            worker = worker_cls(invocation, None if slot is None else slot.worker_port)
-
-            if self.halted is not None:
-                raise EpisodeIdentityError(
-                    f"Run halted after a protocol error: {self.halted}"
-                )
-
-            def started_worker(process):
-                worker.process = process
-                with self._inflight_lock:
-                    self._inflight[invocation] = worker
-                if self.halted is not None:
-                    worker.signal()
-                    raise EpisodeIdentityError(
-                        f"Run halted after a protocol error: {self.halted}"
-                    )
-                if self.terminating:  # the signal arrived while it started
-                    worker.signal()
-
-            self._run_worker(
-                [
-                    self.config["python_executable"],
-                    "-I",
-                    str(_WORKER_SCRIPT),
-                    "--request",
-                    str(request_path),
-                ],
-                directory=directory,
-                environment=environment,
-                response=response,
-                on_start=started_worker,
-                on_terminate=worker.terminate,
+            self._dispatch_worker(
+                directory, request, environment, invocation, slot, response
             )
             phase = "evidence"
             try:
@@ -331,24 +368,8 @@ class ApolloRoboticsAgent(Agent):
                 return self._record_exclusion(response, exclusion)
             return self._record_valid(response, readback, digest)
         except Exception as exc:
-            response.finish_reason = type(exc).__name__
-            refused = directory / "protocol_error.json"
-            if isinstance(exc, SlotsCancelled) and self.halted is not None:
-                raise self._protocol_error(
-                    f"Run halted after a protocol error: {self.halted}", response
-                ) from exc
-            if isinstance(exc, EpisodeIdentityError) or refused.is_file():
-                # The worker or its evidence is bound to another case or
-                # recipe: a protocol error, never an infra-invalid episode.
-                raise self._protocol_error(str(exc), response) from exc
-            raise infra_execution_error(
-                exc,
-                task=task,
-                root=root,
-                phase=phase,
-                driver=self.driver,
-                terminating=self.terminating,
-                response=response,
+            raise self._classify_episode_error(
+                exc, task, directory, root, phase, response
             ) from exc
         finally:
             if slot is not None and not self.slots.release(slot):

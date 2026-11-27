@@ -1,7 +1,7 @@
 # Source attribution and migration boundary
 
 The original-verifier adapter, data-only RPC codec, catalog provenance and
-preparation logic were migrated from release-owner/AlphaHebe commit
+preparation logic were migrated from AlphaHebe commit
 `af51334e63cbc09cca8f70ca6516509b0976c89d` under Apache-2.0. The candidate-only
 runtime under `alphadiana.harness.native_program` has the same source attribution.
 Both repositories use Apache-2.0; the repository LICENSE remains applicable.
