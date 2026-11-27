@@ -11,15 +11,14 @@ Symbolic equivalence is deliberately absent here: it needs an optional
 dependency and a subprocess guard, so it lives in ``symbolic`` and is tried only
 after all of these have failed.
 
-Rational comparison is exact. Floating point is used only in step 3, with a
-relative tolerance, and never to decide that two *exact* forms differ.
+Rational comparison is exact. Step 3 applies a relative tolerance in the same
+rational domain, avoiding floating-point overflow and underflow.
 """
 
 from __future__ import annotations
 
 import re
 from fractions import Fraction
-from math import isclose
 
 from alphadiana.scorer.math.latex import normalize_latex, strip_string
 from alphacore.text import ANSWER_PREFIX_RE, strip_presentation
@@ -114,7 +113,12 @@ def numerically_equal(left: str, right: str, *, tolerant: bool = False) -> bool:
         return True
     if not tolerant:
         return False
-    return isclose(float(left_value), float(right_value), rel_tol=RELATIVE_TOLERANCE)
+    # Keep the relative comparison in the exact rational domain: converting
+    # first would overflow large answers or collapse distinct tiny values to 0.
+    tolerance = Fraction(str(RELATIVE_TOLERANCE))
+    return abs(left_value - right_value) <= tolerance * max(
+        abs(left_value), abs(right_value)
+    )
 
 
 def _members(value: str) -> list[object] | None:
@@ -173,7 +177,9 @@ def _equivalent(left: str | None, right: str | None, *, tolerant: bool) -> bool:
     # never sees that intermediate state.
     if _unwrap(strip_string(left)) == _unwrap(strip_string(right)):
         return True
-    if _unwrap(strip_string(normalized_left)) == _unwrap(strip_string(normalized_right)):
+    if _unwrap(strip_string(normalized_left)) == _unwrap(
+        strip_string(normalized_right)
+    ):
         return True
     if numerically_equal(normalized_left, normalized_right, tolerant=tolerant):
         return True
