@@ -9,6 +9,7 @@ from alphadiana.benchmarks import circle_packing_container as module
 from alphacore.containers import (
     ContainerProgramResult,
     ContainerRuntimeError,
+    DockerPythonRunner,
 )
 
 
@@ -19,7 +20,7 @@ def test_setup_uses_core_runtime_with_the_existing_ownership_protocol():
         "container": {"image": "sha256:" + "a" * 64, "docker": sys.executable},
         "runtime_identity": {"image": "immutable", "kernel_limits": "verified"},
     })
-    assert type(scorer.runner).__module__ == "alphacore.containers"
+    assert type(scorer.runner) is DockerPythonRunner
     assert scorer.runner.ownership.namespace == "hebe"
     assert scorer.runner.ownership.label == "org.alphahebe.container-owner"
     assert scorer.runner.ownership.identity_schema == "alphahebe.container-python.v1"
