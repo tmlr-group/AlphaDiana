@@ -16,7 +16,6 @@ import json
 import os
 import re
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -475,8 +474,8 @@ def check_kernel_keyring_capacity() -> list[SecurityIssue]:
                 "WARN",
                 f"Kernel keyring quota is too low: {path} = {value}",
                 "High-concurrency rootless podman can trigger 'disk quota exceeded' (session keyring full)",
-                f"sudo sysctl -w kernel.keys.maxkeys=2000 kernel.keys.maxbytes=200000  "
-                f"(also persist the settings in /etc/sysctl.d/)",
+                "sudo sysctl -w kernel.keys.maxkeys=2000 kernel.keys.maxbytes=200000  "
+                "(also persist the settings in /etc/sysctl.d/)",
             ))
     return issues
 
