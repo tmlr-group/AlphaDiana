@@ -102,7 +102,7 @@ def case_specs(eval_seed=0):
 
 
 def validate_task(task):
-    from .robodojo_contracts import ROBODOJO_REVISION
+    from .robodojo_contracts import ROBODOJO_REVISION, require_panel_sha256
 
     meta = task.backend_metadata
     case = meta.get("case", {})
@@ -134,10 +134,4 @@ def validate_task(task):
         or meta.get("extra_episode_steps", 0) != 0
     ):
         raise ValueError("Official RoboDojo case differs from its frozen catalog")
-    digest = meta.get("panel_sha256", "")
-    if (
-        not isinstance(digest, str)
-        or len(digest) != 64
-        or any(c not in "0123456789abcdef" for c in digest)
-    ):
-        raise ValueError("Official RoboDojo panel requires a SHA256 identity")
+    require_panel_sha256(meta, "Official RoboDojo panel requires a SHA256 identity")

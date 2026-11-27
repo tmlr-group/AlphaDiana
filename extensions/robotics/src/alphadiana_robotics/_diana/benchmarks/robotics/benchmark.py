@@ -14,22 +14,19 @@ from alphadiana.benchmarks.robotics._catalogs import CATALOGS, catalog_bytes
 from alphadiana.benchmarks.robotics.robodojo import (
     RoboDojoBenchmark as RoboDojoBenchmark,
 )
+from alphadiana.data_preprocess.robotics.protocols.libero import (
+    LIBEROPRO_SUITES as LIBEROPRO_SUITES,
+)
+from alphadiana.data_preprocess.robotics.protocols.libero import SUITE_HORIZONS
 
 LIBEROPRO_HORIZONS = {
-    "libero_goal": 300,
-    "libero_spatial": 220,
-    "libero_10": 520,
-    "libero_object": 280,
+    suite: SUITE_HORIZONS[suite]
+    for suite in ("libero_goal", "libero_spatial", "libero_10", "libero_object")
 }
-LIBEROPRO_SUITES = tuple(
-    f"{base}_{perturbation}"
-    for base in LIBEROPRO_HORIZONS
-    for perturbation in ("object", "swap", "lan", "task")
-)
 ROBOCASA_TASK_GROUPS = ("atomic_seen", "composite_seen", "composite_unseen")
 # Each LIBERO-Pro task ships 50 initial states, one per official episode.
 LIBEROPRO_EPISODES_PER_TASK = 50
-LIBERO_HORIZONS = {**LIBEROPRO_HORIZONS, "libero_90": 400}
+LIBERO_HORIZONS = {**LIBEROPRO_HORIZONS, "libero_90": SUITE_HORIZONS["libero_90"]}
 
 
 def robocasa_catalog(source_revision: str | None = None) -> tuple[str, list[dict]]:

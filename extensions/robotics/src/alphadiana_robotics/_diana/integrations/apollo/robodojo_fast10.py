@@ -28,6 +28,7 @@ from alphadiana.data_preprocess.robotics.protocols import (
     robodojo_fast5x50,
     robodojo_fast10,
 )
+from alphadiana.integrations.apollo.robotics_gate import MIN_AGENT_DEADLINE_S
 from alphadiana.integrations.apollo.robotics_worker import FAST_EPISODE_TIMEOUT_S
 
 # Diana agent and paired scorer for each driver, and the catalogs it may run.
@@ -41,7 +42,7 @@ AGENTS = {
 
 # Diana's process deadline must exceed Apollo's episode clock plus worker startup
 # and evidence finalization; an Apollo-owned clock expiry stays a scored failure.
-AGENT_TIMEOUT_S = 7800
+AGENT_TIMEOUT_S = MIN_AGENT_DEADLINE_S
 
 # Diana-owned Apollo method recipes of the general RoboDojo baselines (Vanilla model and
 # Pi coding agent), which inherit AlphaApollo's default recipes.

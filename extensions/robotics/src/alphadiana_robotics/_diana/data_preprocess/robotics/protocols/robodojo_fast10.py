@@ -5,11 +5,8 @@ result keeps the official case identity. Each case runs as one fresh episode at
 its exact layout; a native layout replacement is an error, not a substitute.
 """
 
-import hashlib
-import json
-from collections.abc import Mapping
-
 from . import robodojo_official as official
+from .robodojo_contracts import cases_digest, validate_frozen_subset_task
 
 PROTOCOL = "robodojo_fast10_v1"
 EVAL_SEED = 1
@@ -41,46 +38,16 @@ def case_specs(eval_seed=EVAL_SEED):
 
 
 def cases_sha256():
-    return hashlib.sha256(
-        json.dumps(list(case_specs()), sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    return cases_digest(case_specs())
 
 
 def validate_task(task):
-    from .robodojo_contracts import ROBODOJO_REVISION
-
-    meta = task.backend_metadata
-    case = meta.get("case", {})
-    if not isinstance(case, Mapping):
-        raise ValueError("Fast RoboDojo case must be a mapping")
-    matches = [spec for spec in case_specs() if spec["case_id"] == case.get("case_id")]
-    if len(matches) != 1:
-        raise ValueError("Case is outside the frozen RoboDojo Fast subset")
-    expected = matches[0]
-    name = expected["task"]
-    if (
-        task.benchmark != "robodojo"
-        or task.environment_version != ROBODOJO_REVISION
-        or meta.get("source_revision") != ROBODOJO_REVISION
-        or meta.get("protocol") != PROTOCOL
-        or meta.get("suite") != "robodojo"
-        or type(meta.get("task_index")) is not int
-        or meta["task_index"] != expected["replica_id"]
-        or meta.get("task_name") != name
-        or meta.get("native_task") != expected["runtime_task"]
-        or type(meta.get("max_episode_steps")) is not int
-        or meta["max_episode_steps"] != TASK_HORIZONS[name]
-        or any(
-            type(case.get(k)) is not type(v) or case[k] != v
-            for k, v in expected.items()
-        )
-        or meta.get("extra_episode_steps", 0) != 0
-    ):
-        raise ValueError("Fast RoboDojo case differs from its frozen catalog")
-    digest = meta.get("panel_sha256", "")
-    if (
-        not isinstance(digest, str)
-        or len(digest) != 64
-        or any(c not in "0123456789abcdef" for c in digest)
-    ):
-        raise ValueError("Fast RoboDojo panel requires a SHA256 identity")
+    validate_frozen_subset_task(
+        task,
+        protocol=PROTOCOL,
+        specs=case_specs(),
+        task_horizons=TASK_HORIZONS,
+        case_label="Fast RoboDojo",
+        outside_message="Case is outside the frozen RoboDojo Fast subset",
+        panel_label="Fast RoboDojo",
+    )

@@ -11,6 +11,7 @@ from alphadiana.data_preprocess.robotics.protocols import (
     robodojo_fast5x50,
     robodojo_fast10,
 )
+from alphadiana.integrations.apollo.robotics_gate import AGENT_EPISODE_CLOCK_S
 
 # Apollo drivers the Diana adapters dispatch. Every registered apollo_* agent and
 # scorer must name one of them (checked by tests).
@@ -32,7 +33,7 @@ _DECODING = {
 
 # The Fast subset's per-episode wall clock (eval_setting.md), started by Apollo
 # before environment initialization.
-FAST_EPISODE_TIMEOUT_S = 6000
+FAST_EPISODE_TIMEOUT_S = AGENT_EPISODE_CLOCK_S
 
 
 def _check_robodojo_episode(expected: dict, episode: dict, driver: str) -> None:
