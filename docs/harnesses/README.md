@@ -116,3 +116,12 @@ Harness tool controls, prompt filtering, and container execution are separate me
 - [Pi native-token SFT and GRPO capture](pi-training.md)
 - [Pi runtime settings](pi-runtime-settings.md) and [live progress](pi-live-progress.md)
 - [Native response delivery](native-response-delivery.md)
+
+## Reading and maintaining this section
+
+- Select the adapter and prepare its runtime before execution. Each guide names the actual provider, process/container, and credentials it requires.
+- Keep candidate execution and trusted verification separate, and preserve cleanup and retained evidence on interruption.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

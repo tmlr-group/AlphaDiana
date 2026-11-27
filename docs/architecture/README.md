@@ -74,3 +74,12 @@ For module ownership, see the [analysis map](../../alphadiana/analysis/README.md
 - [Sandboxes & Isolation](./sandboxes.md) — session contracts and backend boundaries.
 - [Scoring & Results](./scoring-and-results.md) — validity, storage, metrics, and sharing precautions.
 - [Observability & Proxies](./observability.md) — proxy capture and trajectory preservation.
+
+## Reading and maintaining this section
+
+- Use the ownership and dependency descriptions when locating a change. Keep application policy with Diana and reusable mechanisms with Core.
+- Update affected module READMEs and public-interface references when an ownership boundary changes.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

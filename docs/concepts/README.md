@@ -114,3 +114,12 @@ results/<run_id>.jsonl  ->  report generation / dashboard
 ```
 
 The orchestration code lives in `alphadiana/workflows/`, the result store in `alphadiana/results/store.py`. Continue with [Harness-Aware Evaluation](./harness-aware-evaluation.md) for the rationale, or jump to a specific harness under [Harnesses](../harnesses/openclaw.md).
+
+## Reading and maintaining this section
+
+- Use these pages for shared terms and evidence semantics before changing a workflow.
+- Concrete commands and component-specific prerequisites belong in their task guides and owner READMEs.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

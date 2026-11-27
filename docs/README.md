@@ -103,3 +103,12 @@ measurements depend on what the selected runtime actually captured.
 | Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
 
 Release maintainers: [document selection and artifact checks](development/release-documents.md).
+
+## Reading and maintaining this section
+
+- Start with getting-started for installation and the local scored example. Use configuration, benchmarks, and harnesses to select a live experiment.
+- Architecture and public-interfaces explain ownership. Analysis and workspaces explain operations on saved evidence.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana repository](../README.md).
