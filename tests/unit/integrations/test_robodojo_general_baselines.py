@@ -156,10 +156,11 @@ def test_baseline_validates_and_resolves_like_the_default_in_apollo(
         validate_composition_config,
     )
     from alphaapollo.workflows.setup.robotics import methods, robodojo
+    from alphaapollo.workflows.setup.robotics._methods import workspace
 
-    monkeypatch.setattr(methods, "PiFileTools", lambda node, package: None)
+    monkeypatch.setattr(workspace, "PiFileTools", lambda node, package: None)
     monkeypatch.setattr(
-        methods,
+        workspace,
         "workspace_interface_sha256",
         lambda tool_ids, *args, **kwargs: {"tools": list(tool_ids), **kwargs},
     )
