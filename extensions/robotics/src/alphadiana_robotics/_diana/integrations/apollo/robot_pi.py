@@ -288,6 +288,145 @@ def _stop_pi(pi) -> None:
         pass
 
 
+def _write_served_done(served: Path, report: dict, *, mode: str, model: str) -> None:
+    """Atomically write the served episode completion report if not yet present."""
+    from alphaapollo.reasoning.agents.external.agents.served import (
+        DONE_FILE,
+        SERVED_SCHEMA,
+    )
+
+    done_path = served / DONE_FILE
+    if done_path.exists():
+        return
+    payload = {
+        **report,
+        "schema": SERVED_SCHEMA,
+        "agent": {"harness": "diana-pi", "mode": mode, "model": model},
+    }
+    temporary = served / f".{DONE_FILE}.tmp"
+    temporary.write_text(json.dumps(payload), encoding="utf-8")
+    os.replace(temporary, done_path)
+
+
+def _invoke_pi_session(
+    pi, pi_task: BenchmarkTask, session, *, started: float
+) -> AgentResponse:
+    """Run Pi inside an active MCP session, turning shared-compaction exhaustion into a valid stop."""
+    with session:
+        try:
+            pi_response = pi._solve(
+                pi_task, tool_session=session, started=started, allow_empty_stop=True
+            )
+        except NativeHarnessError as exc:
+            exhaustion = getattr(exc, "context_exhaustion", None)
+            if exhaustion is None:
+                raise
+            # The prompt still exceeded the context window with shared
+            # compaction enabled: the method's own stop, a valid failure.
+            # Native evidence decides the outcome.
+            pi_response = getattr(exc, "partial_response", None) or AgentResponse(
+                answer=None
+            )
+            pi_response.answer = ""
+            pi_response.finish_reason = CONTEXT_EXHAUSTED_AFTER_COMPACTION
+            pi_response.metadata["context_exhaustion"] = exhaustion
+            pi_response.response_json.update(getattr(exc, "pi_settings", {}))
+    session.raise_if_failed(require_ready=True)
+    return pi_response
+
+
+def _record_pi_failure(
+    response: AgentResponse, exc: Exception, session, *, credentials: tuple
+) -> None:
+    """Persist redacted partial trajectory/stderr metadata for a failed Pi run."""
+    from alphadiana.harness._native.evidence import redact_payload
+
+    partial = getattr(exc, "partial_response", None) or AgentResponse(answer=None)
+    response.trajectory = redact_payload(partial.trajectory, credentials=credentials)
+    runtime = getattr(exc, "runtime_metadata", None) or {}
+    stderr = getattr(exc, "native_stderr", None)
+    # A run stopped with its episode keeps what its events trace holds.
+    response.reasoning_trajectory = redact_payload(
+        partial.reasoning_trajectory, credentials=credentials
+    )
+    response.token_usage = dict(partial.token_usage or {})
+    response.metadata["pi"] = redact_payload(
+        {
+            "finish_reason": partial.finish_reason,
+            "token_usage": partial.token_usage,
+            "trajectory_source": partial.metadata.get("trajectory_source"),
+            "model_proxy": runtime.get("model_proxy"),
+            "mcp_tool_session": session.receipt(),
+            # What Podman/Pi printed (tail, credentials redacted) and
+            # the exact container argv, to reproduce the failure.
+            "native_stderr": stderr,
+            "podman_create_argv": runtime.get("podman_create_argv"),
+            "podman_network": runtime.get("podman_network"),
+        },
+        credentials=credentials,
+    )
+    if isinstance(stderr, str) and stderr.strip():
+        tail = redact_payload(stderr.strip()[-600:], credentials=credentials)
+        raise RuntimeError(f"{exc}; native stderr tail: {tail}") from exc
+
+
+def _validate_and_record_pi_response(
+    response: AgentResponse,
+    pi_response: AgentResponse,
+    *,
+    expected_retry: dict,
+    credentials: tuple,
+) -> AgentResponse:
+    """Verify Pi honored image input and retry settings, then attach redacted metadata."""
+    from alphadiana.harness._native.evidence import redact_payload
+
+    model_input = (pi_response.response_json or {}).get("model_input")
+    if not isinstance(model_input, list) or "image" not in model_input:
+        # An older Pi bridge (for example a stale Podman image) ignores
+        # input_modalities; its text-only run must not become a score.
+        raise _ServedEpisodeError(
+            f"Pi's model entry accepted {model_input!r}, not camera images; "
+            "rebuild the Pi image from this Diana revision",
+            "agent_model_text_only",
+        )
+    policy = (pi_response.response_json or {}).get("retry_policy") or {}
+    if policy.get("maxRetries") != expected_retry["max_retries"] or policy.get(
+        "baseDelayMs"
+    ) != int(expected_retry["base_delay_s"] * 1000):
+        raise _ServedEpisodeError(
+            f"Pi ran with retry policy {policy!r}, not the configured "
+            "transient_retry; rebuild the Pi image from this Diana revision",
+            "agent_retry_policy",
+        )
+    pi_response = AgentResponse(
+        **redact_payload(asdict(pi_response), credentials=credentials)
+    )
+    response.trajectory = pi_response.trajectory
+    response.reasoning_trajectory = pi_response.reasoning_trajectory
+    response.raw_output = pi_response.raw_output
+    receipt = pi_response.metadata.get("mcp_tool_session") or {}
+    response.metadata["pi"] = {
+        # Every transient-error retry Pi made, with its delay and error.
+        "transient_retries": (pi_response.response_json or {}).get(
+            "transient_retries", []
+        ),
+        "podman_create_argv": pi_response.metadata.get("podman_create_argv"),
+        # Per request: prompt tokens and the output budget actually sent.
+        "runtime_budgets": (pi_response.response_json or {}).get("runtime_budgets", []),
+        "continue_nudges": len(receipt.get("continue_nudges", [])),
+        **(
+            {"context_exhaustion": pi_response.metadata["context_exhaustion"]}
+            if "context_exhaustion" in pi_response.metadata
+            else {}
+        ),
+        "finish_reason": pi_response.finish_reason,
+        "wall_time_sec": pi_response.wall_time_sec,
+        "token_usage": pi_response.token_usage,
+        "mcp_tool_session": pi_response.metadata.get("mcp_tool_session"),
+    }
+    return pi_response
+
+
 class _WorkerStopped(_ServedEpisodeError):
     """The Apollo episode ended before Pi could act in it: never a Pi result."""
 
@@ -398,6 +537,49 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         )
         return agent
 
+    def _drive_served_episode(
+        self,
+        served: Path,
+        response: AgentResponse,
+        agent: dict,
+        lock: threading.Lock,
+        thread: threading.Thread,
+    ) -> tuple[dict | None, Exception | None]:
+        """Await the served endpoint, run Pi, and classify any outside-agent failure."""
+        failure = None
+        report = None
+        try:
+            endpoint = self._await_endpoint(served, thread)
+            pi_response = self._run_pi(endpoint, served, response, agent, lock, thread)
+            report = {
+                "termination_reason": "timeout"
+                if pi_response.finish_reason == "timeout"
+                else "final",
+                "final_text": pi_response.answer
+                if isinstance(pi_response.answer, str)
+                else "",
+                "usage": json.loads(json.dumps(pi_response.token_usage or {})),
+            }
+        except _WorkerStopped as exc:
+            # A worker error explains itself in _run_worker; a clean exit still leaves
+            # an episode Pi never acted in, so it is never scored as a baseline.
+            failure = exc
+        except _ServedEpisodeError as exc:
+            failure = exc
+            report = {"termination_reason": "external_error", "final_text": ""}
+        except Exception as exc:  # noqa: BLE001 - the served episode must still close
+            failure = _ServedEpisodeError(
+                f"Pi failed during the served episode: {exc}", "agent_failed"
+            )
+            failure.__cause__ = exc
+            report = {"termination_reason": "external_error", "final_text": ""}
+        finally:
+            with lock:
+                agent["done"] = True
+            with self._running_lock:
+                self._running_pis.pop(id(agent["pi"]), None)
+        return report, failure
+
     def _run_worker(
         self,
         argv,
@@ -409,9 +591,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         on_terminate=None,
     ):
         from alphaapollo.reasoning.agents.external.agents.served import (
-            DONE_FILE,
             SERVED_AGENT_DIR_ENV,
-            SERVED_SCHEMA,
         )
 
         served = directory / "served"
@@ -454,50 +634,11 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
 
         thread = threading.Thread(target=run, name="apollo-served-worker", daemon=True)
         thread.start()
-        failure = None
-        report = None
-        try:
-            endpoint = self._await_endpoint(served, thread)
-            pi_response = self._run_pi(endpoint, served, response, agent, lock, thread)
-            report = {
-                "termination_reason": "timeout"
-                if pi_response.finish_reason == "timeout"
-                else "final",
-                "final_text": pi_response.answer
-                if isinstance(pi_response.answer, str)
-                else "",
-                "usage": json.loads(json.dumps(pi_response.token_usage or {})),
-            }
-        except _WorkerStopped as exc:
-            # A worker error explains itself below; a clean exit still leaves
-            # an episode Pi never acted in, so it is never scored as a baseline.
-            failure = exc
-        except _ServedEpisodeError as exc:
-            failure = exc
-            report = {"termination_reason": "external_error", "final_text": ""}
-        except Exception as exc:  # noqa: BLE001 - the served episode must still close
-            failure = _ServedEpisodeError(
-                f"Pi failed during the served episode: {exc}", "agent_failed"
-            )
-            failure.__cause__ = exc
-            report = {"termination_reason": "external_error", "final_text": ""}
-        finally:
-            with lock:
-                agent["done"] = True
-            with self._running_lock:
-                self._running_pis.pop(id(agent["pi"]), None)
-        if report is not None and not (served / DONE_FILE).exists():
-            report.update(
-                schema=SERVED_SCHEMA,
-                agent={
-                    "harness": "diana-pi",
-                    "mode": self.config["mode"],
-                    "model": model,
-                },
-            )
-            temporary = served / f".{DONE_FILE}.tmp"
-            temporary.write_text(json.dumps(report), encoding="utf-8")
-            os.replace(temporary, served / DONE_FILE)
+        report, failure = self._drive_served_episode(
+            served, response, agent, lock, thread
+        )
+        if report is not None:
+            _write_served_done(served, report, mode=self.config["mode"], model=model)
         thread.join()
         if "error" in worker:
             raise worker["error"]
@@ -560,7 +701,6 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         lock: threading.Lock,
         worker: threading.Thread,
     ) -> AgentResponse:
-        from alphadiana.harness._native.evidence import redact_payload
         from alphadiana.harness.pi.tool_session import TaskToolSession
 
         # Pi sees only the Environment-authored public instruction; the Diana
@@ -591,111 +731,18 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
         credentials = session.credentials + (self.config["pi"].get("api_key"),)
         started = time.monotonic()
         try:
-            with session:
-                try:
-                    pi_response = pi._solve(
-                        pi_task, tool_session=session, started=started, allow_empty_stop=True
-                    )
-                except NativeHarnessError as exc:
-                    exhaustion = getattr(exc, "context_exhaustion", None)
-                    if exhaustion is None:
-                        raise
-                    # The prompt still exceeded the context window with shared
-                    # compaction enabled: the method's own stop, a valid failure
-                    # (AlphaDiana#332). Native evidence decides the outcome.
-                    pi_response = getattr(
-                        exc, "partial_response", None
-                    ) or AgentResponse(answer=None)
-                    pi_response.answer = ""
-                    pi_response.finish_reason = CONTEXT_EXHAUSTED_AFTER_COMPACTION
-                    pi_response.metadata["context_exhaustion"] = exhaustion
-                    pi_response.response_json.update(getattr(exc, "pi_settings", {}))
-            session.raise_if_failed(require_ready=True)
+            pi_response = _invoke_pi_session(pi, pi_task, session, started=started)
         except Exception as exc:
-            partial = getattr(exc, "partial_response", None) or AgentResponse(
-                answer=None
-            )
-            response.trajectory = redact_payload(
-                partial.trajectory, credentials=credentials
-            )
-            runtime = getattr(exc, "runtime_metadata", None) or {}
-            stderr = getattr(exc, "native_stderr", None)
-            # A run stopped with its episode keeps what its events trace holds.
-            response.reasoning_trajectory = redact_payload(
-                partial.reasoning_trajectory, credentials=credentials
-            )
-            response.token_usage = dict(partial.token_usage or {})
-            response.metadata["pi"] = redact_payload(
-                {
-                    "finish_reason": partial.finish_reason,
-                    "token_usage": partial.token_usage,
-                    "trajectory_source": partial.metadata.get("trajectory_source"),
-                    "model_proxy": (getattr(exc, "runtime_metadata", None) or {}).get(
-                        "model_proxy"
-                    ),
-                    "mcp_tool_session": session.receipt(),
-                    # What Podman/Pi printed (tail, credentials redacted) and
-                    # the exact container argv, to reproduce the failure.
-                    "native_stderr": stderr,
-                    "podman_create_argv": runtime.get("podman_create_argv"),
-                    "podman_network": runtime.get("podman_network"),
-                },
-                credentials=credentials,
-            )
-            if isinstance(stderr, str) and stderr.strip():
-                tail = redact_payload(stderr.strip()[-600:], credentials=credentials)
-                raise RuntimeError(f"{exc}; native stderr tail: {tail}") from exc
+            _record_pi_failure(response, exc, session, credentials=credentials)
             raise
         pi_response.metadata["mcp_tool_session"] = session.receipt()
         pi_response.wall_time_sec = time.monotonic() - started
-        model_input = (pi_response.response_json or {}).get("model_input")
-        if not isinstance(model_input, list) or "image" not in model_input:
-            # An older Pi bridge (for example a stale Podman image) ignores
-            # input_modalities; its text-only run must not become a score.
-            raise _ServedEpisodeError(
-                f"Pi's model entry accepted {model_input!r}, not camera images; "
-                "rebuild the Pi image from this Diana revision",
-                "agent_model_text_only",
-            )
-        expected_retry = pi.config["transient_retry"]
-        policy = (pi_response.response_json or {}).get("retry_policy") or {}
-        if policy.get("maxRetries") != expected_retry["max_retries"] or policy.get(
-            "baseDelayMs"
-        ) != int(expected_retry["base_delay_s"] * 1000):
-            raise _ServedEpisodeError(
-                f"Pi ran with retry policy {policy!r}, not the configured "
-                "transient_retry; rebuild the Pi image from this Diana revision",
-                "agent_retry_policy",
-            )
-        pi_response = AgentResponse(
-            **redact_payload(asdict(pi_response), credentials=credentials)
+        return _validate_and_record_pi_response(
+            response,
+            pi_response,
+            expected_retry=pi.config["transient_retry"],
+            credentials=credentials,
         )
-        response.trajectory = pi_response.trajectory
-        response.reasoning_trajectory = pi_response.reasoning_trajectory
-        response.raw_output = pi_response.raw_output
-        receipt = pi_response.metadata.get("mcp_tool_session") or {}
-        response.metadata["pi"] = {
-            # Every transient-error retry Pi made, with its delay and error.
-            "transient_retries": (pi_response.response_json or {}).get(
-                "transient_retries", []
-            ),
-            "podman_create_argv": pi_response.metadata.get("podman_create_argv"),
-            # Per request: prompt tokens and the output budget actually sent.
-            "runtime_budgets": (pi_response.response_json or {}).get(
-                "runtime_budgets", []
-            ),
-            "continue_nudges": len(receipt.get("continue_nudges", [])),
-            **(
-                {"context_exhaustion": pi_response.metadata["context_exhaustion"]}
-                if "context_exhaustion" in pi_response.metadata
-                else {}
-            ),
-            "finish_reason": pi_response.finish_reason,
-            "wall_time_sec": pi_response.wall_time_sec,
-            "token_usage": pi_response.token_usage,
-            "mcp_tool_session": pi_response.metadata.get("mcp_tool_session"),
-        }
-        return pi_response
 
 
 def podman_dry_run(experiment_path: str) -> dict:
