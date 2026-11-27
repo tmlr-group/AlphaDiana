@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.results.review.storage import WorkspaceStore
-from alphadiana.services.research.observation_sources import source_bytes
+from alphadiana.services.observations.sources import source_bytes
 
 
 def resume(queue, *, stream_id, request_id):
