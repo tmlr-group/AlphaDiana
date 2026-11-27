@@ -41,6 +41,8 @@ def _safe_json_text(value: Any, *, limit: int = 20000) -> str:
 
 def _classify_error_status(error: dict[str, Any]) -> str:
     error_type = str(error.get("error_type", "") or "").strip().lower()
+    if error_type.rsplit(".", 1)[-1] == "alebenchevaluationerror":
+        return "scorer_error"
     if (
         "provider" in error_type
         or "http" in error_type
