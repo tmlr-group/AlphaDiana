@@ -72,8 +72,7 @@ exercise the evaluation stages on saved representations.
 
 ## Model execution evidence
 
-For [#265](https://example.invalid/private-reference), the
-repository provides 24 cell-embedding TOMLs under `biollm/config/embeddings/cell_emb`.
+The repository provides 24 cell-embedding TOMLs under `biollm/config/embeddings/cell_emb`.
 The four `gene_exp_emb` TOMLs currently select gene expression for Geneformer
 and scGPT and cell embeddings for scBERT and scFoundation. The documentation
 also provides separate `gene`, `cell` and `gene-expression` examples. A `gene`

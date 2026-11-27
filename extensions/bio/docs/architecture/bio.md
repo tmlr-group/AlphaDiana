@@ -131,15 +131,13 @@ entire NPZ before decoding it. To migrate a registry with only
 The Apollo importer compares actual preflight, decision snapshot, episode receipt and
 score-file values against independently approved captured values, checks task/method identities, selects complete `agent_state`
 episodes and projects every candidate/target score. It imports no Apollo runtime
-and invokes no mapper, model or scientific precheck. It consumes the lock format
-from Apollo PR #667; older unlocked captures need an explicit reviewed export,
+and invokes no mapper, model or scientific precheck. It consumes Apollo's locked capture format; older unlocked captures need an explicit reviewed export,
 not a guessed identity or substituted digest.
 
 The CellOracle fixture uses a control mean. Official CellOracle propagates
 perturbations per cell and applies a floor of zero to final expression.
 The fixture emits method name `constructed_celloracle_grn_ridge` and can only be
-scored on the constructed evaluator. Official execution and real-data
-validation are tracked by [#249](https://example.invalid/private-reference).
+scored on the constructed evaluator.
 
 The fixture readout records a digest of the decoded control matrix, GRN
 edges, public training examples and simulation parameters used to fit it. Replay
@@ -168,8 +166,8 @@ Use a new run ID when replacing approved GWAS evidence.
 
 ## Use Pi with Apollo tools
 
-Configure the existing `pi` agent with a task-scoped MCP `tool_session` from
-[the tool-session integration](https://example.invalid/private-reference).
+Configure a task-scoped MCP `tool_session` using the
+[Pi MCP tool guide](../../../../docs/harnesses/pi-mcp-tools.md).
 The operator allowlist must contain every task grant. Public projection occurs
 through the ordinary Runner path; Pi calls the tools and submits the same
 `bio.candidate_scores.v1` answer consumed by the PerturbHD scorer. No Bio branch

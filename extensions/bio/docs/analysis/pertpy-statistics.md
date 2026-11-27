@@ -535,8 +535,6 @@ supplied expression scale, `log_fc` is in log units when the input is logged.
 
 This API implements the fixed-effect OLS path of
 [pertpy Statsmodels](https://github.com/scverse/pertpy/blob/9829c1a284c7bd2e9e5706fd4a743f46f45fb875/src/pertpy/tools/_differential_gene_expression/_statsmodels.py).
-Other distance metrics and additional DE backends
-are tracked in [#262](https://example.invalid/private-reference).
 
 ### GLM and random-intercept expression models
 
