@@ -175,8 +175,8 @@ rather than publishing a leaking row.
 
 ### Split labels are not part of dataset identity
 
-`§4.1` of the governing issue sketches a `split` field on the prepared row. The
-preparer deliberately omits it. `get_sequences` does not depend on the training
+The preparer deliberately omits a training `split` field from the prepared row.
+`get_sequences` does not depend on the training
 split, LH-MTLC always evaluates in scene **D**, and the D / ABC / ABCD label
 describes which environments a *checkpoint* was trained on. Folding it into the
 row would mint different `task_uid`s for byte-identical chains. The label and
@@ -230,7 +230,7 @@ between profile, prepared task, and executing backend.
 
 ## LIBERO-Pro upstream and provenance boundary
 
-Native LIBERO-Pro follows issue #463 and profile `liberopro_native_v1`:
+Native LIBERO-Pro uses profile `liberopro_native_v1`:
 
 - Official source: `Zxy-MLlab/LIBERO-PRO` at
   `13613f0cc90e3869b157d34f7a88e7d6041cd423`, installed only inside the pinned
@@ -254,7 +254,7 @@ Native LIBERO-Pro follows issue #463 and profile `liberopro_native_v1`:
   Pro checkout with the digest-bound catalog. Older builds must be rebuilt rather
   than relabeled.
 
-Use the [AlphaApollo robotics provisioning guide](https://example.invalid/private-reference)
+Use AlphaApollo's robotics provisioning guide (`docs/guides/environments/robotics.md`)
 for the preparation command and pinned asset snapshot.
 No packaged LIBERO-Pro distribution is an accepted source of benchmark identity.
 
