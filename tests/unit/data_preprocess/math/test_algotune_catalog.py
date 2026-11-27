@@ -1,11 +1,9 @@
 """Provider tests preserved from Apollo while online verifier tests remain there."""
 from __future__ import annotations
 import hashlib
-import json
-import zipfile
 from pathlib import Path
 import pytest
-from alphadiana.data_preprocess.math.task import MathTask, metadata_record
+from alphadiana.data_preprocess.math.task import MathTask
 from alphadiana.data_preprocess.math.algotune import SOURCE_REVISION, load_tasks
 FIXTURE_ROOT = Path(__file__).parent / "fixtures/algotune"
 

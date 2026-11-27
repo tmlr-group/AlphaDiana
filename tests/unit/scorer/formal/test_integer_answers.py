@@ -6,7 +6,7 @@ prepared dataset, so these tests supply their own fixtures.
 
 from __future__ import annotations
 
-from alphadiana.scorer.formal import check_integer_answer, normalize_integer_answer
+from alphadiana.scorer.formal import check_integer_answer
 
 
 
