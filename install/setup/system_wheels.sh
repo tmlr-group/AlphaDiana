@@ -50,8 +50,9 @@ resolve_alpha_system_wheels() {
 }
 
 check_alpha_source_dependencies() {
-    # Resolve the full source installation with the exact wheels before replacing providers.
-    "$@" --dry-run "${ALPHADIANA_SYSTEM_WHEELS[@]}"
+    # Resolve provider names through their exact hash-pinned constraints. Passing
+    # wheel paths as well gives pip a second direct reference without the hash.
+    "$@" --dry-run "${_ALPHADIANA_SYSTEM_PACKAGES[@]}"
 }
 
 install_alpha_system_wheels() {
