@@ -217,3 +217,10 @@ the matching metadata-based Core MCP adapter.
 Native observation batches explicitly identify their OpenTelemetry service as
 `diana.native` when checking size and when publishing. Existing batches retain
 the same resource identity and instrumentation scope.
+
+## Matching Core installation
+
+The `mac-arm64-core-layout-20261127` offline combination provides matching Core
+MCP clients and Diana operation annotations. Use its manifest, registry descriptor
+and supplied bundle together. The descriptor reserves OCI transport names; use
+the offline bundle unless the selected carrier has separately been published.
