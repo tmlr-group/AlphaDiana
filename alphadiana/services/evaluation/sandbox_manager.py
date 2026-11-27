@@ -808,7 +808,7 @@ class SandboxManager:
                     await sb.agent.install(config=str(_config_file))
                     log(f"{prefix}Agent installed successfully")
                     break
-                except Exception as exc:
+                except Exception:
                     if _attempt == _install_max_attempts:
                         raise
                     log(f"{prefix}  Sandbox session not ready yet, waiting {_install_delay}s... (attempt {_attempt}/{_install_max_attempts})")

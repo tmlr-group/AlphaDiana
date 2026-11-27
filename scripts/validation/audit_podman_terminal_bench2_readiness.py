@@ -440,16 +440,16 @@ def row_from_record(
             audit_failures.append("missing_provider_response_summary_artifact")
         provider_request_count_present = "provider_proxy_request_count" in metadata
         try:
-            provider_request_count = int(metadata.get("provider_proxy_request_count") or 0)
+            int(metadata.get("provider_proxy_request_count") or 0)
         except (TypeError, ValueError):
-            provider_request_count = 0
+            pass
         if not provider_request_count_present:
             audit_failures.append("missing_provider_request_summary_count")
         provider_response_count_present = "provider_proxy_response_count" in metadata
         try:
-            provider_response_count = int(metadata.get("provider_proxy_response_count") or 0)
+            int(metadata.get("provider_proxy_response_count") or 0)
         except (TypeError, ValueError):
-            provider_response_count = 0
+            pass
         if not provider_response_count_present:
             audit_failures.append("missing_provider_response_summary_count")
         try:

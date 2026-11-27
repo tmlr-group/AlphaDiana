@@ -73,7 +73,7 @@ def test_tracked_attempt_identity_agrees_between_metrics_and_graph(tmp_path):
     row = record()
     row["attempt_id"] = "admitted-attempt"
     row["artifact_manifest"] = {"attempt_id": "archived-artifacts", "files": {}}
-    artifacts = source(tmp_path, [row])
+    source(tmp_path, [row])
     loader = DataLoader(str(tmp_path))
     attempts = loader.get_workflow("run")["tables"]["attempts"]
     assert attempts[0]["attempt_id"] == "admitted-attempt"

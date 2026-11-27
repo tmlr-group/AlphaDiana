@@ -178,7 +178,7 @@ def extract_answer_candidate(text: str, *, source: str = "assistant_text") -> st
 
     # If the text is short (likely already a direct answer), return last line as-is.
     if len(stripped) <= 50:
-        lines = [l.strip() for l in stripped.splitlines() if l.strip()]
+        lines = [line.strip() for line in stripped.splitlines() if line.strip()]
         return lines[-1] if lines else stripped
 
     # Fallback for long outputs (e.g. agentic multi-paragraph text without \boxed{}):
@@ -187,7 +187,7 @@ def extract_answer_candidate(text: str, *, source: str = "assistant_text") -> st
     if number_matches:
         return number_matches[-1].group(1)
 
-    lines = [l.strip() for l in stripped.splitlines() if l.strip()]
+    lines = [line.strip() for line in stripped.splitlines() if line.strip()]
     return lines[-1] if lines else stripped
 
 
