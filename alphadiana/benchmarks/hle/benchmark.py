@@ -74,9 +74,8 @@ class HLEBenchmark(Benchmark):
             hf_token = os.environ.get("HF_TOKEN", "").strip()
             raise RuntimeError(
                 "Failed to load HLE dataset from Hugging Face. "
-                "If this machine has not cached the gated dataset yet, export HF_TOKEN first. "
-                "If direct access is unavailable, set "
-                "`HF_ENDPOINT=https://hf-mirror.com` and retry. "
+                "Use the official Hub with an authorized HF_TOKEN, or point "
+                "benchmark.config.dataset at an authorized local snapshot. "
                 f"HF_TOKEN={'set' if hf_token else 'unset'}. "
                 f"Current HF_ENDPOINT={hf_endpoint or '<unset>'}. "
                 f"Original error: {exc}"

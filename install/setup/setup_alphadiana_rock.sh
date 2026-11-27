@@ -70,7 +70,8 @@ with (project_root / 'pyproject.toml').open('rb') as candidate_metadata:
 assert md.version('alphadiana') == expected_version
 assert Version(md.version('rl-rock')) >= Version('1.3.0')
 assert md.version('nacos-sdk-python') == '2.0.9'
-"
+" &&
+    with_nounset_disabled conda run -n "${ENV_NAME}" python -m pip check
 }
 
 init_conda_shell() {

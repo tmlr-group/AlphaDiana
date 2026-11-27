@@ -111,5 +111,4 @@ else
 fi
 export ROCK_WORKER_ENV_TYPE="local"
 export ROCK_PROJECT_ROOT="${_rock_env_rock_root}"
-export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy

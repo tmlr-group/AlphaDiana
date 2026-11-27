@@ -1,0 +1,19 @@
+benchmark:
+  name: aime_prepared
+  config:
+    dataset_name: aime2026_frozen
+    dataset_version: v1
+    split: train
+agent:
+  name: direct_llm
+  version: '1.0'
+  config:
+    model: "${OPENAI_MODEL_NAME}"
+    api_base: "${OPENAI_BASE_URL}"
+    api_key: "${OPENAI_API_KEY}"
+    system_prompt: Put the final integer in \boxed{answer}.
+scorer:
+  name: integer_answer
+num_samples: 1
+max_concurrent: 1
+run_id: aime2026_prepared

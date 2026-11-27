@@ -108,7 +108,10 @@ These keys are read by the loaders via `config.get(...)`. Not every key applies 
 
 For AIME, `max_tasks` slices the split as `f"{split}[:{N}]"` rather than post-filtering, unless a single index is pinned or the split is already sliced.
 
-HF-backed loaders honor the HF mirror via `export HF_ENDPOINT=https://hf-mirror.com` (and `HF_TOKEN` for the gated `cais/hle`). TerminalBench2 has no network dependency; it reads tasks off disk and needs `tasks_dir` or the `TERMINAL_BENCH2_DIR` environment variable.
+Use the official Hugging Face Hub with `HF_TOKEN` for gated `cais/hle`.
+For public datasets, see [anonymous mirrors and local snapshots](../getting-started/troubleshooting.md#hugging-face-dataset-loading).
+TerminalBench2 reads tasks off disk and needs `tasks_dir` or the
+`TERMINAL_BENCH2_DIR` environment variable.
 
 ## Smoke vs full convention
 

@@ -75,6 +75,7 @@ dump.rdb
 !/configs/examples/
 /configs/examples/*
 !/configs/examples/README.md
+!/configs/examples/aime2026_prepared.yaml
 !/configs/examples/single_rollout/
 /configs/examples/single_rollout/*
 !/configs/examples/single_rollout/README.md

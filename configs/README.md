@@ -32,7 +32,9 @@ The filename contract is `<benchmark>_<harness>_<model>.yaml`. Before scaling, u
 
 The sole `_campaign.yaml` file is intentionally different: it is a SWE-agent rollout manifest consumed by `python -m alphacore_cli.evaluation.campaign`, not by `alphadiana run`. The macro README documents that exception and all external runtime prerequisites.
 
-See the [release validation matrix](../docs/configuration/release-validation.md) for the latest config-validation and real-smoke evidence.
+Use the [current checkout validation commands](../docs/configuration/release-validation.md#validate-the-current-checkout)
+to check the configs in this revision. The same page preserves the August 11
+release evidence.
 
 Single-task controller commands are documented in [the single-rollout examples](examples/single_rollout/README.md).
 

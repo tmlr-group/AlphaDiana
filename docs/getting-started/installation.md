@@ -73,25 +73,24 @@ see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../workspa
 
 ### Installer contract checks
 
-The bounded installer tests use the real fetcher and the hash-bound validator
-from an approved bundle. They create synthetic wheels and temporary environments,
-without Conda changes, registry access or model calls:
+The bounded source-installer tests use synthetic wheels and temporary environments.
+They exercise approved input selection, editable-install constraints, and failures
+before installation:
 
 ```bash
-ALPHA_ARTIFACT_TEST_BUNDLE=/absolute/path/to/approved-bundle \
-  python -m pytest -q tests/integration/test_installation_entrypoints.py
+python -m pytest -q tests/integration/test_installation_entrypoints.py
 ```
-
-Without that explicit bundle, artifact integration cases report their missing
-fixture as skips; the source-version checks still run. This is a test prerequisite,
-not permission to omit provider validation in an installation.
 
 ### Optional ROCK service installation
 
-The setup helpers in this section use the providers pinned by the checkout's
-release manifest. Use them with that release and a matching offline bundle.
-For current source, prepare the verified Python environment above and use an
-existing ROCK deployment as described under [ROCK bring-up](#rock-bring-up-for-rock-backed-configs).
+The setup helpers install the current Diana source alongside the providers you
+select. Supply the approved bundle with `ALPHADIANA_ARTIFACT_BUNDLE`; it must
+contain `manifest.json` and `wheels/`. For OCI retrieval, set
+`ALPHADIANA_ARTIFACT_MANIFEST` and `ALPHADIANA_ARTIFACT_REGISTRY` to the matched
+approval and transport files. Select a combination compatible with the source
+requirements in [pyproject.toml](../../pyproject.toml). The
+[November 15 bundle](#run-the-current-source-checkout) provides Core 0.1.4 for
+the compatible Python providers.
 
 ROCK-backed runs require Linux, Docker, Conda, and checkout-owned ROCK services.
 Use Python 3.10–3.12 for this stack; its dependencies do not support Python 3.13.
@@ -112,7 +111,7 @@ checkout-derived environment, loads ROCK ports, and sources `.env`.
 The alternative `bash install/develop.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
-that environment directly. It uses the same verified bundle or registry selection,
+that environment directly. It uses the same approved bundle or registry selection,
 installs the CLI and analysis extras by default, and accepts `ALPHADIANA_EXTRAS=cli,dashboard,analysis`
 to add the GUI or `ALPHADIANA_EXTRAS=` for the library only. It starts no services:
 

@@ -119,8 +119,8 @@ The templates read these environment variables:
   tools with `tool_choice: auto`; a vLLM server must be started with
   `--enable-auto-tool-choice` and a matching `--tool-call-parser`, or every
   request fails with HTTP 400 and the record is a `runtime_error`.
-- HLE-Verified: access to the Hugging Face dataset (set `HF_ENDPOINT` for a
-  mirror and `HF_HOME` for the cache location).
+- HLE-Verified: access through the official Hugging Face Hub or an authorized
+  local snapshot. See [HLE setup](../benchmarks/hle.md).
 - ALE-Bench: Docker and the official judge image.
 - EvoX problems: a clean SkyDiscover checkout at the revision in the template.
 
@@ -150,7 +150,9 @@ The opt-in test below creates two lightweight real Podman containers and
 verifies that orphan cleanup removes only its execution, including on retry:
 
 ```bash
-ALPHADIANA_LIFECYCLE_IMAGE=sha256:<installed-image-with-sleep> \
+read -r -p 'Local Podman image with sleep: ' local_image
+image_id=$(podman image inspect --format '{{.Id}}' "$local_image") &&
+  ALPHADIANA_LIFECYCLE_IMAGE="$image_id" \
   python -m pytest tests/unit/harness/environments/test_native_cleanup_runtime.py -q
 ```
 
@@ -173,16 +175,18 @@ The following checks are narrower than a Pi/Qwen end-to-end benchmark run:
 | EvoX | SkyDiscover commit `700711ec4c37d0be677456f66d38461310c0bcf8`: original Python `circle_packing/evaluator.py` seed **0.3642368945** (gpu-host); default `third_autocorr_ineq/evaluator` Docker seed **0.5783624315** (A800). The corrected smoke expects deliberately failing sources to retain the official candidate verdict: finite zero, `correct=False`, `valid_scored`. | Only these selected evaluator paths were checked. Both the Python backend and the autocorrelation shell ignore `mode`; neither provides an independent held-out split. Resolver, Harbor, GPU, and multi-file problems are outside this adapter's scope. |
 | HLE-Verified | The Pi template and plugin are present; this change tests the result contract. | No new live HLE/Pi run was made for this change. Keep final-audit item-level evidence out of optimization. |
 
-To reproduce the EvoX seed smoke after installing both repositories in one
-environment, use a clean checkout at the commit above:
+## Replay evaluator checks with Diana
+
+For the EvoX seed smoke, install Diana and use a clean SkyDiscover checkout at
+the commit above:
 
 ```bash
 python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover
 python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover --invalid-source
 ```
 
-These commands require the companion [Hebe EvoX error-handling fix](https://example.invalid/private-reference). They invoke
-the original SkyDiscover evaluator on trusted seed code and a deliberately
+These commands use Diana's adapter. They invoke the original SkyDiscover
+evaluator on trusted seed code and a deliberately
 failing source, respectively; the latter must retain the evaluator's measured
 candidate-failure zero and error message. Machinery failures still raise typed
 verifier errors, with no reward. They do not exercise the Pi model. To select the default

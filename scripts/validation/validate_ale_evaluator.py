@@ -1,7 +1,7 @@
 """Replay a trusted C++ candidate through the pinned official ALE public judge.
 
 This is evaluator validation, not fresh model generation or private evaluation.
-Install the clean pinned ALE checkout and Hebe before running this script.
+Install the clean pinned ALE checkout and Diana before running this script.
 """
 
 from __future__ import annotations
@@ -14,13 +14,12 @@ import os
 import subprocess
 from pathlib import Path
 
-import ale_bench
-from alphadiana.results.status import infer_score_status
-from alphadiana.harness.base import AgentResponse
-from alphahebe.integrations.diana.benchmarks.ale_bench import (
+from alphadiana.benchmarks.ale.ale_bench import (
     ALEBenchBenchmark,
     ALEBenchScorer,
 )
+from alphadiana.harness.base import AgentResponse
+from alphadiana.results.status import infer_score_status
 
 REVISION = "f7d927906dc1dcd860ee086e4560d576438b1354"
 DATA_SHA256 = "f557d24377e00d105d6d2a0c5c5413166b6fe87662bdea5b4f163e0b64f21e1b"
@@ -43,6 +42,8 @@ def main() -> None:
     )
     if revision != REVISION or dirty:
         raise ValueError("ALE checkout must be clean at the pinned revision")
+    import ale_bench
+
     if not Path(ale_bench.__file__).resolve().is_relative_to(root):
         raise ValueError(
             "Installed ALE does not resolve to the specified source checkout"

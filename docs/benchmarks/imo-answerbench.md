@@ -21,6 +21,7 @@ If the host cannot reach `huggingface.co` directly, set:
 
 ```bash
 export HF_ENDPOINT=https://hf-mirror.com
+export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 ```
 
 The April 22, 2026 local-vLLM Qwen follow-up on this repo required that
@@ -85,6 +86,7 @@ Local-vLLM Qwen example with the rollout-plan `temperature=0.0` semantics:
 source scripts/activate.sh
 export PYTHONPATH=$PWD
 export HF_ENDPOINT=https://hf-mirror.com
+export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 export QWEN_VLLM_API_BASE=http://127.0.0.1:8011/v1
 export QWEN_VLLM_API_KEY=EMPTY
 
@@ -219,6 +221,7 @@ Environment:
 source scripts/activate.sh
 export PYTHONPATH=$PWD
 export HF_ENDPOINT=https://hf-mirror.com
+export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 export OPENAI_BASE_URL=https://openrouter.ai/api/v1
 export OPENAI_MODEL_NAME=qwen/qwen3.5-27b
 export OPENAI_API_KEY=sk-...
