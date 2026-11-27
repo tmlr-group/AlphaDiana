@@ -35,6 +35,25 @@ The agent registry also contains:
 
 These keys are selectable agents but are not additional generic harness families. Their benchmark runbooks define image, verifier, and artifact contracts.
 
+## Cross-system and workspace adapters
+
+| Key | Scope | Guide |
+| --- | --- | --- |
+| `apollo` | Evaluates an AlphaApollo workflow as a subject via `EXECUTION_API_VERSION == 1` | [AlphaApollo subject adapter](apollo.md) |
+| `studio_llm` | Frozen Studio asset consumer over Core generation (`num_samples=1`, no retries/redo) | [`alphadiana/harness/studio.py`](../../alphadiana/harness/studio.py) |
+
+## Companion extension agents
+
+| Key | Extension | Scope |
+| --- | --- | --- |
+| `direct_bio` | `alphadiana[bio]` | Direct/offline Bio candidate-score methods (`train_mean`, `gears`, `artifact`, `apollo_run`, `celloracle`, `gwas_prior`). |
+| `gears` | `alphadiana[bio]` | Verified-replay GEARS adapter (`gears`, `cell_mean`, `train_mean`) for `gears_perturb`. |
+| `direct_vla` | `alphadiana[robotics]` | Planner-free OpenPI VLA policy worker for `liberopro` and `robocasa`. |
+| `apollo_robotics` | `alphadiana[robotics]` | Manifest-bound Apollo robot planner execution for `liberopro`, `robocasa`, and `robodojo`. |
+| `apollo_robot_pi` | `alphadiana[robotics]` | General robot baselines (`llm-tools`, `pi-coding`) where Pi drives a served Apollo robot episode via MCP tools. |
+| `apollo_direct_vla` | `alphadiana[robotics]` | Planner-free RoboDojo execution through Apollo's Direct workflow. |
+| `apollo_robotics_replay` | `alphadiana[robotics]` | Diagnostic model-free trace replay for RoboDojo path-equivalence verification. |
+
 ## Agent contract
 
 `Agent` in `alphadiana/harness/base.py` defines:
