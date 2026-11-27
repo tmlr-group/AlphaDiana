@@ -42,3 +42,18 @@ subject. Custom skill folders keep their own files.
 
 Start new directory-only guides in this tree with
 `<!-- Diana repository directory guide -->` on the first line.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`advanced-maths/`](advanced-maths/README.md) | The skill entry points agents to mathematical reference notes. |
+| [`anthropic-bundle/`](anthropic-bundle/README.md) | Vendored Anthropic skill entry points, scripts, references, templates, and component notices. |
+
+## Selection and staging ownership
+
+- These are static skill resources. `harness/base.py` resolves `skill_folder` and copies the selected bundle; each adapter owns its runtime invocation.
+- OpenCode, ZeroClaw, and campaign asset freezing reuse the existing staging contract. Marked Diana guides are excluded; upstream reference READMEs remain inputs.
+- Add a skill through its SKILL.md and declared resources. Check the runtime-skill asset tests before changing bundle layout or selection.
+
+Parent guide: [Harness ownership](../README.md).

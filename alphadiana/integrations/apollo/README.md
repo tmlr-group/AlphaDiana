@@ -326,3 +326,16 @@ slot are stored on every record.
 `direct_vla` with `apollo_config` runs Apollo's own batch, which assigns no GPU
 per episode and no start stagger; use `apollo_direct_vla` with `gpu_slots` for
 concurrent RoboDojo Direct VLA runs.
+
+## Application integration boundary
+
+- Invoke Apollo through its documented optional public execution APIs. Diana owns benchmark task binding and evidence interpretation.
+- Keep reusable runtime mechanisms in Core and application-specific solving policy in Apollo.
+- Use the integration guide and the relevant tests before changing public import or retained-result contracts.
+
+## Verification
+
+Use [tests for this capability](../../../tests/unit/integrations/README.md) to select affected tests.
+Check the documented public entry point as well as local helpers when changing a contract.
+
+Parent guide: [System compatibility imports](../README.md).

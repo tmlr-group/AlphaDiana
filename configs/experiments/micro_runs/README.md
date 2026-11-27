@@ -104,3 +104,12 @@ The bundles are checked in under `alphadiana/harness/skills/`; no private absolu
 ## Memory extension
 
 Memory configs remain available for AlphaDiana's `intra_task`, `cross_sample`, and `cross_task` scopes. They are useful follow-up experiments but are not evidence for Tables 2 or 3. See `Memory/README.md` for their state and resume semantics.
+
+## Intervention and comparison boundaries
+
+- Tool and Skill are the paper-aligned interventions. Memory remains a separately labeled extension.
+- The Full recipes in `Tool/` provide the matched baseline for both Tool and Skill comparisons.
+- Minimal Harness requires the real tool-filter proxy with `--block '.*'`. Rewriting a prompt does not implement that intervention.
+- Keep model, task, sampling, and budget settings matched when comparing conditions.
+
+Parent guide: [Recorded experiment configurations](../README.md).
