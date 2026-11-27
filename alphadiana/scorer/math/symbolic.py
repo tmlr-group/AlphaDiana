@@ -39,7 +39,11 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from alphadiana.scorer.formal.base import Verdict
-from alphadiana.scorer.math.equivalence import math_equal, normalize_final_answer
+from alphadiana.scorer.math.equivalence import (
+    _is_scalar_sequence_mismatch,
+    math_equal,
+    normalize_final_answer,
+)
 from alphadiana.scorer.math.final_answer import extract_final_answer
 from alphadiana.scorer.math.latex import strip_string
 
@@ -197,10 +201,14 @@ def check_math_expression(
 
     if candidate is None or gold is None:
         return None
-    if not normalize_final_answer(candidate) or not normalize_final_answer(gold):
+    normalized_candidate = normalize_final_answer(candidate)
+    normalized_gold = normalize_final_answer(gold)
+    if not normalized_candidate or not normalized_gold:
         return None
     if math_equal(candidate, gold):
         return True
+    if _is_scalar_sequence_mismatch(normalized_candidate, normalized_gold):
+        return False
 
     _require_sympy()
     return _symbolically_equal(
