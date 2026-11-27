@@ -10,13 +10,13 @@ import pytest
 
 execution = pytest.importorskip("alphaapollo.execution")
 
-from alphaapollo.workflows.setup import runtime
-from alphadiana.benchmarks.aime.benchmark import AIMEBenchmark
-from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.integrations.apollo.adapter import ApolloAgent
-from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.store import ResultStore
-from alphadiana.scorer.integer import IntegerAnswerScorer
+from alphaapollo.workflows.setup import runtime  # noqa: E402 - optional dependency guards must run first
+from alphadiana.benchmarks.aime.benchmark import AIMEBenchmark  # noqa: E402 - optional dependency guards must run first
+from alphadiana.benchmarks.base import BenchmarkTask  # noqa: E402 - optional dependency guards must run first
+from alphadiana.integrations.apollo.adapter import ApolloAgent  # noqa: E402 - optional dependency guards must run first
+from alphadiana.results.artifacts import Artifacts  # noqa: E402 - optional dependency guards must run first
+from alphadiana.results.store import ResultStore  # noqa: E402 - optional dependency guards must run first
+from alphadiana.scorer.integer import IntegerAnswerScorer  # noqa: E402 - optional dependency guards must run first
 
 
 def recipe(tmp_path):

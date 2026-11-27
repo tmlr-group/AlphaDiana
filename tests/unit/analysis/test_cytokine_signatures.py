@@ -2,7 +2,7 @@ import pytest
 
 pd = pytest.importorskip("pandas")
 
-from alphadiana.analysis.cytokine_signatures import cytokine_gene_sets
+from alphadiana.analysis.cytokine_signatures import cytokine_gene_sets  # noqa: E402 - optional dependency guards must run first
 
 
 def test_cytokine_filters_include_boundary_and_handle_biased_wells():

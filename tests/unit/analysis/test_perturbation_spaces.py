@@ -6,11 +6,11 @@ ad = pytest.importorskip("anndata")
 pd = pytest.importorskip("pandas")
 pytest.importorskip("sklearn")
 
-from alphadiana.analysis.perturbation_comparison import (
+from alphadiana.analysis.perturbation_comparison import (  # noqa: E402 - optional dependency guards must run first
     compare_perturbation_classification,
     compare_perturbation_neighbors,
 )
-from alphadiana.analysis.perturbation_spaces import (
+from alphadiana.analysis.perturbation_spaces import (  # noqa: E402 - optional dependency guards must run first
     centroid_space,
     cluster_space,
     distance_space,

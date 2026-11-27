@@ -5,7 +5,7 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
 
-from alphadiana.analysis import milo_visualization as milo
+from alphadiana.analysis import milo_visualization as milo  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

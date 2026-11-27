@@ -5,9 +5,9 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("pydeseq2")
 pytest.importorskip("formulaic_contrasts")
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_matrix  # noqa: E402 - optional dependency guards must run first
 
-from alphadiana.analysis.expression_pydeseq2 import fit_pydeseq2_expression
+from alphadiana.analysis.expression_pydeseq2 import fit_pydeseq2_expression  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

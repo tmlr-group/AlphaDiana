@@ -6,9 +6,9 @@ ad = pytest.importorskip("anndata")
 sm = pytest.importorskip("statsmodels.api")
 pytest.importorskip("numba")
 pytest.importorskip("formulaic_contrasts")
-from scipy.sparse import csc_matrix
+from scipy.sparse import csc_matrix  # noqa: E402 - optional dependency guards must run first
 
-from alphadiana.analysis.expression_statsmodels import fit_statsmodels_expression
+from alphadiana.analysis.expression_statsmodels import fit_statsmodels_expression  # noqa: E402 - optional dependency guards must run first
 
 
 def test_glm_contrasts_use_statsmodels_link_and_feature_order():

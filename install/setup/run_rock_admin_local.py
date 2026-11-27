@@ -5,7 +5,7 @@ import os
 
 _bind_host = os.environ.get("ROCK_BIND_HOST") or os.environ.get("ROCK_HTTP_HOST") or "127.0.0.1"
 
-import rock.admin.main as rock_admin_main
+import rock.admin.main as rock_admin_main  # noqa: E402 - capture bind settings before SDK import
 
 _original_uvicorn_run = rock_admin_main.uvicorn.run
 

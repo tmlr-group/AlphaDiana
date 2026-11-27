@@ -4,7 +4,7 @@ ad = pytest.importorskip("anndata")
 pd = pytest.importorskip("pandas")
 pytest.importorskip("statsmodels")
 
-from alphadiana.analysis.drug_annotations import (
+from alphadiana.analysis.drug_annotations import (  # noqa: E402 - optional dependency guards must run first
     annotate_drug_genes,
     annotate_mechanism_of_action,
     lookup_drug_annotations,

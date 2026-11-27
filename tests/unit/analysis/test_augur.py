@@ -10,7 +10,7 @@ pytest.importorskip("skmisc.loess")
 pytest.importorskip("rich")
 pytest.importorskip("statsmodels")
 
-from alphadiana.analysis.augur import Augur
+from alphadiana.analysis.augur import Augur  # noqa: E402 - optional dependency guards must run first
 
 
 def test_seed_reproduces_fold_scores_and_observation_alignment():

@@ -8,7 +8,7 @@ stats = pytest.importorskip("scipy.stats")
 plt = pytest.importorskip("matplotlib.pyplot")
 pytest.importorskip("seaborn")
 
-from alphadiana.analysis.expression_predictions import (
+from alphadiana.analysis.expression_predictions import (  # noqa: E402 - optional dependency guards must run first
     evaluate_expression_predictions,
     expression_regression,
     plot_expression_prediction_scores,

@@ -8,9 +8,9 @@ sm = pytest.importorskip("statsmodels.api")
 pytest.importorskip("formulaic_contrasts")
 pytest.importorskip("scanpy")
 
-from alphadiana.analysis.milo_abundance import count_milo_neighborhoods
-from alphadiana.analysis.milo_expression import fit_milo_neighborhood_expression
-from alphadiana.analysis.milo_visualization import milo_expression_plot_data
+from alphadiana.analysis.milo_abundance import count_milo_neighborhoods  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.milo_expression import fit_milo_neighborhood_expression  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.milo_visualization import milo_expression_plot_data  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

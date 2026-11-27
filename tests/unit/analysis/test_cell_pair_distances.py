@@ -9,8 +9,8 @@ spatial = pytest.importorskip("scipy.spatial.distance")
 pytest.importorskip("sklearn")
 pytest.importorskip("numba")
 
-from alphadiana.analysis.energy_distance import pairwise_energy_distance
-from alphadiana.analysis.group_distances import GroupDistance
+from alphadiana.analysis.energy_distance import pairwise_energy_distance  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.group_distances import GroupDistance  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

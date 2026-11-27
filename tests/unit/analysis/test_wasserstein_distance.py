@@ -5,7 +5,7 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("ott")
 
-from alphadiana.analysis.group_distances import GroupDistance
+from alphadiana.analysis.group_distances import GroupDistance  # noqa: E402 - optional dependency guards must run first
 
 
 def test_wasserstein_regularized_cost_and_group_axis():

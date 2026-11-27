@@ -5,7 +5,7 @@ import pytest
 ad = pytest.importorskip("anndata")
 pytest.importorskip("scanpy")
 
-from alphadiana.analysis.dose_response import (
+from alphadiana.analysis.dose_response import (  # noqa: E402 - optional dependency guards must run first
     dose_response,
     fit_dose_response,
     plot_dose_response,

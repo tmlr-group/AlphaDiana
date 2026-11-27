@@ -5,7 +5,7 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("ete4")
 
-from alphadiana.analysis.tasccoda_visualization import (
+from alphadiana.analysis.tasccoda_visualization import (  # noqa: E402 - optional dependency guards must run first
     composition_effect_umap_data,
     plot_composition_effect_umap,
     plot_tasccoda_tree_effects,

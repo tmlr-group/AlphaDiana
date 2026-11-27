@@ -5,7 +5,7 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("statsmodels")
 
-from alphadiana.analysis.mcfarland_study import (
+from alphadiana.analysis.mcfarland_study import (  # noqa: E402 - optional dependency guards must run first
     mcfarland_sensitivity_input,
     regress_mcfarland_sensitivity,
 )
