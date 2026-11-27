@@ -30,3 +30,32 @@ export TOOL_FILTER_BASE_URL=http://HOST_REACHABLE_FROM_SANDBOX:9050/v1
 ```
 
 Use `--harness-strip opencode` for OpenCode. Keep `--block '.*'`: prompt stripping alone does not remove advertised tools. For ZeroClaw + Kimi, also pass `--rename-reasoning`. The proxy is part of the intervention: pointing a Minimal config directly at the provider would silently run the Full condition.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`aime2026_opencode_kimi_k26_tool_full.yaml`](aime2026_opencode_kimi_k26_tool_full.yaml) | Experiment recipe: aime2026 opencode kimi k26 tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_opencode_kimi_k26_tool_minimal.yaml`](aime2026_opencode_kimi_k26_tool_minimal.yaml) | Experiment recipe: aime2026 opencode kimi k26 tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_opencode_qwen35_27b_tool_full.yaml`](aime2026_opencode_qwen35_27b_tool_full.yaml) | Experiment recipe: aime2026 opencode qwen35 27b tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_opencode_qwen35_27b_tool_minimal.yaml`](aime2026_opencode_qwen35_27b_tool_minimal.yaml) | Experiment recipe: aime2026 opencode qwen35 27b tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_zeroclaw_kimi_k26_tool_full.yaml`](aime2026_zeroclaw_kimi_k26_tool_full.yaml) | Experiment recipe: aime2026 zeroclaw kimi k26 tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_zeroclaw_kimi_k26_tool_minimal.yaml`](aime2026_zeroclaw_kimi_k26_tool_minimal.yaml) | Experiment recipe: aime2026 zeroclaw kimi k26 tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_zeroclaw_qwen35_27b_tool_full.yaml`](aime2026_zeroclaw_qwen35_27b_tool_full.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_zeroclaw_qwen35_27b_tool_minimal.yaml`](aime2026_zeroclaw_qwen35_27b_tool_minimal.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_opencode_kimi_k26_tool_full.yaml`](gpqa_opencode_kimi_k26_tool_full.yaml) | Experiment recipe: gpqa opencode kimi k26 tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_opencode_kimi_k26_tool_minimal.yaml`](gpqa_opencode_kimi_k26_tool_minimal.yaml) | Experiment recipe: gpqa opencode kimi k26 tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_opencode_qwen35_27b_tool_full.yaml`](gpqa_opencode_qwen35_27b_tool_full.yaml) | Experiment recipe: gpqa opencode qwen35 27b tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_opencode_qwen35_27b_tool_minimal.yaml`](gpqa_opencode_qwen35_27b_tool_minimal.yaml) | Experiment recipe: gpqa opencode qwen35 27b tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_zeroclaw_kimi_k26_tool_full.yaml`](gpqa_zeroclaw_kimi_k26_tool_full.yaml) | Experiment recipe: gpqa zeroclaw kimi k26 tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_zeroclaw_kimi_k26_tool_minimal.yaml`](gpqa_zeroclaw_kimi_k26_tool_minimal.yaml) | Experiment recipe: gpqa zeroclaw kimi k26 tool minimal; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_zeroclaw_qwen35_27b_tool_full.yaml`](gpqa_zeroclaw_qwen35_27b_tool_full.yaml) | Experiment recipe: gpqa zeroclaw qwen35 27b tool full; inspect its benchmark, agent, and runtime inputs. |
+| [`gpqa_zeroclaw_qwen35_27b_tool_minimal.yaml`](gpqa_zeroclaw_qwen35_27b_tool_minimal.yaml) | Experiment recipe: gpqa zeroclaw qwen35 27b tool minimal; inspect its benchmark, agent, and runtime inputs. |
+
+## Compatibility path ownership
+
+- This folder preserves published paths. The matching [canonical experiment owner](../../experiments/micro_runs/Tool/README.md) owns new recipes and detailed reproduction instructions.
+- Edit canonical YAML, then run `python scripts/validation/sync_experiment_configs.py --write` from the repository root.
+- Run the same command with `--check` to verify byte identity. Keep Tool/Skill paper comparisons and the Memory extension labeled separately.
+
+Parent guide: [micro_runs: compatibility paths](../README.md).

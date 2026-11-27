@@ -33,8 +33,8 @@ The filename contract is `<benchmark>_<harness>_<model>.yaml`. Before scaling, u
 The sole `_campaign.yaml` file is intentionally different: it is a SWE-agent rollout manifest consumed by `python -m alphacore_cli.evaluation.campaign`, not by `alphadiana run`. The macro README documents that exception and all external runtime prerequisites.
 
 Use the [current checkout validation commands](../docs/configuration/release-validation.md#validate-the-current-checkout)
-to check the configs in this revision. The same page preserves the August 11
-release evidence.
+to check the configs in this revision. Dated release evidence is retained
+separately in the development repository.
 
 Single-task controller commands are documented in [the single-rollout examples](examples/single_rollout/README.md).
 
@@ -43,3 +43,27 @@ Maintain experiment YAML under [`experiments/`](experiments/README.md). See the
 for the historical paths.
 Acceptance profiles live in [acceptance/](acceptance/); executable Python examples
 live in [../examples/](../examples/README.md).
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`acceptance/`](acceptance/README.md) | The API profiles define bounded qualification cases for the supported benchmark and provider interface. |
+| [`examples/`](examples/README.md) | Runnable examples show Pi, OpenCode and DeepSeek harness configuration, training-capture settings and single-rollout inputs. |
+| [`experiments/`](experiments/README.md) | `macro_runs/` retains end-to-end benchmark/harness experiments. |
+| [`gears/`](gears/README.md) | These generated YAML files retain the original paths for existing commands. |
+| [`macro_runs/`](macro_runs/README.md) | The YAML files here preserve published paths. |
+| [`micro_runs/`](micro_runs/README.md) | The YAML files here preserve published paths. |
+| [`validation/`](validation/README.md) | The serving workload JSON defines the saved Mac qualification profile used by the workload runner. |
+| [`legacy_experiment_paths.txt`](legacy_experiment_paths.txt) | The 73 historical YAML paths mirrored from canonical experiment recipes. |
+| [`PROMPTS.md`](PROMPTS.md) | Prompt conventions; executable prompt values remain owned by their YAML profiles. |
+| [`schema.yaml`](schema.yaml) | Annotated ExperimentConfig fields, defaults, and component configuration. |
+
+## Selecting and validating a configuration
+
+- Ordinary experiment YAML is parsed by `ExperimentConfig`. `_campaign.yaml` and serving-workload JSON use separate entry points.
+- Edit experiment recipes under `experiments/`. Historical macro, micro, and GEARS paths are compatibility copies.
+- Resolve environment variables and optional runtime dependencies before execution. Validation alone does not call a model or establish runtime readiness.
+- For an authorized smoke run, bound task count, sample count, and concurrency explicitly; full recipes may request substantial resources.
+
+Parent guide: [AlphaDiana repository](../README.md).

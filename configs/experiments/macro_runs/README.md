@@ -57,3 +57,11 @@ python -m alphacore_cli.evaluation.campaign summary \
 ```
 
 Do not include that `_campaign.yaml` file in an `alphadiana validate` loop.
+
+## Matrix changes and evidence
+
+- Each ordinary YAML selects one benchmark, harness, and model. `_campaign.yaml` remains the separate rollout-manifest exception.
+- Interactive domains intentionally omit unsupported DirectLLM cells. Do not infer support from a similar filename.
+- Keep output directories and resolved model/runtime identities with each run. A matrix recipe is not evidence that every cell executed.
+
+Parent guide: [Recorded experiment configurations](../README.md).

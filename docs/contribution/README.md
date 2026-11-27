@@ -143,3 +143,12 @@ Add the `# noqa: F401` import in `load_builtin_benchmarks()` or
 `load_builtin_agents()` in `alphadiana/workflows/setup/components.py`, or in
 `load_builtin_scorers()` in `alphadiana/scorer/registry.py`. The registry can
 resolve the name after the import runs the registration code.
+
+## Reading and maintaining this section
+
+- Use the contribution process for scope, review, and validation evidence.
+- Implementation ownership remains in package READMEs; runtime-readiness procedures remain in the harness guides.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

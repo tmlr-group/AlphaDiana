@@ -75,3 +75,16 @@ and [RoboCasa](https://github.com/robocasa/robocasa) code and assets retain thei
 own upstream terms; the catalog license does not grant rights to those assets.
 
 Native parallel execution is described in [Direct VLA through Apollo](../../../../../../../docs/harnesses/direct-vla-native-harness.md).
+
+## Domain contract and usage
+
+- `benchmark.py` owns LIBERO, LIBERO-Pro, and RoboCasa; `robodojo.py` owns RoboDojo.
+- Prepared public task projections come from canonical catalogs. Simulator/policy execution belongs to the selected harness.
+- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
+
+## Verification
+
+Start with [robotics preparation tests](../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
+Live model, simulator, and GPU checks require their documented runtime inputs.
+
+Parent guide: [Robotics benchmark providers](../README.md).
