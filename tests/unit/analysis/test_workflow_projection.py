@@ -1,7 +1,6 @@
 """Workflow evidence survives disposable analysis views with original identity."""
 import hashlib
 import json
-from pathlib import Path
 
 import pytest
 

@@ -1,10 +1,7 @@
 """The comparison cannot silently select other tasks/layouts or reset policy RNG."""
 
 import copy
-import errno
-import json
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
 
 import pytest
 
