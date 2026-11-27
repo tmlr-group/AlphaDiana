@@ -74,6 +74,7 @@ with one sample. Inspect `results/<run_id>.jsonl` for a scorer-valid result
 before analyzing it. The [OpenCode walkthrough](python-api.md#run-opencode-on-three-aime-tasks)
 adds a Podman controller and its image build.
 
-The fixture, CLI readback and SVG export were exercised in fresh macOS arm64
-Python 3.13 environments. The fixture and JSON readback also ran against the
-editable Diana checkout with the same reviewed providers.
+Record the candidate SHA, installed wheel identities, Python version and
+observed outputs for each fresh validation. Earlier runs do not qualify a new
+package combination. Public dependency availability is tracked in the
+[installation guide](installation.md#install-the-package).

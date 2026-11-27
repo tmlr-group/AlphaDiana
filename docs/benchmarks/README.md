@@ -52,7 +52,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `swe_bench` | `swe_bench` | SWE | `SWE-bench/SWE-bench_Verified` (and Verified Mini); ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Terminal | Local task tree; ground truth is `"1"` against container verifier reward. |
 | `sky_harbor` | `sky_harbor` | Systems / Harbor | [SkyDiscover Harbor single-file tasks](sky-harbor.md) verified via `tests/test.sh` in rootless Podman. |
-| `skysynth_kvstore` | `skysynth_kvstore` | Systems | Frozen SkySynth C++ KVStore contract tasks with optional executed regression [Auditor](../validation/auditor.md). |
+| `skysynth_kvstore` | `skysynth_kvstore` | Systems | Frozen SkySynth C++ KVStore contract tasks with optional executed regression [Auditor](kv-auditor.md). |
 | `ale_bench` | `ale_bench` | Algorithms | Official ALE-Bench heuristic optimization (Docker judge or Apple Silicon native `ahc027` profile). |
 | `frontier_cs` | `frontier_cs` | Algorithms | SkyDiscover Frontier-CS C++ algorithmic tasks judged via the official judge API. |
 | `flashinfer_bench` | `flashinfer_bench` | GPU Kernels | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); concurrent Direct generation with serial scoring, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
@@ -181,7 +181,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [Sky Harbor (`sky_harbor`)](./sky-harbor.md)
 - [Math Optimization (`math_optimization`)](./math-optimization.md)
 - [ALE-Bench (`ale_bench`)](../../alphadiana/benchmarks/ale/README.md)
-- [SkySynth KVStore (`skysynth_kvstore`)](../../alphadiana/benchmarks/skysynth_kvstore/README.md) and [KV Auditor](../validation/auditor.md)
+- [SkySynth KVStore (`skysynth_kvstore`)](../../alphadiana/benchmarks/skysynth_kvstore/README.md) and [KV Auditor](kv-auditor.md)
 - [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md)
 - [GEARS Perturbation (`gears_perturb`)](../../extensions/bio/docs/benchmarks/gears-perturb.md)
 - [Bio PerturbHD (`perturbhd`)](../../extensions/bio/docs/architecture/bio.md)

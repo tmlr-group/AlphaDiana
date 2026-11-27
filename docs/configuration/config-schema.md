@@ -251,5 +251,5 @@ Configure `agent_config`, `max_model_calls`, `calls_per_session`,
 `probe_sessions`, `reaudit_reserve_calls` and `max_repair_rounds`.
 The supported initial adapter is Pi Podman with the `skysynth_kvstore` benchmark
 and scorer; `task_retries` must be zero. Auditor outcomes remain separate from
-original scores. See [Auditor integration](../validation/auditor.md) for the
+original scores. See [Auditor integration](../benchmarks/kv-auditor.md) for the
 complete example, execution boundaries and evidence contract.

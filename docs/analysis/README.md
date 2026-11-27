@@ -11,3 +11,6 @@ shows how to open and rescore an existing run.
 | Compare saved BioLLM embeddings | [Batch evaluation](../../extensions/bio/docs/analysis/biollm-batch.md) describes the saved-embedding inputs and score output. |
 | Reopen BioLLM clustering outputs | [Clustering report](../../extensions/bio/docs/analysis/biollm-clustering.md) locates the report and UMAP figures. |
 | Measure distances and compare expression | [Pertpy energy distance](../../extensions/bio/docs/analysis/pertpy-energy-distance.md) and [statistical tests](../../extensions/bio/docs/analysis/pertpy-statistics.md) describe the resulting measurements and reports. |
+
+[Saved-run analysis](saved-run-analysis.md) owns built-in measurements, optional
+model judgments, custom plugins and figure exports.
