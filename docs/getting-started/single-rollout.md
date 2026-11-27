@@ -121,7 +121,9 @@ The templates read these environment variables:
   request fails with HTTP 400 and the record is a `runtime_error`.
 - HLE-Verified: use the [public HLE-Verified snapshot](https://huggingface.co/datasets/skylenage-ai/HLE-Verified/tree/0bc83643672d4f68a5f89998617a639d85e7318b).
   For offline use, point `benchmark.config.dataset` at a complete local dataset
-  snapshot of that revision.
+  directory. The run records the local source and the dataset loader's fingerprint
+  when available. For results tied to the Hub revision, use the Hub dataset ID
+  with the pinned revision.
 - ALE-Bench: Docker and the official judge image.
 - EvoX problems: a clean SkyDiscover checkout at the revision in the template.
 

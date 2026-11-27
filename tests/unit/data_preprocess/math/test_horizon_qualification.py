@@ -102,6 +102,11 @@ def test_manifest_is_audit_metadata_not_a_copy_of_private_evaluation_data() -> N
     assert len(payload["tasks"]) == 136
     assert all(not forbidden.intersection(row) for row in payload["tasks"])
     assert all(len(row["evidence"]) == 1 for row in payload["tasks"])
+    readme = QUALIFICATION_PATH.with_name("README.md").read_text()
+    for ref in payload["evidence_sources"].values():
+        filename, anchor = ref.split("#", 1)
+        assert filename == "README.md"
+        assert f"### {anchor.replace('-', ' ').capitalize()}" in readme
 
 
 @pytest.mark.parametrize(
@@ -195,6 +200,24 @@ def test_loader_rejects_manifest_catalog_drift(
 
     with pytest.raises(HorizonMathQualificationError, match=message):
         load_qualification(root, qualification_path=changed)
+
+
+def test_loader_accepts_evidence_references_from_an_explicit_manifest(
+    tmp_path: Path,
+    offline_catalog: tuple[Path, Path],
+) -> None:
+    root, manifest_path = offline_catalog
+    payload = json.loads(manifest_path.read_text())
+    legacy_ref = "https://example.invalid/previous-audit"
+    payload["evidence_sources"]["0-39"] = legacy_ref
+    for row in payload["tasks"][:40]:
+        row["evidence"] = [legacy_ref]
+    changed = tmp_path / "qualification.json"
+    changed.write_text(json.dumps(payload))
+
+    rows = load_qualification(root, qualification_path=changed)
+    assert rows[39]["evidence"] == [legacy_ref]
+    assert rows[40]["evidence"] == [payload["evidence_sources"]["40-79"]]
 
 
 def test_real_pinned_catalog_identity_when_checkout_is_available() -> None:

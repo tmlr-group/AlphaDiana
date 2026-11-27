@@ -20,7 +20,6 @@ BEHAVIOR_INSIGHT_OUTPUT_FILENAMES = {
 }
 
 HLE_DENOMINATOR_CAVEAT = "HLE/collaborator roots that are unavailable or manifest-only are denominator evidence only, not behavioral evidence."
-HF_DATASET_CAVEAT = "The dataset source is T-MARS/alphadiana-benchmark-results; local cache snapshot paths are not durable evidence paths."
 
 
 def render_behavior_insights_markdown(
@@ -51,7 +50,6 @@ def render_behavior_insights_markdown(
         "## Corpus Availability And Caveats",
         "",
         f"- {HLE_DENOMINATOR_CAVEAT}",
-        f"- {HF_DATASET_CAVEAT}",
         "- Claim support is denominator-scoped; unavailable, manifest-only, missing, error-only, or unsynced corpora are not treated as behavior evidence.",
         "",
         "## Generated Artifacts",

@@ -105,12 +105,33 @@ def test_hle_verified_loads_images_filters_and_hides_answers(monkeypatch):
         "streaming": False,
     }
     assert tasks[0].attachments == {"image_1": b"image", "image_1_mime": b"image/png"}
+    assert tasks[0].metadata["revision"] == loaded["kwargs"]["revision"]
     assert "B" not in tasks[0].problem
 
     scorer = hle_verified.HLEVerifiedScorer()
     scorer.setup({})
     result = scorer.score(tasks[0], response("The final answer is (b)."))
     assert result.correct and result.score == 1.0
+
+
+def test_hle_verified_does_not_attribute_local_rows_to_hub_revision(tmp_path, monkeypatch):
+    import datasets
+
+    local_dataset = tmp_path / "fixture"
+    local_dataset.mkdir()
+    (local_dataset / "train.jsonl").write_text(
+        json.dumps({"id": "local", "question": "Pick one", "answer": "B"}) + "\n"
+    )
+    monkeypatch.setattr(datasets.config, "HF_DATASETS_CACHE", tmp_path / "cache")
+    [task] = hle_verified.HLEVerifiedBenchmark().load_tasks({
+        "dataset": str(local_dataset),
+        "revision": "unused-hub-revision",
+    })
+
+    assert task.metadata["source"] == str(local_dataset)
+    assert task.metadata["source_kind"] == "local"
+    assert task.metadata["revision"] is None
+    assert task.metadata["dataset_fingerprint"]
 
 
 def test_hle_verified_reuses_diana_exact_match_choice_handling():

@@ -1,6 +1,6 @@
 # FlashInfer-Bench Direct baseline (#148)
 
-Status: real A100-1 Direct and Pi GEMM diagnostics have run. See the
+Status: real the A100 host Direct and Pi GEMM diagnostics have run. See the
 [November 13 live record](../validation/flashinfer-bench-a100-20261113.md) for measured settings,
 official GPU outcomes and ten-definition acceptance status. The issue remains
 open; CPU fixture passes are not kernel correctness/performance results.
@@ -296,7 +296,7 @@ The installed Diana wheel is the same one recorded above.
   public example now reaches Core's `FileLease`, which requires POSIX `flock`.
   Windows therefore cannot qualify the canonical Runner. No lock replacement or
   skipped-failure claim was used to obtain the Linux result.
-- A100-1, independent Python 3.10.12 CPU venv, `CUDA_VISIBLE_DEVICES=''`:
+- the A100 host, independent Python 3.10.12 CPU venv, `CUDA_VISIBLE_DEVICES=''`:
   **54 passed** in the FlashInfer, Direct provider-parameter and repository-layout
   suites. The two added cases use the real public factories, configuration
   validation, FileLease, Runner and ResultStore; only the model and official CUDA
@@ -319,15 +319,15 @@ python -m pytest -q -p no:cacheprovider \
   tests/contracts/test_repository_layout.py
 ```
 
-Four real Direct requests used existing **A100-1 ports 18950 and 18951**, model
+Four real Direct requests used two existing inference endpoints, model
 `qwen3.8-27b-fp8`. `/v1/models` advertises snapshot
 `017b9c7af6b5689d5dd426a76e0bc077eb5ca20a` and context 262144; these are provider
 claims, not an independent hash of the running weights. Temperature was zero,
 thinking defaults were unchanged, concurrency was one and retries were zero.
 
-| Request, once per port | Output cap | Observed on both ports |
+| Request, once per endpoint | Output cap | Observed on both endpoints |
 | --- | ---: | --- |
-| `2 + 3` canary (non-streaming on 18950, streaming on 18951) | 128 | `stop`, final `5`, 18 completion tokens |
+| `2 + 3` canary (one non-streaming request and one streaming request) | 128 | `stop`, final `5`, 18 completion tokens |
 | Public upstream `gemm_n4096_k4096` definition, streaming Direct | 4096 | `length`, 4096 completion tokens, empty final content |
 
 The GEMM definition comes from the pinned upstream repository's FFI example;
@@ -340,10 +340,7 @@ no official GPU score existed.** The subsequent real evaluation is recorded in
 The 4096-token template remains unqualified for this model's default thinking;
 these two samples do not establish whether a different frozen setting would work.
 
-A100-2 was not verified: the historical SSH address presents a changed host key,
-and direct HTTP probes did not return a usable response. Its key/configuration was
-not replaced. No model service was changed, no extra GPU was allocated, and the
-test-only local SSH forwards were closed after the requests.
+The A800 endpoint was unavailable during validation.
 
 Compact identities, commands, dependency inventory and evidence hashes are in
 [`flashinfer-bench-validation-20261113.json`](../validation/flashinfer-bench-validation-20261113.json).

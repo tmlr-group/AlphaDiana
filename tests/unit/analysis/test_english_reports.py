@@ -1,34 +1,53 @@
 """Report writers and CLI output use the same English artifact contract."""
 
+import csv
 import json
 
 import pytest
 
 from alphadiana.analysis import render_trajectory_discussion
 from alphadiana.analysis.actions.trajectory_report import write_trajectory_outputs
+from alphadiana.analysis.insights.corpus import load_insight_corpus_specs
 from alphadiana.analysis.insights.reports import write_behavior_insight_outputs
 
 
 def test_behavior_writer_preserves_evidence_and_writes_one_report(tmp_path):
     denominators = [{"corpus_label": "fixture", "selected_records": 2, "valid_scored": 1}]
-    events = [{"task_id": "task", "text_span": "Reasoning evidence"}]
+    events = [{"task_id": "task", "text_span": "Reasoning evidence /Users/fixture-user/run/input"}]
+    cases = [{"trajectory_snippet": "Read /private/var/folders/fixture/private.log successfully"}]
     paths = write_behavior_insight_outputs(
         tmp_path,
         denominator_rows=denominators,
         event_rows=events,
         insight_claims=[],
-        case_anchors=[],
+        case_anchors=cases,
     )
     assert {p.name for p in tmp_path.iterdir()} == {
         "corpus_inventory.json", "corpus_inventory.csv", "action_events.csv",
         "insight_claims.json", "case_anchors.json", "behavior_insights.md",
     }
     assert json.loads(paths["corpus_inventory_json"].read_text()) == denominators
-    assert "Reasoning evidence" in paths["action_events_csv"].read_text()
+    with paths["action_events_csv"].open(newline="") as stream:
+        [event] = csv.DictReader(stream)
+    assert event["text_span"] == "Reasoning evidence [local-path]"
+    assert json.loads(paths["case_anchors"].read_text()) == [
+        {"trajectory_snippet": "Read [local-path] successfully"}
+    ]
     report = paths["markdown"].read_text()
     assert report.startswith("# Model-Harness Behavior Insights")
     assert "fixture" in report
     assert "behavior_insights_zh" not in report
+
+
+def test_synced_corpus_keeps_local_source_without_assuming_public_reference(tmp_path):
+    sync = tmp_path / "hf-alphadiana-benchmark-results" / "run"
+    sync.mkdir(parents=True)
+    (sync / "run_manifest.json").write_text("{}")
+
+    specs = load_insight_corpus_specs(tmp_path)
+    [spec] = [spec for spec in specs if spec.source_kind == "hf_synced"]
+    assert spec.run_id == "run"
+    assert spec.public_ref == ""
 
 
 def test_trajectory_writer_keeps_metric_values_in_english_discussion(tmp_path):
