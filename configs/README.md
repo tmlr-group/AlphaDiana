@@ -11,7 +11,7 @@ Release configs are organized by experiment scale or domain. Ordinary YAML files
 | [`experiments/ale_bench/`](experiments/ale_bench/README.md) | ALE-Bench experiments |
 | [`experiments/flashinfer_bench/`](experiments/flashinfer_bench/README.md) | FlashInfer run and smoke presets |
 | `schema.yaml` | Annotated `ExperimentConfig` reference |
-| `PROMPTS.md` | Canonical benchmark prompts |
+| `PROMPTS.md` | Prompt conventions and public variants |
 
 Start with a one-task DirectLLM run:
 

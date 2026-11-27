@@ -123,3 +123,29 @@ catalogs with the robotics extension. It leaves logs and the fixture results in
 the selected evidence directory. Pass `--previous-diana` with a monolithic wheel to check an in-place
 upgrade to both companions. Native simulator and external model acceptance
 use their own profiles.
+
+## Bounded live execution and saved-result readback
+
+Use the [API acceptance matrix](../../configs/acceptance/api/README.md) with
+its pinned tasks and runtime prerequisites. Supply your own provider URL,
+credential and model through the documented `AD_ACCEPTANCE_*` variables. Use
+new output directories per provider and freeze the candidate, package versions,
+resolved config and dataset identities. Never substitute pins after a mismatch.
+
+Run `scripts/validation/validate_api_matrix.py` with the selected manifest and
+retain its receipts, canonical JSONL, task views, lifecycle and artifact tree.
+Check every planned `(task_id, sample_index)` exactly once. A valid scored zero
+is an executed answer; a missing or invalid attempt is not. A nonzero exit
+requires diagnosis and retention of the failed attempt before another run.
+
+Reopen the saved JSONL with [analysis](../analysis/saved-run-analysis.md) in a
+fresh export directory. Read `report.json` and `export.json`, including coverage
+and missing evidence. Default analysis makes no new solver calls. Explicit
+`--judge` analysis sends saved evidence to the chosen provider and makes new
+model calls; retain its annotation cache and provenance separately. An absent
+entropy plot can mean no captured probabilities, rather than an execution error.
+
+A small matrix is functional acceptance, not full benchmark evaluation. Keep
+provider and hardware-specific observations in dated records; do not copy them
+into current setup requirements. Container/native paths need their actual runtime
+checks in addition to API execution.

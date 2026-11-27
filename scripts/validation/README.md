@@ -11,3 +11,7 @@
   [`validate_server_endpoint.py`](validate_server_endpoint.py).
 - For workload timing and throughput, see the
   [serving workload runner](serving_workload/README.md).
+
+- For actual source/sdist/wheel document inventories and public relative links, use
+  [`check_release_documents.py`](check_release_documents.py) with the
+  [release selection guide](../../docs/development/release-documents.md).

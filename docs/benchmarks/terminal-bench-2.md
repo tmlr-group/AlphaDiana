@@ -11,9 +11,7 @@ container, timeout lifecycle, and official verifier to Harbor, then imports the
 completed trial into AlphaDiana for reporting and optional post-run metrics.
 
 For the benchmark-plan `direct_llm` baseline, use the official
-`terminal-bench-2` repository and Harbor's built-in `terminus-2` agent. The
-April 19, 2026 OpenRouter/Qwen evidence for that official path is summarized
-below.
+`terminal-bench-2` repository and Harbor's built-in `terminus-2` agent. Harbor owns the standalone baseline execution and output schema.
 
 ## Current Support
 
@@ -27,10 +25,6 @@ All three paths use the same local AlphaDiana `terminal_bench2` benchmark loader
 This checkout does not ship a Terminal-Bench 2 full-run config.
 
 ## Podman Task-Container Readiness
-
-On May 15, 2026, Phase 7 validated the opt-in
-`terminal_bench2_opencode` Podman task-container path with a five-task
-official TerminalBench2 pilot.
 
 Entry points:
 
@@ -61,69 +55,10 @@ bash scripts/validation/run_podman_terminal_bench2_readiness.sh pilot
 bash scripts/validation/run_podman_terminal_bench2_readiness.sh audit
 ```
 
-Passing evidence:
-
-- Run prefix: `podman_tb2_20260515_phase7_abslogs`
-- Pilot run:
-  `podman_tb2_20260515_phase7_abslogs_terminal_bench2_opencode`
-- Tasks:
-  `db-wal-recovery`, `fix-git`, `overfull-hbox`,
-  `adaptive-rejection-sampler`, `break-filter-js-from-html`
-- Result: 5/5 task JSON rows, all `valid_scored`, `score=0.0`,
-  `metadata.container_engine=podman`, verifier `ok`, and discoverable
-  artifacts/logs.
-- Audit: passed with five `clean` infrastructure rows.
-
-This supports recommending a larger overnight TerminalBench2 OpenCode Podman
-campaign. It does not prove Direct x TerminalBench2, OpenClaw/ZeroClaw
-TerminalBench2 Podman readiness, full-sweep readiness, Podman global default
-promotion, or any SWE-bench/MMMU-Pro status.
-
-OpenRouter/Qwen pilot status on April 19, 2026:
-
-- `direct_llm` official Harbor baseline:
-  the initial batch `pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3`
-  failed (`0/3` verifier rewards, one `AgentTimeoutError`), but the repaired
-  follow-up archive
-  `pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3_repair_r1`
-  is now `3/3` normal trajectories with `3/3 reward=1` on the approved trio.
-  This is repaired official-checkout evidence, not a stock upstream invocation.
-- `opencode` native in-container pilot:
-  `pilot_20260420_qwen35_27b_terminal_bench2_opencode_t3_r2` completed `3/3`
-  normal task records (`score=0,0,1`).
-- `openclaw` native in-container pilot:
-  after removing the bad `/app/TASK.md` prompt assumption, the rerun
-  `pilot_20260420_qwen35_27b_terminal_bench2_openclaw_t3_r4` completed `3/3`
-  normal task records with `3/3 score=1`.
-- `zeroclaw` native in-container pilot:
-  `pilot_20260420_qwen35_27b_terminal_bench2_zeroclaw_t3_repair_r5`
-  completed `3/3` normal task records (`score=0,1,1`).
-
-Local follow-up on April 19, 2026:
-
-- `rerun_20260419_qwen35_27b_terminal_bench2_openclaw_timeoutcheck_r2`
-  completed unattended on the timeout-check sample and no longer reported the
-  old inner `ctx=16000` mismatch
-- `rerun_20260419_qwen35_27b_terminal_bench2_zeroclaw_fixgit_r1`
-  no longer reproduced the old missing-repo / missing-site workspace mismatch;
-  the preserved failure moved to the loop detector
-
-Local OpenCode/logprob follow-up on April 25, 2026:
-
-- `phase12_opencode_tb2_qwen35_64k_logprobs_t3_parallel_20260425` completed
-  the same three-task local OpenCode path and wrote all three task JSONs.
-- All three tasks have no task-level `error` and saved provider-proxy logprobs
-  with matching float/int16 sidecars (`1388`, `1242`, and `4389` records).
-- This was not a clean task-quality pass: `bn-fit-modify` is `valid_scored`,
-  while `adaptive-rejection-sampler` and `break-filter-js-from-html` ended with
-  `response_json.returncode=-1` and `score_status=verifier_error` after a long
-  local run. The raw log also contains one vLLM HTTP 400 where accumulated
-  OpenCode context plus the local output cap exceeded the model context window
-  by one token.
-- `terminal_bench2_opencode` now wraps the container-local OpenCode command in
-  `timeout --kill-after`, so future solver timeouts should not leave
-  container-local OpenCode processes continuing to hit the provider after the
-  host-side `docker exec` timeout.
+The audit must retain every planned task and its runtime/verifier evidence.
+A correct or incorrect answer can be `valid_scored`; missing infrastructure or
+verifier evidence cannot count as a successful pilot. Record the actual image,
+provider and candidate identities for each new run.
 
 ## Prerequisites
 
@@ -171,49 +106,6 @@ uv run harbor run --path . \
   --n-concurrent 3
 ```
 
-Local April 19 OpenRouter/Qwen pilot specifics:
-
-- approved trio:
-  `adaptive-rejection-sampler`, `bn-fit-modify`,
-  `break-filter-js-from-html`
-- runtime settings:
-  `temperature=0.6`, `top_p=0.95`, `max_tokens=32768`,
-  `reasoning_effort=high`
-- output root:
-  `jobs/pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3`
-- accepted repaired archive:
-  `pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3_repair_r1`
-
-Observed outcome on the initial official baseline:
-
-- Harbor completed `3/3` trials and preserved all trial artifacts
-- all verifier rewards were `0`
-- `adaptive-rejection-sampler` ended with `AgentTimeoutError`
-- `bn-fit-modify` and `break-filter-js-from-html` both reached the verifier and
-  still scored `0`
-
-Local repair follow-up in the same official checkout:
-
-- verifier entrypoints for
-  `adaptive-rejection-sampler`, `bn-fit-modify`, and
-  `break-filter-js-from-html` were normalized to a stable
-  `python venv + pip + pytest` flow
-- Harbor's local JSON parser was patched to ignore benign pre-JSON prefix text
-  instead of surfacing a parser warning
-- `adaptive-rejection-sampler` was rerun after tightening the task contract to
-  the required `ars(density_fn, domain, n = ...)` interface and switching the
-  task image to a lightweight local R image
-- accepted repaired task runs:
-  - `bn-fit-modify` from `pilot_20260419_qwen35_27b_terminal_bench2_directllm_t3_r2`:
-    normal trajectory, `reward=1`, `exception_type=null`
-  - `break-filter-js-from-html` from
-    `pilot_20260419_qwen35_27b_terminal_bench2_directllm_break_filter_js_from_html_r4`:
-    normal trajectory, `reward=1`, `exception_type=null`
-  - `adaptive-rejection-sampler` from
-    `pilot_20260419_qwen35_27b_terminal_bench2_directllm_adaptive_rejection_sampler_r6`:
-    normal trajectory, `reward=1`, `exception_type=null`, verifier `9/9 passed`
-These records describe the historical repaired smoke on OpenRouter/Qwen.
-
 ## Native Terminus2 through Runner and the Python API
 
 Select `agent.name: terminus2` to use `alphadiana/harness/terminus2/agent.py`.
@@ -230,9 +122,8 @@ Harbor installation's `python_executable` for the native snapshot callback.
 Preserve the snapshot image and verifier inputs for independent replay.
 See [runtime inputs](../../configs/acceptance/api/README.md#runtime-inputs)
 and [saved-run rescoring](../getting-started/python-api.md#reopen-and-rescore).
-The [local Harbor snapshot/replay validation](../validation/harbor-snapshot-replay.md)
-records a model-free Docker fixture, exact optional interpreter requirements,
-installed-package setup and cleanup checks.
+The [Harbor verifier replay guide](../harnesses/harbor-verifier-replay.md)
+explains the snapshot boundary and model-free fixture checks.
 
 This Runner path is separate from the standalone `harbor run` reproduction
 below; each route keeps its own config and output schema.

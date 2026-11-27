@@ -1,0 +1,5 @@
+AlphaDiana bio extension
+Copyright 2026 AlphaDiana contributors
+
+Third-party analysis license texts are bundled under
+alphadiana_bio/_diana/analysis/third_party/.

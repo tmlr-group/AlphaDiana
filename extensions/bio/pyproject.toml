@@ -1,11 +1,14 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana-bio"
 version = "0.2.4"
 description = "Bio evaluation extension for AlphaDiana"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE.txt"]
 requires-python = ">=3.10"
 dependencies = ["alphadiana==0.2.4", "pydantic>=2,<3", "numpy>=1.26,<3", "anndata>=0.10", "scikit-learn>=1.1", "scipy>=1.11,<2"]
 

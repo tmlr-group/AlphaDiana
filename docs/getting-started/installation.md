@@ -11,65 +11,72 @@ For per-harness configuration, see the harness pages such as
 
 ## Install the package
 
-Use Python 3.10+ with venv support and uv. Obtain a reviewed Core checkout and
-the corresponding approved wheelhouse. Ordinary Python dependencies resolve from
-your configured package index or populated cache. A local bundle supplies the
-first-party wheels without Docker, registry login or a model endpoint.
+Use Python 3.10+ and a fresh virtual environment. The candidate declares
+AlphaDiana **0.2.4**, AlphaCore **>=0.1.4,<0.2**, and optional Core CLI
+**>=0.2.0,<0.3**. The CLI is a separate distribution; base Diana does not
+install it. [Authoritative dependencies](../../pyproject.toml)
 
-| Goal | `alpha_packages` | Pip requirement | Extra runtime inputs |
-| --- | --- | --- | --- |
-| Python API and deterministic smoke | `alphacore,alphadiana` | `alphadiana` | The matching checkout supplies `examples/evaluate_local.py`. |
-| CLI, one-task DirectLLM, or saved JSON measurements | `alphacore,alphacore-cli,alphadiana` | `alphadiana[cli]` | A live run needs benchmark data and a compatible endpoint. Config validation and saved-result analysis run locally. |
-| Plot exports | Same selection as CLI | `alphadiana[cli,analysis]` | Saved run JSONL. The analysis extra pulls in the plotting and statistics libraries. |
-| Evaluation dashboard | `alphacore,alphacore-gui,alphadiana` | `alphadiana[dashboard,analysis]` | Config and results directories. Add the CLI wheel and `cli` extra if you also need `alphadiana` commands. |
-| Evaluate Apollo | `alphacore,alphaapollo,alphadiana` | `alphadiana[apollo]` | An Apollo workflow and whatever execution profile it selects. |
-| OpenCode AIME walkthrough | `alphacore,alphadiana` for Python. Add `alphacore-cli` for CLI. | `alphadiana[analysis,benchmarks,agents]`. Add `cli` for the command form. | Working Podman, matching controller build files, model endpoint and AIME data. |
-
-For Pi, DeepSeek, ROCK and benchmark-owned containers, use the
-[harness guides](../harnesses/README.md) to select the executable or image and
-the runtime-specific package extras. For hosted artifact retrieval, use the
-[artifact distribution guide](https://example.invalid/private-reference)
-and the manifest/registry pair approved for that transport.
+**Public installation is blocked as of 2026-11-27.** Diana and the Core CLI/GUI
+are not available from public PyPI. The public AlphaCore repository is empty.
+The public-index package named `alphacore` (0.0.x) is a different project and
+does not satisfy this dependency. There is currently no complete, publicly
+obtainable installation profile. Release maintainers must provide compatible
+first-party wheels or publish the matching sources before announcing one.
 
 ### Create a clean environment
 
-Set the profile in the same Bash shell you will use for the examples.
-The example selects CLI so you can analyze the saved result after the fixture. Substitute another table row for a different profile.
+When the release provider supplies a candidate wheelhouse, use the matching
+Diana source export for examples and configs. `ALPHA_WHEELHOUSE` must be an
+absolute directory containing actual compatible wheels, not an empty directory
+or the old structural bundle in `artifacts/combination.json`.
 
-<!-- quickstart-check: diana-profile -->
 ```bash
-alpha_packages=alphacore,alphacore-cli,alphadiana
-alpha_requirements=('alphadiana[cli]')
-```
-
-Open `docs/getting-started.md` in the reviewed AlphaCore checkout. Set the
-inputs under **Install an approved wheel profile**, keep the package
-selection above, and run **Install the selected profile** in the same
-Bash shell from this checkout.
-
-Check the selected versions and status in the Core export receipt. Then continue to [offline Quickstart](offline-quick-start.md) or install the current source as shown below.
-
-### Run the current source checkout
-
-Start with the matching profile above in a dedicated fresh environment. Replace
-only the installed Diana wheel with an editable source install. Keep the selected
-providers and ordinary dependencies from the verified profile.
-
-```sh
-uv pip install --python "$VIRTUAL_ENV/bin/python" --no-deps -e .
+export ALPHA_WHEELHOUSE=/absolute/path/to/candidate-wheels
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install --find-links "$ALPHA_WHEELHOUSE" 'alphadiana[cli]==0.2.4'
 python -m pip check
 ```
 
-If a requirement has changed, select a reviewed provider combination and resolve
-the ordinary dependencies for that source revision before continuing. The AlphaDiana 0.2.3 release declared `alphacore>=0.1.4,<0.2`. The November 15
-approved bundle supplies AlphaCore 0.1.4 and the separately validated
-AlphaDiana 0.2.1 wheel. Installing this checkout in editable mode replaces
-that AlphaDiana wheel with the current source. The checkout's
-`artifacts/combination.json` records the older structural release with
-AlphaCore 0.1.1. [Source requirements](../../pyproject.toml)
+Ordinary third-party dependencies resolve from the configured index. For a
+fully offline install, the wheelhouse must contain those dependencies too;
+add `--no-index` only after preparing them. This conditional wheel route is a
+maintainer validation path until the inputs are publicly distributed.
 
-Continue to [offline Quickstart](offline-quick-start.md). For a real endpoint,
-see [DirectLLM](quick-start.md). For the browser app, see [Dashboard](../workspaces/dashboard.md#install).
+| Goal | Requirement | Additional prerequisites |
+| --- | --- | --- |
+| Python fixture | `alphadiana==0.2.4` | Core >=0.1.4,<0.2; matching source export for the example. |
+| CLI and saved JSON analysis | `alphadiana[cli]==0.2.4` | Core CLI >=0.2.0,<0.3 with its evaluation extra. |
+| Plot exports | `alphadiana[cli,analysis]==0.2.4` | Plot/statistics dependencies and saved evidence. |
+| Dashboard | `alphadiana[dashboard,analysis]==0.2.4` | Core GUI >=0.2.0,<0.3; not qualified by the CLI fixture. |
+| Research workspace | `alphadiana[workspace]==0.2.4` | Core GUI >=0.2.4,<0.3 and CLI >=0.2.1,<0.3; separate workspace qualification. |
+| Bio / robotics | `alphadiana[bio]==0.2.4` / `alphadiana[robotics]==0.2.4` | Same-version companion wheels and their workload dependencies. |
+| OpenCode AIME walkthrough | `alphadiana[analysis,benchmarks,agents]==0.2.4` | Podman controller image, AIME data and provider; add `cli` for command examples. |
+| Apollo | `alphadiana[apollo]==0.2.4` | The declared optional Apollo provider and its execution profile. |
+
+Additional harness extras, executables, containers and model services are
+specified in the [harness catalog](../harnesses/README.md). Installing a profile
+does not qualify its external runtime. Continue with the
+[offline fixture](offline-quick-start.md) before a live model evaluation.
+
+### Run the current source checkout
+
+For development, first obtain matching Core and optional CLI wheels. Install
+their ordinary dependencies along with Diana from this checkout:
+
+```bash
+python -m pip install --find-links "$ALPHA_WHEELHOUSE" -e '.[cli,analysis]'
+python -m pip check
+```
+
+This replaces Diana with editable source while resolving the checkout's actual
+requirements. Do not select an unrelated Core package or weaken dependency pins.
+The existing approved-bundle installers are documented under
+[installer entry points](../../install/README.md); they require separately
+obtained approved inputs and are not the public default. The immutable
+`artifacts/combination.json` describes an older structural combination, not
+this 0.2.4 candidate. Keep its original identity and hashes.
 
 ### Installer contract checks
 

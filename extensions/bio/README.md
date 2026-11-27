@@ -26,3 +26,9 @@ companion, and Bio recipes keep their original component keys.
 plots for saved embeddings. The [workflow command](src/alphadiana_bio/_diana/workflows/biollm_batch.py)
 calls that library to write reports. The [BioLLM batch guide](docs/analysis/biollm-batch.md)
 shows how to run it.
+
+## Distribution notices
+
+The companion ships [LICENSE](LICENSE) and [NOTICE.txt](NOTICE.txt). Its Apache
+license text is copied from the repository root for standalone distribution.
+Preserve the component-specific third-party notices and provenance resources.
