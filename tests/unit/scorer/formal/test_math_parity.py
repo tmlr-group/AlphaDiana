@@ -34,7 +34,9 @@ from alphadiana.scorer.math.symbolic import (  # noqa: E402
         (r"1 \pm 2", "3,-1", "plus-minus pair"),
     ],
 )
-def test_v2_normalization_forms_still_compare_equal(candidate: str, gold: str, label: str) -> None:
+def test_v2_normalization_forms_still_compare_equal(
+    candidate: str, gold: str, label: str
+) -> None:
     assert math_equal(candidate, gold), label
 
 
@@ -86,3 +88,33 @@ def test_latex_helpers_repair_partial_markup() -> None:
     assert fix_sqrt(r"\sqrt3") == r"\sqrt{3}"
     assert strip_string(r"204^{\circ}") == "204"
     assert latex_to_expression(r"\frac{\sqrt{3}}{2}") == "((sqrt(3))/(2))"
+
+
+@pytest.mark.parametrize(
+    ("candidate", "gold", "expected"),
+    [
+        ("1e400", "2e400", False),
+        ("1e400", "1.00001e400", True),
+        ("1e-400", "2e-400", False),
+        ("1e-400", "1.00001e-400", True),
+        ("0", "1e-400", False),
+        ("-1e400", "1e400", False),
+    ],
+)
+def test_decimal_tolerance_preserves_extreme_magnitudes(candidate, gold, expected):
+    assert math_equal(candidate, gold) is expected
+    assert answers_equivalent(candidate, gold) is False
+
+
+@pytest.mark.parametrize(
+    ("candidate", "gold", "expected"),
+    [
+        ("9999", "10000", True),
+        ("9998.9999", "10000", False),
+        ("-9999", "-10000", True),
+        ("-9998.9999", "-10000", False),
+    ],
+)
+def test_decimal_tolerance_keeps_inclusive_relative_boundary(candidate, gold, expected):
+    assert math_equal(candidate, gold) is expected
+    assert math_equal(gold, candidate) is expected
