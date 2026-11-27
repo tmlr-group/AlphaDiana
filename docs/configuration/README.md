@@ -108,7 +108,8 @@ alphadiana compute config.yaml
 alphadiana compute config.yaml -o agent.config.temperature=0.5 -o max_concurrent=4
 alphadiana compute config.yaml --redo-all     # == -o redo_all=true
 alphadiana validate config.yaml
-alphadiana analyzer results/<run_id>.jsonl --output-dir figures/<run_id>
+read -r -p 'Completed run ID: ' run_id
+alphadiana analyzer "results/${run_id:?enter the run ID}.jsonl" --output-dir "figures/$run_id"
 alphadiana batch a.yaml b.yaml --parallel
 alphadiana env                            # ROCK service + port health
 ```

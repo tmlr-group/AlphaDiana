@@ -21,19 +21,22 @@ python -m alphadiana.benchmarks.sky_harbor /absolute/path/to/task
 Configure the task with the resulting digest and full `sha256:` image ID:
 
 ```yaml
-benchmark_name: sky_harbor
-benchmark_config:
-  tasks:
-    - id: example
-      task_dir: /absolute/path/to/task
-      task_tree_sha256: <64 lowercase hexadecimal characters>
-      image_id: sha256:<64 lowercase hexadecimal characters>
-      solution_path: /app/solution.py
-      language: python
-scorer_name: sky_harbor
+benchmark:
+  name: sky_harbor
+  config:
+    tasks:
+      - id: example
+        task_dir: /absolute/path/to/task
+        task_tree_sha256: "<64 lowercase hexadecimal characters>"
+        image_id: "sha256:<64 lowercase hexadecimal characters>"
+        solution_path: /app/solution.py
+        language: python
+scorer:
+  name: sky_harbor
 ```
 
-Use `scorer_config.timeout_seconds` for an explicit test deadline. Otherwise
+Add these sections to an experiment YAML with an `agent` section.
+Use `scorer.config.timeout_seconds` for an explicit test deadline. Otherwise
 `task.toml` supplies `[verifier].timeout_sec`, with a 300-second default. JSON
 `reward` or `score` takes precedence over a valid text reward. A nonzero test
 exit with a finite reward retains the measured value. Timeout, missing reward

@@ -15,7 +15,7 @@ export OPENAI_API_KEY=sk-EMPTY
 export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 ```
 
-The benchmark loads from HuggingFace. If the default mirror is slow, set `HF_ENDPOINT` before running.
+The benchmark loads from the official Hugging Face Hub by default.
 
 If the host cannot reach `huggingface.co` directly, set:
 
