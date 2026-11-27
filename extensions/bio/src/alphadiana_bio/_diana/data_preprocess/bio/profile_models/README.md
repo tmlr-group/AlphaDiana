@@ -39,3 +39,33 @@ It provides:
 
 Reviewed model spec YAML files are placed in this directory as
 `<family>-<dataset_id>.yaml` (for example, `linear-additive-norman_k562.yaml`).
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`cpa-norman_k562.yaml`](cpa-norman_k562.yaml) | YAML configuration for cpa-norman k562. |
+| [`cpa.py`](cpa.py) | Item 5 CPA (genetic) adapter using train-only PCA gene embeddings ``E[gene]``. |
+| [`linear-additive-nadig_hepg2.yaml`](linear-additive-nadig_hepg2.yaml) | YAML configuration for linear-additive-nadig hepg2. |
+| [`linear-additive-nadig_jurkat.yaml`](linear-additive-nadig_jurkat.yaml) | YAML configuration for linear-additive-nadig jurkat. |
+| [`linear-additive-norman_k562.yaml`](linear-additive-norman_k562.yaml) | YAML configuration for linear-additive-norman k562. |
+| [`linear-additive-replogle_k562_essential.yaml`](linear-additive-replogle_k562_essential.yaml) | YAML configuration for linear-additive-replogle k562 essential. |
+| [`linear-additive-replogle_rpe1_essential.yaml`](linear-additive-replogle_rpe1_essential.yaml) | YAML configuration for linear-additive-replogle rpe1 essential. |
+| [`loader.py`](loader.py) | Train-only H5AD and in-memory loader with strict split anti-leakage guards. |
+| [`protocol.py`](protocol.py) | Protocol and reference dummy predictor for Bio expression-profile models. |
+| [`scgen-latent-mean-shift-norman_k562.yaml`](scgen-latent-mean-shift-norman_k562.yaml) | YAML configuration for scgen-latent-mean-shift-norman k562. |
+| [`scgen.py`](scgen.py) | Item 4: scGen adapter (``scgen-latent-mean-shift``) for bio_profile_pred. |
+| [`spec.py`](spec.py) | Strict Pydantic model specification and canonical digest for profile predictors. |
+
+## Domain contract and usage
+
+- `spec.py` binds identities; `protocol.py` defines exchange contracts; `loader.py` admits train-only model inputs.
+- CPA and scGen adapters retain the existing digest and data-access contracts documented above.
+- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
+
+## Verification
+
+Start with [Bio preparation and scoring tests](../../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
+Live model, simulator, and GPU checks require their documented runtime inputs.
+
+Parent guide: [Bio data preparation](../README.md).

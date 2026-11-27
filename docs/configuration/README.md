@@ -93,9 +93,7 @@ When the LLM fields are blank, `_apply_agent_env_defaults` fills them from `OPEN
 
 > [!CAUTION] **api_key sentinel** The validator treats `None`, `""`, and the literal string `EMPTY` (case-insensitive) as missing. For a local vLLM endpoint use `api_key: "sk-EMPTY"` or another non-empty placeholder. Literal `EMPTY` fails validation.
 
-
 > [!NOTE] **Reasoning is the experimental variable** There is no single canonical reasoning field. `direct_llm` reads `enable_thinking` and `extra_body`; OpenCode configs use `enable_thinking: true`; ZeroClaw uses its provider-specific thinking setting; `runtime_trace_mode: full` controls captured evidence, not model reasoning. Do not push reasoning controls through CLI overrides on contract runs; treat reasoning effort as the variable under study, not plumbing.
-
 
 ## Environment-variable expansion
 
@@ -123,3 +121,12 @@ Edit YAML with `sed` or by hand, not by round-tripping through `yaml.safe_dump`:
 ## A note on the configs/ tree
 
 Two grammars coexist under `configs/`. Ordinary per-experiment configs use the `ExperimentConfig` shape and run with `alphadiana compute`. Campaign manifests such as `configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml` use a different top-level shape (`campaign_id`, `defaults.run_id_prefix`, `models[]`, `path_templates[]`) and are consumed by the `rollout_campaign` runner, not by `alphadiana compute`. The [benchmark guides](../benchmarks/) cover those campaign flows.
+
+## Reading and maintaining this section
+
+- Use the schema and configuration model as the executable authority for fields, defaults, and supported combinations.
+- Keep campaign manifests and serving-workload protocols distinct from ordinary ExperimentConfig YAML.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).

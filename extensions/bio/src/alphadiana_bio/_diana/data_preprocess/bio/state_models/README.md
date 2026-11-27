@@ -60,3 +60,16 @@ the 2,024-entry perturbation axis, the 2,000-entry gene identity axis,
 - Exported image tarballs and their sha256 are produced by
   `examples/bio/export_vc_images_a100.sh`; load them elsewhere with
   `podman load -i <release>.tar`.
+
+## Domain contract and usage
+
+- Trusted coordinator bindings record checkpoint, configuration, axis, runtime, and license identities.
+- They are not agent-selectable checkpoint paths. Preserve the exact reproducibility and license dispositions documented above.
+- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
+
+## Verification
+
+Start with [Bio preparation and scoring tests](../../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
+Live model, simulator, and GPU checks require their documented runtime inputs.
+
+Parent guide: [Bio data preparation](../README.md).

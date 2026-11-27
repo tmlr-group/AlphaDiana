@@ -35,3 +35,45 @@ with the adapter.
   and its historic record classes.
 - [`native_program/`](native_program/) owns the candidate-only evaluation
   protocol and the trusted verifier boundary.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`_native/`](_native/README.md) | The native path admits configuration, invokes processes or containers and retains evidence. |
+| [`apollo/`](apollo/README.md) | Use the `apollo` agent to evaluate a solver through AlphaApollo's versioned public execution API. |
+| [`capture/`](capture/README.md) | Public record types, capture production, endpoint handling and legacy batch conversion form the evidence boundary used by training consumers. |
+| [`container_patch/`](container_patch/README.md) | The historical `alphadiana.harness.container_patch.agent` module resolves to the SWE-bench Docker agent. |
+| [`deepseek_harness/`](deepseek_harness/README.md) | Run the DeepSeek harness and convert its rollout output into the common agent or training capture contract. |
+| [`direct_llm/`](direct_llm/README.md) | The agent sends model requests and returns answers, timing and captured usage. |
+| [`environments/`](environments/README.md) | `base.py` defines the sandbox and task session contracts. |
+| [`native_program/`](native_program/README.md) | `alphadiana.harness.native_program` is the public import surface for `NativeProgramConfig`, `NativePythonRunner`, `NativeRuntimeError`, and `cleanup_native_processes`. |
+| [`openclaw/`](openclaw/README.md) | Configure the gateway and runtime, submit a task and capture the response, terminal output and trace. |
+| [`opencode/`](opencode/README.md) | Prepare the OpenCode runtime and request settings, run a task and retain outputs and usage. |
+| [`pi/`](pi/README.md) | `agent.py` runs native Pi. |
+| [`proxies/`](proxies/README.md) | Proxy code captures usage and log probabilities, mediates the advertised tool surface and preserves request evidence across harnesses. |
+| [`skills/`](skills/README.md) | Skill bundles consumed by `agent.config.skill_folder` in benchmark configs. |
+| [`swebench_docker/`](swebench_docker/README.md) | `agent.py` registers `swebench_docker`. |
+| [`terminus2/`](terminus2/README.md) | Submit terminal tasks and translate the job's saved results into the common evaluation response. |
+| [`zeroclaw/`](zeroclaw/README.md) | Configure the runtime, invoke the agent and capture terminal output and traces. |
+| [`attachments.py`](attachments.py) | Utilities for benchmark task attachments. |
+| [`base.py`](base.py) | Agent base class and AgentResponse dataclass. |
+| [`native.py`](native.py) | Versioned public operations for Diana-owned native harness runtimes. |
+| [`registry.py`](registry.py) | Agent registrations owned by this capability; no workflow imports. |
+| [`settings.py`](settings.py) | Subject configuration primitives, independent of workflow composition. |
+| [`studio.py`](studio.py) | A frozen Studio asset consumer over Core generation and the existing Runner. |
+| [`studio_generation.py`](studio_generation.py) | Admit a frozen native generation before constructing Core's provider client. |
+| [`sweagent.py`](sweagent.py) | Optional upstream SWE-agent adapter; native control loop stays upstream. |
+
+## Invocation and evidence flow
+
+- Compose agents through the public API or configuration registry. Each adapter owns its upstream invocation and evidence projection.
+- Reuse Core mechanisms for processes, containers, and workspaces. Diana owns benchmark-specific policy, capture, and lifecycle decisions.
+- Keep container/process cleanup with the runtime owner and keep trusted evaluator material outside subject inputs.
+
+## Verification
+
+Use [tests for this capability](../../tests/unit/harness/README.md) to select affected tests.
+Check the documented public entry point as well as local helpers when changing a contract.
+
+Parent guide: [Package ownership](../README.md).

@@ -75,3 +75,16 @@ The Linux Node thread/process canary uses `node` on `PATH`, or
 `ALPHADIANA_TEST_NODE`. `ALPHADIANA_TEST_CONDA_PYTHON` optionally adds an
 explicit Conda-layout check. All canaries are constructed and use no model
 account, private dataset, or GPU.
+
+## Candidate and verifier boundary
+
+- Execute candidate-only programs through the declared protocol. Keep trusted scoring inputs in the separate evaluator owner.
+- Transport retained evidence rather than reading arbitrary subject-created files as authoritative scores.
+- Preserve worker ownership, termination, and the existing platform restrictions when changing the execution path.
+
+## Verification
+
+Use [tests for this capability](../../../tests/unit/harness/README.md) to select affected tests.
+Check the documented public entry point as well as local helpers when changing a contract.
+
+Parent guide: [Harness ownership](../README.md).

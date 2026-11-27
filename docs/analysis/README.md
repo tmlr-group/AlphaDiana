@@ -14,3 +14,18 @@ shows how to open and rescore an existing run.
 
 [Saved-run analysis](saved-run-analysis.md) owns built-in measurements, optional
 model judgments, custom plugins and figure exports.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`saved-run-analysis.md`](saved-run-analysis.md) | Reopen and rescore through the Python API. |
+
+## Reading and maintaining this section
+
+- Start from an existing saved run. Distinguish offline measurements from explicitly configured model-judge annotations.
+- Keep each report linked to its evidence population, coverage, and source artifacts.
+- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
+- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
+
+Parent guide: [AlphaDiana documentation](../README.md).
