@@ -1,10 +1,13 @@
 """Functional repository/resource boundaries after the final ownership move."""
 
+import json
+import re
 import runpy
 import subprocess
 from pathlib import Path
 
 import pytest
+
 from scripts.validation.sync_experiment_configs import sync_experiment_configs
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,5 +97,40 @@ def test_repository_operator_imports_have_explicit_owners():
 
     assert Path(scripts.__file__).resolve() == ROOT / "scripts/__init__.py"
     assert Path(install.__file__).resolve() == ROOT / "install/__init__.py"
-    assert Path(canonical.__file__).resolve() == ROOT / "install/setup/security_guard.py"
+    assert (
+        Path(canonical.__file__).resolve() == ROOT / "install/setup/security_guard.py"
+    )
     assert not (ROOT / "scripts/setup").exists()
+
+
+def test_tracked_text_contains_no_cjk_characters():
+    if not (ROOT / ".git").exists():
+        pytest.skip("Repository language coverage requires the Git index")
+    paths = (
+        subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+        .decode()
+        .split("\0")
+    )
+    cjk = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]")
+    violations = []
+    for name in filter(None, paths):
+        path = ROOT / name
+        if cjk.search(name):
+            violations.append(f"{name}: filename")
+        if not path.is_file() or path.is_symlink():
+            continue
+        payload = path.read_bytes()
+        if b"\0" in payload:
+            continue
+        try:
+            text = payload.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if path.suffix == ".json":
+            text = json.dumps(json.loads(text), ensure_ascii=False)
+        violations.extend(
+            f"{name}:{line_number}"
+            for line_number, line in enumerate(text.splitlines(), 1)
+            if cjk.search(line)
+        )
+    assert not violations, "Repository text must be English: " + ", ".join(violations)

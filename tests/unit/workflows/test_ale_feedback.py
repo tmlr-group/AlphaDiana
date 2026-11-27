@@ -43,7 +43,7 @@ def make_config(tmp_path):
 def protocol(monkeypatch, tmp_path):
     public_seeds = list(range(50))
     private_seeds = [200, 201, 202]
-    sources = [f"\r\n // 编号 {index}\r\nint main() {{}}\r\n" for index in range(1, 6)]
+    sources = [f"\r\n // Program number {index}\r\nint main() {{}}\r\n" for index in range(1, 6)]
     state = SimpleNamespace(
         public_calls=[],
         private_calls=[],

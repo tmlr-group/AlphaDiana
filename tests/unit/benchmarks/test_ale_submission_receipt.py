@@ -11,7 +11,7 @@ from alphadiana.harness.base import AgentResponse
 from alphadiana.results.store import ResultStore
 
 
-SAVED_SOURCE = "\r\n// 已保存的程序\r\nint main() { return 0; }\r\n"
+SAVED_SOURCE = "\r\n// Saved naive program\r\nint main() { return 0; }\r\n"
 ANSWER_SOURCE = "int main() { return 1; }"
 
 

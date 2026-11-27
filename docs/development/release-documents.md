@@ -33,7 +33,7 @@ builder or deployment is introduced here. Navigation is not an artifact filter.
 
 | Topic | Current owner | Development retention |
 | --- | --- | --- |
-| Install and dependency availability | [Installation](../getting-started/installation.md) | Old structural manifest stays immutable in `artifacts/` |
+| Install and dependency availability | [Installation](../getting-started/installation.md) | The exact approved combination stays immutable in `artifacts/`; a new candidate needs its own artifact evidence |
 | Execution and reopening | [Python API](../getting-started/python-api.md) | Original API history in Git |
 | Measurements, model judgments, figures and plugins | [Saved-run analysis](../analysis/saved-run-analysis.md) | Original API history in Git |
 | KV Auditor function | [KV Auditor](../benchmarks/kv-auditor.md) | Dated evidence stays at `docs/validation/auditor.md` |

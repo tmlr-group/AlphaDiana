@@ -28,7 +28,8 @@ first-party wheels or publish the matching sources before announcing one.
 When the release provider supplies a candidate wheelhouse, use the matching
 Diana source export for examples and configs. `ALPHA_WHEELHOUSE` must be an
 absolute directory containing actual compatible wheels, not an empty directory
-or the old structural bundle in `artifacts/combination.json`.
+or an unverified directory. The checked-in manifest identifies a particular
+approved build, not every wheel with the same version number.
 
 ```bash
 export ALPHA_WHEELHOUSE=/absolute/path/to/candidate-wheels
@@ -75,8 +76,12 @@ requirements. Do not select an unrelated Core package or weaken dependency pins.
 The existing approved-bundle installers are documented under
 [installer entry points](../../install/README.md); they require separately
 obtained approved inputs and are not the public default. The immutable
-`artifacts/combination.json` describes an older structural combination, not
-this 0.2.4 candidate. Keep its original identity and hashes.
+`artifacts/combination.json` selects `mac-arm64-core-layout-20261127`: Core
+0.1.4, CLI 0.2.2, GUI 0.2.4 and Diana 0.2.4, with exact source revisions and
+wheel hashes. Its Diana wheel predates this documentation cleanup; version
+equality does not approve a rebuilt candidate. Keep the supplied bundle, manifest
+and registry descriptor together. The descriptor reserves OCI names; it does
+not establish that a carrier is published. Public availability remains blocked.
 
 ### Installer contract checks
 

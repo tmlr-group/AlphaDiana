@@ -25,13 +25,13 @@ def inputs(tmp_path, request):
     benchmark = request.param
     query = tmp_path / "queries.jsonl"
     if benchmark == "deepresearchgym":
-        query.write_text(json.dumps({"id": 7, "query": "研究问题"}) + "\n")
+        query.write_text(json.dumps({"id": 7, "query": "Research question"}) + "\n")
         reference = tmp_path / "key_point"
         reference.mkdir()
         (reference / "7_aggregated.json").write_text(
             json.dumps(
                 {
-                    "question": "研究问题",
+                    "question": "Research question",
                     "key_points": [
                         {
                             "point_number": 1,
@@ -44,14 +44,14 @@ def inputs(tmp_path, request):
         )
     else:
         query = tmp_path / "queries.csv"
-        write_csv(query, ["query"], [{"query": '研究问题, "quoted"\nsecond line'}])
+        write_csv(query, ["query"], [{"query": 'Research question, "quoted"\nsecond line'}])
         reference = tmp_path / "responses.csv"
         write_csv(
             reference,
             ["question", "baseline_answer", "candidate_answer"],
             [
                 {
-                    "question": '研究问题, "quoted"\nsecond line',
+                    "question": 'Research question, "quoted"\nsecond line',
                     "baseline_answer": "Private evidence " + "x" * 150000,
                     "candidate_answer": "Candidate must not be gold",
                 }

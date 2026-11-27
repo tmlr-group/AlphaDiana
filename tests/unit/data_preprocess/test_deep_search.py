@@ -29,7 +29,7 @@ def test_official_layouts_and_private_metadata(tmp_path: Path, benchmark: str) -
     if benchmark == "browsecomp":
         row = {"problem": question, "answer": answer, "problem_topic": "synthetic"}
     elif benchmark == "browsecomp-zh":
-        row = {"Question": question, "Answer": answer, "Topic": encrypt("测试")}
+        row = {"Question": question, "Answer": answer, "Topic": encrypt("Test topic")}
     else:
         row = {"prompt": question, "answer": answer, "id": "3", "reference_steps": "secret"}
     row["canary"] = "synthetic-key"
@@ -64,7 +64,7 @@ def test_official_layouts_and_private_metadata(tmp_path: Path, benchmark: str) -
     for secret in ("Synthetic gold", "canary", "reference_steps", "synthetic-key"):
         assert secret not in serialized
     if benchmark == "browsecomp-zh":
-        assert json.loads(private["extra"])["source_metadata"]["Topic"] == "测试"
+        assert json.loads(private["extra"])["source_metadata"]["Topic"] == "Test topic"
     assert prepare(**kwargs).build_id == result.build_id
 
 
