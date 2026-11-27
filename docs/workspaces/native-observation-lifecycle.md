@@ -1,71 +1,37 @@
 # Native observation lifecycle
 
-The native workspace owns source inspection, a durable remote index queue,
-multimodal IO, versioned prices and evaluator admission. The optional Langfuse
-engine indexes admitted public evidence; Diana's Runner, scorer and Analyzer
-retain execution, official-score and resource-accounting authority.
+The workspace indexes committed run rows and execution events, supports full
+input/output inspection, and admits versioned pricing and evaluators. Diana
+owns these capabilities and preserves its Runner, scorer and Analyzer as the
+authorities for execution, official scores and resource accounting.
 
-Use the paired wheels for the [workspace profile](native-research-workspace.md#install-and-operate).
-The GUI wheel contains its built assets. Node is a development dependency.
+## Index committed observations
 
-## Configure a remote index
+In Research, open **Observation streams**. Create a stream for a saved or live
+run or a Studio, evaluator or assistant execution. Collect committed source
+rows, then advance or flush the batches. The native target, `workspace`, uses
+the current workspace database. The authenticated workspace identity scopes
+every operation. Viewers can read a stream through `observation.query`.
+Managers can prepare, collect, advance, reconcile, pause, resume and purge.
 
-Start the explicitly prepared [optional engine](native-optional-engine.md).
-Configure a server-owned target file, using protected environment references:
+`--observation-interval SECONDS` enables default-workspace polling. In
+authenticated mode `DIANA_OBSERVATION_TOKEN` supplies a fresh scoped identity.
+Use `--observation-token-ref` to select its environment reference. Without an
+explicit interval, use the manual operations.
 
-```json
-{
-  "local": {
-    "base_url": "http://127.0.0.1:19300",
-    "project_id": "YOUR_PROJECT_ID",
-    "public_key_ref": "LANGFUSE_PUBLIC_KEY",
-    "secret_key_ref": "LANGFUSE_SECRET_KEY"
-  }
-}
-```
+The index admits up to 100 committed rows and 2 MiB per batch, and up to 100,000
+records per stream. Oversized input/output retains a bounded public prefix,
+length and digest. Exact scientific artifacts remain at their source. Native
+row identities bind the source projection and make repeat publication safe.
+The next poll reuses committed receipts. Pausing stops collection; purging a
+paused stream removes its derived index. Index progress is separate from job
+completion and execution timing.
 
-Pass `--observation-targets TARGETS.json` to `alpha-evaluation-dashboard`.
-Authenticated deployments also grant target names through the workspace policy's
-`observations` map. Project API keys must resolve to exactly the bound project.
-Organization keys and mismatched projects cannot publish, query or delete.
-Credentials are resolved by the server before each request.
-
-In Research, create an index stream for a saved/live run or a native Studio,
-evaluator or assistant execution ID. Collect reads complete committed records.
-Publish/flush use the durable batch owner; Refresh shows its saved state.
-`--observation-interval SECONDS` explicitly enables default-workspace polling.
-In authenticated mode `DIANA_OBSERVATION_TOKEN` supplies a fresh scoped service
-identity; `--observation-token-ref` selects another reference. Defaults start no
-poller, engine, model or notification.
-
-The queue admits 1–100 records per batch, at most 2 MiB per OTLP request,
-16 MiB pending public projection and 100,000 indexed source events per stream.
-Source reads are bounded at 64 MiB and individual rows at 4 MiB. Full scientific
-artifacts remain available offline. Oversized index IO carries a 32 KiB public
-prefix plus exact public length/digest and an explicit truncation marker.
-Operational index events use admission time with zero duration; they do not
-replace missing execution timing or add model token usage to parent records.
-
-The owner queries before an initial dispatch or a replay from an older native
-snapshot. An accepted response is not proof of remote visibility. Lost or
-partial acknowledgements retain stable IDs, request receipts and the cursor.
-After a complete scan, **Retry missing** explicitly publishes only absent IDs,
-with at most three dispatches per batch. Empty pages with continuation cursors
-continue scanning; oversized responses reduce the page size. Failed scans need
-an operator **Recheck receipt** after repairing the engine.
-
-A restored engine may have an older index than the native receipts. Recheck a
-batch to revalidate its exact ID, source projection digest and IO. Explicit
-missing-only recovery rebuilds from the retained source without model calls.
-Queue lag is measured at the last collection and remains separate from job
-completion. Shutdown performs a bounded final collection/flush; remaining work
-stays durable and requires resumed polling or an explicit operation.
-
-Pause before purge. Purge verifies disappearance through bounded cursor/time
-windows after the deletion acknowledgement. Pending ambiguous publication
-blocks deletion until reconciliation. Native backup coordinates queue admission
-and stream leases; an active publisher makes the snapshot retryable. Retention
-requires a purged mirror and rechecks its dependencies in the deletion transaction.
+Private workspace bundles include indexed rows and batch receipts. Old
+publication receipts are readable as archived streams. Create a new native
+stream from the original source to rebuild the projection. Clear any old
+external retention dependency with the deployment that owns it before retiring
+that deployment.
 
 ## Full IO and media
 

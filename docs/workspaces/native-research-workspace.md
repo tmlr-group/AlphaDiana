@@ -10,7 +10,7 @@ are recorded in [completion work](../validation/native-workspace-completion.md).
 Diana owns research state and admission. Core supplies the optional HTTP server,
 packaged GUI, identity, transport, generation and thin clients. The profile uses
 one SQLite workspace store and ordinary Diana JobManager/Runner/scorer owners.
-It requires no running Langfuse engine or Node runtime. Default imports and
+The packaged dashboard serves the workspace without a Node runtime. Default imports and
 offline analysis start no server, scheduler, model or worker service.
 
 ## Install and operate
@@ -177,7 +177,7 @@ native target; object-store upload/schedules require a separately admitted adapt
 Private backups coordinate the workspace/identity databases, selected declared
 source/media files, attempt admissions and canonical JobManager receipts/logs.
 Active selected runs must drain before snapshot admission. The native limit is
-64 MiB and 10,000 declared files; this is not a snapshot of an external engine.
+64 MiB and 10,000 declared files. Native index entries are in the workspace database.
 
 ```sh
 alpha-evaluation-dashboard --results-dir ./restored-results \
@@ -192,30 +192,18 @@ the restored profile is checked. Source retention previews enumerate dependencie
 frozen materialized cases survive eligible source deletion. Tombstones block
 canonical republishing. Installation does not enable automatic deletion.
 
-Schema-1 review state migrates additively to schema 2. Unsupported or incomplete
+Workspace schema 3 adds the native observation index table to earlier workspaces. Unsupported or incomplete
 schemas fail explicitly. Keep a private backup before upgrades; inspect doctor,
 reopen accepted receipts and verify the source/asset/case identity before use.
 
-## Qualified capability boundary
+## Observation, investigation and serving
 
-Native SQLite, password/session auth, local RBAC, scoped keys, masking, bounded
-exports and local receiver delivery are implemented here. Upstream Postgres,
-ClickHouse, queues and blob services are an explicit optional Core service
-profile; see [deployment and recovery](native-optional-engine.md). Core 0.1.4 /
-Diana 0.2.3 add an explicitly configured 4.80.0 Halo/Gateway beta profile; see
-[qualified protocols and acceptance](../validation/native-beta-acceptance.md).
-The native provider protocol is OpenAI Chat Completions. FULL/USAGE capture,
-scoped personal/service keys and source-linked response identities retain the
-existing Core admission and Diana execution owners. Ordinary inspection starts
-no services or models. SSO provider configuration, SCIM/Org/Instance APIs, external IAM/S3 media,
-licensed upstream audit/retention, Government/FIPS and UI customization are not
-qualified. Native operation history is not a claim to licensed upstream audit.
-Doctor exposes these states. [Topics readiness](../refactor/topics-readiness.md) records its
-separate project/preview-gated assessment.
+Diana owns workspace identity checks, evidence masking, observation streams,
+input/output inspection, model prices and the evidence assistant. The
+[native observation lifecycle](native-observation-lifecycle.md) covers index
+queries, batch recovery and budgeted evaluations. Operators opt in to
+observation and evaluator polling separately.
 
-The [native observation lifecycle](native-observation-lifecycle.md) documents
-server-owned remote index destinations, queue/reconciliation/purge, full public IO
-and media, versioned price estimates and evaluator activation/backfill recovery.
-Both observation and evaluator pollers require explicit operator opt-in. The
-paired distribution minimums for the beta profile are Diana 0.2.3 / Core 0.1.4 /
-GUI 0.2.4. Existing six-service and offline profiles retain their defaults.
+Use the AlphaCore serving package for tenant-scoped OpenAI-compatible
+inference. Core generation retains bounded response IDs and Diana records them
+alongside its execution evidence.

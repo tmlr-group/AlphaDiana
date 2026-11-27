@@ -6,7 +6,7 @@ import pytest
 
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
-from alphadiana.services.research.indexing import ObservationIndex
+from alphadiana.services.observations.run_index import ObservationIndex
 
 
 def records(count, start=0):

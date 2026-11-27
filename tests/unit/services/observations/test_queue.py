@@ -7,7 +7,7 @@ import pytest
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.results.review.storage import WorkspaceStore
-from alphadiana.services.research.observation_queue import ObservationQueue
+from alphadiana.services.observations.queue import ObservationQueue
 
 
 class Target:
@@ -29,11 +29,11 @@ class Target:
             self.rows[span["spanId"]] = {
                 "id": span["spanId"],
                 "traceId": span["traceId"],
-                "input": attrs["langfuse.observation.input"]["stringValue"],
-                "output": attrs["langfuse.observation.output"]["stringValue"],
+                "input": attrs["alpha.observation.input"]["stringValue"],
+                "output": attrs["alpha.observation.output"]["stringValue"],
                 "metadata": {
                     "diana_projection_sha256": attrs[
-                        "langfuse.observation.metadata.diana_projection_sha256"
+                        "alpha.observation.metadata.diana_projection_sha256"
                     ]["stringValue"]
                 },
             }
@@ -382,9 +382,7 @@ def test_queue_backpressure_and_large_inline_coverage_are_explicit(tmp_path):
     attributes = {
         a["key"]: a["value"] for a in targets.backend.posts[0][0]["attributes"]
     }
-    assert (
-        len(attributes["langfuse.observation.output"]["stringValue"].encode()) <= 32768
-    )
+    assert len(attributes["alpha.observation.output"]["stringValue"].encode()) <= 32768
     # The complete source remains available; clipping is only an index projection.
     assert "large public output" * 5000 in path.read_text()
     revision = queue.stream(stream_id=identity)
@@ -456,7 +454,7 @@ def test_restored_pre_dispatch_checkpoint_queries_before_posting(tmp_path):
             "observation_batch",
             queue.stream(stream_id=identity)["content"]["batches"][0],
         )["content"]
-    from alphadiana.services.research.observation_queue import envelope
+    from alphadiana.services.observations.queue import envelope
 
     targets.backend.publish(envelope([item["span"] for item in batch["observations"]]))
     reopened = ObservationQueue(tmp_path, targets=targets)

@@ -9,11 +9,13 @@ from functools import partial
 from alphacore.access import AccessDenied, Principal
 from alphacore.callouts import CalloutTargets
 from alphacore.objectstores import ObjectStoreTargets
-from alphacore.observation_targets import ObservationTargets
 
 from alphadiana.results.review import contracts
 from alphadiana.results.review.storage import WorkspaceStore
 from alphadiana.results.review.workspace import ReviewWorkspace
+from alphadiana.services.observations.queue import ObservationQueue
+from alphadiana.services.observations.run_index import ObservationIndex
+from alphadiana.services.observations.store import WorkspaceObservationIndex
 from alphadiana.services.research.assistant import AssistantWorkspace
 from alphadiana.services.research.delivery import WorkspaceDelivery
 from alphadiana.services.research.discussions import Discussions
@@ -25,12 +27,10 @@ from alphadiana.services.research.export_schedules import ExportSchedules
 from alphadiana.services.research.exports import ExportJobs
 from alphadiana.services.research.gates import GateWorkspace
 from alphadiana.services.research.governance import GovernanceWorkspace
-from alphadiana.services.research.indexing import ObservationIndex
 from alphadiana.services.research.inspection import WorkflowInspection
 from alphadiana.services.research.investigation import READ_OPERATIONS
 from alphadiana.services.research.media import MediaWorkspace
 from alphadiana.services.research.monitoring import MonitoringWorkspace
-from alphadiana.services.research.observation_queue import ObservationQueue
 from alphadiana.services.research.payloads import PayloadReader
 from alphadiana.services.research.pricing import PriceWorkspace
 from alphadiana.services.research.publications import ExportPublications
@@ -65,8 +65,6 @@ class ResearchService:
         object_targets=None,
         export_interval=0,
         export_actor_provider=None,
-        engine_status=None,
-        observation_targets=None,
         observation_interval=0,
         observation_actor_provider=None,
         evaluation_interval=0,
@@ -104,13 +102,10 @@ class ResearchService:
         self.resolve_credential = resolve_credential or (lambda _: "")
         self.targets = targets or CalloutTargets()
         self.object_targets = object_targets or ObjectStoreTargets()
-        self.observation_targets = observation_targets or ObservationTargets()
+        self.observation_targets = WorkspaceObservationIndex(WorkspaceStore(self.root))
         self.identity_path = identity_path
         self.local_mode = local_mode
         self.provider_grants = provider_grants
-        self.engine_status = engine_status or (
-            lambda: {"configured": False, "autostart": False}
-        )
         self.people_provider = people_provider or (
             lambda actor: [
                 {"subject": actor.subject, "username": actor.label, "role": actor.role}
@@ -308,6 +303,7 @@ class ResearchService:
             "mirror.streams": ("read", observations.streams),
             "mirror.stream": ("read", observations.stream),
             "mirror.batches": ("read", observations.batches),
+            "observation.query": ("read", observations.query),
             "mirror.prepare": ("manage", observations.prepare),
             "mirror.collect": ("manage", observations.collect),
             "mirror.advance": ("manage", observations.advance),
@@ -422,7 +418,6 @@ class ResearchService:
             "delivery.send": ("notify", delivery.deliver),
             "delivery.reconcile": ("notify", delivery.reconcile_delivery),
             "monitor.status": ("read", self.monitor_status),
-            "engine.status": ("read", self.engine_status),
             "governance.doctor": (
                 "read",
                 partial(self.observation_doctor, governance),
@@ -487,15 +482,7 @@ class ResearchService:
 
     def observation_doctor(self, governance):
         report = governance.doctor()
-        engine = self.engine_status()
-        features = engine.get("features", {})
-        for capability, feature in (("langfuse_gateway", "gateway"), ("halo", "halo")):
-            report["capabilities"][capability] = features.get(feature, "not_configured")
-        report["capabilities"]["native_assistant"] = "explicit_budget_required"
         destinations = self.observation_targets.available()
-        report["capabilities"]["otlp_engine"] = (
-            "configured" if destinations else "not_configured"
-        )
         with self.runtime._read() as db:
             states = [
                 json.loads(row[0])["status"]
@@ -506,7 +493,6 @@ class ResearchService:
             ]
         return {
             **report,
-            "engine": engine,
             "observations": {
                 "destinations": destinations,
                 "polling_enabled": self.observation_scheduler is not None,
@@ -548,7 +534,8 @@ class ResearchService:
         return {
             "schema": "diana.workspace-help.v1",
             "markdown": (
-                files("alphadiana.services.research") / "skills/research-workspace/SKILL.md"
+                files("alphadiana.services.research")
+                / "skills/research-workspace/SKILL.md"
             ).read_text(encoding="utf-8"),
         }
 
@@ -579,8 +566,7 @@ class ResearchService:
             return value
 
         object_mask = self.object_targets.projection_policy()
-        observation_mask = self.observation_targets.projection_policy()
-        return lambda value: observation_mask(object_mask(mask(value)))
+        return lambda value: object_mask(mask(value))
 
     @staticmethod
     def _action_approval_schema(*, action_id, approved):
@@ -615,7 +601,7 @@ class ResearchService:
             "assistant_read_tools": sorted(READ_OPERATIONS),
             "gateway": "operator_configured_beta_connection",
             "provider_protocols": ["openai_chat_completions"],
-            "gateway_identity": "response_headers_do_not_prove_ingestion",
+            "response_identity": "bounded_provider_request_identifiers",
             "halo_engine": "separately_configured_optional_profile",
             "sso": "external_provider_required",
             "python_execution": "requires_admitted_sandbox",

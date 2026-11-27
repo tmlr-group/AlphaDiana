@@ -390,13 +390,13 @@ class NativeExecutions(WorkspaceStore):
                 if body["dispatched"]
                 else "not_dispatched",
             }
-            from alphacore.generation.gateway import gateway_response_identity
+            from alphacore.generation.response_identity import response_identity
 
-            gateway = gateway_response_identity(
+            provider_identity = response_identity(
                 getattr(getattr(exc, "response", None), "headers", None)
             )
-            if gateway:
-                body["error"]["gateway"] = gateway
+            if provider_identity:
+                body["error"]["response_identity"] = provider_identity
         finally:
             try:
                 if "body" in locals():

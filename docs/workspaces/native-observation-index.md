@@ -48,5 +48,4 @@ Retention previews list derived index objects. Confirmed deletion removes those
 objects with the tombstone admission. A deleted run cannot be reindexed or read
 through a retained cursor. Saved queries remain inert workspace objects.
 
-This native index has no remote visibility dependency. Optional OTLP publication,
-external indexing and engine upgrade qualification remain separate capabilities.
+Use [observation streams](native-observation-lifecycle.md) to index saved or live runs alongside Studio, evaluator and assistant execution events.
