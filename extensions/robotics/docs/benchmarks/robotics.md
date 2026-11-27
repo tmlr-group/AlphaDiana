@@ -127,7 +127,7 @@ reset observation.
 initial-state index of a contiguous stream (default 0). The selected range must
 fit the 50 published states. `extra_episode_steps` adds a nonnegative number of
 policy steps to the catalog horizon (default 0); the ten settling actions remain
-separate. For a paired seed/state case in the extended-budget #647 subset, use
+separate. For a paired seed/state case in the extended-budget subset, use
 `seed: s`, `episodes: 1`, `initial_state_start: s`, and
 `extra_episode_steps: 1000`. Configure each family separately to avoid selecting
 a Cartesian product of the families' different task indices. Nondefault state
@@ -203,14 +203,14 @@ See the [upstream evaluation harness](https://github.com/allenai/vla-evaluation-
 ### Explicit RoboCasa subset protocols
 
 `source_revision` selects either the current prepared catalog or the supported
-issue613 revision `921c9a5736a8d0ea5589657898aadcfa55a6a195`. Omitting it keeps the
+legacy revision `921c9a5736a8d0ea5589657898aadcfa55a6a195`. Omitting it keeps the
 current catalog and existing task IDs. An explicit revision enters task identity
 and native result validation; the Direct worker requires that exact clean source
 checkout, retaining the other pinned runtime requirements.
 
 `extra_episode_steps` adds a nonnegative number of steps to each task's native
 registry horizon, without an additional multiplier. It defaults to zero and
-enters nondefault task IDs and result validation. For the legacy issue647
+enters nondefault task IDs and result validation. For the legacy extended-budget
 subset, explicitly pair source revision, `split="target"`, seed 0/1/2,
 `episodes=1` and `extra_episode_steps=1000` with the historical records. The six
 extended budgets are OpenCabinet 2050, PickPlaceDrawerToCounter 1750,

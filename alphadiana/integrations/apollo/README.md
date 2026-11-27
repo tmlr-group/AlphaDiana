@@ -72,7 +72,7 @@ Apollo's plan before execution. RoboCasa uses rollout 0, no settling actions,
 the instruction sampled by the environment; a catalog name is not a replacement
 for that instruction.
 
-For the issue647 legacy subset, select the catalog explicitly:
+For the legacy extended-budget subset, select the catalog explicitly:
 
 ```python
 data = ad.dataset(
