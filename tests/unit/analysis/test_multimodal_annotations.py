@@ -27,9 +27,11 @@ def test_image_part_is_transmitted_and_changes_cache_identity(tmp_path):
             assert evidence['context']['media'][0]['source_id']=='request_messages/0/content/1'
             return response({'actions':[{'source_id':'steps/1/content','start':0,'end':9,'label':'Finalization'}]})
         plugin.client.chat.completions.create=create
-        first=plugin.measure([artifact]); assert plugin.measure([artifact]).tables==first.tables
+        first = plugin.measure([artifact])
+        assert plugin.measure([artifact]).tables == first.tables
         assert len(calls)==1
-        image['image_url']['detail']='low';raw[0]['content'][1]=image
+        image["image_url"]["detail"] = "low"
+        raw[0]["content"][1] = image
         artifact.file(artifact.records()[0],'request_messages').write_text(json.dumps(raw))
         second=plugin.measure([artifact])
         assert len(calls)==2
@@ -60,7 +62,9 @@ def test_empty_timeout_uses_raw_evidence_and_never_calls_judge(tmp_path):
 def test_partial_timeout_and_real_wrapper_text_are_preserved(partial):
     from alphadiana.results.trace import is_empty_timeout_trace
     record,trace,raw=timeout_fixture()
-    if partial:trace['steps'][0]['content']='Partial reasoning before timeout.'
-    else:raw['choices'][0]['message']['content']=trace['steps'][0]['content']
+    if partial:
+        trace["steps"][0]["content"] = "Partial reasoning before timeout."
+    else:
+        raw["choices"][0]["message"]["content"] = trace["steps"][0]["content"]
     assert not is_empty_timeout_trace(record,trace,raw)
     assert normalize_persisted_trajectory([{'role':'assistant','content':trace['steps'][0]['content']}])

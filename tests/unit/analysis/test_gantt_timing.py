@@ -37,10 +37,16 @@ def test_zero_length_interval_is_a_point_not_parallel_work():
 
 @pytest.mark.parametrize('start,end',[(100,50),(True,100),(1,float('nan')),(None,100)])
 def test_invalid_native_clock_does_not_get_a_duration(start,end):
-    event={};apply_native_interval(event,start,end,{'sha256':'captured'},'native_tool_execution')
+    event = {}
+    apply_native_interval(
+        event, start, end, {"sha256": "captured"}, "native_tool_execution"
+    )
     assert 'started_at' not in event and 'duration_sec' not in event
 
 def test_native_millisecond_clock_and_scope_are_preserved():
-    event={};apply_native_interval(event,1000,1250,{'sha256':'captured'},'native_tool_execution')
+    event = {}
+    apply_native_interval(
+        event, 1000, 1250, {"sha256": "captured"}, "native_tool_execution"
+    )
     assert event['duration_sec']==.25 and event['clock_domain'].endswith('captured')
     assert event['timing_scope']=='native_tool_execution'

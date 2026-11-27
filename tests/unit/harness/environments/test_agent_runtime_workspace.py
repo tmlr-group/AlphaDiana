@@ -12,12 +12,16 @@ def test_workspace_is_created_before_agent_install_and_launch(monkeypatch):
         def run(self, image, **kwargs):
             if kwargs['workdir'] != '/':
                 raise RuntimeError('captured Podman exit126: workdir /workspace does not exist')
-            events.append('container'); return SimpleNamespace(stdout='owned')
+            events.append("container")
+            return SimpleNamespace(stdout="owned")
+
         def exec(self, container, command, **kwargs):
             assert container == 'owned'
             assert command == ['mkdir', '-p', '--', '/workspace']
             assert kwargs['workdir'] == '/' and kwargs['check']
-            events.append('workspace'); return SimpleNamespace(stdout='')
+            events.append("workspace")
+            return SimpleNamespace(stdout="")
+
     owner = PodmanAgentRuntime(runtime=Transport())
     monkeypatch.setattr(owner, 'reap_orphans', lambda _: 0)
     monkeypatch.setattr(owner, '_inspect_runtime_identity', lambda _: {})
@@ -36,7 +40,9 @@ def test_workspace_is_created_before_agent_install_and_launch(monkeypatch):
 @pytest.mark.skipif(not os.environ.get('ALPHADIANA_LIFECYCLE_IMAGE'), reason='requires pinned real rootless Podman image')
 def test_real_pinned_image_gets_missing_workspace():
     from alphacore.execution.container_runtime.podman_cli import PodmanCLI
-    cli=PodmanCLI(); assert cli.rootless()
+
+    cli = PodmanCLI()
+    assert cli.rootless()
     workspace='/workspace-regression-'+uuid.uuid4().hex
     owner=PodmanAgentRuntime(runtime=cli)
     spec=PodmanAgentSpec('workspace-fixture',os.environ['ALPHADIANA_LIFECYCLE_IMAGE'],'',None,

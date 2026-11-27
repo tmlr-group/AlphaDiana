@@ -27,13 +27,15 @@ def test_malformed_optional_sidecar_preserves_result(tmp_path, payload):
 
 @pytest.mark.parametrize("field", ["request_messages", "reasoning_trajectory", "trajectory"])
 def test_nullable_legacy_sequences_are_readable(field):
-    row = record(); row[field] = None
+    row = record()
+    row[field] = None
     graph = build_information_flow(row)
     assert graph["nodes"][2]["content"] == "1"
 
 @pytest.mark.parametrize("field", ["request_messages", "reasoning_trajectory", "trajectory"])
 def test_malformed_sequence_is_diagnostic_not_graph_failure(field):
-    row = record(); row[field] = 42
+    row = record()
+    row[field] = 42
     graph = build_information_flow(row)
     assert any(field in d for d in graph["coverage"]["diagnostics"])
     assert graph["nodes"][2]["content"] == "1"
@@ -79,8 +81,12 @@ def test_rescore_graph_can_open_original_failed_attempt(tmp_path):
 
 def test_opencode_nonobject_session_row_is_rejected(tmp_path):
     from alphadiana.harness.opencode.event_evidence import read_session
-    native=tmp_path/"session.jsonl";native.write_text("42\n")
-    prompt=tmp_path/"prompt";prompt.write_text("task")
+
+    native = tmp_path / "session.jsonl"
+    native.write_text("42\n")
+    prompt = tmp_path / "prompt"
+    prompt.write_text("task")
+
     class Source:
         def file(self,row,key):
             return native if key=="opencode_output" else prompt
@@ -93,7 +99,10 @@ def test_rescore_preserves_verified_external_usage(tmp_path):
     import hashlib
     from alphadiana.scorer.numeric import NumericScorer
     from alphadiana.analysis.workflow import WorkflowMetrics
-    row=record();row["token_usage"]={};row["ground_truth"]="1"
+
+    row = record()
+    row["token_usage"] = {}
+    row["ground_truth"] = "1"
     original=source(tmp_path,[row])
     original.path.with_suffix(".workflow-usage.json").write_text(json.dumps({
         "schema_version":1,"scope":"exclusive_service_single_attempt",
@@ -112,7 +121,8 @@ def test_rescore_preserves_verified_external_usage(tmp_path):
         from alphadiana.analysis.measurements import measured_usage
         assert measured_usage(artifacts, artifacts.records()[0]).output_tokens==17
     ledger=original.path.with_suffix(".workflow-usage.json")
-    payload=json.loads(ledger.read_text());payload["result_sha256"]="wrong"
+    payload = json.loads(ledger.read_text())
+    payload["result_sha256"] = "wrong"
     ledger.write_text(json.dumps(payload))
     report=WorkflowMetrics().measure([again])
     assert report.tables["summary"][0]["total_output_tokens"] is None

@@ -31,6 +31,8 @@ def test_podman_readiness_queries_models_without_solver_probe(monkeypatch):
         requests.append(url)
         return SimpleNamespace(status_code=200,json=lambda:{'data':[{'id':'offline-model'}]})
     def refuse(*args,**kwargs):raise AssertionError('Startup must not call a solver')
-    monkeypatch.setattr(httpx,'get',get);monkeypatch.setattr(httpx,'post',refuse)
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(httpx, "post", refuse)
     manager._warmup_podman_gateway('http://127.0.0.1:1/v1')
     assert requests==['http://127.0.0.1:1/v1/models']
