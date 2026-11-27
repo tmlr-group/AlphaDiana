@@ -46,7 +46,7 @@ are listed below.
 
 - [LIBERO-Pro catalog](../../data_preprocess/robotics/snapshots/liberopro_task_catalog.jsonl)
 - [RoboCasa365 target50 catalog](../../data_preprocess/robotics/snapshots/robocasa365_target50.jsonl)
-- [AlphaApollo LIBERO backend](https://github.com/tmlr-group/AlphaApollo/blob/402fc3d9c667d226b730bf82551bfeb9ca1eace0/alphaapollo/domains/robotics/runtime/backends/libero/runtime.py)
+- AlphaApollo LIBERO backend: `alphaapollo/domains/robotics/runtime/backends/libero/runtime.py`
 - [Upstream provenance](../../data_preprocess/robotics/UPSTREAM.md)
 
 Task identities, order, and RoboCasa horizons are unchanged. LIBERO-Pro has 10
@@ -55,7 +55,7 @@ tasks per cell; the unpublished `*_env` perturbations are excluded. RoboCasa has
 
 Tests freeze complete benchmark/public task
 projections. `liberopro_assets.jsonl` binds the assets for LIBERO-Pro and the
-standard LIBERO catalog defines its own tasks. The [issue-613 RoboCasa snapshot](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.jsonl)
+standard LIBERO catalog defines its own tasks. The [legacy RoboCasa snapshot](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.jsonl)
 has the same task rows as the current RoboCasa snapshot. Its
 [sidecar](../../data_preprocess/robotics/snapshots/robocasa365_target50_issue613.meta.json)
 binds those rows to the older RoboCasa revision. The runtime selects the

@@ -5,7 +5,7 @@ same robot tools and infrastructure as our method, without our method? They run 
 same Apollo episodes, model settings and clocks as the RoboDojo default (P1, AlphaApollo
 toolset `robodojo_default_v1_2_4_programs`) and differ from it only in the tools
 granted and the prompt sections. Runs use the frozen Fast subset
-(`robodojo_fast10_v1`, #335) through the `apollo_robotics` route.
+(`robodojo_fast10_v1`) through the `apollo_robotics` route.
 
 The older served-relay setup (Pi drives six low-level tools through Diana) stays
 available as an optional lower bound; see
@@ -164,7 +164,7 @@ by this agent:
 On the `vllm` endpoint, a counted prompt that still exceeds the 131,072-token
 context window with shared compaction enabled is not infrastructure. Pi stops
 with `context_exhausted_after_compaction`, and the episode is scored from its
-native evidence as a valid failure (#332). `metadata.pi.context_exhaustion`
+native evidence as a valid failure. `metadata.pi.context_exhaustion`
 records the prompt count, the window and the compaction settings. Tokenizer
 HTTP errors are still retried and then reported as `agent_failed`, and so is an
 overflow while Pi summarizes for compaction. The `api` endpoint has no
