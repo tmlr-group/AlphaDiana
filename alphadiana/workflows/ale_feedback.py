@@ -304,6 +304,21 @@ def _round_state(entry, source, direction, best):
     return best, _public_feedback(public)
 
 
+def _record_progress(progress, phase, number, total, report):
+    if progress is not None:
+        rounds = report["rounds"]
+        progress.update(
+            phase,
+            current_round=number,
+            total_rounds=total,
+            completed_rounds=sum(
+                "public" in entry or entry.get("outcome") == "no_submission"
+                for entry in rounds
+            ),
+            completed_public_rounds=sum("public" in entry for entry in rounds),
+        )
+
+
 class ALEFeedback:
     def __init__(self, config):
         validate_ale_feedback(config)
@@ -350,7 +365,7 @@ class ALEFeedback:
                     attempts.append({"judge_result": result.metadata["judge_result"]})
                 return result
 
-    def solve(self, agent, task, public_task, *, cancel_event=None):
+    def solve(self, agent, task, public_task, *, cancel_event=None, progress=None):
         if task.metadata["public_seed_count"] != 50:
             raise ValueError("ALE feedback requires all 50 official public cases")
         public_attempts = {}
@@ -374,6 +389,7 @@ class ALEFeedback:
                     entry, resume_source, direction, best
                 )
         response = AgentResponse(answer=None)
+        number = len(report["rounds"]) + 1
         statement = public_task.problem.replace(
             "\n\nReturn a complete contest submission as a single fenced code block. ",
             "\n\n",
@@ -387,6 +403,7 @@ class ALEFeedback:
                 for number in range(len(report["rounds"]) + 1, self.round_count + 1):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RuntimeError("ALE feedback was cancelled between rounds")
+                    _record_progress(progress, "solver", number, self.round_count, report)
                     prompt = (
                         statement
                         + "\n\nWrite the complete C++20 submission to solution.cpp. "
@@ -421,6 +438,7 @@ class ALEFeedback:
                         entry["source_sha256"] = hashlib.sha256(
                             source.encode("utf-8")
                         ).hexdigest()
+                        _record_progress(progress, "public", number, self.round_count, report)
                         judged = self._judge(
                             self._public.score_source,
                             task,
@@ -431,7 +449,9 @@ class ALEFeedback:
                         )
                         entry["public"] = judged.metadata
                     best, latest_feedback = _round_state(entry, source, direction, best)
+                    _record_progress(progress, "round_completed", number, self.round_count, report)
         except Exception as exc:
+            _record_progress(progress, "error", number, self.round_count, report)
             partial = getattr(exc, "partial_response", response)
             if getattr(exc, "case_evidence", None) is not None:
                 report["judge_error"] = exc.case_evidence
@@ -461,10 +481,11 @@ class ALEFeedback:
             wall_time_sec=sum(entry["wall_time_sec"] for entry in report["rounds"]),
         )
 
-    def score_final(self, scorer, task, response, *, cancel_event=None):
+    def score_final(self, scorer, task, response, *, cancel_event=None, progress=None):
         report = response.metadata["ale_feedback"]
         try:
-            return self._judge(
+            _record_progress(progress, "private", self.round_count, self.round_count, report)
+            result = self._judge(
                 scorer.score,
                 task,
                 response,
@@ -472,7 +493,10 @@ class ALEFeedback:
                 attempts=report.setdefault("private_attempts", []),
                 cancel_event=cancel_event,
             )
+            _record_progress(progress, "private_completed", self.round_count, self.round_count, report)
+            return result
         except Exception as exc:
+            _record_progress(progress, "error", self.round_count, self.round_count, report)
             if getattr(exc, "case_evidence", None) is not None:
                 report["judge_error"] = exc.case_evidence
             exc.partial_response = response

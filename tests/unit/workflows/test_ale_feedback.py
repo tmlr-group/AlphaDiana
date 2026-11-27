@@ -479,6 +479,85 @@ def test_runner_persists_only_the_selected_final_judgment(protocol, monkeypatch)
     assert run.private_calls == [run.sources[1]]
 
 
+@pytest.mark.parametrize("failing_round", [None, 3])
+def test_runner_publishes_round_before_solver_and_judge(protocol, monkeypatch, failing_round):
+    from alphadiana.workflows.runner import Runner
+
+    run = protocol
+    run.faulty_round = failing_round
+    monkeypatch.setattr(ale.ALEBenchBenchmark, "load_tasks", lambda self, config: [run.task])
+    runner = Runner(run.config)
+    observed = []
+    monkeypatch.setattr("alphadiana.workflows.ale_feedback.time.sleep", lambda _delay: None)
+
+    def current_status():
+        root = Path(runner.config.output_dir) / runner.config.run_id
+        path = root / "status" / "ale_feedback" / f"{run.task.task_id}.sample_0.json"
+        status = json.loads(path.read_text())
+        assert status["task_id"] == run.task.task_id
+        assert status["run_id"] == runner.config.run_id
+        assert status["sample_index"] == 0
+        assert status["attempt_id"] and status["execution_id"]
+        return status
+
+    solve = PiAgent._solve
+    score_source = ale.ALEBenchScorer.score_source
+
+    def checked_solve(agent, task, **kwargs):
+        status = current_status()
+        number = len(run.bridge_requests) + 1
+        assert status["phase"] == "solver"
+        assert status["current_round"] == number
+        assert status["completed_rounds"] == number - 1
+        assert status["completed_public_rounds"] == number - 1
+        observed.append(status)
+        return solve(agent, task, **kwargs)
+
+    def checked_score(scorer, task, source):
+        status = current_status()
+        assert status["phase"] == scorer._evaluation_mode
+        return score_source(scorer, task, source)
+
+    monkeypatch.setattr(PiAgent, "_solve", checked_solve)
+    monkeypatch.setattr(ale.ALEBenchScorer, "score_source", checked_score)
+    try:
+        runner.setup()
+        runner.run()
+    finally:
+        runner.teardown()
+    status = current_status()
+    assert status["phase"] == ("error" if failing_round else "completed")
+    assert status["current_round"] == (failing_round or 5)
+    assert status["completed_rounds"] == (failing_round - 1 if failing_round else 5)
+    assert len(observed) == (failing_round or 5)
+    assert status["total_rounds"] == 5
+
+
+def test_progress_write_failure_preserves_readable_status_and_other_samples(tmp_path, monkeypatch):
+    from alphadiana.results.progress import ALEFeedbackProgress
+
+    first = ALEFeedbackProgress(
+        tmp_path / "sample_0.json", tmp_path / "sample_0.jsonl",
+        run_id="run", task_id="task", sample_index=0, attempt_id="first",
+    )
+    second = ALEFeedbackProgress(
+        tmp_path / "sample_1.json", tmp_path / "sample_1.jsonl",
+        run_id="run", task_id="task", sample_index=1, attempt_id="second",
+    )
+    first.update("solver", current_round=3)
+    second.update("solver", current_round=8)
+    original = (tmp_path / "sample_0.json").read_bytes()
+
+    def unavailable(_source, _target):
+        raise OSError("fixture storage unavailable")
+
+    monkeypatch.setattr("alphadiana.results.progress.os.replace", unavailable)
+    first.update("public", current_round=3)
+    assert (tmp_path / "sample_0.json").read_bytes() == original
+    assert json.loads((tmp_path / "sample_1.json").read_text())["current_round"] == 8
+    assert len(list(tmp_path.iterdir())) == 4
+
+
 def _workspace_agent(protocol):
     agent = PiAgent()
     agent.setup({**protocol.config.agent_config, "workspace_output_file": "solution.cpp"})
