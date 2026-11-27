@@ -9,14 +9,7 @@ interactive art artifact. This is part of the vendored Anthropic skill bundle.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`generator_template.js`](generator_template.js) | Source for generator template; invoked by the adjacent runtime or build recipe. |
-| [`viewer.html`](viewer.html) | Runtime or build resource for viewer; consumed by the adjacent implementation. |
-
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
+| [`generator_template.js`](generator_template.js) | p5.js structure and parameter-management reference selected by SKILL.md when creating a generator. |
+| [`viewer.html`](viewer.html) | Interactive art-viewer template with parameter controls and a drawing canvas. |
 
 Parent guide: [Algorithmic art skill](../README.md).

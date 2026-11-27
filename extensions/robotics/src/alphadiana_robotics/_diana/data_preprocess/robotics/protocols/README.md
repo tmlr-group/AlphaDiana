@@ -22,11 +22,9 @@ for LIBERO, RoboCasa, RoboDojo and VLABench.
 
 - CPU-only task/source rules define the prepared protocol.
 - Official RoboDojo reporting remains separate from diagnostic Fast, Panel, and Memory selections.
-- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md).
 
 Parent guide: [Robotics data preparation](../README.md).

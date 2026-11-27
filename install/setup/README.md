@@ -15,7 +15,7 @@ and manage ROCK port allocation.
 | [`setup_alphadiana_rock.sh`](setup_alphadiana_rock.sh) | Canonical ROCK runtime and environment preparation. |
 | [`start_openclaw.sh`](start_openclaw.sh) | Launch the selected local OpenClaw service with its declared environment and security checks. |
 | [`start_zeroclaw.sh`](start_zeroclaw.sh) | Launch the selected local ZeroClaw service with its declared environment and security checks. |
-| [`system_wheels.sh`](system_wheels.sh) | Sourceable shell functions for approved wheel selection and source-build preparation. |
+| [`system_wheels.sh`](system_wheels.sh) | Sourceable shell functions for selection of existing approved provider wheels, hash checks, and source-install constraints. |
 
 ## Operator entry points and side effects
 

@@ -18,6 +18,5 @@ against Diana's selector.
 - Use the declared Lean toolchain and the local Python comparison driver.
 - The proof establishes the reference property; comparison checks bind selected production behavior to that reference.
 - Keep proof inputs and executable comparison cases aligned when changing latest-attempt selection.
-- The [validation guide](../../../docs/development/validation.md) explains source, installed-artifact, and live-runtime evidence boundaries.
 
 Parent guide: [Executable specifications and proofs](../README.md).

@@ -26,11 +26,4 @@ Managed Agents concepts. This is part of the vendored Anthropic skill bundle.
 | [`prompt-caching.md`](prompt-caching.md) | This file covers how to design prompt-building code for effective caching. |
 | [`tool-use-concepts.md`](tool-use-concepts.md) | This file covers the conceptual foundations of tool use with the Claude API. |
 
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
-
 Parent guide: [Claude API skill](../README.md).

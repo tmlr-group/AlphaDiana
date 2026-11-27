@@ -13,11 +13,9 @@ through Diana's agent interface.
 
 - The native GEARS adapter shares its semantic binding with the benchmark and scorer.
 - Prepare declared data/model inputs before execution and preserve those identities with the result.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/benchmarks/test_gears_pipeline_cpu.py).
 
 Parent guide: [Bio agent providers](../README.md).

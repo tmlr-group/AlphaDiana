@@ -11,8 +11,8 @@ the required images, upstream checkout and environment variables.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`kvstore.yaml`](kvstore.yaml) | Experiment recipe: kvstore; inspect its benchmark, agent, and runtime inputs. |
-| [`kvstore_suite.yaml`](kvstore_suite.yaml) | Experiment recipe: kvstore suite; inspect its benchmark, agent, and runtime inputs. |
+| [`kvstore.yaml`](kvstore.yaml) | `skysynth_kvstore` tasks with `pi`; scorer `skysynth_kvstore`. |
+| [`kvstore_suite.yaml`](kvstore_suite.yaml) | `skysynth_kvstore` tasks with `pi`; scorer `skysynth_kvstore`. |
 
 ## Candidate and evaluator separation
 

@@ -50,7 +50,7 @@ output_dir: "./results"
 
 ## Valid names
 
-These are the values the validator and registries accept. Unknown keys inside any `config` block are passed through to the harness untouched.
+These are the values the validator and registries accept. Each component owns its `config` block and validates its supported keys. Benchmark, scorer, and environment settings are not harness settings; component hooks may reject unknown keys.
 
 | Block | Accepted `name` values |
 | --- | --- |
@@ -66,7 +66,7 @@ These are the values the validator and registries accept. Unknown keys inside an
 | --- | --- | --- |
 | `run_id` | auto | empty becomes `uuid.uuid4().hex[:12]`; any `/` is replaced with `_` |
 | `max_concurrent` | `1` | parallel task executions; validated to the range `1..64` |
-| `num_samples` | `1` | independent samples per task for pass@k; choose and report it as part of the protocol |
+| `num_samples` | `1` | attempts per task; independence and eligible aggregate metrics depend on the configured state lifetime |
 | `output_dir` | `./results` | where result files and the run report land |
 | `task_retries` | `0` | per-task retry budget (must be `>= 0`); the `from_yaml` path defaults to `0` when the key is absent, though the dataclass default is `1` |
 | `strict_report`, `strict_isolation` | `false` | stricter reporting / isolation gates |
@@ -104,7 +104,7 @@ Strings are expanded in two phases at load time. First, `os.path.expandvars` res
 ```bash
 alphadiana compute config.yaml
 alphadiana compute config.yaml -o agent.config.temperature=0.5 -o max_concurrent=4
-alphadiana compute config.yaml --redo-all     # == -o redo_all=true
+alphadiana compute config.yaml -o run_id=fresh_run_id  # use a new ID for fresh execution
 alphadiana validate config.yaml
 read -r -p 'Completed run ID: ' run_id
 alphadiana analyzer "results/${run_id:?enter the run ID}.jsonl" --output-dir "figures/$run_id"
@@ -112,7 +112,7 @@ alphadiana batch a.yaml b.yaml --parallel
 alphadiana env                            # ROCK service + port health
 ```
 
-`-o` (long form `--override`) is repeatable and takes a dotted `key.path=value`. Values are coerced automatically in order `bool -> int -> float -> str`, so `-o num_samples=4` becomes an int and `-o agent.config.stream=false` becomes a bool. There is no quoting escape, so a string-valued field that looks numeric will be coerced. Re-running the same config resumes from the existing `<run_id>` result files (skipping completed task or sample ids) unless `--redo-all` is passed. See [CLI and Overrides](./cli-and-overrides.md) for the full command and run-id reference.
+`-o` (long form `--override`) is repeatable and takes a dotted `key.path=value`. Values are coerced automatically in order `bool -> int -> float -> str`, so `-o num_samples=4` becomes an int and `-o agent.config.stream=false` becomes a bool. There is no quoting escape, so a string-valued field that looks numeric will be coerced. Normal resume is scorer-aware and reuses eligible saved task/sample results. Recovery refuses unresolved attempt admissions; in-place `--redo-all` is rejected when tracked attempts already exist. Use a new `run_id` for fresh execution. Cross-task partial runs and partially sampled cross-sample tasks cannot reconstruct their native state and must start fresh. See [CLI and Overrides](./cli-and-overrides.md) for the full command and run-id reference.
 
 ## Editing configs safely
 
@@ -120,13 +120,15 @@ Edit YAML with `sed` or by hand, not by round-tripping through `yaml.safe_dump`:
 
 ## A note on the configs/ tree
 
-Two grammars coexist under `configs/`. Ordinary per-experiment configs use the `ExperimentConfig` shape and run with `alphadiana compute`. Campaign manifests such as `configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml` use a different top-level shape (`campaign_id`, `defaults.run_id_prefix`, `models[]`, `path_templates[]`) and are consumed by the `rollout_campaign` runner, not by `alphadiana compute`. The [benchmark guides](../benchmarks/) cover those campaign flows.
+Ordinary experiment YAML uses `ExperimentConfig` and runs with `alphadiana compute`.
+The [configuration entry-point map](../../configs/README.md) distinguishes agent-only
+preparation, versioned `defaults`/`variants` campaigns, SWE-agent rollout manifests,
+and frozen serving-workload JSON. Select the matching parser rather than passing
+every file through experiment validation.
 
 ## Reading and maintaining this section
 
 - Use the schema and configuration model as the executable authority for fields, defaults, and supported combinations.
 - Keep campaign manifests and serving-workload protocols distinct from ordinary ExperimentConfig YAML.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

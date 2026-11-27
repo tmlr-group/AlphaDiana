@@ -1,30 +1,26 @@
-# Evaluation composition
+# Explicit evaluation component composition
 
-`components.py` explicitly loads built-in capabilities when requested. Each
-registry lives with its capability (`benchmarks`, `harness`, `scorer`,
-`measurement`, or `engine.sandbox`); capabilities do not import this composition
-module to register themselves. Importing setup does not load optional runtimes.
+[`components.py`](components.py) loads built-in benchmarks, agents, sandboxes,
+scorers, and metrics when requested. Importing this package does not start
+services or import optional native runtimes.
 
-`workflows.components` and `engine.components` are exact module aliases for
-existing callers. Their class objects, registry state, registration keys remain shared. Historical pickle globals remain readable through these exports;
-new registry reflection identifies the existing capability owner. Measurement contracts live in
-`measurement.observations`; both older observations modules remain aliases.
-
-## Contents and responsibilities
-
-| Entry | Responsibility |
+| Registry | Canonical owner |
 | --- | --- |
-| [`components.py`](components.py) | Explicit deferred built-in composition over capability-owned registries. |
+| Benchmarks | [`benchmarks/registry.py`](../../benchmarks/registry.py) |
+| Agents | [`harness/registry.py`](../../harness/registry.py) |
+| Sandboxes | [`harness/environments/registry.py`](../../harness/environments/registry.py) |
+| Scorers | [`scorer/registry.py`](../../scorer/registry.py) |
+| Metrics and observations | [`measurement/`](../../measurement/README.md) |
 
-## Explicit built-in composition
+Capabilities register with their own registries; they do not import workflow
+composition to register themselves. Add a built-in to its capability, then wire
+its deferred loader into `components.py`.
 
-- `components.py` loads capability-owned registrations only when requested. Optional runtimes stay lazy until their profile is selected.
-- Keep registries with their capabilities and preserve the shared object identities of published compatibility aliases.
-- Validate a new component through its owner and the affected public import/composition contracts.
+Use `alphadiana.workflows.setup.components` and `alphadiana.measurement.observations`.
+The removed `alphadiana.engine`, `alphadiana.workflows.components`, and
+`alphadiana.workflows.observations` namespaces are not compatibility aliases.
 
-## Verification
+The [ownership contracts](../../../tests/contracts/test_structure_owners.py)
+check canonical registry identities, lazy imports, and removed namespaces.
 
-Use [tests for this capability](../../../tests/unit/workflows/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
-
-Parent guide: [Evaluation workflow composition](../README.md).
+Parent guide: [Evaluation workflows](../README.md).

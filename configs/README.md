@@ -30,7 +30,18 @@ alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
 
 The filename contract is `<benchmark>_<harness>_<model>.yaml`. Before scaling, use CLI overrides such as `-o benchmark.config.max_tasks=1`, `-o num_samples=1`, and `-o max_concurrent=1`; paper configs may intentionally request more than one sample or worker. Provider settings use `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`; never commit a real key.
 
-The sole `_campaign.yaml` file is intentionally different: it is a SWE-agent rollout manifest consumed by `python -m alphacore_cli.evaluation.campaign`, not by `alphadiana run`. The macro README documents that exception and all external runtime prerequisites.
+Configuration entry points depend on the input shape:
+
+| Input | Entry point |
+| --- | --- |
+| Ordinary experiment (`agent`, `data`/`benchmark`, `scorer`) | `alphadiana validate`, then `alphadiana compute` or `run` |
+| Versioned campaign (`schema_version`, `defaults`, `variants`) | `alphadiana campaign-plan` and `campaign-run` |
+| Agent preparation (`agent` only) | `alphadiana prepare-agent` |
+| SWE-agent rollout manifest (`models`, `path_templates`) | `python -m alphacore_cli.evaluation.campaign` |
+| Frozen serving-workload JSON | `python -m scripts.validation.serving_workload` |
+
+The [example profiles](examples/README.md) and [macro guide](experiments/macro_runs/README.md)
+identify these exceptions and their prerequisites.
 
 Use the [current checkout validation commands](../docs/configuration/release-validation.md#validate-the-current-checkout)
 to check the configs in this revision. Dated release evidence is retained

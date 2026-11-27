@@ -26,22 +26,22 @@ Filenames end in `_skill_math.yaml` or `_skill_general.yaml`.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`aime2026_opencode_kimi_k26_skill_general.yaml`](aime2026_opencode_kimi_k26_skill_general.yaml) | Experiment recipe: aime2026 opencode kimi k26 skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_opencode_kimi_k26_skill_math.yaml`](aime2026_opencode_kimi_k26_skill_math.yaml) | Experiment recipe: aime2026 opencode kimi k26 skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_opencode_qwen35_27b_skill_general.yaml`](aime2026_opencode_qwen35_27b_skill_general.yaml) | Experiment recipe: aime2026 opencode qwen35 27b skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_opencode_qwen35_27b_skill_math.yaml`](aime2026_opencode_qwen35_27b_skill_math.yaml) | Experiment recipe: aime2026 opencode qwen35 27b skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_zeroclaw_kimi_k26_skill_general.yaml`](aime2026_zeroclaw_kimi_k26_skill_general.yaml) | Experiment recipe: aime2026 zeroclaw kimi k26 skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_zeroclaw_kimi_k26_skill_math.yaml`](aime2026_zeroclaw_kimi_k26_skill_math.yaml) | Experiment recipe: aime2026 zeroclaw kimi k26 skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_zeroclaw_qwen35_27b_skill_general.yaml`](aime2026_zeroclaw_qwen35_27b_skill_general.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_zeroclaw_qwen35_27b_skill_math.yaml`](aime2026_zeroclaw_qwen35_27b_skill_math.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_opencode_kimi_k26_skill_general.yaml`](gpqa_opencode_kimi_k26_skill_general.yaml) | Experiment recipe: gpqa opencode kimi k26 skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_opencode_kimi_k26_skill_math.yaml`](gpqa_opencode_kimi_k26_skill_math.yaml) | Experiment recipe: gpqa opencode kimi k26 skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_opencode_qwen35_27b_skill_general.yaml`](gpqa_opencode_qwen35_27b_skill_general.yaml) | Experiment recipe: gpqa opencode qwen35 27b skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_opencode_qwen35_27b_skill_math.yaml`](gpqa_opencode_qwen35_27b_skill_math.yaml) | Experiment recipe: gpqa opencode qwen35 27b skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_zeroclaw_kimi_k26_skill_general.yaml`](gpqa_zeroclaw_kimi_k26_skill_general.yaml) | Experiment recipe: gpqa zeroclaw kimi k26 skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_zeroclaw_kimi_k26_skill_math.yaml`](gpqa_zeroclaw_kimi_k26_skill_math.yaml) | Experiment recipe: gpqa zeroclaw kimi k26 skill math; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_zeroclaw_qwen35_27b_skill_general.yaml`](gpqa_zeroclaw_qwen35_27b_skill_general.yaml) | Experiment recipe: gpqa zeroclaw qwen35 27b skill general; inspect its benchmark, agent, and runtime inputs. |
-| [`gpqa_zeroclaw_qwen35_27b_skill_math.yaml`](gpqa_zeroclaw_qwen35_27b_skill_math.yaml) | Experiment recipe: gpqa zeroclaw qwen35 27b skill math; inspect its benchmark, agent, and runtime inputs. |
+| [`aime2026_opencode_kimi_k26_skill_general.yaml`](aime2026_opencode_kimi_k26_skill_general.yaml) | `aime` tasks with `opencode`; scorer `numeric`; skill `anthropic-bundle`. |
+| [`aime2026_opencode_kimi_k26_skill_math.yaml`](aime2026_opencode_kimi_k26_skill_math.yaml) | `aime` tasks with `opencode`; scorer `numeric`; skill `advanced-maths`. |
+| [`aime2026_opencode_qwen35_27b_skill_general.yaml`](aime2026_opencode_qwen35_27b_skill_general.yaml) | `aime` tasks with `opencode`; scorer `numeric`; skill `anthropic-bundle`. |
+| [`aime2026_opencode_qwen35_27b_skill_math.yaml`](aime2026_opencode_qwen35_27b_skill_math.yaml) | `aime` tasks with `opencode`; scorer `numeric`; skill `advanced-maths`. |
+| [`aime2026_zeroclaw_kimi_k26_skill_general.yaml`](aime2026_zeroclaw_kimi_k26_skill_general.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; skill `anthropic-bundle`. |
+| [`aime2026_zeroclaw_kimi_k26_skill_math.yaml`](aime2026_zeroclaw_kimi_k26_skill_math.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; skill `advanced-maths`. |
+| [`aime2026_zeroclaw_qwen35_27b_skill_general.yaml`](aime2026_zeroclaw_qwen35_27b_skill_general.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; skill `anthropic-bundle`. |
+| [`aime2026_zeroclaw_qwen35_27b_skill_math.yaml`](aime2026_zeroclaw_qwen35_27b_skill_math.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; skill `advanced-maths`. |
+| [`gpqa_opencode_kimi_k26_skill_general.yaml`](gpqa_opencode_kimi_k26_skill_general.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; skill `anthropic-bundle`. |
+| [`gpqa_opencode_kimi_k26_skill_math.yaml`](gpqa_opencode_kimi_k26_skill_math.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; skill `advanced-maths`. |
+| [`gpqa_opencode_qwen35_27b_skill_general.yaml`](gpqa_opencode_qwen35_27b_skill_general.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; skill `anthropic-bundle`. |
+| [`gpqa_opencode_qwen35_27b_skill_math.yaml`](gpqa_opencode_qwen35_27b_skill_math.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; skill `advanced-maths`. |
+| [`gpqa_zeroclaw_kimi_k26_skill_general.yaml`](gpqa_zeroclaw_kimi_k26_skill_general.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; skill `anthropic-bundle`. |
+| [`gpqa_zeroclaw_kimi_k26_skill_math.yaml`](gpqa_zeroclaw_kimi_k26_skill_math.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; skill `advanced-maths`. |
+| [`gpqa_zeroclaw_qwen35_27b_skill_general.yaml`](gpqa_zeroclaw_qwen35_27b_skill_general.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; skill `anthropic-bundle`. |
+| [`gpqa_zeroclaw_qwen35_27b_skill_math.yaml`](gpqa_zeroclaw_qwen35_27b_skill_math.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; skill `advanced-maths`. |
 
 ## Loaded-skill conditions
 

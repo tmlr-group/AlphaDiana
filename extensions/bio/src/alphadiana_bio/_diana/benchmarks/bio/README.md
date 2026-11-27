@@ -20,11 +20,9 @@ exchange schemas.
 
 - `manifest.py` separates public tasks from protected evaluators; `score_artifact.py` binds candidate scores.
 - `knowledge_graph.py` validates public snapshots; `schema_export.py` owns generated schema resources.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/integration/test_perturbhd_runner.py).
 
 Parent guide: [Bio benchmark providers](../README.md).

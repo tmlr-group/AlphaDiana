@@ -17,8 +17,9 @@ companion, and Bio recipes keep their original component keys.
   manifests, public tasks, candidate scores and knowledge-graph records.
 - [STATE readout precheck schemas](src/alphadiana_bio/_diana/data_preprocess/bio/json/README.md)
   define the precheck specification and decision.
-- [PerturbHD release records](src/alphadiana_bio/_diana/data_preprocess/bio/perturbhd/json/README.md)
-  record manifests, receipts, evaluator bindings, and conformance reports.
+- [PerturbHD JSON Schemas](src/alphadiana_bio/_diana/data_preprocess/bio/perturbhd/json/README.md)
+  define valid manifests, receipts, evaluator bindings, and conformance reports;
+  populated artifacts are produced by preparation and evaluation.
 
 ## BioLLM batch entry points
 
@@ -41,7 +42,7 @@ Preserve the component-specific third-party notices and provenance resources.
 | [`src/`](src/README.md) | Use the package source for the files installed in Diana's namespace. |
 | [`LICENSE`](LICENSE) | Component licensing, attribution, or source provenance; retain with redistributed resources. |
 | [`NOTICE.txt`](NOTICE.txt) | Component licensing, attribution, or source provenance; retain with redistributed resources. |
-| [`pyproject.toml`](pyproject.toml) | Runtime or build resource for pyproject; consumed by the adjacent implementation. |
+| [`pyproject.toml`](pyproject.toml) | Companion version, matching Diana dependency, scientific extras, build backend, package selection, and bundled resources. |
 
 ## Companion packaging and entry points
 
@@ -52,7 +53,6 @@ Preserve the component-specific third-party notices and provenance resources.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../tests/README.md).
 
 Parent guide: [Diana extensions](../README.md).

@@ -8,8 +8,8 @@ runtime.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`bio_perturb_hd.yaml`](bio_perturb_hd.yaml) | YAML configuration for bio perturb hd. |
-| [`bio_profile_pred.yaml`](bio_profile_pred.yaml) | YAML configuration for bio profile pred. |
+| [`bio_perturb_hd.yaml`](bio_perturb_hd.yaml) | Protected ranking metric, test-once call budget, and evaluator sandbox limits; runtime binds the label-bearing image. |
+| [`bio_profile_pred.yaml`](bio_profile_pred.yaml) | Protected expression-profile scoring defaults and evaluator sandbox limits. |
 | [`bundle.py`](bundle.py) | Atomic Bio ranking comparisons evaluated behind one test-once claim. |
 | [`config.py`](config.py) | Validated configuration for protected Bio ranking grading. |
 | [`image_entrypoint.py`](image_entrypoint.py) | Fixed stdin/stdout entrypoint for one protected PerturbHD evaluator image. |
@@ -29,11 +29,9 @@ runtime.
 
 - Ranking/profile submissions pass through metrics, budget ledgers, test-once claims, and digest-bound evaluators.
 - Use the isolated Podman transport and explicit evaluator identities. Keep errors, missing submissions, and measured failures distinct.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/scorer/bio/README.md).
 
 Parent guide: [Bio scoring](../README.md).

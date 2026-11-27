@@ -19,13 +19,11 @@ model judgments, custom plugins and figure exports.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`saved-run-analysis.md`](saved-run-analysis.md) | Reopen and rescore through the Python API. |
+| [`saved-run-analysis.md`](saved-run-analysis.md) | Compute saved-run measurements, optional model judgments, plugin outputs, tables, and figures. |
 
 ## Reading and maintaining this section
 
 - Start from an existing saved run. Distinguish offline measurements from explicitly configured model-judge annotations.
 - Keep each report linked to its evidence population, coverage, and source artifacts.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

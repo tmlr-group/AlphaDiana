@@ -6,18 +6,16 @@ The [robotics catalog](robotics/README.md) maps prepared task sources to executi
 
 | Entry | Responsibility |
 | --- | --- |
-| [`robotics/`](robotics/README.md) | `benchmark.py` registers `libero`, `liberopro`, `robocasa` and `robodojo`. |
+| [`robotics/`](robotics/README.md) | LIBERO, LIBERO-Pro, and RoboCasa registration in `benchmark.py`; RoboDojo registration and prepared-panel selection in `robodojo.py`. |
 
 ## Domain contract and usage
 
 - The `robotics/` child owns prepared benchmark contracts and catalog interpretation.
 - Registration stays lazy and must not import simulator or policy runtimes.
 - Physical companion files stay in this `_diana` payload. Diana extends its package search paths so established `alphadiana.*` imports remain supported.
-- Use [the companion guide](../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../tests/unit/benchmarks/test_robotics_catalog_authority.py).
 
 Parent guide: [Diana namespace additions](../README.md).

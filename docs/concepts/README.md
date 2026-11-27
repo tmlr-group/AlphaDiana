@@ -22,7 +22,7 @@ class Agent(ABC):
     def teardown(self) -> None: ...  # no-op by default
 ```
 
-The engine instantiates the agent, sets `agent.version`, calls `setup()` once, then calls `solve()` per task (`alphadiana/workflows/runner.py`). Every harness, from the no-framework baseline to the CLI agents, returns the same `AgentResponse` dataclass (`alphadiana/harness/base.py`), so the scorer, result store, and report generator never need to know which harness produced a record.
+Runner sets `agent.version` and calls `setup()` once per agent instance before `solve()`. It normally reuses that instance across tasks; cross-sample memory explicitly creates and sets up a replacement at each task boundary before closing the preceding instance (`alphadiana/workflows/runner.py`). Every harness, from the no-framework baseline to the CLI agents, returns the same `AgentResponse` dataclass (`alphadiana/harness/base.py`), so the scorer, result store, and report generator never need to know which harness produced a record.
 
 Core `AgentResponse` fields:
 
@@ -119,7 +119,5 @@ The orchestration code lives in `alphadiana/workflows/`, the result store in `al
 
 - Use these pages for shared terms and evidence semantics before changing a workflow.
 - Concrete commands and component-specific prerequisites belong in their task guides and owner READMEs.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

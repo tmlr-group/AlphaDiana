@@ -9,9 +9,9 @@ baseline comparisons.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`norman_seed42_cell_mean.yaml`](norman_seed42_cell_mean.yaml) | Experiment recipe: norman seed42 cell mean; inspect its benchmark, agent, and runtime inputs. |
-| [`norman_seed42_gears.yaml`](norman_seed42_gears.yaml) | Experiment recipe: norman seed42 gears; inspect its benchmark, agent, and runtime inputs. |
-| [`norman_seed42_train_mean.yaml`](norman_seed42_train_mean.yaml) | Experiment recipe: norman seed42 train mean; inspect its benchmark, agent, and runtime inputs. |
+| [`norman_seed42_cell_mean.yaml`](norman_seed42_cell_mean.yaml) | `gears_perturb` tasks with `gears`; scorer `gears_perturb`. |
+| [`norman_seed42_gears.yaml`](norman_seed42_gears.yaml) | `gears_perturb` tasks with `gears`; scorer `gears_perturb`. |
+| [`norman_seed42_train_mean.yaml`](norman_seed42_train_mean.yaml) | `gears_perturb` tasks with `gears`; scorer `gears_perturb`. |
 
 ## Prepared Bio comparisons
 

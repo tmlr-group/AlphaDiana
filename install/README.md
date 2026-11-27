@@ -28,11 +28,7 @@ Follow the [candidate wheel installation guide](../docs/getting-started/installa
 | [`setup/`](setup/README.md) | Setup commands prepare local dependencies and services, run security checks and manage ROCK port allocation. |
 | [`develop.sh`](develop.sh) | Canonical Conda/editable-checkout developer installer and first-party dependency selection. |
 
-## Canonical installer ownership
-
-- `develop.sh` and `setup/` contain the canonical installer implementations. Run them from the repository root.
-- The developer route installs the checkout editable. Release acceptance installs verified wheels into a fresh isolated environment.
-- Local state is recorded in `scripts/.alphadiana_env` and `scripts/.rock_ports.env`; activation stays in `scripts/`.
-- Inspect the selected profile before running: installers can create environments, install dependencies, allocate ports, and start selected services.
+Installers can create environments, install dependencies, allocate ports, and
+start selected services. Select the intended profile before running them.
 
 Parent guide: [AlphaDiana repository](../README.md).

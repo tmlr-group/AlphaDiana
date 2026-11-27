@@ -108,7 +108,5 @@ Release maintainers: [document selection and artifact checks](development/releas
 
 - Start with getting-started for installation and the local scored example. Use configuration, benchmarks, and harnesses to select a live experiment.
 - Architecture and public-interfaces explain ownership. Analysis and workspaces explain operations on saved evidence.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana repository](../README.md).

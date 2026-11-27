@@ -11,9 +11,9 @@ Run these presets with the [FlashInfer benchmark guide](../../../docs/benchmarks
 
 | Entry | Responsibility |
 | --- | --- |
-| [`direct.yaml`](direct.yaml) | Experiment recipe: direct; inspect its benchmark, agent, and runtime inputs. |
-| [`qwen38_low.yaml`](qwen38_low.yaml) | Experiment recipe: qwen38 low; inspect its benchmark, agent, and runtime inputs. |
-| [`qwen38_no_thinking_128k.yaml`](qwen38_no_thinking_128k.yaml) | Experiment recipe: qwen38 no thinking 128k; inspect its benchmark, agent, and runtime inputs. |
+| [`direct.yaml`](direct.yaml) | `flashinfer_bench` tasks with `direct_llm`; scorer `flashinfer_bench`. |
+| [`qwen38_low.yaml`](qwen38_low.yaml) | `flashinfer_bench` tasks with `direct_llm`; scorer `flashinfer_bench`. |
+| [`qwen38_no_thinking_128k.yaml`](qwen38_no_thinking_128k.yaml) | `flashinfer_bench` tasks with `direct_llm`; scorer `flashinfer_bench`. |
 
 ## GPU execution prerequisites
 

@@ -24,8 +24,5 @@ with the directory that owns the changed behavior.
 ## Running and maintaining this scope
 
 - From the repository root, run `python -m pytest -q tests/unit` in the qualified development environment.
-- Select a file or node ID for a smaller change. The file map above identifies the local coverage.
-- Check each test's declared prerequisites. Optional provider, container, browser, model-checker, or native-runtime skips do not establish those external behaviors.
-- The [validation guide](../../docs/development/validation.md) explains source, installed-artifact, and live-runtime evidence boundaries.
 
 Parent guide: [Test ownership](../README.md).

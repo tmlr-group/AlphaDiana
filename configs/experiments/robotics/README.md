@@ -11,9 +11,9 @@ YAML inputs declare direct evaluation runs. Use these profiles for current exper
 
 | Entry | Responsibility |
 | --- | --- |
-| [`liberopro_direct.yaml`](liberopro_direct.yaml) | Experiment recipe: liberopro direct; inspect its benchmark, agent, and runtime inputs. |
-| [`robocasa_direct.yaml`](robocasa_direct.yaml) | Experiment recipe: robocasa direct; inspect its benchmark, agent, and runtime inputs. |
-| [`robodojo_fast10_direct.yaml`](robodojo_fast10_direct.yaml) | Experiment recipe: robodojo fast10 direct; inspect its benchmark, agent, and runtime inputs. |
+| [`liberopro_direct.yaml`](liberopro_direct.yaml) | `liberopro` tasks with `direct_vla`; scorer `native_episode`. |
+| [`robocasa_direct.yaml`](robocasa_direct.yaml) | `robocasa` tasks with `direct_vla`; scorer `native_episode`. |
+| [`robodojo_fast10_direct.yaml`](robodojo_fast10_direct.yaml) | `robodojo` tasks with `direct_vla`; scorer `native_episode`. |
 
 ## Native episode inputs
 

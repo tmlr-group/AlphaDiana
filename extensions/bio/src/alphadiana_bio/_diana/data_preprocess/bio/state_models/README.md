@@ -22,8 +22,7 @@ Agent-callable model selector or checkpoint path.
 - `gene_axis_digest`: SHA-256 of the ordered `gene_names` embedded in the
   reviewed model's `var_dims.pkl`, encoded with the same compact JSON array
   convention.
-- `image_reference`: digest-pinned OCI reference produced by
-  `examples/bio/build_vc_image_a100.sh`.
+- `image_reference`: digest-pinned OCI reference recorded in the reviewed runtime binding.
 
 The loader computes `model_spec_digest` from the complete canonical model spec
 and requires the runtime binding to reference that digest exactly.
@@ -48,28 +47,27 @@ the 2,024-entry perturbation axis, the 2,000-entry gene identity axis,
 `cc22e694f9d16b2a817fc91d115d58650b69c745`, and the
 `non-commercial-research-only` license disposition.
 
-## Reproducibility
+## Required runtime assets
 
-- Every digest in these bindings is regenerated from real on-disk assets by
-  `scripts/generate_state_model_specs.py` (run with the STATE Python on the
-  canonical A100-2 asset layout; output example: `/path/to/state-model-specs.json`).
-- Images are built from one reviewed binding by
-  `examples/bio/build_vc_image_a100.sh`. Before and after the build, the scripts
-  verify checkpoint, config, public mapping, both ordered axes, runtime version,
-  model-spec digest, tool contract, and ID/mode/context consistency.
-- Exported image tarballs and their sha256 are produced by
-  `examples/bio/export_vc_images_a100.sh`; load them elsewhere with
-  `podman load -i <release>.tar`.
+The checked-in bindings identify reviewed assets; this checkout does not include
+their original digest-generation, A100 image-build, or image-export scripts.
+Execution requires the externally supplied checkpoint, configuration, ordered
+axes, public mapping, and digest-pinned STATE runtime image named by the binding.
+
+`alphacore.environments.bio.state_model.load_state_model_binding` verifies the
+model specification and runtime binding; `prepare_gene_discovery.py` calls it
+and checks the checkpoint hash. Confirm the
+declared checkpoint/configuration hashes, STATE version/revision, model-spec
+digest, and context/mode before selecting an image. An inventory YAML alone
+does not reproduce or build these external assets.
 
 ## Domain contract and usage
 
 - Trusted coordinator bindings record checkpoint, configuration, axis, runtime, and license identities.
 - They are not agent-selectable checkpoint paths. Preserve the exact reproducibility and license dispositions documented above.
-- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../tests/unit/data_preprocess/bio/README.md).
 
 Parent guide: [Bio data preparation](../README.md).

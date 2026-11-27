@@ -25,11 +25,9 @@ references.
 
 - Dataset preparers and `sources.py` resolve declared source checkouts and create canonical task catalogs.
 - Use `UPSTREAM.md` for provenance and `snapshots/` for catalog authority.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/data_preprocess/robotics/README.md).
 
 Parent guide: [Robot dataset preparation](../README.md).

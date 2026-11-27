@@ -27,26 +27,13 @@ __init__.py, config.py, summary.py
 
 No module under `_robotics/` imports `robotics.py`.
 
-## Contents and responsibilities
-
-| Entry | Responsibility |
-| --- | --- |
-| [`agent.py`](agent.py) | Apollo robotics episode orchestration and registered driver agents. |
-| [`config.py`](config.py) | Configuration and attempt validation for Apollo robotics adapters. |
-| [`evidence.py`](evidence.py) | Task protocol projection and verified Apollo native evidence readback. |
-| [`scoring.py`](scoring.py) | Native evidence scoring and registered Apollo robotics scorers. |
-| [`summary.py`](summary.py) | Attempt splitting and robotics outcome/process-metric summaries. |
-| [`worker.py`](worker.py) | Worker process teardown, failure classification, and error types. |
-
 ## Domain contract and usage
 
 - Keep callers on `alphadiana.integrations.apollo.robotics`; private modules implement the documented dependency graph.
 - Preserve facade monkeypatch seams, slot ownership, and native cursor behavior when changing implementation modules.
-- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../tests/unit/integrations/README.md).
 
 Parent guide: [Apollo robotics providers](../README.md).

@@ -12,11 +12,9 @@
 
 - The MCP tool provides read-only single-cell analyses over one operator-supplied public H5AD.
 - It does not expose protected labels. Keep supplied-public-data admission separate from benchmark scoring.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/integration/test_pi_mcp_tools.py).
 
 Parent guide: [Bio agent providers](../README.md).

@@ -1,13 +1,15 @@
 # Native robotics task catalogs
 
-`benchmark.py` registers `libero`, `liberopro`, `robocasa` and `robodojo`.
+`benchmark.py` registers `libero`, `liberopro`, and `robocasa`; it imports
+`robodojo.py`, which registers `robodojo`.
 Registration imports no simulator or policy. Catalog loading uses prepared
 resources and the existing CPU-only protocol helpers. Configuration and execution are described in
 [docs/benchmarks/robotics.md](../../../../../docs/benchmarks/robotics.md).
 
 `robodojo.py` registers `robodojo`: it loads a frozen prepared native panel,
-checks its row/sidecar identities and selects one fresh layout-zero case per
-task in its evaluation group. Optional preparation packages are loaded only
+checks its row/sidecar identities, and selects fresh cases under the declared
+panel protocol. Panel60/Memory60 use their task-group selection; Fast10 and
+Fast5×50 follow the verified prepared-panel route and its native layout stream. Optional preparation packages are loaded only
 when reading that dataset; no simulator or policy package is imported. See the
 [Apollo integration](../../../../../../../alphadiana/integrations/apollo/README.md#robodojo-native-cases)
 for the paired Direct/Agent execution and evidence-scoring contracts.
@@ -80,11 +82,9 @@ Native parallel execution is described in [Direct VLA through Apollo](../../../.
 
 - `benchmark.py` owns LIBERO, LIBERO-Pro, and RoboCasa; `robodojo.py` owns RoboDojo.
 - Prepared public task projections come from canonical catalogs. Simulator/policy execution belongs to the selected harness.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/benchmarks/test_robotics_catalog_authority.py).
 
 Parent guide: [Robotics benchmark providers](../README.md).
