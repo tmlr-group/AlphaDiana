@@ -1,7 +1,5 @@
 """Preserve image transport and exclude empty timeout serialization artifacts."""
 import json
-from copy import deepcopy
-from types import SimpleNamespace
 import pytest
 from alphadiana.analysis.actions.llm_annotations import ActionAnnotations
 from alphadiana.results.trace import normalize_persisted_trajectory
