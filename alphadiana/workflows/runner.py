@@ -1067,6 +1067,24 @@ class Runner:
                 _lifecycle_path_for(task.task_id, sample_index)
             )
             runtime_task.metadata["_lifecycle_run_id"] = self.config.run_id
+            ale_progress = None
+            if self._ale_feedback is not None:
+                from alphadiana.results.progress import ALEFeedbackProgress
+
+                progress_path = checked_result_path(
+                    self.result_store.output_dir,
+                    Path(self.config.run_id) / "status" / "ale_feedback"
+                    / f"{task.task_id}.sample_{sample_index}.json",
+                )
+                ale_progress = ALEFeedbackProgress(
+                    progress_path,
+                    _lifecycle_path_for(task.task_id, sample_index),
+                    run_id=self.config.run_id,
+                    task_id=task.task_id,
+                    sample_index=sample_index,
+                    attempt_id=attempt_id,
+                    execution_id=runtime_task.metadata["execution_id"],
+                )
             gateway_pool.task_started()
             _record_lifecycle(
                 task,
@@ -1212,6 +1230,7 @@ class Runner:
                     response = self._ale_feedback.solve(
                         self.agent, _strip_lifecycle_metadata(runtime_task), agent_task,
                         cancel_event=self.cancel_event,
+                        progress=ale_progress,
                     )
                 observation.finish(response)
                 _record_lifecycle(
@@ -1277,7 +1296,8 @@ class Runner:
                     score = self.scorer.score(persisted_task, response)
                 else:
                     score = self._ale_feedback.score_final(
-                        self.scorer, persisted_task, response, cancel_event=self.cancel_event
+                        self.scorer, persisted_task, response,
+                        cancel_event=self.cancel_event, progress=ale_progress,
                     )
                 # Metrics are read-only observations computed after the primary
                 # scorer. A broken optional metric is recorded but cannot turn
@@ -1326,6 +1346,8 @@ class Runner:
                         (AttemptIdentity(attempt_id, task.task_id, sample_index),),
                         reason="terminal result persistence failed",
                     ) from exc
+                if ale_progress is not None:
+                    ale_progress.update("completed")
                 _record_lifecycle(
                     task,
                     sample_index,
@@ -1361,6 +1383,8 @@ class Runner:
                     "score": score.score,
                 }
             except Exception as exc:
+                if ale_progress is not None:
+                    ale_progress.update("error", error_type=type(exc).__name__)
                 if isinstance(exc, (ResultViewWriteError, AttemptAdmissionError)):
                     # Do not replace committed or uncertain persistence with
                     # a second row or retry the subject to repair storage.
