@@ -159,21 +159,5 @@ rewards. Consumers must require `score_status: valid_scored`; process exit zero
 alone is not a score. Memory/scratch checks are reactive, not hard aggregate
 quotas; numeric thread environment variables are not CPU-core allocations.
 
-## Migration from Hebe
-
-Source and validation attribution are in the package NOTICE. This PR establishes
-the independent Diana owner. Hebe's currently pinned released runtime remains
-unchanged until this upstream change is available to consume. Its follow-up must:
-
-1. Update its Diana pin to the accepted upstream commit.
-2. Import the benchmark/catalog/runtime from Diana and remove the duplicated
-   task/scorer/runtime implementations; keep only optimizer-specific adapters.
-3. Preserve public feedback projection, CAS/promotion histories and the private
-   evidence boundary, then test the same saved source through the new owner.
-4. Use a new run identity for the new runtime schemas. Resume older runs only
-   with their frozen original implementation.
-
-The old `evox_problems` plugin is a distinct legacy SkyDiscover execution path;
-it is not silently aliased to the native scorer and historical configs are not
-reinterpreted. This PR does not migrate unrelated HLE/ALE plugins or optimization
-algorithms, merge itself, or replay any completed optimization campaign.
+The `evox_problems` plugin runs SkyDiscover tasks through a separate execution
+path. Reopen saved campaigns with the scorer and runtime recorded for that run.

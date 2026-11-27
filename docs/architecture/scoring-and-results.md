@@ -30,8 +30,7 @@ JSONL is the canonical completed-outcome source; task JSON and summaries are
 derived views. If a derived task view fails after the canonical append, the
 workflow reports that persistence failure without redispatching the subject.
 Unknown admitted attempts refuse resume rather than guessing a terminal result.
-See [result authority](../refactor/issue-139-result-authority.md) and
-[attempt authority](../refactor/issue-139-attempt-authority.md).
+See the [runner guide](engine-and-runner.md) for resume and retry rules.
 
 ## Logprob sidecars
 
@@ -44,9 +43,7 @@ The stable artifact references are `logprobs_float` and `logprobs_int16`, when t
 
 DirectLLM preserves raw float observations in `logprob_records` for both
 `logprobs_format` settings. ResultStore owns compact conversion, so captured
-records can produce raw and Int16 sidecars without double quantization. See
-[Main review corrections](../validation/main-review-fixes.md) for the repair and
-regression scope. Existing damaged historical sidecars remain unchanged.
+records can produce raw and Int16 sidecars without double quantization.
 
 ## Redaction and sharing
 

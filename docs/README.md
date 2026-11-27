@@ -13,7 +13,7 @@ The directory READMEs route readers to [analysis](analysis/README.md),
 [harnesses](harnesses/README.md). Use [validation records](validation/README.md)
 to find evidence tied to an earlier run or build.
 
-[Start](#install-and-run) · [Runtimes](#harnesses-and-environments) · [Benchmarks](#benchmarks-and-experiment-design) · [Results](#results-and-analysis) · [Develop](#develop-and-integrate) · [Migrate](#migrations-and-historical-records)
+[Start](#install-and-run) · [Runtimes](#harnesses-and-environments) · [Benchmarks](#benchmarks-and-experiment-design) · [Results](#results-and-analysis) · [Develop](#develop-and-integrate) · [Validation records](validation/README.md)
 
 ## Install and run
 
@@ -101,17 +101,3 @@ measurements depend on what the selected runtime actually captured.
 | Consume capture and training trajectory evidence | [Native capture API](harnesses/native-capture-api.md), [Pi training contract](harnesses/pi-training.md) |
 | Integrate Bio STATE preflight | [Saved readout precheck](../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md) |
 | Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
-
-## Migrations and historical records
-
-| Document | Scope |
-| --- | --- |
-| [AlphaDiana 0.2 migration](migrations/0.2-canonical-layout.md), [issue 139 layout](migrations/issue-139-final-layout.md) | Historical import mappings. See the [package map](../alphadiana/README.md#path-migration) for current paths. |
-| [Documentation locations](migrations/README.md) | Find the new directory for a former top-level guide. |
-| [Dashboard ownership and migration](migrations/dashboard-migration.md) | Provider and presentation responsibilities after the split. |
-| [Refactor records](refactor/README.md) | Historical issue scope, staged ownership moves and Linux/A800 qualification. |
-| [Validation receipts](validation/README.md), [configuration validation](configuration/release-validation.md), [macOS FP8](validation/macos-fp8-validation.md) | Observed workloads, versions, environments and limits. |
-| [Topics readiness](refactor/topics-readiness.md) | Historical Langfuse upstream assessment for issue 179. Use the current workspace guides for review and research. |
-
-Match old evidence to its original artifact identities before using it for
-reproduction. Follow the current validation guide to qualify a new candidate.

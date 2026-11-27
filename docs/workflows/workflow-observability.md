@@ -1,8 +1,6 @@
-# Workflow observability (#131)
+# Workflow observability
 
-Current refactor acceptance and known gaps: [workflow-acceptance.md](../validation/workflow-acceptance.md).
-Diana owns saved-evidence parsing and measurements; AlphaCore owns HTTP presentation and the GUI.
-Historical checkpoints below remain evidence for their named source revisions, not the current registry or active jobs.
+Diana parses saved evidence and computes measurements. AlphaCore presents them through HTTP and the GUI.
 
 ## Scope and inventory
 
@@ -31,13 +29,13 @@ estimates and rolling-log observations must not become complete measured totals.
 | `terminal_bench2_zeroclaw` | `zeroclaw/terminal.py`: projected/native events and artifacts | Available totals; partial log diagnostics separate | Native tool starts/results may lack correlation IDs |
 | `terminal_bench2_pi_harbor` | `pi/harbor.py`: imported Pi trajectory, request audit, Harbor result references | Harbor usage and reported cost | Read-only external artifacts may be unavailable after relocation |
 
-Refactored registry additions:
+Additional integration evidence:
 
-| Registry name | Evidence in this migration | Explicit limit |
+| Registry name | Available evidence | Explicit limit |
 | --- | --- | --- |
-| `direct_bio` | Shared retained-response and observation contract; continuous scoring belongs to the canonical Bio scorer | Native Bio inspection acceptance in #152 remains pending; no Bio model/service run was performed |
+| `direct_bio` | Shared retained-response and observation contract; continuous scoring belongs to the canonical Bio scorer | Native model and service coverage is unverified |
 | `apollo` | Historical public integration result reopens: 39 input / 3 output tokens, correct answer 55 | Not a new registry-runner native evaluation; no complete internal timing |
-| `direct_vla` | Shared response/record/graph contract | No representative native result located; user confirms none exists |
+| `direct_vla` | Shared response/record/graph contract | Native result coverage is unverified |
 | `apollo_direct_vla` | Shared response/record/graph contract | No representative native result located; no VLA service started |
 | `apollo_robotics` | Shared response/record/graph contract | No representative native result located; no robot episode executed |
 | `apollo_robot_pi` | Served Apollo robotics episode and Pi evidence | Native runner evidence where retained | Requires the robotics extension and the configured served runtime |
@@ -46,13 +44,6 @@ All entries share Runner admission/solve boundaries, `AgentResponse`, result
 storage, and final scoring. New registered harnesses automatically inherit those
 boundaries. Native parsing belongs in results/analysis, never inside the harness.
 
-## Delivery stages
-
-1. Inventory and explicit evidence coverage (this document).
-2. Shared attempt clocks, retained raw observations, offline all-attempt metrics,
-   information-flow graph and an explicit adapter contract.
-3. Dashboard graph, timeline, attempt selection and workflow comparison.
-
 ## Acceptance evidence
 
 Existing captured fixtures include OpenCode tool messages, ZeroClaw 0.6.9 native
@@ -60,12 +51,7 @@ events, DeepSeek streaming events, and Harbor/SWE-agent failures under
 `tests/fixtures`. Constructed common-contract tests cover the registry separately;
 they do **not** prove that all native runtimes have been exercised.
 
-Current real-run comparison, all-harness artifact coverage, recording-overhead
-evidence and remaining acceptance items are tracked in
-[workflow-acceptance.md](../validation/workflow-acceptance.md). No GPU or paid model campaign
-is authorized merely by this implementation.
-
-## Using the first implementation
+## Inspect a saved workflow
 
 Shared Runner observations are enabled by default. To compare instrumentation
 overhead, set `metadata: {observe_workflow: false}` in the run configuration (or
@@ -134,4 +120,4 @@ Observed timing/path diagnostics do not certify an incomplete workflow critical
 path. Arbitrary native log formats still need evidence adapters and captured
 fixtures; the common-contract registry test is not full native-runtime coverage.
 
-The [observability checkpoints](../validation/workflow-observability-history.md) record earlier runs and provider-capture validation. The [saved Bio inspection guide](../../extensions/bio/docs/workflows/workflow-bio-inspection.md) explains how to read retained provider evidence.
+The [saved Bio inspection guide](../../extensions/bio/docs/workflows/workflow-bio-inspection.md) explains how to read retained provider evidence.

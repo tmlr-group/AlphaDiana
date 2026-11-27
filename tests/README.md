@@ -15,6 +15,4 @@ requirements before running GPU, container or service integration cases.
 
 From a Git checkout, run `python -m pytest -q tests` in the qualified development environment. For
 release acceptance, use the selected freshly installed artifact environment and
-record exact node IDs, passes, skips and reasons. See
-[validation](../docs/development/validation.md) and the machine-readable
-[migration manifest](../docs/migrations/issue-139-final-layout.json).
+record exact node IDs, passes, skips and reasons. See the [validation guide](../docs/development/validation.md).

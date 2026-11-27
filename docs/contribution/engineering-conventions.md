@@ -147,7 +147,7 @@ re-launch the same config (optionally lowering `-o max_concurrent` for
 truncation-heavy cells). To start fresh data, give the run a new `run_id` rather
 than deleting files and reusing the old id. An admitted subject attempt without
 an attributable terminal row refuses resume; preserve that history and inspect
-the [uncertain-attempt boundary](../refactor/issue-139-attempt-authority.md).
+the [runner resume behavior](../architecture/engine-and-runner.md).
 
 ## `run_id` hygiene
 

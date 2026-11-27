@@ -122,13 +122,11 @@ Use the recipes without `_gpt` for the Qwen arm. Results: not run yet.
 
 ## Low-level direct control (optional lower bound)
 
-Design: [#331](https://github.com/tmlr-group/AlphaDiana/issues/331).
 Pi directly controls RoboDojo's dual-arm robot through a generic interface:
 no VLA, no perception models, no motion primitives and no domain tools, and none of
 the default's robot tools. It is a lower bound on what direct low-level control
 reaches, not the general baseline above. Runs use the frozen Fast subset
-(`robodojo_fast10_v1`, #335) and the concurrent, infrastructure-aware
-`apollo_robotics` route (#333).
+(`robodojo_fast10_v1`) and the concurrent `apollo_robotics` route.
 
 ### How a run is wired
 

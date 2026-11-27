@@ -45,7 +45,7 @@ See [Sandboxes & Isolation](./sandboxes.md) for backend-specific boundaries.
 
 ## Checkpoint semantics
 
-Resume is scorer-aware. Without `--redo-all`, only records for the current scorer whose inferred status is `valid_scored` count as complete. A recorded failure may be rerunnable; an admitted attempt without a committed terminal row is uncertain and refuses resume before setup. Existing tracked histories also refuse in-place redo. Use a distinct run ID for new work; see [attempt authority](../refactor/issue-139-attempt-authority.md).
+Resume is scorer-aware. Without `--redo-all`, only records for the current scorer whose inferred status is `valid_scored` count as complete. A recorded failure may be rerunnable; an admitted attempt without a committed terminal row is uncertain and refuses resume before setup. Existing tracked histories also refuse in-place redo. Use a distinct run ID for new work. See [resume behavior](engine-and-runner.md) for retry and redo rules.
 
 Supported harness timeouts are a deliberate exception to the intuition that every timeout is incomplete. DirectLLM, OpenCode, OpenClaw, and ZeroClaw can return `finish_reason: timeout` with `score=0`, `correct=false`, timeout metadata, and `score_status: valid_scored`; these rows are checkpoint-complete. Loading also normalizes legacy rows that contain explicit timeout evidence to this scored-zero form.
 
@@ -57,7 +57,7 @@ Provider failures, context overflow, control-plane failures, verifier anomalies,
 
 Registry state belongs to each capability, with shared mechanics in `alphadiana/_registry.py`; deferred built-in composition lives in `alphadiana/workflows/setup/components.py`. Low-level logprob conversion and entropy math live in `alphadiana/results/logprobs.py`. `results/statistics.py` owns latest-sample selection, reliability, and common run statistics; `analysis/export.py` projects those statistics into run reports and exports figures. Action-space reports live in `analysis/actions/action_space_report.py`. Public `ad.*` entry points remain; old internal module paths migrate according to the [import map](../../alphadiana/analysis/README.md).
 
-For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Diana owns application services under [`alphadiana/services/`](../../alphadiana/services/). Core GUI owns presentation and transport. Use the [package map](../../alphadiana/README.md#path-migration) for current dashboard imports. The [0.2 migration](../migrations/0.2-canonical-layout.md) records the original cutover.
+For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Diana owns application services under [`alphadiana/services/`](../../alphadiana/services/). Core GUI owns presentation and transport. The [dashboard guide](../workspaces/dashboard.md) describes the supported provider and application.
 
 ## Terminology
 

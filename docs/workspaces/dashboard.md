@@ -39,9 +39,7 @@ package owns FastAPI routes; `alphadiana.services.evaluation.api` owns state, cr
 resume rules, result loading and analysis operations.
 
 Launch through `alpha-evaluation-dashboard` or
-`python -m alphacore_gui.evaluation`. The canonical 0.2 layout removed
-the old AlphaDiana checkout launcher and ASGI forwarding module.
-[Dashboard migration](../migrations/dashboard-migration.md)
+`python -m alphacore_gui.evaluation`.
 
 The launcher binds to `127.0.0.1` and defaults to local operator mode.
 Pass `--identity-dir` and configure workspace membership to enable the

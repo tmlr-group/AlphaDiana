@@ -336,7 +336,7 @@ dataset or its full coverage. The scorer's source parser rejects both truncated
 responses without executing or substituting reasoning. Total completion usage was
 8228 tokens. **At this initial phase, no generated kernel had been executed and
 no official GPU score existed.** The subsequent real evaluation is recorded in
-[the live handoff](../validation/flashinfer-bench-a100-20261113.md).
+[the A100 validation report](../validation/flashinfer-bench-a100-20261113.md).
 The 4096-token template remains unqualified for this model's default thinking;
 these two samples do not establish whether a different frozen setting would work.
 

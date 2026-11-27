@@ -14,5 +14,3 @@ explains workspace setup, roles and Python operations.
 Diana owns the [evaluation service](../../alphadiana/services/evaluation/README.md),
 [research operations](../../alphadiana/services/research/README.md) and
 [review persistence](../../alphadiana/results/review/README.md).
-The [dashboard migration](../migrations/dashboard-migration.md) records how
-installed Core loads the versioned provider.

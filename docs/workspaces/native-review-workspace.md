@@ -4,14 +4,6 @@ Diana owns source-linked review evidence and immutable regression cases. Core
 renders the workspace at `/research` and exposes thin `/api/research` routes.
 The workspace runs locally and offline; it needs no Langfuse service or keys.
 
-Related work: [#151](https://github.com/tmlr-group/AlphaDiana/issues/151),
-[#152](https://github.com/tmlr-group/AlphaDiana/issues/152) and
-[#154](https://github.com/tmlr-group/AlphaDiana/issues/154). Existing
-[Diana #182](https://github.com/tmlr-group/AlphaDiana/pull/182) and
-[Core #22](https://github.com/tmlr-group/AlphaCore/pull/22) remain separate
-saved-workflow analysis/graph work; this change does not duplicate those domain
-adapters. Open and closed issues/PRs were searched for `Langfuse`.
-
 ## Use the native flow
 
 1. Open a run and select **Inspect & review**, or open **Research**.
@@ -111,5 +103,4 @@ discussions/replies/reactions/mentions and queue assignment, Studio, managed
 evaluators, frozen experiments, gates, monitoring, scoped clients and governance.
 Live capture/advanced graph/media and prepared environment restoration retain
 their existing domain owners. A text-case freeze does not manufacture a missing
-environment snapshot. See [Topics readiness](../refactor/topics-readiness.md) for the
-source-gated feature assessment.
+environment snapshot.
