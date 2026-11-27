@@ -383,9 +383,8 @@ def _robocasa_benchmark_class() -> type:
     """Adapt the upstream benchmark to Apollo's task-scoped OpenPI protocol.
 
     Defined lazily so that importing this module never loads a simulator.
-    Adapted from AlphaApollo, Copyright 2026 TMLR Group, Apache License 2.0.
-    https://github.com/tmlr-group/AlphaApollo/blob/main/
-    alphaapollo/common/execution/robotics/backends/robocasa/protocol.py
+    Adapted from AlphaApollo, Copyright 2026 TMLR Group, Apache License 2.0
+    (``alphaapollo/common/execution/robotics/backends/robocasa/protocol.py``).
     """
     from vla_eval.benchmarks.base import StepResult
     from vla_eval.benchmarks.robocasa365.benchmark import (
