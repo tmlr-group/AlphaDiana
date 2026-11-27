@@ -33,7 +33,8 @@ __all__ = [
 ]
 
 RELATIVE_TOLERANCE = 1e-4
-_FRACTION_RE = re.compile(r"\\[dt]?frac\{([+-]?[\d.]+)\}\{([+-]?[\d.]+)\}")
+_FRACTION_RE = re.compile(r"\\[dt]?frac\{([+-]?[\d.,]+)\}\{([+-]?[\d.,]+)\}")
+_GROUPED_NUMBER_RE = re.compile(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][+-]?\d+)?")
 _SPLIT_RE = re.compile(r"[,;]")
 _PM_RE = re.compile(r"(.+?)\s*\\pm\s*(.+)")
 
@@ -66,16 +67,31 @@ def _unwrap(text: str) -> str:
     return current
 
 
-def parse_number(value: str) -> Fraction | None:
-    """Parse an exact rational from a normalized answer, or None."""
+def _normalize_grouped_number(text: str) -> str:
+    if _GROUPED_NUMBER_RE.fullmatch(text):
+        return text.replace(",", "")
+    return text
 
-    text = _unwrap(strip_string(value)).replace(",", "")
+
+def parse_number(value: str) -> Fraction | None:
+    """Parse an exact rational, accepting commas only as thousands separators."""
+
+    text = _unwrap(strip_string(value))
     fraction = _FRACTION_RE.fullmatch(text)
     if fraction is not None:
         try:
-            return Fraction(fraction.group(1)) / Fraction(fraction.group(2))
+            numerator = Fraction(_normalize_grouped_number(fraction.group(1)))
+            denominator = Fraction(_normalize_grouped_number(fraction.group(2)))
+            return numerator / denominator
         except (ValueError, ZeroDivisionError):
             return None
+    if "," in text:
+        numerator, separator, denominator = text.partition("/")
+        text = (
+            _normalize_grouped_number(numerator)
+            + separator
+            + _normalize_grouped_number(denominator)
+        )
     try:
         return Fraction(text)
     except (ValueError, ZeroDivisionError):
@@ -117,6 +133,8 @@ def _members(value: str) -> list[object] | None:
         if base is not None and offset is not None:
             return sorted([base + offset, base - offset])
         return sorted([f"{pm.group(1)}+{pm.group(2)}", f"{pm.group(1)}-{pm.group(2)}"])
+    if parse_number(text) is not None:
+        return None
     members = [part for part in _SPLIT_RE.split(text.strip("()[]{}")) if part]
     if len(members) < 2:
         return None
@@ -124,6 +142,20 @@ def _members(value: str) -> list[object] | None:
     if all(number is not None for number in numbers):
         return sorted(numbers)  # type: ignore[arg-type]
     return sorted(members)
+
+
+def _is_scalar_sequence_mismatch(left: str, right: str) -> bool:
+    """Recognize a numeric comma-delimited sequence compared with a scalar."""
+
+    for sequence, scalar in ((left, right), (right, left)):
+        if "," not in sequence or parse_number(scalar) is None:
+            continue
+        members = _members(sequence)
+        if members is not None and all(
+            isinstance(member, Fraction) for member in members
+        ):
+            return True
+    return False
 
 
 def _equivalent(left: str | None, right: str | None, *, tolerant: bool) -> bool:
