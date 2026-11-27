@@ -581,6 +581,23 @@ class ResearchService:
             raise AccessDenied("Principal belongs to another workspace")
         return actor
 
+    @staticmethod
+    def _mcp_annotations(name, scope):
+        """Describe side effects beside the application-owned operation registry."""
+        read_mutations = {
+            "export.prepare",
+            "export.start",
+            "export.cancel",
+            "export.recover",
+        }
+        return {
+            "readOnlyHint": scope == "read" and name not in read_mutations,
+            "destructiveHint": scope == "retain",
+            "idempotentHint": True,
+            "openWorldHint": scope in {"notify", "trial", "experiment"}
+            or name in {"export.publish_step", "export.schedule_tick"},
+        }
+
     def capabilities(self, actor=None):
         actor = self._principal(actor)
         operations = self._operations(actor)
@@ -593,6 +610,11 @@ class ResearchService:
                     "scope": scope,
                     "permitted": scope in actor.scopes,
                     "input_schema": self._schema(handler),
+                    "description": (
+                        f"Native Diana operation {name}; "
+                        "workspace-scoped canonical receipt and permissions."
+                    ),
+                    "annotations": self._mcp_annotations(name, scope),
                 }
                 for name, (scope, handler) in operations.items()
             ],
