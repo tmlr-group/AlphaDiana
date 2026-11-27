@@ -1,8 +1,11 @@
-"""Keep directory guides out of staged bundled skill inputs."""
+"""Keep bundled skill inputs stable across installation and staging."""
 
+import py_compile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+
+import pytest
 
 from alphadiana.harness import base
 from alphadiana.harness.zeroclaw.agent import ZeroClawAgent
@@ -77,3 +80,88 @@ def test_campaign_materializes_the_same_skill_files_as_direct_staging(tmp_path):
         }
 
     assert files(Path(agent_config["skill_folder"])) == files(direct)
+
+
+@pytest.fixture
+def bundled_python_skill(tmp_path, monkeypatch):
+    root = tmp_path / "bundled"
+    skill = root / "python-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# Python skill\n", encoding="utf-8")
+    (skill / "helper.py").write_text("value = 42\n", encoding="utf-8")
+    monkeypatch.setattr(base, "_BUNDLED_SKILLS", root)
+    return skill
+
+
+@pytest.mark.parametrize("location", ["cache", "legacy", "optimized"])
+def test_copy_bundled_skill_ignores_generated_bytecode(
+    bundled_python_skill, tmp_path, location
+):
+    source = bundled_python_skill
+    suffix = {"legacy": ".pyc", "optimized": ".pyo"}.get(location)
+    compiled = str(source / f"helper{suffix}") if suffix else None
+    bytecode = Path(py_compile.compile(str(source / "helper.py"), cfile=compiled))
+    assert bytecode.is_file()
+
+    destination = tmp_path / "staged"
+    base.copy_runtime_skill_folder(str(source), str(destination))
+
+    assert not base.is_runtime_skill_file(bytecode)
+    assert {
+        path.relative_to(destination).as_posix() for path in destination.rglob("*")
+    } == {"SKILL.md", "helper.py"}
+
+
+def test_bundled_snapshot_identity_ignores_generated_bytecode(
+    bundled_python_skill, tmp_path
+):
+    before = {"skill_folder": str(bundled_python_skill)}
+    campaign_assets.freeze_agent_assets(before)
+    py_compile.compile(str(bundled_python_skill / "helper.py"))
+    after = {"skill_folder": str(bundled_python_skill)}
+    campaign_assets.freeze_agent_assets(after)
+
+    assert after[campaign_assets.SNAPSHOT_KEY] == before[campaign_assets.SNAPSHOT_KEY]
+    config = SimpleNamespace(agent_config=after, output_dir=tmp_path, run_id="run")
+    campaign_assets.materialize_agent_assets(config)
+    assert {path.name for path in Path(after["skill_folder"]).iterdir()} == {
+        "SKILL.md",
+        "helper.py",
+    }
+
+
+def test_zeroclaw_skips_bundled_bytecode(bundled_python_skill):
+    py_compile.compile(str(bundled_python_skill / "helper.py"))
+    agent = ZeroClawAgent.__new__(ZeroClawAgent)
+    agent._skill_folder = str(bundled_python_skill)
+    sandbox = mock.Mock()
+    sandbox.execute.return_value = SimpleNamespace(exit_code=0)
+
+    agent._upload_skill_folder(sandbox, {"workspace_dir": "/workspace"})
+
+    paths = {call.args[0] for call in sandbox.upload.call_args_list}
+    assert paths == {
+        "/workspace/skills/python-skill/SKILL.md",
+        "/workspace/skills/python-skill/helper.py",
+    }
+
+
+def test_custom_skill_preserves_bytecode(bundled_python_skill, tmp_path):
+    source = tmp_path / "custom"
+    source.mkdir()
+    (source / "helper.py").write_text("value = 42\n", encoding="utf-8")
+    bytecode = Path(py_compile.compile(str(source / "helper.py")))
+    destination = tmp_path / "custom-staged"
+
+    base.copy_runtime_skill_folder(str(source), str(destination))
+
+    assert base.is_runtime_skill_file(bytecode)
+    assert (
+        destination / bytecode.relative_to(source)
+    ).read_bytes() == bytecode.read_bytes()
+    config = {"skill_folder": str(source)}
+    campaign_assets.freeze_agent_assets(config)
+    assert (
+        bytecode.relative_to(source).as_posix()
+        in config[campaign_assets.SNAPSHOT_KEY]["files"]
+    )
