@@ -15,10 +15,9 @@ offline analysis start no server, scheduler, model or worker service.
 
 ## Install and operate
 
-Install compatible Diana and Core distributions, including the GUI evaluation
-extra and CLI workspace extra. This change requires Core 0.1.2, GUI 0.2.1 and CLI
-0.2.1 or their tested successor versions. Build frontend assets only when changing
-the GUI source; published wheels contain the assets.
+Install `alphadiana[workspace]` with the matching approved provider combination.
+The [workspace extra and base dependencies](../../pyproject.toml) specify the
+required Core, GUI, and CLI versions. Published GUI wheels include the frontend assets.
 
 ```sh
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs --port 8000

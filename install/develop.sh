@@ -26,7 +26,6 @@ fi
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate "${ENV_NAME}"
 
-install_alpha_system_wheels "$INSTALL_EXTRAS" python -m pip
 INSTALL_TARGET="$PROJECT_ROOT"
 if [ -n "$INSTALL_EXTRAS" ]; then
     INSTALL_TARGET="${INSTALL_TARGET}[${INSTALL_EXTRAS}]"
@@ -38,7 +37,10 @@ esac
 case ",${INSTALL_EXTRAS}," in
     *,robotics,*) COMPANIONS+=(-e "$PROJECT_ROOT/extensions/robotics") ;;
 esac
-python -m pip install --constraint "$PIP_CONSTRAINT" -e "$INSTALL_TARGET" "${COMPANIONS[@]}"
+source_install=(python -m pip install --constraint "$PIP_CONSTRAINT" -e "$INSTALL_TARGET" "${COMPANIONS[@]}")
+check_alpha_source_dependencies "${source_install[@]}"
+install_alpha_system_wheels "$INSTALL_EXTRAS" python -m pip
+"${source_install[@]}"
 python -m pip install aiohttp datasets huggingface_hub openai pydantic pyyaml requests httpx ray
 
 echo
