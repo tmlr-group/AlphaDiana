@@ -57,6 +57,25 @@ def test_a_decimal_close_to_the_gold_is_tolerated_only_when_scoring() -> None:
     assert answers_equivalent("0.3333", "1/3") is False
 
 
+@pytest.mark.parametrize(
+    ("candidate", "gold", "expected"),
+    [
+        ("1,2", "12", False),
+        ("12", "1,2", False),
+        ("1,234", "1234", True),
+        ("1,234", "234,1", False),
+        ("(1,234)", "1234", False),
+        ("-1,234.56", "-1234.56", True),
+        (r"\frac{1,234}{2}", "617", True),
+    ],
+)
+def test_expression_grader_distinguishes_grouped_numbers_from_sequences(
+    candidate: str, gold: str, expected: bool
+) -> None:
+    assert math_equal(candidate, gold) is expected
+    assert check_math_expression(candidate, gold) is expected
+
+
 def test_wrong_answers_stay_wrong() -> None:
     assert check_math_expression("41", "42") is False
     assert check_math_expression("x+1", "x+2") is False
