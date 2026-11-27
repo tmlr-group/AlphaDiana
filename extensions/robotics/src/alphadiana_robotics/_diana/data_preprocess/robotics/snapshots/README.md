@@ -12,38 +12,35 @@ VLA harness revision, simulator revision, Pro asset revision where applicable,
 row count and content digest. Runtime simulator source stays inside the harness
 images; these catalogs are the only host-side task registry authority.
 
-The LIBERO-Pro and current RoboCasa target50 files also supply the native
-benchmark catalog readers. Historical copies under `benchmarks/robotics` are
-generated compatibility views and are checked byte-for-byte; benchmark runtime
-does not select them as a second authority. See that directory's README for
-the explicit refresh/check command. Existing sidecars, producer pins and all
-catalog bytes identify the recorded input snapshots.
+The native benchmark readers use these snapshots directly through
+`benchmarks/robotics/_catalogs.py`. There is no second set of catalog copies
+under the benchmark package. Tests bind the snapshot bytes and public task
+projections; sidecars retain the recorded producer, revision, and content identities.
 
-Legacy scene snapshots must be regenerated, then their prepared builds rebuilt
-with builder version 5. A runtime scene sweep is no longer required.
+Legacy RoboCasa scene snapshots must be regenerated and their prepared builds
+rebuilt with RoboCasa builder version 5. A runtime scene sweep is no longer
+required. LIBERO and LIBERO-Pro have separate builder versions and protocols.
 
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
 | [`libero_task_catalog.jsonl`](libero_task_catalog.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
-| [`libero_task_catalog.meta.json`](libero_task_catalog.meta.json) | JSON resource with `protocol`, `row_count`, `sha256`, `upstream_pins` fields. |
+| [`libero_task_catalog.meta.json`](libero_task_catalog.meta.json) | Catalog provenance sidecar: producer/source pins, recorded catalog identity, and protocol metadata checked with the adjacent snapshot. |
 | [`liberopro_task_catalog.jsonl`](liberopro_task_catalog.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
-| [`liberopro_task_catalog.meta.json`](liberopro_task_catalog.meta.json) | JSON resource with `protocol`, `row_count`, `sha256`, `upstream_pins` fields. |
+| [`liberopro_task_catalog.meta.json`](liberopro_task_catalog.meta.json) | Catalog provenance sidecar: producer/source pins, recorded catalog identity, and protocol metadata checked with the adjacent snapshot. |
 | [`robocasa365_target50.jsonl`](robocasa365_target50.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
-| [`robocasa365_target50.meta.json`](robocasa365_target50.meta.json) | JSON resource with `protocol`, `upstream_pins`, `source_registry`, `source_registry_sha256` fields. |
+| [`robocasa365_target50.meta.json`](robocasa365_target50.meta.json) | Catalog provenance sidecar: producer/source pins, recorded catalog identity, and protocol metadata checked with the adjacent snapshot. |
 | [`robocasa365_target50_issue613.jsonl`](robocasa365_target50_issue613.jsonl) | Prepared task catalog rows; preserve task identity, order, and the matching metadata digest. |
-| [`robocasa365_target50_issue613.meta.json`](robocasa365_target50_issue613.meta.json) | JSON resource with `protocol`, `upstream_pins`, `source_registry`, `source_registry_sha256` fields. |
+| [`robocasa365_target50_issue613.meta.json`](robocasa365_target50_issue613.meta.json) | Catalog provenance sidecar: producer/source pins, recorded catalog identity, and protocol metadata checked with the adjacent snapshot. |
 
 ## Domain contract and usage
 
 - These files are the canonical task catalog authority, with content/revision sidecars and asset bindings.
-- Refresh catalogs through the owning preparer. Compatibility copies under benchmarks are not an independent authority.
-- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
+- Refresh catalogs through the owning preparer, preserving sidecar and runtime revision bindings.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md).
 
 Parent guide: [Robotics data preparation](../README.md).

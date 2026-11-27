@@ -16,11 +16,9 @@ provenance for the parent entry point.
 
 - This is the private implementation for pinned checkout access, source verification, catalog validation, and row construction.
 - The public entry remains `alphadiana.data_preprocess.robotics.prepare_libero`.
-- Use [the companion guide](../../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../tests/unit/data_preprocess/robotics/README.md).
 
 Parent guide: [Robotics data preparation](../README.md).

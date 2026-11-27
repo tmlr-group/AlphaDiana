@@ -20,7 +20,5 @@ For new workflow checks, use the [validation guide](../development/validation.md
 
 - Follow the named workflow in execution order and retain the declared input identities and output artifacts.
 - Keep resume and saved-evidence inspection separate from starting fresh subject execution.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

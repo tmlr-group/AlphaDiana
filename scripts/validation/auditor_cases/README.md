@@ -10,11 +10,11 @@ with the evaluator.
 | Entry | Responsibility |
 | --- | --- |
 | [`defects.py`](defects.py) | Evaluator-owned defect variants of the independent sharded store. |
-| [`ground_truth.sh`](ground_truth.sh) | Shell entry point for ground truth; inspect arguments and side effects before running. |
-| [`gt_cold_overwrite.cc`](gt_cold_overwrite.cc) | Source for gt cold overwrite; invoked by the adjacent runtime or build recipe. |
-| [`gt_rmw_concurrent.cc`](gt_rmw_concurrent.cc) | Source for gt rmw concurrent; invoked by the adjacent runtime or build recipe. |
-| [`sharded.cc`](sharded.cc) | Source for sharded; invoked by the adjacent runtime or build recipe. |
-| [`slab.cc`](slab.cc) | Source for slab; invoked by the adjacent runtime or build recipe. |
+| [`ground_truth.sh`](ground_truth.sh) | Compile and run evaluator-side store probes to establish the acceptance-case outcomes. |
+| [`gt_cold_overwrite.cc`](gt_cold_overwrite.cc) | Evaluator-side C++ probe for cold-key overwrite behavior. |
+| [`gt_rmw_concurrent.cc`](gt_rmw_concurrent.cc) | Evaluator-side C++ probe for concurrent read-modify-write behavior. |
+| [`sharded.cc`](sharded.cc) | Independent sharded key/value-store candidate used by prepare_auditor_acceptance.py. |
+| [`slab.cc`](slab.cc) | Independent slab-based key/value-store candidate used by prepare_auditor_acceptance.py. |
 
 ## Controlled-case preparation
 

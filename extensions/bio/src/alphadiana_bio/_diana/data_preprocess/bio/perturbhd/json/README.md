@@ -29,11 +29,9 @@ these resources describe their valid structure.
 
 - These are generated JSON Schemas for candidate indexes, receipts, evaluator bindings, and conformance reports.
 - They describe artifact structure, not a completed evaluator build or measured conformance outcome.
-- Use [the companion guide](../../../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../../../tests/unit/data_preprocess/bio/perturbhd/README.md).
 
 Parent guide: [PerturbHD data contracts and preparation](../README.md).

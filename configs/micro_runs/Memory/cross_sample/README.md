@@ -1,20 +1,16 @@
-# Cross-sample memory profiles
+# Historical cross_sample configuration paths
 
-These AIME profiles configure memory across sampled attempts of a question.
-This directory preserves the historical configuration paths.
+This directory retains published YAML paths for compatibility. The
+[canonical experiment guide](../../../experiments/micro_runs/Memory/cross_sample/README.md)
+owns the method, prerequisites, comparison matrix, and runnable examples.
 
-## Contents and responsibilities
+Edit recipes under `configs/experiments/micro_runs/Memory/cross_sample/`. Then run these commands from the repository root:
 
-| Entry | Responsibility |
-| --- | --- |
-| [`aime2026_openclaw_qwen35_27b.yaml`](aime2026_openclaw_qwen35_27b.yaml) | Experiment recipe: aime2026 openclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_opencode_qwen35_27b.yaml`](aime2026_opencode_qwen35_27b.yaml) | Experiment recipe: aime2026 opencode qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
-| [`aime2026_zeroclaw_qwen35_27b.yaml`](aime2026_zeroclaw_qwen35_27b.yaml) | Experiment recipe: aime2026 zeroclaw qwen35 27b; inspect its benchmark, agent, and runtime inputs. |
+```bash
+python scripts/validation/sync_experiment_configs.py --write
+python scripts/validation/sync_experiment_configs.py --check
+```
 
-## Compatibility path ownership
-
-- This folder preserves published paths. The matching [canonical experiment owner](../../../experiments/micro_runs/Memory/cross_sample/README.md) owns new recipes and detailed reproduction instructions.
-- Edit canonical YAML, then run `python scripts/validation/sync_experiment_configs.py --write` from the repository root.
-- Run the same command with `--check` to verify byte identity. Keep Tool/Skill paper comparisons and the Memory extension labeled separately.
-
-Parent guide: [Memory extension (not a paper micro table)](../README.md).
+Only paths in `configs/legacy_experiment_paths.txt` are mirrored. New recipes
+belong in the canonical directory. The sync check compares YAML bytes; it does
+not execute a benchmark.

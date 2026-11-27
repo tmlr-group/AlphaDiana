@@ -11,15 +11,8 @@ vendored Anthropic skill bundle.
 | Entry | Responsibility |
 | --- | --- |
 | [`office/`](office/README.md) | The PowerPoint skill uses this directory. |
-| [`add_slide.py`](add_slide.py) | Add a new slide to an unpacked PPTX directory. |
-| [`clean.py`](clean.py) | Remove unreferenced files from an unpacked PPTX directory. |
-| [`thumbnail.py`](thumbnail.py) | Create thumbnail grids from PowerPoint presentation slides. |
-
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
+| [`add_slide.py`](add_slide.py) | Duplicate a slide or create one from a layout in an unpacked PPTX; print its presentation.xml slide-ID entry. |
+| [`clean.py`](clean.py) | Delete unreferenced slides, relationships, resources, and content-type entries from an unpacked PPTX. |
+| [`thumbnail.py`](thumbnail.py) | Create labelled JPEG thumbnail grids from PPTX slides using LibreOffice and pdftoppm. |
 
 Parent guide: [PowerPoint skill](../README.md).

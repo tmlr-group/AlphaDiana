@@ -7,7 +7,7 @@ Registered benchmark, agent and scorer keys remain available with it installed.
 
 - [Robotics benchmarks and runtime requirements](docs/benchmarks/robotics.md)
 - [Prepared sources and catalogs](src/alphadiana_robotics/_diana/data_preprocess/robotics/README.md)
-- [Catalog authority and compatibility views](src/alphadiana_robotics/_diana/benchmarks/robotics/README.md#sources-and-licensing)
+- [Catalog authority and provenance](src/alphadiana_robotics/_diana/benchmarks/robotics/README.md#sources-and-licensing)
 - [Direct VLA harness](src/alphadiana_robotics/_diana/harness/direct_vla/README.md)
 - [Registration entry point](src/alphadiana_robotics/registration.py)
 
@@ -25,7 +25,7 @@ Preserve the component-specific third-party notices and provenance resources.
 | [`src/`](src/README.md) | Use the package source for the files installed in Diana's namespace. |
 | [`LICENSE`](LICENSE) | Component licensing, attribution, or source provenance; retain with redistributed resources. |
 | [`NOTICE.txt`](NOTICE.txt) | Component licensing, attribution, or source provenance; retain with redistributed resources. |
-| [`pyproject.toml`](pyproject.toml) | Runtime or build resource for pyproject; consumed by the adjacent implementation. |
+| [`pyproject.toml`](pyproject.toml) | Companion version, matching Diana/Core dependencies, build backend, package selection, bundled catalogs, and runtime references. |
 
 ## Companion packaging and entry points
 
@@ -36,7 +36,6 @@ Preserve the component-specific third-party notices and provenance resources.
 
 ## Verification
 
-Start with [robotics preparation tests](../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../tests/README.md).
 
 Parent guide: [Diana extensions](../README.md).

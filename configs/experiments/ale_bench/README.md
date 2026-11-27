@@ -8,7 +8,7 @@ experiment variant.
 | Entry | Responsibility |
 | --- | --- |
 | [`Containerfile.pi`](Containerfile.pi) | Container build recipe; source pins and runtime dependencies are part of the environment identity. |
-| [`pi_public_feedback.yaml`](pi_public_feedback.yaml) | Experiment recipe: pi public feedback; inspect its benchmark, agent, and runtime inputs. |
+| [`pi_public_feedback.yaml`](pi_public_feedback.yaml) | `ale_bench` tasks with `pi`; scorer `ale_bench`. |
 
 ## Public feedback and private scoring
 

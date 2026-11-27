@@ -22,15 +22,8 @@ against its task and projects retained native messages without starting OpenClaw
 | [`terminal.py`](terminal.py) | Terminal-bench-2 native agent backed by the OpenClaw CLI inside the task container. |
 | [`trace.py`](trace.py) | Parse saved OpenClaw sessions and recover response, reasoning, and error evidence. |
 
-## Adapter contract and prerequisites
-
-- Use the registered adapter through Diana composition or a validated configuration. Follow the [harness catalog](../../../docs/harnesses/README.md) for its runtime prerequisites.
-- This adapter owns invocation and projection of actual runtime evidence. Keep shared lifecycle/transport behavior in the existing native or environment owner.
-- Preserve process/container ownership, cancellation, and cleanup. Protected evaluator references must not enter subject inputs.
-
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/harness/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Harness ownership](../README.md).

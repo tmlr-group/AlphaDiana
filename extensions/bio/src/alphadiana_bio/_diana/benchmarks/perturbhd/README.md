@@ -13,13 +13,12 @@ the benchmark scorer.
 
 ## Domain contract and usage
 
-- Load tasks only from an admitted Ready freeze, then bind protected Continuous Recall scoring.
+- Load a bound task manifest. `constructed_fixture` tasks use the explicit fixture evaluator; `protected` tasks require an admitted Ready freeze and protected Continuous Recall scoring.
+- Keep constructed and protected evaluator kinds in separate runs.
 - Keep retained identities stable during resume; lazy registration must not import the heavy runtime.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/integration/test_perturbhd_runner.py).
 
 Parent guide: [Bio benchmark providers](../README.md).

@@ -9,20 +9,13 @@ render pages to images. This is part of the vendored Anthropic skill bundle.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`check_bounding_boxes.py`](check_bounding_boxes.py) | Defines `RectAndField`, `get_bounding_box_messages`. |
-| [`check_fillable_fields.py`](check_fillable_fields.py) | Module declarations and shared values for check fillable fields. |
-| [`convert_pdf_to_images.py`](convert_pdf_to_images.py) | Defines `convert`. |
-| [`create_validation_image.py`](create_validation_image.py) | Defines `create_validation_image`. |
-| [`extract_form_field_info.py`](extract_form_field_info.py) | Defines `get_full_annotation_field_id`, `make_field_dict`, `get_field_info`, `write_field_info`. |
-| [`extract_form_structure.py`](extract_form_structure.py) | Extract form structure from a non-fillable PDF. |
-| [`fill_fillable_fields.py`](fill_fillable_fields.py) | Defines `fill_pdf_fields`, `validation_error_for_field_value`, `monkeypatch_pydpf_method`. |
-| [`fill_pdf_form_with_annotations.py`](fill_pdf_form_with_annotations.py) | Defines `transform_from_image_coords`, `transform_from_pdf_coords`, `fill_pdf_form`. |
-
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
+| [`check_bounding_boxes.py`](check_bounding_boxes.py) | Read fields.json and report overlapping label/entry boxes or entry boxes shorter than their text. |
+| [`check_fillable_fields.py`](check_fillable_fields.py) | Inspect a PDF with pypdf and print whether it contains fillable form fields. |
+| [`convert_pdf_to_images.py`](convert_pdf_to_images.py) | Render PDF pages as page_N.png files in an existing output directory using pdf2image. |
+| [`create_validation_image.py`](create_validation_image.py) | Draw entry boxes in red and label boxes in blue on a supplied page image. |
+| [`extract_form_field_info.py`](extract_form_field_info.py) | Write fillable PDF field IDs, types, choices, page numbers, and rectangles to JSON. |
+| [`extract_form_structure.py`](extract_form_structure.py) | Extract labels, horizontal lines, checkboxes, and geometry from a non-fillable PDF into JSON. |
+| [`fill_fillable_fields.py`](fill_fillable_fields.py) | Validate field IDs and values, then populate AcroForm fields from JSON. |
+| [`fill_pdf_form_with_annotations.py`](fill_pdf_form_with_annotations.py) | Add text annotations using field rectangles in image or PDF coordinates. |
 
 Parent guide: [PDF skill](../README.md).

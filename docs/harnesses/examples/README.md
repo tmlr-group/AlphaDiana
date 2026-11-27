@@ -17,7 +17,5 @@ outcomes for the Pi harness.
 
 - These harness examples support the parent procedure. Read its prerequisites and input/output contract before adapting a snippet.
 - A snippet illustrates the declared path; qualification requires running that path in the intended environment.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [Harnesses Overview](../README.md).

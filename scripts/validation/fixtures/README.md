@@ -7,7 +7,7 @@ path.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`ahc027_dfs.cpp`](ahc027_dfs.cpp) | Source for ahc027 dfs; invoked by the adjacent runtime or build recipe. |
+| [`ahc027_dfs.cpp`](ahc027_dfs.cpp) | DFS candidate submission compiled during the native AHC027 qualification workflow. |
 
 ## Fixture interpretation
 

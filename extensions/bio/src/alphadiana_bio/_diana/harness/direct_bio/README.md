@@ -16,11 +16,9 @@ prior outputs into candidate artifacts for scoring.
 
 - Adapters read public tasks and candidate-score artifacts under the shared Bio contract.
 - `celloracle_artifact.py` is a constructed ridge/knockout fixture; `gwas_prior.py` uses synthetic evidence. Their fixture status must remain explicit.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/integration/test_perturbhd_runner.py).
 
 Parent guide: [Bio agent providers](../README.md).

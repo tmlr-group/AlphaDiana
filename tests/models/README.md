@@ -18,6 +18,5 @@ early-release counterexample.
 - Use the local Python driver with the documented TLC toolchain to check the job-state model and counterexample.
 - A model-check result covers the modeled state machine. Production behavior is checked separately by the Python tests.
 - Keep model constants, good/negative configurations, and expected counterexamples aligned.
-- The [validation guide](../../docs/development/validation.md) explains source, installed-artifact, and live-runtime evidence boundaries.
 
 Parent guide: [Test ownership](../README.md).

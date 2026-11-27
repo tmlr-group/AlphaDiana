@@ -9,22 +9,14 @@ describe analysis of prepared inputs.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`biollm-batch.md`](biollm-batch.md) | Install AlphaDiana with the `bio-biollm-batch` extra. |
-| [`biollm-clustering.md`](biollm-clustering.md) | Install AlphaDiana with the `bio-clustering` extra. |
-| [`native-bio-observations.md`](native-bio-observations.md) | `alphadiana.results.bio.saved_episode.read_saved_episode` reads retained episode files into Diana's existing saved-provider evidence contract. |
-| [`pertpy-energy-distance.md`](pertpy-energy-distance.md) | Install AlphaDiana with the `bio-distance` extra. |
-| [`pertpy-statistics.md`](pertpy-statistics.md) | Install AlphaDiana with the `bio-statistics` extra to use these Python APIs. |
-
-## Companion packaging and entry points
-
-- The `alphadiana-bio` distribution is built separately and requires matching Diana 0.2.4.
-- Physical code stays in the companion namespace; registered payloads support the established `alphadiana.*` import paths.
-- Follow [the companion guide](../../README.md) and the [installation availability guide](../../../../docs/getting-started/installation.md) before selecting a live profile.
-- Keep user procedures here and link implementation ownership through the companion source READMEs. Preserve protocol and private-reference boundaries.
+| [`biollm-batch.md`](biollm-batch.md) | Compute batch and integration metrics from saved embeddings, then reopen CSV reports and comparison figures. |
+| [`biollm-clustering.md`](biollm-clustering.md) | Cluster saved cell embeddings, retain labels and UMAP coordinates, and reopen the report. |
+| [`native-bio-observations.md`](native-bio-observations.md) | Project saved Bio episodes into provider evidence without rerunning the subject. |
+| [`pertpy-energy-distance.md`](pertpy-energy-distance.md) | Measure group energy distances on a supplied cell representation and reopen the saved matrix. |
+| [`pertpy-statistics.md`](pertpy-statistics.md) | Analyze supplied single-cell data with statistical tests, reference annotations, and perturbation-analysis APIs. |
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../tests/unit/analysis/README.md).
 
 Parent guide: [Bio extension guides](../README.md).

@@ -18,11 +18,9 @@ downstream use.
 
 - Read saved episodes/observations, import locked Apollo runs without rerunning them, and materialize explicit controller rules.
 - Inspection and imported evidence remain distinguishable from independent scientific scoring.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/results/README.md).
 
 Parent guide: [Bio evidence](../README.md).

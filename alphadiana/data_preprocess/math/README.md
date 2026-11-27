@@ -23,6 +23,5 @@ AlgoTune and Horizon Math evaluations.
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/data_preprocess/math/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Prepared dataset SDK](../README.md).

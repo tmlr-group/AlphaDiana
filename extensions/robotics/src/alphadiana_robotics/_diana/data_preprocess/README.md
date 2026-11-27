@@ -13,11 +13,9 @@
 - The `robotics/` child owns dataset-specific source preparation and catalog generation.
 - Preserve pinned source provenance and generated catalog identities.
 - Physical companion files stay in this `_diana` payload. Diana extends its package search paths so established `alphadiana.*` imports remain supported.
-- Use [the companion guide](../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [robotics preparation tests](../../../../../../tests/unit/data_preprocess/robotics/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../tests/unit/data_preprocess/robotics/README.md).
 
 Parent guide: [Diana namespace additions](../README.md).

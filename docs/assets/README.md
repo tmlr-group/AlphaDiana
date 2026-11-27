@@ -19,7 +19,5 @@ user guides.
 
 - Use figures from the owning guide and preserve readable labels at the displayed size.
 - When a screenshot or diagram changes, verify its callers and describe the current product behavior accurately.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

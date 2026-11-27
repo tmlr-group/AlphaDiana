@@ -15,11 +15,22 @@ entry point.
 | [`runner.py`](runner.py) | Run the frozen profile with explicit Core lifecycle and real loopback HTTP. |
 | [`transport.py`](transport.py) | Retain raw SSE timing and terminal evidence without guessing token counts. |
 
-## Freeze, execute, and inspect
+## Freeze and run from a checkout
 
-- `protocol.py` freezes/seals inputs; `runner.py` uses Core lifecycle; `transport.py` observes raw SSE timing.
-- `observer.py` samples owned processes; `metrics.py` computes descriptive aggregates over retained outcomes.
-- Use the documented freeze command before run. Supply absolute deployment inputs, a supported native macOS host, and a fresh output directory.
-- Keep source/runtime/asset hashes consistent. Retain all terminal outcomes and report unsupported telemetry as unavailable.
+The `scripts` package is repository tooling and is not installed in the Diana
+wheel. From the repository root, select absolute paths for the deployment JSON
+and a new evidence directory, then freeze before running:
+
+```bash
+python -m scripts.validation.serving_workload freeze \
+  --protocol configs/validation/serving_workload_mac.json \
+  --deployment /absolute/deployment.json --output /absolute/new-evidence
+python -m scripts.validation.serving_workload run --output /absolute/new-evidence
+```
+
+The deployment must meet the native macOS admission checks in `protocol.py`.
+Freeze binds source/runtime/asset hashes. Run uses those frozen inputs and
+retains dispatches, terminal outcomes, SSE timing, and supported process metrics.
+Unsupported telemetry stays unavailable.
 
 Parent guide: [Operator and migration validation](../README.md).

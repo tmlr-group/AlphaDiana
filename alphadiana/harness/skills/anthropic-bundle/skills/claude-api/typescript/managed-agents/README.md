@@ -136,6 +136,21 @@ await client.beta.sessions.events.send(
 ## Stream Events (SSE)
 
 ```typescript
+async function collectStream(sessionId: string) {
+  const stream = await client.beta.sessions.stream(sessionId);
+  const events: unknown[] = [];
+  for await (const event of stream) {
+    events.push(event);
+    if (
+      event.type === "session.status_idle" ||
+      event.type === "session.status_terminated"
+    ) {
+      break;
+    }
+  }
+  return events;
+}
+
 // Stream-first: open stream and send concurrently
 const [events] = await Promise.all([
   collectStream(session.id),
@@ -225,7 +240,7 @@ async function runSession(client: Anthropic, sessionId: string) {
       sessionId,
     );
 
-    const toolCalls: Array<{ custom_tool_use_id: string; tool_name: string; input: unknown }> = [];
+    const toolCalls: Array<{ id: string; tool_name: string; input: unknown }> = [];
 
     for await (const event of stream) {
       if (event.type === "agent.message") {

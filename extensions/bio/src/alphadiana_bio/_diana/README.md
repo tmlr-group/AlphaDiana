@@ -20,11 +20,9 @@ This source tree contains workload files installed under their established Diana
 
 - This payload contributes the domain owners listed above through the companion registration entry point.
 - Physical companion files stay in this `_diana` payload. Diana extends its package search paths so established `alphadiana.*` imports remain supported.
-- Use [the companion guide](../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../tests/README.md).
 
 Parent guide: [Bio registration](../README.md).
