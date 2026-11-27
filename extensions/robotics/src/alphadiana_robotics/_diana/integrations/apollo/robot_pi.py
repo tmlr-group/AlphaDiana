@@ -26,6 +26,7 @@ from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.registry import register_agent
 
 from .robotics import ApolloRoboticsAgent, validate_config
+from .robotics_gate import AGENT_EPISODE_CLOCK_S
 
 # The generic interface: observe, move both arms to absolute EEF targets with
 # the gripper, read camera calibration, and stop. No VLA, perception or primitives.
@@ -364,7 +365,7 @@ class ApolloRobotPiAgent(ApolloRoboticsAgent):
             {key: copy.deepcopy(config[key]) for key in _OWN_OPTIONS & set(config)}
         )
         # Validate Pi and its tool session once with a placeholder directory.
-        self._pi_agent(Path("/served"), timeout=6000 + _PI_GRACE_S)
+        self._pi_agent(Path("/served"), timeout=AGENT_EPISODE_CLOCK_S + _PI_GRACE_S)
 
     def begin_termination(self) -> None:
         """SIGTERM every in-flight worker and stop every running Pi; never block."""

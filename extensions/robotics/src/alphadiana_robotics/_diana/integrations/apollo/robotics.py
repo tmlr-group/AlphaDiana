@@ -29,6 +29,7 @@ from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
 from .robodojo_layouts import OfficialLayoutStreams
+from .robotics_gate import MIN_AGENT_DEADLINE_S
 from .robotics_slots import (
     SlotPool,
     SlotsCancelled,
@@ -251,7 +252,7 @@ def verified_episode(task, root: Path, *, driver: str = "agent", on_official_res
 
 # Diana's process deadline is only a backstop: Apollo's own 6000 s agent
 # episode clock decides budget exhaustion, and Diana adds startup/teardown room.
-DEFAULT_TIMEOUT_S = {"agent": 7800, "direct": 3600}
+DEFAULT_TIMEOUT_S = {"agent": MIN_AGENT_DEADLINE_S, "direct": 3600}
 # Planner-free drivers (direct, replay) need no planner start-up room.
 DEFAULT_PLANNER_FREE_TIMEOUT_S = 3600
 # rd-sim tears its container down for up to ~20 s after SIGTERM; give the
