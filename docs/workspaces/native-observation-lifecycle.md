@@ -5,8 +5,8 @@ multimodal IO, versioned prices and evaluator admission. The optional Langfuse
 engine indexes admitted public evidence; Diana's Runner, scorer and Analyzer
 retain execution, official-score and resource-accounting authority.
 
-Use Diana 0.2.2 with Core 0.1.3 and GUI 0.2.4. Install the paired wheels together.
-The GUI wheel contains its built assets; Node is only a development dependency.
+Use the paired wheels for the [workspace profile](native-research-workspace.md#install-and-operate).
+The GUI wheel contains its built assets. Node is a development dependency.
 
 ## Configure a remote index
 

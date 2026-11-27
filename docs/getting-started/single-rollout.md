@@ -119,8 +119,9 @@ The templates read these environment variables:
   tools with `tool_choice: auto`; a vLLM server must be started with
   `--enable-auto-tool-choice` and a matching `--tool-call-parser`, or every
   request fails with HTTP 400 and the record is a `runtime_error`.
-- HLE-Verified: access through the official Hugging Face Hub or an authorized
-  local snapshot. See [HLE setup](../benchmarks/hle.md).
+- HLE-Verified: use the [public HLE-Verified snapshot](https://huggingface.co/datasets/skylenage-ai/HLE-Verified/tree/0bc83643672d4f68a5f89998617a639d85e7318b).
+  For offline use, point `benchmark.config.dataset` at a complete local dataset
+  snapshot of that revision.
 - ALE-Bench: Docker and the official judge image.
 - EvoX problems: a clean SkyDiscover checkout at the revision in the template.
 

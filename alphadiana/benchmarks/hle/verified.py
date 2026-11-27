@@ -16,7 +16,7 @@ from alphadiana.scorer.exact_match import ExactMatchScorer
 from alphadiana.scorer.llm_judge import LLMJudgeScorer
 from alphadiana.scorer.registry import ScorerRegistry
 
-_DEFAULT_DATASET = "skylenage/HLE-Verified"
+_DEFAULT_DATASET = "skylenage-ai/HLE-Verified"
 _DEFAULT_REVISION = "0bc83643672d4f68a5f89998617a639d85e7318b"
 _JUDGE_SYSTEM = """You grade HLE-Verified answers. Compare the candidate answer with the
 reference answer for the supplied question. Accept mathematically or semantically equivalent

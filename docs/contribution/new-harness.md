@@ -148,8 +148,9 @@ agent:
 Validate, then run:
 
 ```bash
-python -m alphacore_cli.evaluation.commands validate <config.yaml>
-python -m alphacore_cli.evaluation.commands run <config.yaml>
+read -r -p 'Harness config path: ' config
+python -m alphacore_cli.evaluation.commands validate "${config:?enter the config path}"
+python -m alphacore_cli.evaluation.commands run "$config"
 ```
 
 Consumers that supervise Diana's existing Pi or DeepSeek runtimes should use

@@ -7,8 +7,10 @@ Each instance has its own result and job managers; transport owns no evaluation 
 from __future__ import annotations
 
 import copy
+import os
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from alphadiana.services.evaluation.data_loader import DataLoader
 from alphadiana.services.evaluation.job_manager import JobManager
@@ -23,18 +25,17 @@ class DashboardError(Exception):
         self.detail = detail
 
 
-_API_BASE_ENV_MAP = [
-    ("openrouter.ai", "OPENROUTER_API_KEY"),
-    ("api.openai.com", "OPENAI_API_KEY"),
-    ("siliconflow.cn", "SILICONFLOW_API_KEY"),
-    ("volces.com", "ARK_API_KEY"),
-    ("volcengine.com", "ARK_API_KEY"),
-    ("api.deepseek.com", "DEEPSEEK_API_KEY"),
-    ("api.anthropic.com", "ANTHROPIC_API_KEY"),
-    ("api.moonshot.cn", "MOONSHOT_API_KEY"),
-    ("dashscope.aliyuncs.com", "DASHSCOPE_API_KEY"),
-    ("api.together.xyz", "TOGETHER_API_KEY"),
-]
+_API_HOST_CREDENTIALS = {
+    "openrouter.ai": "OPENROUTER_API_KEY",
+    "api.openai.com": "OPENAI_API_KEY",
+    "api.siliconflow.cn": "SILICONFLOW_API_KEY",
+    "ark.cn-beijing.volces.com": "ARK_API_KEY",
+    "api.deepseek.com": "DEEPSEEK_API_KEY",
+    "api.anthropic.com": "ANTHROPIC_API_KEY",
+    "api.moonshot.cn": "MOONSHOT_API_KEY",
+    "dashscope.aliyuncs.com": "DASHSCOPE_API_KEY",
+    "api.together.xyz": "TOGETHER_API_KEY",
+}
 
 
 class DashboardService:
@@ -45,14 +46,6 @@ class DashboardService:
         *,
         dotenv_path: Path | None = None,
     ):
-        import os
-
-        if os.environ.get("ALPHADIANA_USE_HF_MIRROR", "").lower() in (
-            "1",
-            "true",
-            "yes",
-        ):
-            os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
         self.results_dir = Path(results_dir).expanduser().resolve()
         self.loader = DataLoader(str(results_dir), str(configs_dir))
         self.job_manager = JobManager(str(results_dir), str(configs_dir))
@@ -161,8 +154,6 @@ class DashboardService:
 
     def resolve_env_ref(self, value: str) -> str:
         """If value starts with '$', resolve it from .env or os.environ."""
-        import os
-
         if not value.startswith("$"):
             return value
         var_name = value[1:]
@@ -171,18 +162,23 @@ class DashboardService:
         return resolved
 
     def _resolve_key_from_api_base(self, api_base: str) -> str:
-        """Try to resolve an API key from .env by matching the API base URL pattern."""
-        import os as _os
-
-        if not api_base:
+        """Restore an implicit provider key only for its known HTTPS endpoint."""
+        if not isinstance(api_base, str):
             return ""
-        dotenv = self._load_dotenv()
-        for pattern, env_var in _API_BASE_ENV_MAP:
-            if pattern in api_base:
-                val = dotenv.get(env_var) or _os.environ.get(env_var) or ""
-                if val:
-                    return val
-        return ""
+        try:
+            endpoint = urlsplit(api_base)
+            if (
+                endpoint.scheme != "https"
+                or endpoint.username is not None
+                or endpoint.port not in (None, 443)
+            ):
+                return ""
+            env_var = _API_HOST_CREDENTIALS.get(endpoint.hostname)
+        except ValueError:
+            return ""
+        if env_var is None:
+            return ""
+        return self._load_dotenv().get(env_var) or os.environ.get(env_var) or ""
 
     def _stash_env_refs(self, req: CreateJobRequest) -> None:
         """Save $VAR_NAME references in metadata before they get resolved.
@@ -321,9 +317,9 @@ class DashboardService:
                 raise DashboardError(
                     status_code=400,
                     detail=(
-                        "Cannot resume: API key is masked and no matching env var found in .env. "
-                        "Please add the appropriate API key to your .env file "
-                        "(e.g. SILICONFLOW_API_KEY=sk-xxx) and try again."
+                        "Cannot resume: the masked API key could not be restored for this endpoint. "
+                        "Resubmit with an explicit credential reference or configure the key "
+                        "for a supported HTTPS provider."
                     ),
                 )
 
@@ -350,15 +346,15 @@ class DashboardService:
             # 1 sandbox per task (CONCURRENCY_PER_SANDBOX = 1)
             num_sandboxes = max(1, req.max_concurrent)
 
-            # Resolve the model API key from .env using the API base URL pattern
+            # Automatic recovery is limited to known HTTPS provider endpoints.
             model_api_key = self._resolve_key_from_api_base(model_api_base)
             if not model_api_key:
                 raise DashboardError(
                     status_code=400,
                     detail=(
-                        "Cannot resume: sandbox model API key not found in .env. "
-                        f"Add the appropriate key for '{model_api_base}' "
-                        "(e.g. ARK_API_KEY=...) and try again."
+                        "Cannot resume: the sandbox model API key could not be restored. "
+                        "Resubmit with an explicit model credential or configure the key "
+                        "for a supported HTTPS provider."
                     ),
                 )
 
