@@ -111,7 +111,7 @@ evaluation or native sampling. A scoring call returns a measured verdict.
 A capture call can return native token evidence from a compatible harness.
 AlphaHebe controls which evidence its optimization or training route may
 consume. [Native capture API](docs/harnesses/native-capture-api.md) ·
-[AlphaHebe evaluator integration](https://github.com/tmlr-group/AlphaHebe/blob/main/docs/architecture/diana-integration-contract.md)
+[Evaluator integration](docs/public-interfaces.md#supply-evaluation-evidence-to-hebe)
 
 ```mermaid
 ---

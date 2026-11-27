@@ -347,9 +347,7 @@ test-only local SSH forwards were closed after the requests.
 
 Compact identities, commands, dependency inventory and evidence hashes are in
 [`flashinfer-bench-validation-20261113.json`](../validation/flashinfer-bench-validation-20261113.json).
-Raw local responses/JUnit live under `.venv/live-probe-20261113-run2/` and
-`.venv/linux-evidence-20261113/`; remote CPU evidence is under
-`gpu-host-1:/data/tian/diana-flashinfer-148-20261113/cpu/` (moved from the original
-home-directory location when root storage filled). These paths are retained for handoff,
-not packaged benchmark results. GPU ten-definition/full-set acceptance remains
+Local raw responses and JUnit files live under `.venv/live-probe-20261113-run2/`
+and `.venv/linux-evidence-20261113/`. The validation archive stores the remote
+CPU evidence under `<local-workdir>`. GPU ten-definition/full-set acceptance remains
 separate from this CPU and model-transport verification.

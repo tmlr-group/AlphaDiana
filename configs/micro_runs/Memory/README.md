@@ -23,7 +23,7 @@ The three OpenClaw cells use the native `memory-lancedb` plugin and therefore ne
 ```bash
 export MEMORY_EMBEDDING_BASE_URL=http://HOST_REACHABLE_FROM_SANDBOX:PORT/v1
 export MEMORY_EMBEDDING_API_KEY=sk-EMPTY
-export MEMORY_EMBEDDING_MODEL=<embedding-model-id>
+export MEMORY_EMBEDDING_MODEL="${MEMORY_EMBEDDING_MODEL:?set the embedding model ID}"
 ```
 
 The configured embedding model must return 1024-dimensional vectors and accept the OpenAI `dimensions: 1024` request field. OpenCode memory uses native session continuation, while ZeroClaw uses its built-in SQLite memory, so those six cells do not require this separate endpoint.
