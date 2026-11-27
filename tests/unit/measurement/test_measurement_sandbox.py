@@ -178,7 +178,7 @@ def test_attached_writer_honors_deadline_when_child_never_reads_stdin(
 ):
     interpreter = sys.executable
     if use_interpreter_alias:
-        alias = tmp_path / "interpreter files 用户" / "python executable"
+        alias = tmp_path / "interpreter files café" / "python executable"
         alias.parent.mkdir()
         alias.symlink_to(sys.executable)
         interpreter = str(alias)
