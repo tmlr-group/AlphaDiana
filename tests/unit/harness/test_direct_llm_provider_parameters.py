@@ -130,7 +130,10 @@ def test_128k_profile_disables_both_client_deadlines(monkeypatch):
     from pathlib import Path
     import yaml
 
-    path = Path(__file__).resolve().parents[3] / "configs/flashinfer_bench/qwen38_no_thinking_128k.yaml"
+    path = (
+        Path(__file__).resolve().parents[3]
+        / "configs/experiments/flashinfer_bench/qwen38_no_thinking_128k.yaml"
+    )
     config = yaml.safe_load(path.read_text())["agent"]["config"]
     monkeypatch.setattr(DirectLLMAgent, "_build_client", lambda self: None)
     agent = DirectLLMAgent()
