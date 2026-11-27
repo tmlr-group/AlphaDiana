@@ -5,7 +5,7 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("ete4")
 
-from alphadiana.analysis.tasccoda import (
+from alphadiana.analysis.tasccoda import (  # noqa: E402 - optional dependency guards must run first
     credible_tasccoda_effects,
     fit_tasccoda,
     prepare_tasccoda,

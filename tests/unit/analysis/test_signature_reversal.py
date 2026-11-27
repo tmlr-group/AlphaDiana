@@ -4,7 +4,7 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 
-from alphadiana.analysis.signature_reversal import signature_reversal
+from alphadiana.analysis.signature_reversal import signature_reversal  # noqa: E402 - optional dependency guards must run first
 
 
 def test_connectivity_uses_tie_groups_and_saves_query(tmp_path):

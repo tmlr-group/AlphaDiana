@@ -7,8 +7,8 @@ sparse = pytest.importorskip("scipy.sparse")
 pytest.importorskip("scanpy")
 pytest.importorskip("fast_array_utils")
 
-from alphadiana.analysis.norman_study import annotate_norman_programmes
-from alphadiana.analysis.perturbation_spaces import (
+from alphadiana.analysis.norman_study import annotate_norman_programmes  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.perturbation_spaces import (  # noqa: E402 - optional dependency guards must run first
     nearest_perturbations,
     transfer_observed_labels,
 )

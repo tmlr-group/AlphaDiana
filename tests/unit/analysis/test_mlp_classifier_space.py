@@ -8,7 +8,7 @@ pytest.importorskip("jax")
 pytest.importorskip("flax")
 pytest.importorskip("optax")
 
-from alphadiana.analysis.mlp_classifier_space import mlp_classifier_space
+from alphadiana.analysis.mlp_classifier_space import mlp_classifier_space  # noqa: E402 - optional dependency guards must run first
 
 
 def test_mlp_profiles_align_labels_and_reproduce_a_sparse_fit():

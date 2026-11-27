@@ -4,7 +4,7 @@ import pytest
 
 ad = pytest.importorskip("anndata")
 
-from alphadiana.analysis.zhang_study import (
+from alphadiana.analysis.zhang_study import (  # noqa: E402 - optional dependency guards must run first
     plot_zhang_distances,
     zhang_group_distances,
     zhang_treatment_cohorts,

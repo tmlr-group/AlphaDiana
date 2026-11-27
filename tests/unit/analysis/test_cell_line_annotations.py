@@ -4,7 +4,7 @@ import pytest
 ad = pytest.importorskip("anndata")
 pd = pytest.importorskip("pandas")
 
-from alphadiana.analysis.cell_line_annotations import (
+from alphadiana.analysis.cell_line_annotations import (  # noqa: E402 - optional dependency guards must run first
     annotate_cell_lines,
     annotate_gdsc_response,
     annotate_prism_response,

@@ -6,7 +6,7 @@ ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
 pytest.importorskip("statsmodels")
 
-from alphadiana.analysis.gene_set_scores import plot_gene_set_scores, score_gene_sets
+from alphadiana.analysis.gene_set_scores import plot_gene_set_scores, score_gene_sets  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])

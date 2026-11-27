@@ -9,7 +9,7 @@ ad = pytest.importorskip("anndata")
 stats = pytest.importorskip("scipy.stats")
 multitest = pytest.importorskip("statsmodels.stats.multitest")
 
-from alphadiana.analysis.gene_set_enrichment import (
+from alphadiana.analysis.gene_set_enrichment import (  # noqa: E402 - optional dependency guards must run first
     gene_set_enrichment,
     gene_set_overrepresentation,
     plot_gene_set_enrichment,

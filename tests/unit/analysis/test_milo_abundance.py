@@ -6,7 +6,7 @@ ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
 pytest.importorskip("numba")
 
-from alphadiana.analysis import milo_abundance as milo
+from alphadiana.analysis import milo_abundance as milo  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture
