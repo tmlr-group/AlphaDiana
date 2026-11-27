@@ -13,7 +13,11 @@ Usage:
     --api-key sk-EMPTY --model Qwen/Qwen3.5-27B \\
     --allow "" --strip-prompt-tokens "bash,Bash,shell,python,Python"
 """
-import argparse, json, re, sys, time
+import argparse
+import json
+import re
+import sys
+import time
 from aiohttp import web, ClientSession, ClientTimeout
 
 
@@ -94,7 +98,8 @@ class Proxy:
                 from alphadiana.harness.proxies.harness_strip import strip_for_harness
             except ImportError:
                 # proxy may run from /tmp without package; load sibling file
-                import importlib.util, os as _os
+                import importlib.util
+                import os as _os
 
                 _hs = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "harness_strip.py")
                 spec = importlib.util.spec_from_file_location("harness_strip", _hs)
@@ -342,7 +347,7 @@ class Proxy:
                                                     # Mutate current chunk: change finish_reason to tool_calls
                                                     ch["finish_reason"] = "tool_calls"
                                             line = (b"data: " + json.dumps(d, ensure_ascii=False).encode("utf-8"))
-                                        except Exception as e:
+                                        except Exception:
                                             pass
                                 await resp.write(line + b"\n")
                             if saw_done:

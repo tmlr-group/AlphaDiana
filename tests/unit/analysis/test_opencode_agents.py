@@ -1,5 +1,6 @@
 """Captured AIME primary trace plus constructed native delegation contracts."""
-import hashlib, json
+import hashlib
+import json
 from pathlib import Path
 import pytest
 from alphadiana.results.artifacts import Artifacts
