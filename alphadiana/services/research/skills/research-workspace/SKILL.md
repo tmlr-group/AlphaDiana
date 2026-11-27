@@ -28,7 +28,6 @@ benchmark runtime instructions have separate ownership.
 8. Report unavailable capabilities directly. Generic code/file execution requires
    an admitted sandbox. There is no fallback to arbitrary host commands.
 
-Use `alpha-workspace --help`, its capabilities/call/gate/mcp commands, or the thin
-`alphacore.workspace.WorkspaceClient`. Read
-[native workspace documentation](https://github.com/tmlr-group/AlphaDiana/blob/main/docs/README.md#results-and-analysis)
-for lifecycle, projections, identity and recovery contracts.
+Use `alpha-workspace --help` and the installed capabilities, call, gate and MCP
+commands, or use `alphacore.workspace.WorkspaceClient` from Python. Use the live
+capability descriptions, schemas and receipts for the connected workspace.
