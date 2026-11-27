@@ -229,7 +229,10 @@ def test_replay_reads_saved_docker_notice_without_editing_snapshot(tmp_path, mon
     import json
     from types import SimpleNamespace
     from alphadiana.benchmarks.terminal_bench2 import replay
-    tests=tmp_path/'tests'; tests.mkdir(); (tests/'test.sh').write_text('echo official')
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test.sh").write_text("echo official")
     saved={'schema_version':1,'task_id':'task','engine':'docker',
            'captured_before_verification':True,'verifier_sha256':verifier_digest(str(tmp_path)),
            'image_id':DOCKER_PAUSE_NOTICE+'\n'+SNAPSHOT_IMAGE}
@@ -254,7 +257,10 @@ def test_replay_reads_saved_docker_notice_without_editing_snapshot(tmp_path, mon
 def test_snapshot_capture_rejects_ambiguous_image_output(tmp_path, monkeypatch, output):
     from types import SimpleNamespace
     from alphadiana.harness.environments import terminal_bench2 as snapshot
-    tests=tmp_path/'tests';tests.mkdir();(tests/'test.sh').write_text('echo official')
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test.sh").write_text("echo official")
     runtime=SimpleNamespace(container_engine='docker',container_id='owned',
                             task=SimpleNamespace(task_id='task',metadata={'task_dir':str(tmp_path)}))
     monkeypatch.setattr(snapshot.subprocess,'run',lambda *a, **kw: SimpleNamespace(stdout=output))

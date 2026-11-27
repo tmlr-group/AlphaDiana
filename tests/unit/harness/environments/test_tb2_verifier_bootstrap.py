@@ -28,11 +28,13 @@ def test_saved_bootstrap_zero_is_not_a_valid_score(tmp_path, output):
     ('======================== 7 failed in 0.09s ========================','ok','0'),
 ])
 def test_runtime_keeps_dependency_failure_separate_from_test_failure(tmp_path, monkeypatch, output, expected_status, expected_reward):
-    owner=TerminalBench2ContainerMixin();owner._setup_container_config({'container_engine':'docker'})
+    owner = TerminalBench2ContainerMixin()
+    owner._setup_container_config({"container_engine": "docker"})
     runtime=SimpleNamespace(logs_dir=tmp_path,container_id='fixture',task=SimpleNamespace(task_id='task',metadata={}))
     monkeypatch.setattr(owner,'_probe_running_verifier',lambda container_id: (False,'ok'))
     def run_tests(container_id, timeout_sec):
-        (tmp_path/'verifier').mkdir();(tmp_path/'verifier/reward.txt').write_text('0')
+        (tmp_path / "verifier").mkdir()
+        (tmp_path / "verifier/reward.txt").write_text("0")
         return output
     monkeypatch.setattr(owner,'_run_tests',run_tests)
     result=owner._run_verifier_and_read_reward(runtime)
