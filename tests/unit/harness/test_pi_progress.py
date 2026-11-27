@@ -49,14 +49,14 @@ def test_live_before_exit_and_exact_input_output(tmp_path, monkeypatch, timeout)
 
     sink = Sink()
     monkeypatch.setattr(sys, "stderr", sink)
-    data = "上下文\u2028" * 30000
+    data = "context\u2028" * 30000
     event = (
         json.dumps(
             {
                 "type": "message_update",
                 "assistantMessageEvent": {
                     "type": "thinking_delta",
-                    "delta": "检查算法",
+                    "delta": "Check the naïve algorithm",
                 },
             },
             ensure_ascii=False,
@@ -89,7 +89,7 @@ def test_live_before_exit_and_exact_input_output(tmp_path, monkeypatch, timeout)
     assert not thread.is_alive() and not errors
     assert results[0].stdout == event + data
     assert results[0].stderr == "original diagnostic"
-    assert records(sink.getvalue())[0]["delta"] == "检查算法"
+    assert records(sink.getvalue())[0]["delta"] == "Check the naïve algorithm"
 
 
 def test_projection_separates_thoughts_tools_and_visible_text():
@@ -99,7 +99,7 @@ def test_projection_separates_thoughts_tools_and_visible_text():
         {"type": "turn_start"},
         {
             "type": "message_update",
-            "assistantMessageEvent": {"type": "thinking_delta", "delta": "分析"},
+            "assistantMessageEvent": {"type": "thinking_delta", "delta": "Analyze"},
         },
         {
             "type": "tool_execution_start",

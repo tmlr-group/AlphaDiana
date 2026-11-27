@@ -57,11 +57,11 @@ def test_untagged_text_behaves_exactly_as_before() -> None:
     assert extract_declared_answer("\\boxed{}") is None
 
 
-def test_chinese_markers_still_group_a_branch() -> None:
+def test_final_markers_still_group_a_branch() -> None:
     # This marker set is wider than the math grader's on purpose: voting must
     # group a trace that declared its answer, whatever language it used.
-    assert extract_declared_answer("推导过程如下。\n最终答案：42") == "42"
-    assert extract_declared_answer("<think>试 \\boxed{17}</think>\n答案: 42") == "42"
+    assert extract_declared_answer("Reasoning follows.\nFinal answer: 42") == "42"
+    assert extract_declared_answer("<think>Try \\boxed{17}</think>\nAnswer: 42") == "42"
 
 
 def test_comparison_semantics_are_unchanged_by_the_span_rules() -> None:

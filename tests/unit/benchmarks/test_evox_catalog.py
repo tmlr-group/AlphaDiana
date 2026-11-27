@@ -44,7 +44,7 @@ def checkout(tmp_path):
     )
     (task / "config.yaml").write_text(
         yaml.safe_dump(
-            {"prompt": {"system_message": "CONSTRUCTED original public task: 圆。\n"}}
+            {"prompt": {"system_message": "CONSTRUCTED original public task: naïve circle.\n"}}
         )
     )
     (task / "requirements.txt").write_text("numpy\nscipy>=1.14\n")
@@ -105,7 +105,7 @@ def test_prepares_original_relative_assets_without_mutation_or_execution(
         == hashlib.sha256(before[Path("evaluator.py")]).hexdigest()
     )
     assert task["dependency_requirements"] == ["numpy", "scipy>=1.14"]
-    assert task["public_prompt"] == "CONSTRUCTED original public task: 圆。\n"
+    assert task["public_prompt"] == "CONSTRUCTED original public task: naïve circle.\n"
     for authority in ("search", "promotion"):
         assert validate_native_task(task, authority)["source_revision"] == revision
     assert before == {

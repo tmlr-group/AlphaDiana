@@ -28,7 +28,7 @@ def test_research_builder_keys_resolve_to_their_implementations(builder, module)
 def inputs(tmp_path: Path) -> dict:
     queries = [
         {"id": 1, "prompt": "Research topic A.", "topic": "Science", "language": "en"},
-        {"id": 2, "prompt": "研究主题 B。", "topic": "History", "language": "zh"},
+        {"id": 2, "prompt": "Research topic B.", "topic": "History", "language": "en"},
     ]
     references = [
         {"id": str(row["id"]), "prompt": row["prompt"], "article": f"Private report {row['id']}"}
@@ -53,7 +53,7 @@ def test_join_privacy_and_reuse(inputs: dict, output_format: str) -> None:
     public = read_records(result.public_splits["test"])
     private = read_records(result.private_splits["test"])
     assert [row["source_record_id"] for row in public] == ["1", "2"]
-    assert public[1]["statement"] == "研究主题 B。"
+    assert public[1]["statement"] == "Research topic B."
     assert all(row["domain"] == "deep_research" for row in public)
     assert [row["answer"] for row in private] == ["Private report 1", "Private report 2"]
     assert [row["task_uid"] for row in public] == [row["task_uid"] for row in private]
