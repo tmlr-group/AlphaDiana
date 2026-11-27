@@ -59,15 +59,26 @@ def test_candidate_mount_uses_owned_admission_after_source_changes(tmp_path, mon
     observed = []
 
     class Runtime:
-        rootless = lambda self: True
-        image_exists = lambda self, image: True
-        host_loopback_network = lambda self, **kwargs: "none"
-        stop = lambda *args, **kwargs: None
-        rm = lambda *args, **kwargs: None
+        def rootless(self):
+            return True
+
+        def image_exists(self, image):
+            return True
+
+        def host_loopback_network(self, **kwargs):
+            return "none"
+
+        def stop(*args, **kwargs):
+            return None
+
+        def rm(*args, **kwargs):
+            return None
 
         def create(self, image, **kwargs):
-            mount, = [v for v in kwargs["volumes"] if v.endswith(":/candidate:ro")]
-            observed.append((Path(mount.removesuffix(":/candidate:ro")) / "plugin.ts").read_text())
+            (mount,) = [v for v in kwargs["volumes"] if v.endswith(":/candidate:ro")]
+            observed.append(
+                (Path(mount.removesuffix(":/candidate:ro")) / "plugin.ts").read_text()
+            )
 
         def start_attached(self, *args, **kwargs):
             return SimpleNamespace(stdout=json.dumps({"answer": "done", "finish_reason": "completed"}))
