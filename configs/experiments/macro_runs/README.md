@@ -1,6 +1,13 @@
 # Macro runs
 
-This directory contains the release matrix for end-to-end benchmark runs. All ordinary configs target Qwen3.5-27B, default to one sample and one worker, and follow `<benchmark>_<harness>_qwen35_27b.yaml`.
+The Qwen3.5-27B matrix below uses `<benchmark>_<harness>_qwen35_27b.yaml`
+profiles, normally with one sample and one worker. Two additional profiles use
+different naming or runtime selections:
+
+| Profile | Selection and prerequisites |
+| --- | --- |
+| [`math_optimization_opencode.yaml`](math_optimization_opencode.yaml) | OpenCode with the prepared math-optimization pack and its candidate/verifier runtime. |
+| [`terminal_bench2_pi_harbor.yaml`](terminal_bench2_pi_harbor.yaml) | Pi through Harbor, pinned to `luna-local/gpt-5.6-luna`; requires the declared Harbor dataset and runtime. |
 
 | Benchmark | DirectLLM | OpenClaw | OpenCode | ZeroClaw |
 | --- | :---: | :---: | :---: | :---: |

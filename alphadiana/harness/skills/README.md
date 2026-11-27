@@ -8,7 +8,7 @@ Skill bundles consumed by `agent.config.skill_folder` in benchmark configs. Each
 Forces disciplined symbolic + numeric reasoning. 7-step protocol covering restate, tool-pick, step-out, unit audit, magnitude sanity-check, second-route verification, commit. Adapted from `rand/cc-polymath/skills/math`.
 
 ### `anthropic-bundle/` (~15 MB)
-Anthropic's official Skills SDK content (Apache 2.0 for most, source-available for `docx/pdf/pptx/xlsx`). 18 sub-skills including `pdf`, `xlsx`, `pptx`, `canvas-design`, `webapp-testing`, `mcp-builder`, `skill-creator`, etc. The bundle's top-level `SKILL.md` is an index pointing to each sub-skill. Source: https://github.com/anthropics/skills
+Anthropic's official Skills SDK content (Apache 2.0 for most, source-available for `docx/pdf/pptx/xlsx`). 17 sub-skills including `pdf`, `xlsx`, `pptx`, `canvas-design`, `webapp-testing`, `mcp-builder`, `skill-creator`, etc. The bundle's top-level `SKILL.md` is an index pointing to each sub-skill. Source: https://github.com/anthropics/skills
 
 See `anthropic-bundle/THIRD_PARTY_NOTICES.md` for license details on third-party assets (ImageIO, FFmpeg, OOXML schemas, fonts).
 
@@ -35,7 +35,8 @@ The system prompt must instruct the model to consult the skill — neither harne
 
 READMEs marked as Diana repository directory guides support source navigation.
 Direct OpenCode and ZeroClaw runs and newly planned campaigns exclude these
-guides from Diana's bundled skill inputs. A resumed campaign uses the files
+guides and generated Python bytecode (`__pycache__/`, `.pyc`, `.pyo`) from
+Diana's bundled skill inputs. A resumed campaign uses the files
 captured in its saved plan, which can include guides from an earlier version.
 The skill entry points and upstream reference READMEs remain available to the
 subject. Custom skill folders keep their own files.
@@ -47,13 +48,13 @@ Start new directory-only guides in this tree with
 
 | Entry | Responsibility |
 | --- | --- |
-| [`advanced-maths/`](advanced-maths/README.md) | The skill entry points agents to mathematical reference notes. |
+| [`advanced-maths/`](advanced-maths/README.md) | Seven-step mathematical reasoning protocol; `references/INDEX-LOCAL.md` maps problem types to topic notes. |
 | [`anthropic-bundle/`](anthropic-bundle/README.md) | Vendored Anthropic skill entry points, scripts, references, templates, and component notices. |
 
-## Selection and staging ownership
-
-- These are static skill resources. `harness/base.py` resolves `skill_folder` and copies the selected bundle; each adapter owns its runtime invocation.
-- OpenCode, ZeroClaw, and campaign asset freezing reuse the existing staging contract. Marked Diana guides are excluded; upstream reference READMEs remain inputs.
-- Add a skill through its SKILL.md and declared resources. Check the runtime-skill asset tests before changing bundle layout or selection.
+[`harness/base.py`](../base.py) resolves `skill_folder` and stages the selected
+bundle; each adapter owns invocation. OpenCode, ZeroClaw, and campaign freezing
+reuse this contract. The [staging tests](../../../tests/unit/harness/test_runtime_skill_assets.py)
+cover retained upstream references, guide and bytecode exclusion, custom folders,
+and matching campaign snapshots.
 
 Parent guide: [Harness ownership](../README.md).

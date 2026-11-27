@@ -27,7 +27,5 @@ This section gets you from a fresh checkout to a scored evaluation run: how to i
 
 - Read installation first to resolve artifact availability. Use the offline quickstart before configuring a live model or native harness.
 - Choose Python API for composition and reopening, single-rollout for controllers, and saved-run analysis for offline measurements.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

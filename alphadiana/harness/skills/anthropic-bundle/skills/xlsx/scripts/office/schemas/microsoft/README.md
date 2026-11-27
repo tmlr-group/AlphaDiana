@@ -18,11 +18,4 @@ Anthropic skill bundle.
 | [`wml-sdtdatahash-2020.xsd`](wml-sdtdatahash-2020.xsd) | XML Schema validation rules for wml sdtdatahash 2020. |
 | [`wml-symex-2015.xsd`](wml-symex-2015.xsd) | XML Schema validation rules for wml symex 2015. |
 
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
-
 Parent guide: [Office XML schema families](../README.md).

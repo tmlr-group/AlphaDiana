@@ -38,7 +38,7 @@ do not establish live-model calibration or protected-tool container support.
 | [`dataset.py`](dataset.py) | Evaluator-owned HLE-Verified sample selection and labeling. |
 | [`evaluation.py`](evaluation.py) | Protected aggregate evaluation for reference-free measurement judgments. |
 | [`observations.py`](observations.py) | Per-task observations recorded after scoring, isolated from authoritative results. |
-| [`pi_extension.ts`](pi_extension.ts) | Source for pi extension; invoked by the adjacent runtime or build recipe. |
+| [`pi_extension.ts`](pi_extension.ts) | Loaded by `runtime.py` as the admitted Pi measurement extension; its bytes enter the runtime policy digest. |
 | [`registry.py`](registry.py) | Metric registrations owned by this capability; no workflow imports. |
 | [`restricted_python.py`](restricted_python.py) | Entrypoint for the evaluator-owned no-network Python tool container. |
 | [`runtime.py`](runtime.py) | Frozen Pi/direct measurement, reusing Diana's native harness and result store. |
@@ -54,6 +54,5 @@ do not establish live-model calibration or protected-tool container support.
 ## Verification
 
 Use [tests for this capability](../../tests/unit/measurement/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Package ownership](../README.md).

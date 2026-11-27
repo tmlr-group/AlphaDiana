@@ -24,14 +24,8 @@ The [EvoX benchmark guide](../README.md) lists the two EvoX entry points.
 | [`podman.py`](podman.py) | Run the pinned EvoX container evaluator through Podman. |
 | [`sky_festival.py`](sky_festival.py) | Generate a Sky Festival image from a harness prompt and score the pinned rubric. |
 
-## Using and changing this adapter
-
-- These problem implementations belong to the EvoX benchmark contract. Keep problem identity, score orientation, and evaluator inputs aligned.
-- Use [the EvoX guide](../README.md) for preparation and execution profiles.
-
 ## Verification
 
 Use [tests for this capability](../../../../tests/unit/benchmarks/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [EvoX benchmarks](../README.md).

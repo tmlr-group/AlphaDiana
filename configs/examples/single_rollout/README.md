@@ -50,13 +50,13 @@ python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollou
 
 | Entry | Responsibility |
 | --- | --- |
-| [`deepseek_ale_bench.yaml`](deepseek_ale_bench.yaml) | Experiment recipe: deepseek ale bench; inspect its benchmark, agent, and runtime inputs. |
-| [`deepseek_evox_problems.yaml`](deepseek_evox_problems.yaml) | Experiment recipe: deepseek evox problems; inspect its benchmark, agent, and runtime inputs. |
-| [`deepseek_hle_verified.yaml`](deepseek_hle_verified.yaml) | Experiment recipe: deepseek hle verified; inspect its benchmark, agent, and runtime inputs. |
-| [`pi_ale_bench.yaml`](pi_ale_bench.yaml) | Experiment recipe: pi ale bench; inspect its benchmark, agent, and runtime inputs. |
-| [`pi_evox_problems.yaml`](pi_evox_problems.yaml) | Experiment recipe: pi evox problems; inspect its benchmark, agent, and runtime inputs. |
-| [`pi_frontier_cs.yaml`](pi_frontier_cs.yaml) | Experiment recipe: pi frontier cs; inspect its benchmark, agent, and runtime inputs. |
-| [`pi_hle_verified.yaml`](pi_hle_verified.yaml) | Experiment recipe: pi hle verified; inspect its benchmark, agent, and runtime inputs. |
+| [`deepseek_ale_bench.yaml`](deepseek_ale_bench.yaml) | `ale_bench` tasks with `deepseek_harness`; scorer `ale_bench`. |
+| [`deepseek_evox_problems.yaml`](deepseek_evox_problems.yaml) | `evox_problems` tasks with `deepseek_harness`; scorer `evox_problems`. |
+| [`deepseek_hle_verified.yaml`](deepseek_hle_verified.yaml) | `hle_verified` tasks with `deepseek_harness`; scorer `hle_verified`. |
+| [`pi_ale_bench.yaml`](pi_ale_bench.yaml) | `ale_bench` tasks with `pi`; scorer `ale_bench`. |
+| [`pi_evox_problems.yaml`](pi_evox_problems.yaml) | `evox_problems` tasks with `pi`; scorer `evox_problems`. |
+| [`pi_frontier_cs.yaml`](pi_frontier_cs.yaml) | `frontier_cs` tasks with `pi`; scorer `frontier_cs`. |
+| [`pi_hle_verified.yaml`](pi_hle_verified.yaml) | `hle_verified` tasks with `pi`; scorer `hle_verified`. |
 
 ## Controller-facing execution
 

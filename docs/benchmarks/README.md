@@ -72,7 +72,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `robocasa` | `native_episode` / `apollo_robotics_episode` | `alphadiana[robotics]` | RoboCasa365 target50 catalog; Direct VLA or Apollo planner streams. |
 | `robodojo` | `apollo_*_episode` | `alphadiana[robotics]` | RoboDojo robot evaluation streams (Apollo Direct VLA, planner, Pi baselines, and trace replay). |
 
-`BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
+`BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls or `register_benchmark` decorators; both require the owner module to be imported by the deferred loader.
 
 The CLI also provides a quick diagnostic list:
 
@@ -223,7 +223,5 @@ available in the active installation.
 
 - Choose a benchmark by its task, preparation, scorer, and runtime requirements. A similar name does not establish the same protocol.
 - Keep public feedback separate from protected evaluation references. Link experiment recipes instead of copying them into each page.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

@@ -75,7 +75,7 @@ class MyBenchmark(Benchmark):
 BenchmarkRegistry.register("my_bench", MyBenchmark)
 ```
 
-The built-in benchmarks call `BenchmarkRegistry.register(...)` directly at the bottom of each implementation module; a `register_benchmark(name)` decorator also exists in `alphadiana/workflows/setup/components.py`. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
+Built-in benchmarks use either `BenchmarkRegistry.register(...)` or the `register_benchmark(name)` decorator from `alphadiana.benchmarks.registry`. Both register when their owner module is imported; `workflows/setup/components.py` owns deferred built-in loading. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
 
 ## Add a harness
 
@@ -97,7 +97,7 @@ class MyAgent(Agent):
 AgentRegistry.register("my_agent", MyAgent)
 ```
 
-The runner drives one instance per run: it sets `agent.version`, calls `setup(config)` once, then `solve(task, sandbox)` per task in `Runner.run()`. A `sandbox` is passed only for harnesses that need one.
+Runner sets `agent.version`, calls `setup(config)` once per agent instance, and calls `solve(task, sandbox)` per work item. It normally reuses the instance; cross-sample memory replaces it at task boundaries to reset state. A `sandbox` is passed only when the harness needs one.
 
 For the full `AgentResponse` field reference, the `direct_llm` baseline, logprob-capture proxies, and the per-harness internals, start at the [Harnesses overview](../harnesses/) and the individual pages: [direct_llm](../harnesses/direct-llm.md), [opencode](../harnesses/opencode.md), [openclaw](../harnesses/openclaw.md), [zeroclaw](../harnesses/zeroclaw.md). File bundles a harness can mount into its sandbox are covered in [Adding a Harness](./new-harness.md).
 
@@ -148,7 +148,5 @@ resolve the name after the import runs the registration code.
 
 - Use the contribution process for scope, review, and validation evidence.
 - Implementation ownership remains in package READMEs; runtime-readiness procedures remain in the harness guides.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

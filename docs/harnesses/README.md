@@ -58,7 +58,7 @@ These keys are selectable agents but are not additional generic harness families
 
 `Agent` in `alphadiana/harness/base.py` defines:
 
-- `setup(config)` once per runner instance;
+- `setup(config)` once per agent instance; cross-sample state reset creates a new instance at task boundaries;
 - `solve(task, sandbox)` once per work item;
 - optional `validate_experiment_config(config)` for adapter-owned validation;
 - optional `teardown()`.
@@ -121,7 +121,5 @@ Harness tool controls, prompt filtering, and container execution are separate me
 
 - Select the adapter and prepare its runtime before execution. Each guide names the actual provider, process/container, and credentials it requires.
 - Keep candidate execution and trusted verification separate, and preserve cleanup and retained evidence on interruption.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](../development/release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

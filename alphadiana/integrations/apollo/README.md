@@ -336,6 +336,5 @@ concurrent RoboDojo Direct VLA runs.
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/integrations/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [System compatibility imports](../README.md).

@@ -241,7 +241,7 @@ class ConversationManager:
 
         response = self.client.messages.create(
             model=self.model,
-            max_tokens=kwargs.get("max_tokens", 16000),
+            max_tokens=kwargs.pop("max_tokens", 16000),
             system=self.system,
             messages=self.messages,
             **kwargs

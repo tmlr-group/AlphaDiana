@@ -39,6 +39,5 @@ contract. The registry selects implementations by the scorer key declared in a r
 ## Verification
 
 Use [tests for this capability](../../tests/unit/scorer/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Package ownership](../README.md).

@@ -19,7 +19,5 @@ sdist and wheel boundaries, migration owners and artifact inspection commands.
 
 - Use structure for ownership, validation for executed evidence, and release-documents for public artifact selection.
 - Prose changes need whitespace, local-link, and accuracy checks. Runtime/package changes require the affected contracts and installed consumers.
-- Keep detailed procedures at one canonical owner. Update local links and anchors together when moving or renaming content.
-- Check selected public-source links with the [release document audit](release-documents.md); navigation alone does not define package contents.
 
 Parent guide: [AlphaDiana documentation](../README.md).

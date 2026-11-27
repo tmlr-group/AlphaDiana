@@ -11,27 +11,12 @@ checkout. The recorded mathematical status and disposition are reviewer
 judgments. Checking the manifest does not independently repeat those reviews
 or run the verifiers.
 
-### Catalog indices 0 to 39
-
-Read the `tasks` entries with `task_index` from 0 through 39 in the bundled
-manifest.
-
-### Catalog indices 40 to 79
-
-Read the `tasks` entries with `task_index` from 40 through 79 in the bundled
-manifest.
-
-### Catalog indices 80 to 135
-
-Read the `tasks` entries with `task_index` from 80 through 135 in the bundled
-manifest.
-
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
 | [`problem.py`](problem.py) | Load the public HorizonMath catalog into public Math task data. |
-| [`qualification.json`](qualification.json) | JSON resource with `schema_version`, `benchmark`, `source_revision`, `catalog_sha256` fields. |
+| [`qualification.json`](qualification.json) | Reviewed dispositions, notes, public sources, and verifier paths for the 136 pinned catalog tasks. |
 | [`qualification.py`](qualification.py) | Load the reviewed HorizonMath qualification manifest against its pinned catalog. |
 
 ## Preparation contract
@@ -44,6 +29,5 @@ manifest.
 ## Verification
 
 Use [tests for this capability](../../../../tests/unit/data_preprocess/math/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Math and optimization preparation](../README.md).

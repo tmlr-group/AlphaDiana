@@ -8,7 +8,7 @@ artifacts.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`json/`](json/README.md) | The specification describes the precheck and the decision record captures its result. |
+| [`json/`](json/README.md) | Generated JSON Schemas for precheck specifications and decisions; not populated outcomes. |
 | [`perturbhd/`](perturbhd/README.md) | Source and split metadata, public artifact contracts, reconstruction and evaluator checks live here. |
 | [`profile/`](profile/README.md) | Start at profile contracts for the prepared inputs and evaluator for the consumed output. |
 | [`profile_models/`](profile_models/README.md) | This directory mirrors `../state_models/` for the `bio_profile_pred` track. |
@@ -28,11 +28,9 @@ artifacts.
 
 - Capture public snapshots, package label-free tasks, and bind STATE readouts through the owning preparation modules.
 - Gene/drug preparation and target mapping use declared sources; train-only target mapping must not read protected evaluation labels.
-- Use [the companion guide](../../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../../tests/unit/data_preprocess/bio/README.md).
 
 Parent guide: [Bio dataset preparation](../README.md).

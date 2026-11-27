@@ -2,27 +2,19 @@
 
 # Office package utilities
 
-The Excel skill uses this directory. Pack, unpack and validate the underlying
-Office XML package. The helpers support edits and the schemas define the
-document rules. This is part of the vendored Anthropic skill bundle.
+Pack and unpack DOCX, PPTX, or XLSX packages. Schema validation supports
+DOCX and PPTX only. For workbook recalculation, use the parent `recalc.py`.
 
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
-| [`helpers/`](helpers/README.md) | The Excel skill uses this directory. |
-| [`schemas/`](schemas/README.md) | The Excel skill uses this directory. |
-| [`validators/`](validators/README.md) | The Excel skill uses this directory. |
+| [`helpers/`](helpers/README.md) | DOCX text-run and tracked-change helpers retained in the shared Office layout. |
+| [`schemas/`](schemas/README.md) | OOXML schemas used by the DOCX and PPTX validators. |
+| [`validators/`](validators/README.md) | DOCX, PPTX, and Word tracked-change validators; no XLSX validator is implemented. |
 | [`pack.py`](pack.py) | Pack a directory into a DOCX, PPTX, or XLSX file. |
 | [`soffice.py`](soffice.py) | Helper for running LibreOffice (soffice) in environments where AF_UNIX sockets may be blocked (e.g., sandboxed VMs). |
 | [`unpack.py`](unpack.py) | Unpack Office files (DOCX, PPTX, XLSX) for editing. |
-| [`validate.py`](validate.py) | Python source; see its owning module for the execution contract. |
-
-## Resource use and maintenance
-
-- The parent skill selects these reference, script, template, or schema resources. Open its SKILL.md to identify the supported workflow.
-- Use the entries above to locate the resource that implements the required operation. Keep relative paths stable when updating callers.
-- Retain upstream provenance and component licenses from [the bundle notices](../../../../THIRD_PARTY_NOTICES.md). Documentation edits do not relicense bundled assets.
-- The first-line Diana directory-guide marker keeps this README out of newly staged bundled model inputs. Keep that marker intact.
+| [`validate.py`](validate.py) | Validate DOCX or PPTX packages, optionally comparing an original file and repairing supported markup issues. |
 
 Parent guide: [Spreadsheet utilities](../README.md).

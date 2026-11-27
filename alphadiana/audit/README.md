@@ -29,6 +29,5 @@ configurations and report outputs.
 ## Verification
 
 Use [tests for this capability](../../tests/unit/audit/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Package ownership](../README.md).

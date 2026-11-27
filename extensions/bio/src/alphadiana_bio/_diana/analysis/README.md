@@ -73,11 +73,9 @@ Choose a saved-evidence or dataset analysis from the [Bio analysis guides](../..
 - Analyze supplied datasets and saved embeddings through the distance, expression, composition, perturbation, annotation, and study owners.
 - These outputs describe supplied evidence; they do not establish protected benchmark scores.
 - Physical companion files stay in this `_diana` payload. Diana extends its package search paths so established `alphadiana.*` imports remain supported.
-- Use [the companion guide](../../../../README.md) for installation and domain prerequisites.
 
 ## Verification
 
-Start with [Bio preparation and scoring tests](../../../../../../tests/unit/data_preprocess/bio/README.md) and select the affected scoring, harness, or integration tests from [the test map](../../../../../../tests/README.md).
-Live model, simulator, and GPU checks require their documented runtime inputs.
+Use [the affected capability tests](../../../../../../tests/unit/analysis/README.md).
 
 Parent guide: [Diana namespace additions](../README.md).

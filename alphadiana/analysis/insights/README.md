@@ -20,6 +20,5 @@ results into behavior reports.
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/analysis/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Saved-run analysis](../README.md).

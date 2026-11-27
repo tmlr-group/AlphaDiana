@@ -26,6 +26,5 @@ to open saved run evidence or freeze a regression case.
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/results/review/README.md) to select affected tests.
-Check the documented public entry point as well as local helpers when changing a contract.
 
 Parent guide: [Saved runs and evidence](../README.md).
