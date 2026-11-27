@@ -204,3 +204,16 @@ observation and evaluator polling separately.
 Use the AlphaCore serving package for tenant-scoped OpenAI-compatible
 inference. Core generation retains bounded response IDs and Diana records them
 alongside its execution evidence.
+
+## Service-owned MCP annotations
+
+Operation capabilities include `description` and explicit boolean MCP annotations
+`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Diana owns
+this classification beside its operation registry. Core's metadata-based MCP
+adapter selects default read-only tools from these facts, refreshes them on each
+call, and leaves authorization enforcement to Diana. Upgrade this producer with
+the matching metadata-based Core MCP adapter.
+
+Native observation batches explicitly identify their OpenTelemetry service as
+`diana.native` when checking size and when publishing. Existing batches retain
+the same resource identity and instrumentation scope.
