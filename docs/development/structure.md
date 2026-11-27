@@ -10,7 +10,7 @@ convention. [Public package map](https://github.com/tmlr-group/AlphaDiana/blob/5
 | Preference | How to check it |
 | --- | --- |
 | Control reading entropy. | Give sibling directories the same level of responsibility. Use task-oriented names such as `results/review` and `harness/apollo`. Record the first useful file, any wrong turns and the final owner for the same lookup before and after a move. |
-| Document every tracked directory. | Add a `README.md` that explains what the directory owns, what it produces or stores, and where to start. Link a few actual entry points, artifacts or subdirectories. Keep summaries next to the files they describe and preserve upstream resource instructions. |
+| Document every tracked directory. | Add a `README.md` that explains what the directory owns, what it produces or stores, and where to start. The `.github/` directory uses [`WORKFLOW.md`](../../.github/WORKFLOW.md) as its directory guide. Link a few actual entry points, artifacts or subdirectories. Keep summaries next to the files they describe and preserve upstream resource instructions. |
 | Put a rule with its owner. | Look up the type, persistence or action in the owning package. Trace real callers to that package. Capabilities should run without importing the caller that composes them. |
 | Keep interfaces small. | Ask what a caller must supply and know about ordering, errors and cleanup. Reuse a supported entry point. Keep an older public import when a consumer uses it. Test that both imports resolve to the same implementation. |
 | Follow Google Python style. | Use descriptive `lower_with_under` packages and functions, `CapWords` classes and explicit module imports in new code. Follow the repository's configured formatter. Keep formatting changes scoped to the edited code. |
@@ -29,7 +29,7 @@ dependency or public contract. Keep evidence and the feature map with
 [validation](validation.md). Reuse the preference in another Alpha repository
 once that repository has a real caller or equivalent check.
 
-Stage new directories and their READMEs together. Run
+Stage new directories and their guides together. Run
 `python -m pytest -q tests/contracts/test_repository_layout.py` to check directory
 coverage from the Git index. Review the purpose and links as part of the change.
 
