@@ -56,16 +56,18 @@ def test_libero_catalog_has_all_published_cells_in_upstream_order():
 
 
 def test_every_libero_task_pins_its_bddl_and_initial_states():
-    package = files("alphadiana.benchmarks.robotics")
+    from alphadiana.benchmarks.robotics._catalogs import catalog_bytes
 
-    def rows(name):
-        text = package.joinpath(name).read_text(encoding="utf-8")
-        return [json.loads(line) for line in text.splitlines()]
-
-    assets, catalog = (
-        rows("liberopro_assets.jsonl"),
-        rows("liberopro_task_catalog.jsonl"),
+    assets_text = (
+        files("alphadiana.benchmarks.robotics")
+        .joinpath("liberopro_assets.jsonl")
+        .read_text(encoding="utf-8")
     )
+    assets = [json.loads(line) for line in assets_text.splitlines()]
+    catalog = [
+        json.loads(line)
+        for line in catalog_bytes("liberopro_task_catalog.jsonl").decode("utf-8").splitlines()
+    ]
     # Exactly one digest pair per catalog task, in catalog order.
     assert [(row["suite"], row["task_index"]) for row in assets] == [
         (row["suite"], row["task_index"]) for row in catalog

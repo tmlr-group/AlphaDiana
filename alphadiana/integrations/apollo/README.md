@@ -143,7 +143,7 @@ dataset_name="robodojo_fast10")`. Every case is one fresh episode at its exact
 layout: a native replacement layout is an error, and an agent episode must run
 under Apollo's 6000 s episode clock.
 
-- Direct VLA: `configs/robotics/robodojo_fast10_direct.yaml` (`panel: fast10`)
+- Direct VLA: `configs/experiments/robotics/robodojo_fast10_direct.yaml` (`panel: fast10`)
   with Apollo's `robodojo_fast10_direct.yaml` recipe. Fast decoding is
   pre-registered as predict 50, execute 10.
 - Diagnostic only: `robodojo_fast5x50_officialloop_v1` is the five Fast tasks'

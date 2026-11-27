@@ -14,7 +14,7 @@ def test_public_preparation_imports_no_inference_or_simulator():
     code = """
 import sys
 from alphadiana.data_preprocess.robotics import (
-    prepare_calvin, prepare_libero, prepare_liberopro, prepare_robocasa,
+    prepare_libero, prepare_liberopro, prepare_robocasa,
     prepare_robodojo, prepare_vlabench,
 )
 for forbidden in ('alphaapollo', 'alphahebe', 'alphadiana.engine',

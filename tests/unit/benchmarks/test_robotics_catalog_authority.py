@@ -2,7 +2,6 @@
 
 from dataclasses import asdict
 import hashlib
-from importlib.resources import files
 import json
 
 import pytest
@@ -11,7 +10,6 @@ from alphadiana.benchmarks.robotics import benchmark
 from alphadiana.benchmarks.robotics._catalogs import (
     PREPARED_CATALOGS,
     catalog_bytes,
-    sync_legacy_views,
 )
 
 
@@ -28,10 +26,8 @@ from alphadiana.benchmarks.robotics._catalogs import (
         ),
     ],
 )
-def test_canonical_and_legacy_installed_resources_preserve_exact_bytes(name, digest):
+def test_canonical_installed_resources_preserve_exact_bytes(name, digest):
     canonical = catalog_bytes(name)
-    legacy = files("alphadiana.benchmarks.robotics").joinpath(name).read_bytes()
-    assert canonical == legacy
     assert hashlib.sha256(canonical).hexdigest() == digest
 
 
@@ -98,17 +94,6 @@ def test_benchmark_catalog_reader_does_not_use_the_legacy_copy(monkeypatch):
         assert benchmark._catalog(name) == [
             json.loads(line) for line in catalog_bytes(name).splitlines()
         ]
-
-
-def test_legacy_views_are_generated_and_drift_is_refused(tmp_path):
-    unrelated = tmp_path / "liberopro_assets.jsonl"
-    unrelated.write_bytes(b"preserve separate asset authority\n")
-    sync_legacy_views(tmp_path)
-    sync_legacy_views(tmp_path, check=True)
-    (tmp_path / PREPARED_CATALOGS[0]).write_bytes(b"changed\n")
-    with pytest.raises(ValueError, match="differs from authority"):
-        sync_legacy_views(tmp_path, check=True)
-    assert unrelated.read_bytes() == b"preserve separate asset authority\n"
 
 
 def test_catalog_reader_refuses_unrelated_resource():
