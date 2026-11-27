@@ -1,9 +1,10 @@
 # AlphaDiana documentation
 
-Start with the [system flows](../README.md#how-it-fits-together) for a
-[benchmark](../README.md#run-a-benchmark), an
-[AlphaApollo subject](../README.md#evaluate-an-alphaapollo-workflow), or
-[AlphaHebe evidence](../README.md#supply-evidence-to-alphahebe). This index
+Start with the [quick start](../README.md#quick-start),
+[benchmarks](../README.md#benchmarks),
+[harnesses](../README.md#harnesses-axes-and-environments),
+[scoring and analysis](../README.md#scoring-metrics-and-analysis), or
+[ecosystem overview](../README.md#ecosystem-how-it-fits-together). This index
 follows an evaluation from setup through scoring, analysis, and extension.
 
 The [benchmark catalog](benchmarks/README.md) shows the built-in suites and

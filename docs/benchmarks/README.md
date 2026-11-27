@@ -38,21 +38,40 @@ or the [saved STATE readout precheck](../../extensions/bio/docs/benchmarks/bio-s
 
 A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(config: dict) -> list[BenchmarkTask]`, and may override `default_scorer()` (the base default is `exact_match`). Registrations use either an explicit `BenchmarkRegistry.register(<name>, <cls>)` call or the `register_benchmark(<name>)` decorator.
 
-| `benchmark.name` | Default scorer | Source / shape |
-| --- | --- | --- |
-| `aime` | `numeric` | HF math dataset (e.g. `MathArena/aime_2026`). |
-| `gpqa_diamond` | `exact_match` | `fingertap/GPQA-Diamond`; A/B/C/D MCQ. |
-| `hle` | `exact_match` | `cais/hle` (gated); multiple-choice. |
-| `mmmu_pro` | `exact_match` | `MMMU/MMMU_Pro`; multimodal MCQ. |
-| `imo_answerbench` | `imo_verify` | `Hwilner/imo-answerbench`; math-answer verify. |
-| `custom` | `numeric` | Inline `problems` defined in YAML. |
-| `flashinfer_bench` | `flashinfer_bench` | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); concurrent Direct generation with serial scoring, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
-| `evox_native` | `evox_native` | Pinned original verifier/catalog; isolated Python submission. |
-| `swe_bench` | `swe_bench` | `SWE-bench/SWE-bench_Verified`; ground truth is a patch. |
-| `terminal_bench2` | `terminal_bench2` | Local task tree; ground truth is `"1"`. |
-| `liberopro` | `native_episode` | Published 16-cell catalog; Direct VLA task streams. |
-| `robocasa` | `native_episode` | RoboCasa365 target50 catalog; Direct VLA task streams. |
-| `gears_perturb` | `gears_perturb` | Norman (2019) K562 Perturb-seq verified replay (`gears`, `cell_mean`, `train_mean`). |
+### Core built-in benchmarks
+
+| `benchmark.name` | Default scorer | Domain | Source / shape |
+| --- | --- | --- | --- |
+| `aime` | `numeric` | Reasoning | HF math dataset (e.g. `MathArena/aime_2026`). |
+| `gpqa_diamond` | `exact_match` | Reasoning | `fingertap/GPQA-Diamond`; A/B/C/D MCQ. |
+| `hle` | `exact_match` | Reasoning | `cais/hle` (gated); multiple-choice / short answer. |
+| `hle_verified` | `hle_verified` | Reasoning | `skylenage-ai/HLE-Verified`; deterministic MCQ + protected LLM semantic judging. |
+| `imo_answerbench` | `imo_verify` | Reasoning | `Hwilner/imo-answerbench`; official math-answer verifier. |
+| `mmmu_pro` | `exact_match` | Multimodal | `MMMU/MMMU_Pro`; multimodal MCQ with image attachments. |
+| `custom` | `numeric` | Custom | Inline `problems` defined in YAML (`memory_mode` hook supported). |
+| `swe_bench` | `swe_bench` | SWE | `SWE-bench/SWE-bench_Verified` (and Verified Mini); ground truth is a patch. |
+| `terminal_bench2` | `terminal_bench2` | Terminal | Local task tree; ground truth is `"1"` against container verifier reward. |
+| `sky_harbor` | `sky_harbor` | Systems / Harbor | [SkyDiscover Harbor single-file tasks](sky-harbor.md) verified via `tests/test.sh` in rootless Podman. |
+| `skysynth_kvstore` | `skysynth_kvstore` | Systems | Frozen SkySynth C++ KVStore contract tasks with optional executed regression [Auditor](../validation/auditor.md). |
+| `ale_bench` | `ale_bench` | Algorithms | Official ALE-Bench heuristic optimization (Docker judge or Apple Silicon native `ahc027` profile). |
+| `frontier_cs` | `frontier_cs` | Algorithms | SkyDiscover Frontier-CS C++ algorithmic tasks judged via the official judge API. |
+| `flashinfer_bench` | `flashinfer_bench` | GPU Kernels | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); concurrent Direct generation with serial scoring, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
+| `evox_native` | `evox_native` | Self-Evolution | Pinned original verifier/catalog; isolated Python submission. |
+| `evox_problems` | `evox_problems` | Self-Evolution | [Pinned SkyDiscover single-file tasks](skydiscover-tasks.md) (static, HotPotQA, Sky Festival, GPU Mode, KernelBench, ARC-AGI-2). |
+| `math_optimization` | `math_optimization` | Optimization | [Standalone Non-obtuse Mesh Repair and 1000-robot Warehouse MAPF packs](math-optimization.md) with raw metric feedback. |
+| `prepared` | `prepared_answer` | Data Pipeline | Canonical prepared text datasets with evaluator-private versioned grader bindings. |
+| `review_cases` | *(frozen task scorer)* | Regression | Immutable reviewed task cases frozen from the [Review Workspace](../workspaces/native-review-workspace.md). |
+
+### Companion extension benchmarks
+
+| `benchmark.name` | Default scorer | Extension | Source / shape |
+| --- | --- | --- | --- |
+| `gears_perturb` | `gears_perturb` | `alphadiana[bio]` | Norman (2019) K562 Perturb-seq verified replay (`gears`, `cell_mean`, `train_mean`). |
+| `perturbhd` | `perturbhd` | `alphadiana[bio]` | Content-bound perturbation discovery with continuous Recall@Budget / Recall@FDR and protected TEST-once ledger. |
+| `libero` | `native_episode` | `alphadiana[robotics]` | LIBERO simulator task streams. |
+| `liberopro` | `native_episode` / `apollo_robotics_episode` | `alphadiana[robotics]` | Published 16-cell (160-task) catalog; Direct VLA or Apollo planner streams. |
+| `robocasa` | `native_episode` / `apollo_robotics_episode` | `alphadiana[robotics]` | RoboCasa365 target50 catalog; Direct VLA or Apollo planner streams. |
+| `robodojo` | `apollo_*_episode` | `alphadiana[robotics]` | RoboDojo robot evaluation streams (Apollo Direct VLA, planner, Pi baselines, and trace replay). |
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls.
 
@@ -157,8 +176,15 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
 - [EvoX native tasks](./evox-native.md)
+- [SkyDiscover Tasks (`evox_problems`, Frontier-CS, GPU Mode, KernelBench)](./skydiscover-tasks.md)
+- [FlashInfer-Bench](./flashinfer-bench.md)
+- [Sky Harbor (`sky_harbor`)](./sky-harbor.md)
+- [Math Optimization (`math_optimization`)](./math-optimization.md)
+- [ALE-Bench (`ale_bench`)](../../alphadiana/benchmarks/ale/README.md)
+- [SkySynth KVStore (`skysynth_kvstore`)](../../alphadiana/benchmarks/skysynth_kvstore/README.md) and [KV Auditor](../validation/auditor.md)
 - [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md)
 - [GEARS Perturbation (`gears_perturb`)](../../extensions/bio/docs/benchmarks/gears-perturb.md)
+- [Bio PerturbHD (`perturbhd`)](../../extensions/bio/docs/architecture/bio.md)
 - [Bio Expression-Profile Prediction (`bio_profile_pred`)](../../extensions/bio/docs/benchmarks/bio-profile-prediction.md)
 
 ## ALE-Bench submission evidence
