@@ -5,8 +5,8 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
 
-from alphadiana.analysis.cell_type_composition import count_cell_types, prepare_sccoda
-from alphadiana.analysis.sccoda import _inclusion_threshold
+from alphadiana.analysis.cell_type_composition import count_cell_types, prepare_sccoda  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.sccoda import _inclusion_threshold  # noqa: E402 - optional dependency guards must run first
 
 
 def test_counts_keep_composite_samples_and_align_external_covariates():

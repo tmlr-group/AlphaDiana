@@ -5,12 +5,12 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("statsmodels")
 pytest.importorskip("numba")
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import MinMaxScaler  # noqa: E402 - optional dependency guards must run first
 
-from alphadiana.analysis.group_distance_permutation import (
+from alphadiana.analysis.group_distance_permutation import (  # noqa: E402 - optional dependency guards must run first
     permutation_test_group_distance,
 )
-from alphadiana.analysis.group_distances import GroupDistance
+from alphadiana.analysis.group_distances import GroupDistance  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

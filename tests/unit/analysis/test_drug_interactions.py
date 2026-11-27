@@ -4,7 +4,7 @@ import pytest
 
 pd = pytest.importorskip("pandas")
 
-from alphadiana.analysis.drug_interactions import (
+from alphadiana.analysis.drug_interactions import (  # noqa: E402 - optional dependency guards must run first
     load_drug_interactions,
     load_interaction_gene_sets,
 )

@@ -8,7 +8,7 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 pooch = pytest.importorskip("pooch")
 
-from alphadiana.analysis import pertpy_datasets
+from alphadiana.analysis import pertpy_datasets  # noqa: E402 - optional dependency guards must run first
 
 
 def test_zip_loader_reads_the_named_member(tmp_path, monkeypatch):

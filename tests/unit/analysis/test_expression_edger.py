@@ -12,9 +12,9 @@ except (OSError, ValueError) as error:
     pytest.skip(f"R runtime unavailable: {error}", allow_module_level=True)
 if not packages.isinstalled("edgeR"):
     pytest.skip("The edgeR R package is not installed", allow_module_level=True)
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_matrix  # noqa: E402 - optional dependency guards must run first
 
-from alphadiana.analysis.expression_edger import fit_edger_expression
+from alphadiana.analysis.expression_edger import fit_edger_expression  # noqa: E402 - optional dependency guards must run first
 
 
 def test_edger_keeps_two_fits_independent():

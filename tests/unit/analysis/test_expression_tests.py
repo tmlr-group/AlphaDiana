@@ -12,7 +12,7 @@ multitest = pytest.importorskip("statsmodels.stats.multitest")
 pytest.importorskip("numba")
 pytest.importorskip("joblib")
 
-from alphadiana.analysis.expression_tests import (
+from alphadiana.analysis.expression_tests import (  # noqa: E402 - optional dependency guards must run first
     compare_expression_groups as compare_expression,
 )
 

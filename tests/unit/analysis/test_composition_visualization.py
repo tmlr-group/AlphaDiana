@@ -4,7 +4,7 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 
-from alphadiana.analysis.composition_visualization import (
+from alphadiana.analysis.composition_visualization import (  # noqa: E402 - optional dependency guards must run first
     composition_boxplot_data,
     composition_dispersion_data,
     composition_effect_plot_data,

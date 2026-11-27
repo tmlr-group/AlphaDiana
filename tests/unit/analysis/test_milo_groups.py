@@ -5,11 +5,11 @@ pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
 
-from alphadiana.analysis.milo_abundance import (
+from alphadiana.analysis.milo_abundance import (  # noqa: E402 - optional dependency guards must run first
     add_milo_sample_covariates,
     count_milo_neighborhoods,
 )
-from alphadiana.analysis.milo_groups import (
+from alphadiana.analysis.milo_groups import (  # noqa: E402 - optional dependency guards must run first
     _group_pseudobulk,
     add_milo_neighborhood_expression,
     annotate_milo_cells_from_groups,

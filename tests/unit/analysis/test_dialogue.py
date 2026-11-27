@@ -6,8 +6,8 @@ ad = pytest.importorskip("anndata")
 sm = pytest.importorskip("statsmodels.api")
 pytest.importorskip("numba")
 
-from alphadiana.analysis._dialogue_statistics import _hlm_pvalue_per_row
-from alphadiana.analysis.dialogue import Dialogue
+from alphadiana.analysis._dialogue_statistics import _hlm_pvalue_per_row  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.dialogue import Dialogue  # noqa: E402 - optional dependency guards must run first
 
 
 def test_hlm_models_score_as_the_response():

@@ -7,7 +7,7 @@ sparse = pytest.importorskip("scipy.sparse")
 pytest.importorskip("scanpy")
 pytest.importorskip("ott")
 
-from alphadiana.analysis.cinemaot import Cinemaot
+from alphadiana.analysis.cinemaot import Cinemaot  # noqa: E402 - optional dependency guards must run first
 
 
 def test_cinemaot_matching_and_effect_preserve_observed_cell_axes():

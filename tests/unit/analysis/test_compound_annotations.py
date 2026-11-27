@@ -8,7 +8,7 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 pcp = pytest.importorskip("pubchempy")
 
-from alphadiana.analysis import compound_annotations
+from alphadiana.analysis import compound_annotations  # noqa: E402 - optional dependency guards must run first
 
 
 def test_lookup_requests_each_nonmissing_name_once_in_input_order(monkeypatch):

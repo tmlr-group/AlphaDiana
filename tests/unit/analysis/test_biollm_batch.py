@@ -6,8 +6,8 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 anndata = pytest.importorskip("anndata")
 
-from alphadiana.analysis.biollm_batch import compare_legacy_asw, measure_legacy_asw
-from alphadiana.workflows.biollm_batch import main
+from alphadiana.analysis.biollm_batch import compare_legacy_asw, measure_legacy_asw  # noqa: E402 - optional dependency guards must run first
+from alphadiana.workflows.biollm_batch import main  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

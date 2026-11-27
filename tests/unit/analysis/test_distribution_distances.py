@@ -4,11 +4,11 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 pytest.importorskip("numba")
-from scipy import stats
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics.pairwise import linear_kernel, polynomial_kernel, rbf_kernel
+from scipy import stats  # noqa: E402 - optional dependency guards must run first
+from sklearn.linear_model import LogisticRegression  # noqa: E402 - optional dependency guards must run first
+from sklearn.metrics.pairwise import linear_kernel, polynomial_kernel, rbf_kernel  # noqa: E402 - optional dependency guards must run first
 
-from alphadiana.analysis.group_distances import GroupDistance
+from alphadiana.analysis.group_distances import GroupDistance  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.fixture

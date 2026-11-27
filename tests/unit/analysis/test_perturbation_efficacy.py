@@ -8,8 +8,8 @@ pytest.importorskip("scanpy")
 pytest.importorskip("fast_array_utils")
 pytest.importorskip("numba")
 
-from alphadiana.analysis.mixscale import Mixscale
-from alphadiana.analysis.mixscape import Mixscape
+from alphadiana.analysis.mixscale import Mixscale  # noqa: E402 - optional dependency guards must run first
+from alphadiana.analysis.mixscape import Mixscape  # noqa: E402 - optional dependency guards must run first
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
