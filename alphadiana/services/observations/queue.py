@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from alphacore.observability import envelope
+from alphacore.trace_encoding import envelope
 from alphacore.storage import FileLease, LeaseBusyError
 
 from alphadiana.results.review import contracts
@@ -21,7 +21,11 @@ from alphadiana.services.observations.sources import (
     source_bytes,
     source_contract,
 )
-from alphadiana.services.observations.store import DESTINATION, FINGERPRINT
+from alphadiana.services.observations.store import (
+    DESTINATION,
+    FINGERPRINT,
+    SERVICE_NAME,
+)
 
 
 def _sha(raw):
@@ -288,7 +292,10 @@ class ObservationQueue(WorkspaceStore):
                             stamp_ns=stamp,
                         )
                         try:
-                            envelope([row["span"] for row in [*items, item]])
+                            envelope(
+                                [row["span"] for row in [*items, item]],
+                                service_name=SERVICE_NAME,
+                            )
                         except ValueError:
                             if not items:
                                 raise
@@ -504,7 +511,7 @@ class ObservationQueue(WorkspaceStore):
             ]
             target = self._target(stream)
             try:
-                result = target.publish(envelope(spans))
+                result = target.publish(envelope(spans, service_name=SERVICE_NAME))
             except (ValueError, OSError):
                 result = {
                     "state": "unknown",
