@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 
-from alphacore.observability import observation
+from alphacore.trace_encoding import observation
 from alphacore.storage import read_bytes
 
 from alphadiana.measurement.contracts import public_solver_content
