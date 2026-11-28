@@ -244,7 +244,7 @@ Either an old ROCK proxy path still hardcodes a `120s` stream read timeout, or
 this checkout is sharing stale ports/env with another instance. Fix it with a
 dedicated env, dedicated ports, and the current `ref/ROCK` patch active (the
 patched proxy uses a connect-only timeout from `ProxyServiceConfig.timeout`, so
-long model calls are no longer cut off at two minutes).
+long model calls are not cut off at two minutes).
 
 ### `OPENAI_BASE_URL` keeps the old provider silently
 

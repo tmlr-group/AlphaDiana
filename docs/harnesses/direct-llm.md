@@ -39,7 +39,7 @@ When the total streaming budget is exhausted, DirectLLM returns `answer=None`, `
 
 Raw records are passed to `ResultStore`, which writes the float sidecar and derives a compact Int16 sidecar. Both the default `logprobs_format: int16` and explicit `float` use this persistence boundary.
 
-DirectLLM no longer replaces raw records with Int16 values before persistence. This fixes double quantization in the default mode; historical damaged sidecars cannot recover missing candidate data without their original raw evidence.
+DirectLLM never replaces raw records with Int16 values before persistence, so the default mode is quantized only once. Older sidecars that were quantized twice cannot recover the missing candidate data without their original raw evidence.
 
 `stream_total_timeout` starts before sending a streaming request, includes the response-header wait and all SSE reads, and also bounds the unsupported-`stream_options` fallback. Expiry cancels the request and closes its connection. Partial text, reasoning, usage and logprobs already observed remain saved, while the final answer follows the existing timeout-as-zero contract. Client setup and cleanup are outside the request budget. Non-streaming requests continue to use `request_timeout`.
 
