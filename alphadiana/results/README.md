@@ -32,6 +32,7 @@ model responses. Missing or rejected evidence appears in graph diagnostics.
 | Entry | Responsibility |
 | --- | --- |
 | [artifact_manifest.py](artifact_manifest.py) | Merge artifact file aliases without mutating input metadata or importing a harness. |
+| [apollo_boundary.py](apollo_boundary.py) | Share Apollo subject admission and retained boundary evidence checks between benchmarks and harnesses; these checks are not a filesystem sandbox. |
 | [attempts.py](attempts.py) | Admit and identify subject attempts; terminal authority remains in result JSONL. |
 | [lifecycle.py](lifecycle.py) | Append lifecycle telemetry alongside long-running attempts. |
 | [logprobs.py](logprobs.py) | Encode raw or compact log probabilities and compute top-K entropy. Capture and analysis share this format. |
