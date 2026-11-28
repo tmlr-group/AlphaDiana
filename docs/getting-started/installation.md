@@ -54,9 +54,9 @@ maintainer validation path until the inputs are publicly distributed.
 | Research workspace | `alphadiana[workspace]==0.2.4` | Core GUI >=0.2.4,<0.3 and CLI >=0.2.1,<0.3; separate workspace qualification. |
 | Bio / robotics | `alphadiana[bio]==0.2.4` / `alphadiana[robotics]==0.2.4` | Same-version companion wheels and their workload dependencies. |
 | OpenCode AIME walkthrough | `alphadiana[analysis,benchmarks,agents]==0.2.4` | Podman controller image, AIME data and provider; add `cli` for command examples. |
-| Apollo | `alphadiana[apollo]==0.2.4` | Apollo >=3.0.0,<5.0.0.dev0 with execution API version 1. |
+| Apollo | `alphadiana[apollo]==0.2.4` | Apollo >=0.3.0,<5.0.0.dev0 with execution API version 1. |
 
-The current source accepts Apollo 3.0.0 and historical 4.x development builds.
+The current source accepts Apollo 0.3.0 and historical 4.x development builds.
 The adapter still checks execution API version 1. The frozen bundle below
 retains its original wheel metadata; this source change does not replace it.
 

@@ -1,4 +1,4 @@
-"""The optional execution provider admits Apollo 3.0 and historical 4.x builds."""
+"""The optional execution provider admits Apollo 0.3 and historical 3.x/4.x builds."""
 
 from pathlib import Path
 
@@ -14,10 +14,11 @@ except ModuleNotFoundError:  # Python 3.10
 @pytest.mark.parametrize(
     ("version", "allowed"),
     [
-        ("2.9.9", False),
-        ("3.0.0rc1", False),
+        ("0.2.9", False),
+        ("0.3.0rc1", False),
+        ("0.3.0", True),
+        ("0.3.1", True),
         ("3.0.0", True),
-        ("3.1.0", True),
         ("4.0.0.dev0", True),
         ("4.0.0.dev1", True),
         ("4.9.0", True),

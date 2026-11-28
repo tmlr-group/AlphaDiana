@@ -12,7 +12,7 @@ The license and notice describe the upstream assets.
 | [`evaluate.py`](evaluate.py) | Bounded candidate execution and raw-metric reports inside a task container. |
 | [`LICENSE`](LICENSE) | Component licensing, attribution, or source provenance; retain with redistributed resources. |
 | [`mesh.py`](mesh.py) | Non-obtuse geometry, adapted from AlphaApollo 9d9fc055 (Apache-2.0). |
-| [`NOTICE.md`](NOTICE.md) | The mesh and warehouse generators and mesh angle calculation are adapted from release-owner/AlphaApollo, commit 9d9fc055be2ea02c7867e56c8726e5b9c96dc0ac, licensed under Apache-2.0: |
+| [`NOTICE.md`](NOTICE.md) | The mesh and warehouse generators and mesh angle calculation are adapted from AlphaApollo, commit 9d9fc055be2ea02c7867e56c8726e5b9c96dc0ac, licensed under Apache-2.0. |
 | [`pack.py`](pack.py) | Export two fixed 1000-scale tasks to Diana's existing TB2 container format. |
 | [`routing.py`](routing.py) | Warehouse MAPF generator adapted from AlphaApollo 9d9fc055 (Apache-2.0). |
 | [`scorer.py`](scorer.py) | Persist raw optimization metrics; the legacy scalar is completion only. |
