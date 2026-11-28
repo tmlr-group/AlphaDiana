@@ -49,13 +49,33 @@ class ApolloAgent(Agent):
         self._lock = threading.Lock()
         self._active = set()
         self._closed = False
-        if not isinstance(config, dict) or set(config) != {
-            "config_path",
-            "output_root",
-        }:
+        if (
+            not isinstance(config, dict)
+            or not {"config_path", "output_root"} <= set(config)
+            or set(config) - {"config_path", "output_root", "tool_session", "timeout"}
+        ):
             raise ValueError(
-                "Apollo adapter requires exactly config_path and output_root"
+                "Apollo adapter requires config_path and output_root, "
+                "plus optional tool_session and timeout"
             )
+        self._timeout = config.get("timeout", DEFAULT_TOOL_SESSION_TIMEOUT_S)
+        if (
+            isinstance(self._timeout, bool)
+            or not isinstance(self._timeout, (int, float))
+            or not 0 < self._timeout < float("inf")
+        ):
+            raise ValueError("Apollo adapter timeout must be a positive number of seconds")
+        self._tool_session = config.get("tool_session")
+        if self._tool_session is not None:
+            from alphadiana.harness.pi.tool_session import validate_tool_session
+
+            validate_tool_session(self._tool_session)
+            if self._tool_session.get("native_tools") or self._tool_session.get(
+                "allow_candidate_extensions"
+            ):
+                raise ValueError(
+                    "Apollo tool sessions expose only the provider's granted MCP tools"
+                )
         for name in ("config_path", "output_root"):
             if (
                 not isinstance(config[name], (str, Path))
@@ -71,6 +91,13 @@ class ApolloAgent(Agent):
             ) from error
         if execution.EXECUTION_API_VERSION != 1:
             raise ValueError("Apollo adapter requires execution API version 1")
+        if self._tool_session is not None and not hasattr(
+            execution, "tool_environment_binding"
+        ):
+            raise RuntimeError(
+                "Apollo tool sessions require an Apollo build whose execute_problem "
+                "accepts environment_binding (alphaapollo.execution.tool_environment_binding)"
+            )
         self._execution = execution
         self._config = execution.load_run_config(Path(config["config_path"]))
         self._output_root = Path(config["output_root"]).resolve()
@@ -78,12 +105,120 @@ class ApolloAgent(Agent):
             "apollo": measure_package(alphaapollo, "alphaapollo"),
             "core": component_identity(),
         }
+        self._settings_identity = self.configuration_identity(config)
+
+    @staticmethod
+    def configuration_identity(config):
+        """Settings that change Apollo's scored behavior, without credentials.
+
+        Binds the solver recipe bytes, Apollo's digest of the composed and
+        environment-resolved recipe (Hydra defaults and ``${oc.env:...}`` values
+        such as the model; Apollo leaves out credentials and endpoint URLs), the
+        timeout and the operator tool session (credential-bearing bindings
+        redacted as for Pi), so a changed recipe, model or tool service cannot
+        reuse saved scores under the same run ID.
+        """
+        import hashlib
+
+        from alphaapollo.execution import load_run_config
+        from alphaapollo.workflows.config import config_digest
+
+        from alphadiana.harness.pi.agent import PiAgent
+
+        path = Path(config["config_path"])
+        recipe = path.read_bytes()
+        tool_session = config.get("tool_session")
+        return {
+            "schema": "alphadiana.apollo-settings.v2",
+            "recipe_sha256": hashlib.sha256(recipe).hexdigest(),
+            "resolved_recipe_digest": config_digest(load_run_config(path)),
+            "timeout": config.get("timeout", DEFAULT_TOOL_SESSION_TIMEOUT_S),
+            "tool_session": None
+            if tool_session is None
+            else PiAgent.configuration_identity({"tool_session": tool_session}),
+        }
+
+    def execution_identity(self):
+        return self._settings_identity
+
+    def validate_resume(self, manifest, *, has_results):
+        if has_results and (self._tool_session or {}).get("files"):
+            raise ValueError(
+                "Apollo tool-session file bindings use mutable references; saved "
+                "results cannot be reused safely. Use a new run_id."
+            )
 
     def solve(self, task, sandbox=None):
         if sandbox is not None:
             raise ValueError(
                 "Apollo owns its runtime; a Diana sandbox cannot be silently ignored"
             )
+        grants = task.metadata.get("mcp_tool_grants")
+        if grants is not None or self._tool_session is not None:
+            if grants is None or self._tool_session is None:
+                raise ValueError(
+                    "task MCP grants and the operator tool_session must be supplied together"
+                )
+            return self._solve_with_tool_session(task, grants)
+        return self._solve(task)
+
+    def _solve_with_tool_session(self, task, grants):
+        """Run Apollo against Diana's task-owned MCP session and keep its receipt.
+
+        The provider process, call admission, budget, replay checks and receipt
+        are Diana's, exactly as for Pi; Apollo only sees forwarding tools whose
+        definitions were registered against the provider catalog.
+        """
+        from dataclasses import asdict
+
+        from alphadiana.harness._native.evidence import redact_payload
+        from alphadiana.harness.pi.tool_session import TaskToolSession
+
+        session = TaskToolSession(
+            self._tool_session,
+            task_id=task.task_id,
+            tool_ids=grants,
+            local=True,
+            remaining_timeout=self._timeout,
+            endpoint=False,
+        )
+        try:
+            with session:
+                specs = _session_tool_specs(session.catalog())
+                session.register_client(
+                    list(session.tool_ids),
+                    [_spec_descriptor(spec) for spec in specs],
+                    client=self.version,
+                )
+                binding = self._execution.tool_environment_binding(
+                    _SessionToolExecutor(session),
+                    tool_specs=specs,
+                    identity=APOLLO_TOOL_SESSION_IDENTITY,
+                    max_tool_calls=self._tool_session.get("max_calls", 50),
+                    # The session already bounds each result; show it in full
+                    # rather than Apollo's default 1 KiB stream excerpt.
+                    max_observation_stream_bytes=min(
+                        self._tool_session.get("max_result_bytes", 1048576),
+                        MAX_OBSERVATION_STREAM_BYTES,
+                    ),
+                )
+                response = self._solve(task, environment_binding=binding)
+            session.raise_if_failed(require_ready=True)
+        except Exception as exc:
+            partial = getattr(exc, "partial_response", None) or AgentResponse(
+                answer=None
+            )
+            partial.metadata["mcp_tool_session"] = session.receipt()
+            exc.partial_response = AgentResponse(
+                **redact_payload(asdict(partial), credentials=session.credentials)
+            )
+            raise
+        response.metadata["mcp_tool_session"] = session.receipt()
+        return AgentResponse(
+            **redact_payload(asdict(response), credentials=session.credentials)
+        )
+
+    def _solve(self, task, environment_binding=None):
         from .public_assets import bind_public_images
         control = self._execution.RunControl()
         with self._lock:
@@ -103,6 +238,11 @@ class ApolloAgent(Agent):
                 output_dir=output,
                 control=control,
                 **({"workspace_binding": workspace_binding} if workspace_binding is not None else {}),
+                **(
+                    {"environment_binding": environment_binding}
+                    if environment_binding is not None
+                    else {}
+                ),
             )
             records = _jsonl(result.trajectory_path)
             workflow = self._execution.workflow_result_record(result.workflow_result)
@@ -194,6 +334,69 @@ class ApolloAgent(Agent):
 # Preserve the qualified names used by old callers and existing pickles.
 ApolloAgent.__module__ = "alphadiana.integrations.apollo.adapter"
 ApolloExecutionError.__module__ = "alphadiana.integrations.apollo.adapter"
+
+
+# Like Pi's per-task deadline, bounding provider startup and every tool call.
+DEFAULT_TOOL_SESSION_TIMEOUT_S = 1800
+
+# A provided-environment recipe must declare exactly this identity; it attributes
+# the recipe's tools to Diana's task-owned MCP session.
+APOLLO_TOOL_SESSION_IDENTITY = {"provider": "alphadiana.mcp_tool_session", "version": 1}
+# Apollo's largest accepted per-stream observation (2 MiB).
+MAX_OBSERVATION_STREAM_BYTES = 2 * 1024 * 1024
+
+
+def _session_tool_specs(catalog):
+    from alphacore.execution.tools.base import ToolSpec
+
+    return tuple(
+        ToolSpec(entry["name"], entry["description"], entry["inputSchema"])
+        for entry in catalog
+    )
+
+
+def _spec_descriptor(spec):
+    from alphacore.execution.tools.base import _thaw_json
+
+    return {
+        "name": spec.tool_id,
+        "description": spec.description,
+        "inputSchema": _thaw_json(spec.parameters),
+    }
+
+
+class _SessionToolExecutor:
+    """Forward each Apollo tool request through the task's admitted MCP session."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def execute(self, request, context):
+        from alphacore.execution.tools.base import ToolResponse, _thaw_json
+
+        reply = self._session.call(
+            request.call_id, request.tool_id, _thaw_json(request.arguments)
+        )
+        if reply["error"] is not None:
+            return ToolResponse(
+                call_id=request.call_id,
+                tool_id=request.tool_id,
+                stderr=json.dumps({"error": {"code": reply["error"]}}),
+                exit_code=2,
+            )
+        result = reply["result"]
+        text = "\n".join(
+            block["text"] if block.get("type") == "text" else json.dumps(block)
+            for block in result.get("content", ())
+        )
+        failed = result.get("isError", False)
+        return ToolResponse(
+            call_id=request.call_id,
+            tool_id=request.tool_id,
+            stdout="" if failed else text,
+            stderr=text if failed else "",
+            exit_code=1 if failed else 0,
+        )
 
 
 def _jsonl(path):
