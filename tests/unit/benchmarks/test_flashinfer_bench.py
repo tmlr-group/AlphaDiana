@@ -558,6 +558,68 @@ def test_persist_reopen_and_denominator_without_model_or_gpu(dataset, scorer, tm
     scorer.teardown()
 
 
+
+@pytest.mark.parametrize(
+    ("value", "label"),
+    [(float("nan"), "NaN"), (float("inf"), "Infinity"), (-float("inf"), "-Infinity")],
+)
+def test_nonfinite_trace_evidence_survives_persistence(
+    dataset, scorer, tmp_path, monkeypatch, value, label
+):
+    original = {}
+
+    def evaluate(self, definition, workloads, solution, dataset_root):
+        traces = evaluated(workloads, solution["name"])
+        traces[0]["evaluation"]["performance"]["speedup_factor"] = value
+        original["traces"] = traces
+        return {
+            "traces": traces,
+            "official_config": {"fixture": True},
+            "compilation_time_sec": None,
+        }
+
+    monkeypatch.setattr(FakeRuntime, "evaluate", evaluate)
+    task = tasks_for(dataset)[0]
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    score = scorer.score(task, response)
+    assert score.correct is None and score.score is None
+    assert original["traces"][0]["evaluation"]["performance"]["speedup_factor"] is value
+
+    store = ResultStore(
+        str(tmp_path / "results"),
+        "nonfinite",
+        run_metadata={"benchmark_name": "flashinfer_bench"},
+    )
+    store.append(task, response, score)
+    artifacts = Artifacts(tmp_path / "results" / "nonfinite.jsonl")
+    (record,) = artifacts.records()
+    traces = json.loads(artifacts.file(record, "flashinfer_traces").read_text())
+    assert len(traces) == 2
+    assert traces[0]["evaluation"]["performance"]["speedup_factor"] == label
+    sidecar = artifacts.file(record, "flashinfer_traces.json.nonfinite")
+    assert json.loads(sidecar.read_text()) == {
+        "encoding": "ieee754_nonfinite_strings_v1",
+        "values": [
+            {"path": "$[0].evaluation.performance.speedup_factor", "value": label}
+        ],
+    }
+    output = report(tmp_path / "results", "nonfinite", dataset[1], "smoke10")
+    assert output["definition_coverage"] == 0
+    assert output["performance_workloads"] == 0
+    assert output["workload_statuses"]["INVALID_PASS_METRICS"] == 1
+
+
+def test_finite_replacement_removes_nonfinite_artifact_metadata():
+    response = AgentResponse(answer=SOURCE, raw_output=SOURCE)
+    FlashInferScorer._save(response, "traces.json", [{"value": float("nan")}])
+    FlashInferScorer._save(response, "traces.json", [{"value": 2.0}])
+    assert json.loads(response.workspace_file_contents["flashinfer/traces.json"]) == [
+        {"value": 2.0}
+    ]
+    assert "flashinfer/traces.json.nonfinite.json" not in response.workspace_file_contents
+    assert "flashinfer_traces.json.nonfinite" not in response.artifact_manifest["files"]
+
+
 def test_latest_failure_does_not_reuse_earlier_pass(dataset, scorer, tmp_path):
     task = tasks_for(dataset)[0]
     store = ResultStore(
