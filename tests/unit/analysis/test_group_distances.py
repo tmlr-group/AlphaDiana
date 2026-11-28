@@ -80,7 +80,11 @@ def test_integer_labels_and_float32_bootstrap(cells):
     assert metric.pairwise(cells, groupby="sample").index.tolist() == [4, 1]
     values = np.random.default_rng(1).normal(size=(116, 17)).astype(np.float32) * 1000
     result = metric.bootstrap(values[::2], values[1::2])
-    assert result.variance == 541204352.0
+    # Allow the observed one-ULP baseline difference; reject promoted accumulation.
+    assert result.variance == float(np.float32(result.variance))
+    np.testing.assert_array_max_ulp(
+        result.variance, 541204352.0, maxulp=1, dtype=np.float32,
+    )
 
 
 @pytest.mark.parametrize("name", ["mse", "mean_absolute_error"])

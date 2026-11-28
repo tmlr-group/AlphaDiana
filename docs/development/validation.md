@@ -1,7 +1,9 @@
 # Structural validation
 
-Use the approved Python 3.10 and 3.13 environments without changing their
-installed dependencies. Run from the checkout for source tests. Add both companion source roots to
+Use the qualified Python 3.10 and 3.13 environments without changing shared
+installed dependencies. If prerequisites are missing, create an isolated
+environment and record its Python version, provider artifacts and dependencies.
+Run from the checkout for source tests. Add both companion source roots to
 exercise the installed namespaces before building wheels:
 
 ```sh
@@ -24,6 +26,39 @@ environment with the approved Core artifact. Outside the checkout, validate
 canonical installed provenance, public aliases, packaged native bridge/prompt
 resources, the deterministic example and applicable contract suites. Installed
 checks must not inject a source checkout or sibling `PYTHONPATH`.
+
+## Full CPU test prerequisites
+
+Use a complete Python installation with `venv` and `ensurepip`. The offline
+installer tests create a separate pip-seeded environment. A minimal Debian
+Python installation without `ensurepip` cannot exercise that contract. Install
+a complete interpreter in the user workspace rather than changing those tests.
+
+Use coordinated Core, CLI, GUI and Apollo artifacts from the source revisions
+recorded in [`artifacts/combination.json`](../../artifacts/combination.json).
+Check wheel hashes against that manifest when qualifying the approved bundle.
+A matching package version alone does not establish artifact identity. Record
+source revisions and new hashes separately for wheels rebuilt from pinned source.
+Do not label rebuilt wheels as the approved carrier artifacts.
+
+The observation and workspace suites require `alphacore.trace_encoding` and
+`alphacore.generation.response_identity`. Full CPU collection also requires
+the Bio companion dependencies, including `anndata` and `scikit-learn`, plus
+`numba` from its `bio-statistics` extra. Workspace tests use
+`openai>=2.54,<3`, as declared by the `workspace` extra. Provision these
+prerequisites before collection; do not exclude files to conceal missing dependencies.
+
+```sh
+python -m ensurepip --version
+python -m pip --version
+python -c "import anndata, numba, sklearn"
+python -c "import alphacore.trace_encoding, alphacore.generation.response_identity"
+python -m pytest --collect-only -q tests
+```
+
+Optional model training, external datasets, live services and native containers
+retain their existing opt-in tests. A passing CPU suite does not qualify those
+runtimes.
 
 ## Verify repository changes
 
