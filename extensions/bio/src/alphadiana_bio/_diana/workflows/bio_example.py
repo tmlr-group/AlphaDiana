@@ -299,24 +299,53 @@ def run_fixture(root: Path):
     return results
 
 
+def write_apollo_recipe(root: Path, solver_config: Path) -> Path:
+    """Prepare the Apollo route: an MCP-granted constructed task and its run recipe."""
+    from alphadiana.testing.bio_pi_fixture import (
+        APOLLO_METHOD,
+        apollo_run_config,
+    )
+    from alphadiana.testing.bio_pi_fixture import create_fixture as create_tool_fixture
+
+    root = Path(root).resolve()
+    fixture = create_tool_fixture(root / "apollo-task", agent_method=APOLLO_METHOD)
+    config = apollo_run_config(
+        fixture,
+        solver_config=solver_config,
+        output_root=root / "apollo-solver",
+        run_id="bio-apollo",
+    )
+    path = root / "apollo.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument(
+        "--apollo-solver-config",
+        type=Path,
+        help="also write apollo.yaml: one tool-granted task for Apollo's Bio solver recipe",
+    )
     args = parser.parse_args()
+    if args.apollo_solver_config is not None and not args.prepare_only:
+        parser.error("--apollo-solver-config requires --prepare-only")
     if args.prepare_only:
-        print(
-            json.dumps(
-                {
-                    name: str(path)
-                    for name, path in create_fixture(
-                        args.output, full_candidate_coverage=True
-                    )["recipes"].items()
-                }
+        recipes = {
+            name: str(path)
+            for name, path in create_fixture(
+                args.output, full_candidate_coverage=True
+            )["recipes"].items()
+        }
+        if args.apollo_solver_config is not None:
+            recipes["apollo"] = str(
+                write_apollo_recipe(args.output, args.apollo_solver_config)
             )
-        )
-    else:
-        print(json.dumps(run_fixture(args.output)))
+        print(json.dumps(recipes))
+        return
+    print(json.dumps(run_fixture(args.output)))
 
 
 if __name__ == "__main__":
