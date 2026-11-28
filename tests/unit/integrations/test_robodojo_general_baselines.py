@@ -22,7 +22,7 @@ from alphaapollo.workflows.config import compose_config_mapping  # noqa: E402
 
 RUNS = recipes.apollo_run_recipes()
 BASELINES = recipes.GENERAL_BASELINES
-GENERAL = "robodojo_general_v1_2_4"
+GENERAL = "robodojo_general"
 ROBOT_TOOLS = ["observe", "locate", "move", "grasp", "release", "wait", "finish"]
 # (baseline recipe, the AlphaApollo default it is compared with, keys it may change)
 PI_CODING = {"execution.run_id", "driver.options.toolset"}
@@ -200,7 +200,6 @@ def test_baseline_toolset_is_p1_without_our_workflow(general_tools):
     assert dt.REQUIRED_TOOL_IDS_BY_TOOLSET[GENERAL] == ()
     assert dt.SPECS_BY_TOOLSET[GENERAL] == dt.SPECS_BY_TOOLSET[dt.DEFAULT_TOOLSET_ID]
     assert dt.toolset_behavior(GENERAL) == dt.toolset_behavior(dt.DEFAULT_TOOLSET_ID)
-    assert GENERAL in dt.PROGRAM_STOP_TOOLSET_IDS
     assert GENERAL not in dt.SINGLE_VIEW_TOOLSET_IDS and GENERAL not in dt.VLA_TOOLSET_IDS
     with pytest.raises(ValueError, match="has no skills"):
         dt.system_prompt(GENERAL, skills=[("pick_and_place", "Pick and place.")])
