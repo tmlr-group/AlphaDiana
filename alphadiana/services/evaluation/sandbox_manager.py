@@ -6,7 +6,6 @@ import asyncio
 import io
 import logging
 import os
-import secrets
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -28,7 +27,12 @@ from alphadiana.harness.sandboxes.rock_ports import (
 from alphadiana.harness.sandboxes.rock_ports import (
     resolve_rock_ports_from_env,
 )
-from alphadiana.harness.openclaw.security import is_weak_openclaw_gateway_token
+from alphadiana.harness.openclaw.gateway import (
+    gateway_probe_request, is_gateway_ready, probe_gateway,
+)
+from alphadiana.harness.openclaw.security import (
+    gateway_request_token, resolve_openclaw_gateway_token,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +198,7 @@ class DeployJob:
         self.status: str = "pending"  # pending, deploying, completed, failed
         self.sandbox_id: str = ""
         self.api_base: str = ""
+        self._gateway_token: str = ""
         self.gateway_pool: list[str] = []  # api_bases for all sandboxes when num_sandboxes > 1
         self.error: str = ""
         self.created_at: str = datetime.now(timezone.utc).isoformat()
@@ -221,6 +226,7 @@ class SandboxManager:
     def __init__(self) -> None:
         _load_rock_ports_env()
         self._deploy_jobs: dict[str, DeployJob] = {}
+        self._gateway_tokens: dict[str, str] = {}
         self._lock = threading.Lock()
 
     async def list_sandboxes(self) -> list[SandboxInfo]:
@@ -273,51 +279,49 @@ class SandboxManager:
             logger.warning("Failed to list sandboxes from ROCK: %s", exc)
         return sandboxes
 
+    def _gateway_token_for_endpoints(self, api_bases: list[str]) -> str | None:
+        """Restore authentication only for a uniformly owned gateway pool."""
+        if not api_bases:
+            return None
+        with self._lock:
+            tokens = [
+                next((
+                    job._gateway_token or None
+                    for job in self._deploy_jobs.values()
+                    if job.status == "completed"
+                    and api_base in [job.api_base, *job.gateway_pool]
+                ), None)
+                for api_base in api_bases
+            ]
+        known = {token for token in tokens if token}
+        if known and (None in tokens or len(known) != 1):
+            raise ValueError(
+                "Cannot infer authentication for a mixed gateway pool. "
+                "Supply explicit gateway credentials."
+            )
+        return next(iter(known), None)
+
+    def _gateway_token_for_sandbox(self, sandbox_id: str) -> str:
+        with self._lock:
+            return self._gateway_tokens.get(
+                sandbox_id, gateway_request_token(os.environ.get("OPENCLAW_GATEWAY_TOKEN"))
+            )
+
     async def probe_sandbox(self, sandbox_id: str) -> dict[str, Any]:
-        """Probe a single sandbox for gateway health and model info.
-
-        Returns {"gateway_ready": bool, "model": str}.
-        Uses subprocess curl for gateway probe to avoid event-loop contention
-        with long-running evaluation tasks.
-        """
-        import json as _json
-
+        """Check gateway readiness without sending a model warmup request."""
         _, proxy_url = _get_rock_urls()
         api_base = f"{proxy_url}/sandboxes/{sandbox_id}/proxy/v1"
-        result: dict[str, Any] = {"gateway_ready": False, "model": ""}
-
-        # Read model info from container
-        sb_for_model = SandboxInfo(sandbox_id=sandbox_id, status="running")
-        await self._read_model_from_containers([sb_for_model])
-        result["model"] = sb_for_model.model
-
-        # Probe gateway via curl subprocess (avoids httpx event-loop issues)
+        sb = SandboxInfo(sandbox_id=sandbox_id, status="running")
+        await self._read_model_from_containers([sb])
+        ready = False
         try:
-            proc = await asyncio.create_subprocess_exec(
-                "curl", "-s", "--max-time", "15",
-                "-X", "POST",
-                f"{api_base}/chat/completions",
-                "-H", "Authorization: bearer OPENCLAW",
-                "-H", "Content-Type: application/json",
-                "-d", _json.dumps({
-                    "model": "openclaw",
-                    "messages": [{"role": "user", "content": "ping"}],
-                    "max_tokens": 1,
-                }),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+            ready = await asyncio.to_thread(
+                probe_gateway, api_base, self._gateway_token_for_sandbox(sandbox_id),
+                timeout=15,
             )
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20.0)
-            if proc.returncode == 0 and stdout:
-                body = _json.loads(stdout)
-                if isinstance(body, dict) and body.get("status") == "Failed":
-                    result["gateway_ready"] = False
-                elif isinstance(body, dict) and body.get("choices"):
-                    result["gateway_ready"] = True
         except Exception as exc:
-            logger.debug("Gateway probe %s via curl failed: %s", sandbox_id, exc)
-
-        return result
+            logger.debug("Gateway probe %s failed: %s", sandbox_id, exc)
+        return {"gateway_ready": ready, "model": sb.model}
 
     def _enrich_sandbox_model_info(self, sandboxes: list[SandboxInfo]) -> None:
         """Fill in model name from deploy job records for each sandbox."""
@@ -366,39 +370,19 @@ class SandboxManager:
         await asyncio.gather(*[_read_one(sb) for sb in sandboxes])
 
     async def _probe_sandbox_gateways(
-        self,
-        client: httpx.AsyncClient,
-        sandboxes: list[SandboxInfo],
+        self, client: httpx.AsyncClient, sandboxes: list[SandboxInfo],
     ) -> None:
-        """Probe gateway /chat/completions for each sandbox to check if it's ready."""
-
         async def _probe_one(sb: SandboxInfo) -> None:
             if sb.status != "running":
                 return
             try:
-                resp = await client.post(
-                    f"{sb.api_base}/chat/completions",
-                    headers={
-                        "Authorization": "bearer OPENCLAW",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": "openclaw",
-                        "messages": [{"role": "user", "content": "ping"}],
-                        "max_tokens": 1,
-                    },
-                    timeout=30.0,
+                url, headers = gateway_probe_request(
+                    sb.api_base, self._gateway_token_for_sandbox(sb.sandbox_id)
                 )
-                body = resp.json() if resp.status_code == 200 else {}
-                if isinstance(body, dict) and body.get("status") == "Failed":
-                    sb.gateway_ready = False
-                    logger.debug("Gateway probe %s: ROCK returned Failed: %s", sb.sandbox_id, body.get("error", ""))
-                elif resp.status_code == 200 and body.get("choices"):
-                    sb.gateway_ready = True
-                else:
-                    logger.debug("Gateway probe %s: unexpected response status=%s body=%s", sb.sandbox_id, resp.status_code, body)
+                response = await client.get(url, headers=headers, timeout=30.0)
+                sb.gateway_ready = is_gateway_ready(response)
             except Exception as exc:
-                logger.debug("Gateway probe %s: exception: %s", sb.sandbox_id, exc)
+                logger.debug("Gateway probe %s failed: %s", sb.sandbox_id, exc)
                 sb.gateway_ready = False
 
         await asyncio.gather(*[_probe_one(sb) for sb in sandboxes])
@@ -553,6 +537,9 @@ class SandboxManager:
                         if candidate.exists():
                             p = candidate
                             break
+                custom_config = yaml.safe_load(p.read_text())
+                token = custom_config.get("env", {}).get("OPENCLAW_GATEWAY_TOKEN") or os.environ.get("OPENCLAW_GATEWAY_TOKEN", "")
+                job._gateway_token = gateway_request_token(os.path.expandvars(str(token)))
                 return p
 
             template_name = (
@@ -581,10 +568,12 @@ class SandboxManager:
                 env["OPENAI_API_KEY"] = model_api_key
             if model_name:
                 env["OPENAI_MODEL_NAME"] = model_name
-            token = env.get("OPENCLAW_GATEWAY_TOKEN") or os.environ.get("OPENCLAW_GATEWAY_TOKEN", "")
-            if is_weak_openclaw_gateway_token(token):
-                token = secrets.token_urlsafe(32)
-            env["OPENCLAW_GATEWAY_TOKEN"] = token
+            if not job._gateway_token:
+                token = env.get("OPENCLAW_GATEWAY_TOKEN") or os.environ.get("OPENCLAW_GATEWAY_TOKEN", "")
+                job._gateway_token = resolve_openclaw_gateway_token(
+                    os.path.expandvars(str(token))
+                )
+            env["OPENCLAW_GATEWAY_TOKEN"] = job._gateway_token
 
             import re as _re
             for _key in ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL_NAME"):
@@ -794,6 +783,8 @@ class SandboxManager:
                     raise RuntimeError(f"{prefix}Sandbox did not reach running state within 180s")
 
             sb_id = sb.sandbox_id
+            with self._lock:
+                self._gateway_tokens[sb_id] = job._gateway_token
 
             # Build agent config for the image that was actually used
             _config_file = _make_config(active_image)
@@ -828,38 +819,19 @@ class SandboxManager:
             gw_deadline = time.monotonic() + gw_timeout
             gateway_ready = False
             last_log_time = 0.0
-            async with httpx.AsyncClient(timeout=10.0) as _client:
+            async with httpx.AsyncClient(timeout=10.0, trust_env=False) as _client:
                 while time.monotonic() < gw_deadline:
                     try:
-                        resp = await _client.post(
-                            f"{_api_base}/chat/completions",
-                            headers={
-                                "Authorization": "bearer OPENCLAW",
-                                "Content-Type": "application/json",
-                            },
-                            json={
-                                "model": "openclaw",
-                                "messages": [{"role": "user", "content": "ping"}],
-                                "max_tokens": 5,
-                            },
-                            timeout=30.0,
-                        )
-                        body = resp.json() if resp.status_code == 200 else {}
-                        if isinstance(body, dict) and body.get("status") == "Failed":
-                            err = body.get("error", "")
-                            now = time.monotonic()
-                            if now - last_log_time > 15:
-                                log(f"{prefix}  Gateway not ready: {err}")
-                                last_log_time = now
-                        elif resp.status_code == 200 and body.get("choices"):
+                        url, headers = gateway_probe_request(_api_base, job._gateway_token)
+                        resp = await _client.get(url, headers=headers, timeout=30.0)
+                        if is_gateway_ready(resp):
                             log(f"{prefix}OpenClaw gateway is ready!")
                             gateway_ready = True
                             break
-                        else:
-                            now = time.monotonic()
-                            if now - last_log_time > 15:
-                                log(f"{prefix}  Gateway probe: status={resp.status_code}")
-                                last_log_time = now
+                        now = time.monotonic()
+                        if now - last_log_time > 15:
+                            log(f"{prefix}  Gateway probe: status={resp.status_code}")
+                            last_log_time = now
                     except Exception as exc:
                         now = time.monotonic()
                         if now - last_log_time > 15:

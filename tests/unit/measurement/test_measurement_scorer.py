@@ -382,3 +382,61 @@ def test_reference_free_scorer_runner_persists_invalid_measurement_evidence(
     persisted_measurement = json.loads(result_files[0].read_text())
     assert persisted_measurement["valid"] is False
     assert persisted_measurement["invalid_reason"] == reason
+
+@pytest.mark.parametrize("sample_index", [None, 0, 1, 7])
+def test_measurement_preserves_runner_sample_identity(tmp_path, sample_index):
+    from alphadiana.workflows.runner import _bind_runtime_task, _strip_lifecycle_metadata
+
+    task = FixtureBenchmark().load_tasks({})[0]
+    if sample_index is not None:
+        task = _strip_lifecycle_metadata(_bind_runtime_task(task, sample_index))
+    output = tmp_path / "measurement"
+    with model_server() as (endpoint, calls):
+        scorer = ReferenceFreeScorer()
+        scorer.setup(scorer_config(endpoint, output))
+        response = AgentResponse(answer="solver answer", trajectory=TRAJECTORY.copy())
+        score = scorer.score(task, response)
+
+    expected_id = f"runner-item:{sample_index or 0}"
+    measurement = response.metadata["reference_free_measurement"]
+    assert measurement["sample_id"] == expected_id
+    assert score.metadata["reference_free_measurement"]["sample_id"] == expected_id
+    assert score.correct is True and score.score == 1.0
+    result_path = output / measurement["execution_id"] / "result.json"
+    assert json.loads(result_path.read_text())["sample_id"] == expected_id
+    assert persisted_row(output)["task_metadata"]["sample_id"] == expected_id
+    body, request = model_request(calls)
+    assert_public_request(body, request, scope="calibration")
+
+
+def test_measurement_runner_retains_independent_sample_ids(tmp_path):
+    output = tmp_path / "runner"
+    private = tmp_path / "measurement"
+    with model_server() as (endpoint, calls):
+        runner = Runner(ExperimentConfig(
+            agent_name=FIXTURE_AGENT, agent_version="fixture-v1",
+            benchmark_name=FIXTURE_BENCHMARK,
+            scorer_name="reference_free_measurement", run_id="multi-sample",
+            scorer_config=scorer_config(endpoint, private),
+            output_dir=str(output), num_samples=8, task_retries=0,
+        ))
+        try:
+            runner.setup()
+            summary = runner.run()
+        finally:
+            runner.teardown()
+
+    rows = [json.loads(line) for line in (output / "multi-sample.jsonl").read_text().splitlines()]
+    assert summary.accuracy == 1.0
+    assert len(rows) == len(calls) == 8
+    assert {row["sample_index"] for row in rows} == set(range(8))
+    execution_ids = set()
+    for row in rows:
+        measurement = row["metadata"]["reference_free_measurement"]
+        assert measurement["sample_id"] == f"runner-item:{row['sample_index']}"
+        assert row["correct"] is True and row["score"] == 1.0
+        execution_ids.add(measurement["execution_id"])
+        result_path = private / measurement["execution_id"] / "result.json"
+        assert json.loads(result_path.read_text())["sample_id"] == measurement["sample_id"]
+    assert len(execution_ids) == 8
+    assert len(list(private.rglob("judgment.jsonl"))) == 8

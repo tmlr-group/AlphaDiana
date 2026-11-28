@@ -54,6 +54,7 @@ training capture. The environment child covers task and container lifecycle.
 | [`test_pi_final_response.py`](test_pi_final_response.py) | Checks invalid retries; incompatible capture or budget. |
 | [`test_pi_generation_recovery.py`](test_pi_generation_recovery.py) | Checks real pi generation retry does not reexecute tools. |
 | [`test_pi_harbor_integration.py`](test_pi_harbor_integration.py) | Checks pi trace extracts final visible answer; harbor timeout keeps diagnostics if process group has exited. |
+| [`test_openclaw_gateway.py`](test_openclaw_gateway.py) | Authenticated runtime/service readiness, rejected credentials and failure envelopes, and managed token resolution. |
 | [`test_pi_isolation.py`](test_pi_isolation.py) | Checks proxy forwards only model routes with the host key; bridge routes reach the host sockets without the model key. |
 | [`test_pi_jsonl_framing.py`](test_pi_jsonl_framing.py) | Checks pi jsonl preserves unicode; pi jsonl preserves record and whitespace handling. |
 | [`test_pi_mcp_tool_session.py`](test_pi_mcp_tool_session.py) | MCP grants and value bindings, authenticated registration, exact replay, request budgets, receipts, isolation, and owned session shutdown. |
