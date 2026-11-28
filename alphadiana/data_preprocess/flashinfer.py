@@ -193,8 +193,26 @@ def read_manifest(path: Path, root: Path | None = None) -> dict:
     return manifest
 
 
-def select_definitions(manifest: dict, stage: str) -> list[str]:
+def select_definitions(
+    manifest: dict, stage: str, definitions: list[str] | None = None
+) -> list[str]:
     reviews = manifest["eligibility"]
+    if stage == "selected":
+        # An explicit subset claims nothing about unselected definitions, so their
+        # review state does not block it; every selected one must be eligible.
+        if (
+            not isinstance(definitions, list)
+            or not definitions
+            or not all(isinstance(name, str) for name in definitions)
+            or len(set(definitions)) != len(definitions)
+        ):
+            raise ValueError("stage selected requires distinct definition names")
+        for name in definitions:
+            if reviews.get(name, {}).get("status") != "eligible":
+                raise ValueError(f"Selected definition is not eligible: {name}")
+        return list(definitions)
+    if definitions is not None:
+        raise ValueError("definitions are accepted only with stage selected")
     unresolved = [
         name
         for name, r in reviews.items()
@@ -213,7 +231,7 @@ def select_definitions(manifest: dict, stage: str) -> list[str]:
             raise ValueError("No eligible definitions")
         return eligible
     if stage != "smoke10":
-        raise ValueError("stage must be smoke10 or full")
+        raise ValueError("stage must be smoke10, full or selected")
     if len(eligible) < 10:
         raise ValueError("smoke10 requires at least 10 eligible definitions")
     groups = {}

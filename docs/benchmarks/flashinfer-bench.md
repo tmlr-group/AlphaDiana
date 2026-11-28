@@ -9,6 +9,78 @@ definition. No repair loop, training, extra sampling or imported optimized
 solutions. C++/CUDA/TileLang source packaging is not implemented in this first
 Python/Triton baseline; selecting another language fails explicitly.
 
+Two evaluated subjects are admitted. `direct_llm` keeps the pinned Direct
+baseline checks and `prompt_profile: direct` (the default prompt, unchanged); it
+has no tools, so workloads and the dataset stay private by construction.
+
+The `apollo` subject adapter runs a tool-using agent in the scorer's process on
+the host that holds the dataset snapshot (`workloads/`, upstream `solutions/`).
+It is therefore admitted only when its recipe confines every agent action to the
+task directory, verified from the loaded recipe rather than trusted from
+documentation:
+
+- `prompt_profile: agent_file`, `num_samples: 1`, `task_retries: 0`;
+- solver-only: no verifiers, `environment.type: none`, one agent step that is
+  the workflow output;
+- exactly one external **Pi** runtime with `candidate_file: main.py`,
+  `tools` drawn only from Apollo's workspace tools (`read`, `bash`, `edit`,
+  `write`, `grep`, `find`, `ls`) and a digest-pinned `workspace_tool_image`, so
+  those tools run in rootless Podman with only the task directory mounted (no
+  other host path, network or GPU), and an installed Apollo that implements it;
+- the **effective** Pi tools — runtime `tools` plus the `tools` of every
+  workflow role that runs on it, as Apollo grants them — are all workspace
+  tools (host-side tools such as `sage_execute` are rejected);
+- Pi `tool_mode: no_builtin` (no host built-in tools), `isolate_discovery: true`,
+  and only allow-listed runtime and session options: no `session.cli`,
+  `session.env`, `mcp_servers` or launcher;
+- `extra_args` only `--skill PATH`, each a plain, absolute, existing path (no
+  `~`, `file:` or surrounding whitespace, which Pi would resolve differently);
+- `reuse_workspace`, `reuse_session` and `keep_workspaces` false or absent, so
+  no Pi start reads files an earlier agent wrote;
+- `PATH` with absolute entries only (Pi is started as a bare `pi` from the task
+  workspace, so an empty or relative entry would resolve there); the `pi` it
+  finds must resolve to its npm package's declared `bin` entry inside
+  `dist/bundle/`; `pi --version` must be an allow-listed release (currently
+  1.5.0) and equal the hashed `package.json` version; no `NODE_OPTIONS` and no
+  `PI_*` variable other than `PI_CODING_AGENT_DIR`, which must be an existing
+  absolute directory without `SYSTEM.md`/`APPEND_SYSTEM.md`. Like Pi, Diana
+  expands only `~` and `~/`; `~user` (relative for Pi, so inside the workspace)
+  and `file:` values are rejected.
+
+The adapter records the loaded recipe file's SHA-256, the composed recipe's
+SHA-256, this boundary description (including digests of the Pi package's
+`package.json` + `dist/bundle/`, the agent directory's `auth.json`,
+`models.json` and `settings.json`, and each `--skill` tree; `NODE_OPTIONS` is
+recorded as present or absent and invalid `extra_args` values are redacted), the solver model and the SHA-256 of the frozen `main.py`, and refuses an
+answer that differs from the frozen file. For a run that qualifies for the
+workspace-only label it re-derives the boundary before and after every task and
+fails if anything changed since setup. Before any GPU work the scorer re-checks
+the recorded boundary and digest; an unverified Apollo response is recorded as
+`subject_boundary_unverified` and never evaluated. Scored evidence carries
+`subject.boundary: apollo_pi_podman_workspace_only`. Profiling tools (NCU) need
+the GPU and are therefore not available on this route.
+
+What remains trusted: digests are compared within one run, not against a
+published known-good value; the `node` on `PATH` and its version are recorded,
+not verified; Pi files outside `dist/bundle/` (other packages it loads lazily)
+are not hashed; `auth.json`/`models.json`/`settings.json` are hashed, not
+validated, and other agent-directory files (`models-store.json`, `sessions/`)
+are not hashed; the host
+is re-checked between tasks, not continuously while Pi runs; and the scorer
+re-validates the recorded boundary, not the live host. The Pi process itself
+runs on the host; only its tool surface is confined.
+
+Scoring is unchanged for both subjects: the same official evaluator, all
+workloads, the serial scorer lock, `allow_execution` opt-in and no retries or
+extra samples. The `agent_file` prompt is versioned `flashinfer-agent-file-v1`
+in evidence, so its results are a separate protocol from Direct. Other harnesses
+are rejected before any task runs.
+
+`stage: selected` with `definitions: [NAME, ...]` evaluates an explicit subset.
+Every selected definition must be `eligible`; unselected definitions may still be
+unreviewed because the run makes no claim about them. `smoke10` and `full` keep
+their complete-inventory gate and reject `definitions`.
+
 The optional extra pins upstream to
 [`15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee`](https://github.com/flashinfer-ai/flashinfer-bench/tree/15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee).
 The actual pinned API is `Benchmark.run_all(dump_traces=False, resume=False)`.
@@ -39,6 +111,10 @@ For GPU execution, install the `flashinfer-bench` extra in a dedicated Linux CUD
 environment, retaining the pinned VCS install metadata. The scorer checks this
 commit and the visible device before any candidate is requested. CPU inventory,
 prompt construction and offline analysis do not import FlashInfer or CUDA.
+pip clones the pinned repository with its `thirdparty/cutlass` submodule, which
+the Python/Triton scorer does not use; on slow links skip that submodule with
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=submodule.thirdparty/cutlass.update
+GIT_CONFIG_VALUE_0=none` (the recorded VCS commit is unchanged).
 
 Download an official dataset snapshot separately. Record its immutable source
 revision. The expected layout is `definitions/**/*.json`, `workloads/**/*.jsonl`
@@ -85,6 +161,8 @@ definition needs workloads and reference source.
 
 For large snapshots, optional `--blob-digests pinned-blob-sha256.json` admits a
 path-to-SHA256 map from that immutable source (for example its LFS object IDs).
+Key it exactly as the workloads' safetensors `path` values; the upstream
+snapshot writes them as `./blob/...`, while Hugging Face file listings omit `./`.
 This permits a complete inventory before downloading every input. Existing files
 must match those hashes. **Every blob needed by the selected stage must exist and
 match its hash before task generation**; missing inputs never become exclusions.
