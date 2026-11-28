@@ -18,8 +18,8 @@ to install the existing GEARS, PerturbHD and robotics suites.
 | Entry | Responsibility |
 | --- | --- |
 | [`aime/`](aime/README.md) | Load AIME contest questions with task IDs, problem statements and integer answer keys for numeric scoring. |
-| [`ale/`](ale/README.md) | ale_bench.py registers the benchmark and scorer. |
-| [`ale_native/`](ale_native/README.md) | The ALE-Bench native profile owns the code and preparation instructions. |
+| [`ale/`](ale/README.md) | Own the ALE-Bench task loader, scorer, default Docker evaluation and native macOS implementation. |
+| [`ale_native/`](ale_native/README.md) | Preserve legacy imports and module commands by forwarding to ale/native/. The isolated worker still uses this entry point. |
 | [`custom/`](custom/README.md) | The custom benchmark adapter loads local task records for evaluations that use an application-supplied task set. |
 | [`evox/`](evox/README.md) | This package evaluates complete Python programs with pinned original EvoX / SkyDiscover verifiers. |
 | [`flashinfer_bench/`](flashinfer_bench/README.md) | These modules load kernel benchmark tasks, run candidate code in the designated runtime and produce correctness and timing scores. |

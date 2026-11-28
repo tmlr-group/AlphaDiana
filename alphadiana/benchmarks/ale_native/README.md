@@ -1,15 +1,21 @@
 # ALE-Bench native compatibility paths
 
-The [ALE-Bench native profile](../ale/native/README.md) owns the code and
-preparation instructions. This package preserves the published preparation
-command, the isolated worker module and established Python imports.
+This directory contains compatibility entry points, not a second ALE-Bench
+implementation. The [canonical native package](../ale/native/README.md) owns
+the evaluator and preparation code under `ale/native/`.
+
+Legacy imports and module commands forward to that package. The
+[execution profile](../ale/native/profile.py) still launches the isolated worker
+as `alphadiana.benchmarks.ale_native.worker`. Keep this entry point while that
+caller and the published legacy interfaces remain supported.
 
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
-| [`prepare.py`](prepare.py) | Compatibility entry point for the ALE-Bench native prepare module. |
-| [`worker.py`](worker.py) | Compatibility entry point for the ALE-Bench native worker module. |
+| [`__init__.py`](__init__.py) | Re-export the canonical profile and alias the official, process and profile modules. |
+| [`prepare.py`](prepare.py) | Forward imports and module execution to ale.native.prepare. |
+| [`worker.py`](worker.py) | Forward imports and isolated worker execution to ale.native.worker. |
 
 ## Verification
 

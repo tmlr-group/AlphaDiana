@@ -1,8 +1,13 @@
 # ALE-Bench
 
-[ale_bench.py](ale_bench.py) registers the benchmark and scorer.
+This package owns the ALE-Bench implementation. [ale_bench.py](ale_bench.py)
+registers the task loader and scorer; Docker/GCC is the default evaluation path.
 [Native evaluation](native/README.md) prepares the official Apple Silicon tools
 and runs the trusted evaluator in a separate interpreter.
+
+The sibling [ale_native/](../ale_native/README.md) directory is a legacy
+compatibility entry point that forwards to [native/](native/README.md). It does
+not contain a second evaluator implementation.
 
 The native profile hashes the benchmark and worker source files.
 [ale_native.py](ale_native.py) preserves the benchmark's lazy imports without
