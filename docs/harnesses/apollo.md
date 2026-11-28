@@ -97,7 +97,9 @@ alpha-eval run /new/bio/apollo.yaml
 alpha-eval report /new/bio/apollo-task/results
 ```
 
-The run manifest binds the solver recipe bytes, `timeout` and the tool session
+The run manifest binds the solver recipe bytes, Apollo's digest of the composed,
+environment-resolved recipe (Hydra defaults and `${oc.env:...}` values such as the
+model), the normalized model endpoint URLs, `timeout` and the tool session
 (credentials redacted) as the agent identity; changing any of them requires a new
 `run_id`, and tool sessions with file bindings never reuse saved scores.
 
