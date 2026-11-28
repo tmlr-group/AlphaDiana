@@ -60,9 +60,14 @@ def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
         if config.agent_name == "apollo":
             from alphadiana.harness.apollo.agent import ApolloAgent
 
-            if saved.get("agent_name") != "apollo" or saved.get(
-                "agent_identity"
-            ) != ApolloAgent.configuration_identity(config.agent_config):
+            try:
+                current = ApolloAgent.configuration_identity(config.agent_config)
+            except ImportError:
+                return errors + [
+                    "Apollo resume needs the installed alphaapollo package to compare "
+                    "the recipe identity; install alphadiana[apollo] or use a new run_id"
+                ]
+            if saved.get("agent_name") != "apollo" or saved.get("agent_identity") != current:
                 errors.append(
                     "Apollo recipe or tool configuration changed; use a new run_id"
                 )
