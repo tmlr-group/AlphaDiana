@@ -161,7 +161,7 @@ def test_report_reads_each_result_file_by_its_exact_run_id(tmp_path):
 
 
 def test_public_evox_checkout_helpers_preserve_identity():
-    from alphadiana.benchmarks import evox_problems as provider
+    from alphadiana.benchmarks.skydiscover import problems as provider
 
     assert provider.source_tree_digest is provider._tree_digest
     assert provider.verify_source_checkout is provider._verify_checkout

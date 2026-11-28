@@ -11,7 +11,6 @@ import pytest
 @pytest.mark.parametrize(("legacy", "canonical"), [
     ("evox.catalog", "skydiscover.catalog"),
     ("evox.arc_catalog", "skydiscover.arc_catalog"),
-    ("evox_problems", "skydiscover.problems"),
     ("sky_harbor", "harbor_single_file"),
     ("sky_harbor.podman", "harbor_single_file.podman"),
 ])
@@ -79,3 +78,28 @@ def test_legacy_preparation_directory_contains_only_entry_points():
     assert {p.name for p in source.glob("*.py")} == {
         "__init__.py", "catalog.py", "arc_catalog.py",
     }
+
+@pytest.mark.parametrize("module", [
+    "ale_bench", "evox_problems", "hle_verified", "frontier_cs",
+    "circle_packing_container", "ale._source_output", "ale.ale_native",
+])
+def test_removed_root_aliases_have_no_parallel_import_owner(module):
+    from importlib.util import find_spec
+
+    assert find_spec("alphadiana.benchmarks." + module) is None
+
+
+def test_registered_task_implementations_use_canonical_owners():
+    from alphadiana.benchmarks.ale import ale_bench
+    from alphadiana.benchmarks.hle import verified
+    from alphadiana.benchmarks.skydiscover import frontier_cs
+    from alphadiana.workflows.setup.components import load_builtin_benchmarks
+    from alphadiana.benchmarks.registry import BenchmarkRegistry
+
+    load_builtin_benchmarks()
+    for key, implementation in [
+        ("ale_bench", ale_bench.ALEBenchBenchmark),
+        ("hle_verified", verified.HLEVerifiedBenchmark),
+        ("frontier_cs", frontier_cs.FrontierCSBenchmark),
+    ]:
+        assert BenchmarkRegistry.get(key) is implementation

@@ -67,8 +67,13 @@ Only one worker is supported. Unsupported languages/settings are rejected before
 asset preparation or candidate execution. Changing profile, official package,
 assets, tools, runtime, library bytes or seed inventory invalidates old tasks.
 
+Diana evaluator source bytes are also included in profile identity. An import or
+worker-path update changes that identity. Re-admit tasks after updating Diana;
+existing source-drift checks reject tasks frozen under the previous source.
+
 ## Execution and ownership
 
+The trusted worker runs as `alphadiana.benchmarks.ale.native.worker`.
 The trusted evaluator owns generated test inputs and invokes the unchanged Rust
 checker after each candidate finishes. Each candidate runs in a fresh
 `NativePythonRunner` process with deny-default Seatbelt, no network, no fork,

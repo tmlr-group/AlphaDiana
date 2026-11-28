@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from alphadiana.benchmarks import circle_packing_container as module
+from alphadiana.benchmarks.skydiscover import circle_packing_container as module
 from alphacore.containers import (
     ContainerProgramResult,
     ContainerRuntimeError,

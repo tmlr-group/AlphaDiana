@@ -18,7 +18,7 @@ from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import ScorerRegistry
 
 
-from ._source_output import complete_source_output
+from .._source_output import complete_source_output
 
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_+.-]*)\s*\n(.*?)```", re.DOTALL)
 ALE_WORKSPACE_SOURCE = "solution.cpp"
@@ -346,7 +346,7 @@ class ALEBenchScorer(Scorer):
                 )
         self._native = None
         if profile == PROFILE:
-            from .ale_native import NativeALEProfile
+            from .native import NativeALEProfile
 
             self._native = NativeALEProfile(config.get("native", {}))
         self._evaluation_mode = str(config.get("evaluation_mode", "private"))
@@ -576,7 +576,7 @@ class ALEBenchScorer(Scorer):
         raise error
 
     def _score_native(self, task, predicted, *, exact_source=False):
-        from .ale_native import PROFILE
+        from .native import PROFILE
 
         if (
             task.metadata.get("execution_profile") != PROFILE
@@ -619,7 +619,7 @@ class ALEBenchScorer(Scorer):
 
 
 def _native_tasks(config):
-    from .ale_native import PROFILE, NativeALEProfile
+    from .native import PROFILE, NativeALEProfile
 
     if (
         config.get("problem_ids") != ["ahc027"]

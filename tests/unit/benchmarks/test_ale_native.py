@@ -18,11 +18,6 @@ from alphadiana.benchmarks.ale.native import profile, worker
 def test_legacy_ale_paths_use_the_same_implementations():
     old = "alphadiana.benchmarks"
     current = old + ".ale"
-    assert import_module(old + ".ale_bench") is import_module(current + ".ale_bench")
-    bridge = import_module(current + ".ale_native")
-    native = import_module(current + ".native")
-    assert bridge.PROFILE == native.PROFILE
-    assert bridge.NativeALEProfile is native.NativeALEProfile
     for name in ("official", "prepare", "process", "profile", "worker"):
         assert import_module(old + ".ale_native." + name) is import_module(
             current + ".native." + name
@@ -237,6 +232,10 @@ def test_invocation_removes_scratch_only_after_ownership_settles(
     monkeypatch.setattr(profile.tempfile, "mkdtemp", lambda **kw: str(root))
 
     def launch(*args, **kwargs):
+        assert args[0] == [
+            str(instance.python), "-I", "-m",
+            "alphadiana.benchmarks.ale.native.worker",
+        ]
         assert kwargs["env"]["TMPDIR"] == str(root)
         (root / "private-input").write_text("protected")
         return SimpleNamespace(stdout=json.dumps({"profile_digest": "identity"}))

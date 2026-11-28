@@ -162,7 +162,7 @@ def execute(request):
         problem, seeds, standings, ranks, root = data.load_problem(
             "ahc027", lite_version=request["lite_version"]
         )
-        from alphadiana.benchmarks.ale_bench import _digest_values
+        from alphadiana.benchmarks.ale.ale_bench import _digest_values
 
         metadata = {
             "public_seed_count": len(seeds.public),
@@ -230,7 +230,7 @@ def execute(request):
                 ],
             )
             response["result"] = result.model_dump(mode="json")
-        from alphadiana.benchmarks.ale_bench import _public_search_reward
+        from alphadiana.benchmarks.ale.ale_bench import _public_search_reward
 
         metadata.update(
             absolute_score=result.overall_absolute_score,
