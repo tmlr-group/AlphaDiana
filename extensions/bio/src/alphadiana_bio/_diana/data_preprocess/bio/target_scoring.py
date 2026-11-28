@@ -67,18 +67,26 @@ def fit_train_mapping(
     return model, ids, float(model.score(features, y))
 
 
+def require_training_axis(trained: Sequence[Any], gene_axis: Sequence[str]) -> None:
+    """Accept a training axis named by ``gene_axis`` or positionally in its order.
+
+    Published STATE releases write positional H5AD columns ("0", "1", ...);
+    the bound model's ordered gene axis names them.
+    """
+    trained = [str(name) for name in trained]
+    gene_axis = [str(name) for name in gene_axis]
+    positions = [str(index) for index in range(len(gene_axis))]
+    if trained != gene_axis and trained != positions:
+        raise ValueError("mapping gene axis does not match the training gene axis")
+
+
 def freeze_mapping(
     model: Any, *, feature_ids: Sequence[str], phenotype: str, train_ids: Sequence[str]
 ) -> dict[str, Any]:
     """Export numeric coefficients instead of loading executable estimator pickles."""
     scaler, ridge = model.steps[0][1], model.steps[1][1]
     feature_ids = [str(name) for name in feature_ids]
-    trained = [str(name) for name in model.feature_names_in_]
-    # Published STATE releases write positional H5AD columns ("0", "1", ...);
-    # the bound model's ordered gene axis names them.
-    positions = [str(index) for index in range(len(feature_ids))]
-    if trained != feature_ids and trained != positions:
-        raise ValueError("mapping gene axis does not match the training gene axis")
+    require_training_axis(model.feature_names_in_, feature_ids)
     coefficient = ridge.coef_ / scaler.scale_
     if len(coefficient) != len(feature_ids):
         raise ValueError("mapping feature axis size mismatch")

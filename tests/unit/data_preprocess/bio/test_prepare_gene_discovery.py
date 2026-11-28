@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib
 import json
@@ -14,6 +15,11 @@ import pytest
 from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 
 prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
+state_mapping = importlib.import_module("alphadiana.data_preprocess.bio.state_mapping")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _nullable_string_writes(anndata, enabled: bool):
@@ -143,7 +149,17 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     monkeypatch.setattr(
         prepare_module,
         "load_state_public_mapping",
-        lambda _: SimpleNamespace(perturbation_axis=("A", "B", "non-targeting")),
+        lambda _: SimpleNamespace(
+            perturbation_axis=("A", "B", "non-targeting"), gene_axis=("G1", "G2")
+        ),
+    )
+    monkeypatch.setattr(
+        prepare_module,
+        "load_state_release_pins",
+        lambda _: SimpleNamespace(
+            adata_real_sha256=_sha256(evaluation_dir / "adata_real.h5ad"),
+            adata_pred_sha256=_sha256(prediction) if with_released_prediction else "0" * 64,
+        ),
     )
 
     paths = GeneDiscoveryInputs(
@@ -174,4 +190,178 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     else:
         assert prepared.labels == {"A": False, "B": True}
     assert prepared.released_prediction == prediction
+    assert prepared.gene_axis == ("G1", "G2")
+    assert prepared.released_prediction_sha256 == (
+        _sha256(prediction) if with_released_prediction and not inference_only else None
+    )
     assert ad.read_h5ad(prepared.basal_path).n_obs == paths.cells_per_perturbation
+
+
+def _release_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, pred_pin, real_pin):
+    ad = pytest.importorskip("anndata")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    model_dir = tmp_path / "model"
+    evaluation_dir = model_dir / "eval_best.ckpt"
+    checkpoint = model_dir / "checkpoints" / "best.ckpt"
+    evaluation_dir.mkdir(parents=True)
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"checkpoint")
+    obs = {"gene": ["non-targeting"] * 4, "cell_line": ["k562"] * 4, "gem_group": ["1"] * 4}
+    with _nullable_string_writes(ad, True):
+        ad.AnnData(X=np.zeros((4, 2)), obs={"gene": ["A"] * 4}).write_h5ad(
+            evaluation_dir / "adata_pred.h5ad"
+        )
+        ad.AnnData(X=np.ones((4, 2)), obs=obs).write_h5ad(evaluation_dir / "adata_real.h5ad")
+    parquet = tmp_path / "replogle_k562_essential_full-h.all-all.pq"
+    pd.DataFrame(
+        {
+            "pert": ["A", "B"],
+            "pheno": [prepare_module.PHENOTYPE] * 2,
+            "mean_diff": [0.1, 1.0],
+            "split-3": ["val", "val"],
+        }
+    ).to_parquet(parquet)
+    binding = SimpleNamespace(
+        checkpoint_sha256=_sha256(checkpoint),
+        model_spec=SimpleNamespace(cell_context="k562"),
+    )
+    monkeypatch.setattr(prepare_module, "load_state_model_binding", lambda _: binding)
+    monkeypatch.setattr(
+        prepare_module,
+        "load_state_public_mapping",
+        lambda _: SimpleNamespace(
+            perturbation_axis=("A", "B", "non-targeting"), gene_axis=("G1", "G2")
+        ),
+    )
+    pins = SimpleNamespace(
+        adata_pred_sha256=pred_pin or _sha256(evaluation_dir / "adata_pred.h5ad"),
+        adata_real_sha256=real_pin or _sha256(evaluation_dir / "adata_real.h5ad"),
+    )
+    monkeypatch.setattr(prepare_module, "load_state_release_pins", lambda _: pins)
+    return GeneDiscoveryInputs(
+        state_model_dir=model_dir,
+        state_model_binding=tmp_path / "binding.yaml",
+        perturbhd_parquet=parquet,
+        run_dir=tmp_path / "run",
+        cells_per_perturbation=2,
+    )
+
+
+def test_release_files_must_match_their_reviewed_pins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _release_fixture(tmp_path / "real", monkeypatch, pred_pin=None, real_pin="0" * 64)
+    for require_prediction in (True, False):
+        with pytest.raises(ValueError, match=r"adata_real\.h5ad does not match"):
+            prepare_module.prepare_gene_discovery_inputs(
+                paths, require_released_prediction=require_prediction
+            )
+
+    paths = _release_fixture(tmp_path / "pred", monkeypatch, pred_pin="0" * 64, real_pin=None)
+    with pytest.raises(ValueError, match=r"adata_pred\.h5ad does not match"):
+        prepare_module.prepare_gene_discovery_inputs(paths)
+    # Without calibration the released prediction is neither read nor trusted.
+    prepared = prepare_module.prepare_gene_discovery_inputs(
+        paths, require_released_prediction=False
+    )
+    assert prepared.released_prediction_sha256 is None
+    with pytest.raises(ValueError, match="pinned released prediction"):
+        prepare_module.load_gene_discovery_evidence(prepared)
+
+
+def test_release_pins_fail_closed_for_unpinned_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _release_fixture(tmp_path, monkeypatch, pred_pin=None, real_pin=None)
+    binding = prepare_module.load_state_model_binding(paths.state_model_binding)
+    # The real packaged loader: the fixture checkpoint is not a reviewed release.
+    monkeypatch.setattr(
+        prepare_module, "load_state_release_pins", state_mapping.load_state_release_pins
+    )
+    binding.model_spec.id = "state-fewshot-k562"
+    binding.model_spec.checkpoint_sha256 = binding.checkpoint_sha256
+    with pytest.raises(ValueError, match="no reviewed STATE release pins"):
+        prepare_module.prepare_gene_discovery_inputs(paths)
+
+
+@pytest.mark.parametrize("release_axis", [("0", "1"), ("G1", "G2")])
+def test_live_output_is_checked_against_the_bound_gene_axis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_axis: tuple[str, str]
+) -> None:
+    ad = pytest.importorskip("anndata")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("sklearn")
+    released = tmp_path / "adata_pred.h5ad"
+    labels = ["non-targeting", "T1", "T2", "T3", "T4"]
+    release_x = np.asarray([[0, 0], [1, 0], [0, 1], [2, 1], [-2, 1]], dtype=float)
+    matrix = ad.AnnData(release_x, obs={"gene": labels})
+    matrix.var_names = list(release_axis)
+    matrix.write_h5ad(released)
+    parquet = tmp_path / "benchmark.pq"
+    pd.DataFrame(
+        {
+            "pert": ["T1", "T2", "T3", "T4", "A", "B"],
+            "pheno": [prepare_module.PHENOTYPE] * 6,
+            "mean_diff": [1.0, -1.0, 1.0, -3.0, 0.0, 0.0],
+            "split-3": ["train"] * 4 + ["val"] * 2,
+        }
+    ).to_parquet(parquet)
+    live = tmp_path / "state-predicted.h5ad"
+    live_matrix = ad.AnnData(
+        np.asarray([[0, 0], [1, 0], [0, 1]], dtype=float),
+        obs={"gene": ["non-targeting", "A", "B"]},
+    )
+    live_matrix.var_names = ["G1", "G2"]
+    live_matrix.write_h5ad(live)
+    monkeypatch.setattr(
+        prepare_module,
+        "load_state_inference_receipt",
+        lambda *args, **kwargs: SimpleNamespace(
+            image_reference="image", image_digest="sha256:" + "1" * 64, output_sha256="2" * 64
+        ),
+    )
+    prepared = prepare_module.PreparedGeneDiscoveryInputs(
+        candidates=("A", "B"),
+        labels={"A": False, "B": True},
+        checkpoint=tmp_path / "best.ckpt",
+        checkpoint_sha256="3" * 64,
+        released_prediction=released,
+        perturbhd_parquet=parquet,
+        basal_path=tmp_path / "basal.h5ad",
+        candidate_tsv=tmp_path / "candidates.tsv",
+        state_output=live,
+        gene_axis=("G1", "G2"),
+        released_prediction_sha256="4" * 64,
+    )
+
+    evidence = prepare_module.load_gene_discovery_evidence(prepared)
+
+    from alphadiana.data_preprocess.bio.target_scoring import fit_train_mapping
+
+    named = tmp_path / "named.h5ad"
+    matrix.var_names = ["G1", "G2"]
+    matrix.write_h5ad(named)
+    reference, _, _ = fit_train_mapping(
+        named,
+        pd.read_parquet(parquet),
+        phenotype=prepare_module.PHENOTYPE,
+        split_column="split-3",
+        control="non-targeting",
+        alphas=np.logspace(-2, 5, 16),
+    )
+    expected = reference.predict(pd.DataFrame([[1.0, 0.0], [0.0, 1.0]], columns=["G1", "G2"]))
+    np.testing.assert_allclose(
+        [evidence.effects["A"], evidence.effects["B"]], expected, atol=1e-12
+    )
+    assert evidence.train_count == 4
+
+    live_matrix.var_names = ["0", "1"]
+    live_matrix.write_h5ad(live)
+    with pytest.raises(ValueError, match="bound STATE gene axis"):
+        prepare_module.load_gene_discovery_evidence(prepared)
+    with pytest.raises(ValueError, match="training gene axis"):
+        prepare_module.load_gene_discovery_evidence(
+            dataclasses.replace(prepared, gene_axis=("G1", "G2", "G3"))
+        )
