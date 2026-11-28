@@ -35,8 +35,8 @@ from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_runtime_trace_summary,
     build_text_step_trajectories,
     parse_jsonl_records,

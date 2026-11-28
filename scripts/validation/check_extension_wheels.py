@@ -183,7 +183,7 @@ def verify(args) -> None:
         subprocess.run(
             [child, "-I", "-c",
              "import runpy, sys; "
-             "from alphadiana.integrations.apollo.robotics_gate import check_code; "
+             "from alphadiana.harness.apollo.robotics.gate import check_code; "
              "worker = runpy.run_path(sys.argv[1]); "
              "identity = worker['code_identity'](('alphadiana',)); "
              "assert len(check_code(identity)['alphadiana']['robotics_sources']) == 2",

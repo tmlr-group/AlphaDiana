@@ -19,3 +19,6 @@
 Use [the affected capability tests](../../../../../../tests/unit/benchmarks/test_native_episode.py).
 
 Parent guide: [Diana namespace additions](../README.md).
+
+[Apollo episode scoring](robotics.py) verifies manifest-bound agent, direct-policy
+and replay outcomes. It registers scorers independently of the harness registry.

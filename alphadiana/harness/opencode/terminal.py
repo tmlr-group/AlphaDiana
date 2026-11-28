@@ -29,8 +29,8 @@ from alphadiana.harness.opencode.agent import (
     _parse_opencode_output,
     extract_opencode_logprob_records,
 )
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_runtime_trace_summary,
     parse_jsonl_records,
 )

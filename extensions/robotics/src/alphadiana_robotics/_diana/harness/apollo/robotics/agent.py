@@ -15,15 +15,15 @@ from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import register_agent
 from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 
-from ..robodojo_layouts import OfficialLayoutStreams
-from ..robotics_slots import (
+from .layouts import OfficialLayoutStreams
+from .slots import (
     SlotPool,
     SlotsCancelled,
     parse_gpu_slots,
     rdsim_slot_hooks,
     slot_policy,
 )
-from ..robotics_worker import OFFICIAL_LOOP_PROTOCOL
+from .worker import OFFICIAL_LOOP_PROTOCOL
 from . import facade_attr
 from .config import (
     DEFAULT_PLANNER_FREE_TIMEOUT_S,
@@ -39,14 +39,14 @@ from .evidence import (
     expected_episode,
     verified_episode,
 )
-from .worker import (
+from .lifecycle import (
     ApolloRoboticsProtocolError,
     _Worker,
     capture_artifacts,
     infra_execution_error,
 )
 
-_WORKER_SCRIPT = Path(__file__).parent.parent / "robotics_worker.py"
+_WORKER_SCRIPT = Path(__file__).with_name("worker.py")
 _ORIG_EXPECTED_EPISODE = expected_episode
 _ORIG_RUN_NATIVE = run_native
 _ORIG_SLOT_POOL = SlotPool
@@ -101,7 +101,7 @@ class ApolloRoboticsAgent(Agent):
         self._inflight_lock = threading.Lock()
         self.provenance = None
         if config.get("reportable") is True:
-            from ..robotics_gate import reportable_provenance
+            from .gate import reportable_provenance
 
             # Refuse before any episode starts; the result is attached to
             # every record of this run.

@@ -38,6 +38,7 @@ Additional integration evidence:
 | `direct_vla` | Shared response/record/graph contract | Native result coverage is unverified |
 | `apollo_direct_vla` | Shared response/record/graph contract | No representative native result located; no VLA service started |
 | `apollo_robotics` | Shared response/record/graph contract | No representative native result located; no robot episode executed |
+| `apollo_robotics_replay` | Model-free diagnostic replay of a recorded RoboDojo trace | Diagnostic score; no model generation or method result |
 | `apollo_robot_pi` | Served Apollo robotics episode, Pi evidence and native runner evidence where retained | Requires the robotics extension and the configured served runtime |
 
 All entries share Runner admission/solve boundaries, `AgentResponse`, result

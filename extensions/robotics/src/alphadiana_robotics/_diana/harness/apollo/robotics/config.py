@@ -8,8 +8,8 @@ import os
 import re
 from pathlib import Path
 
-from ..robotics_gate import MIN_AGENT_DEADLINE_S
-from ..robotics_slots import parse_gpu_slots
+from .gate import MIN_AGENT_DEADLINE_S
+from .slots import parse_gpu_slots
 
 # Diana's process deadline is only a backstop: Apollo's own 6000 s agent
 # episode clock decides budget exhaustion, and Diana adds startup/teardown room.

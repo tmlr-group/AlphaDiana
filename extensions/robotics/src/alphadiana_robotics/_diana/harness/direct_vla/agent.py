@@ -128,7 +128,7 @@ class DirectVLAAgent(Agent):
     @classmethod
     def validate_experiment_config(cls, config: ExperimentConfig) -> list[str]:
         if "apollo_config" in config.agent_config:
-            from alphadiana.integrations.apollo.direct_vla import validate_config
+            from alphadiana.harness.apollo.robotics.direct_vla import validate_config
 
             return validate_config(config)
         if config.benchmark_name in {"libero", "robodojo"}:
@@ -157,7 +157,7 @@ class DirectVLAAgent(Agent):
     def setup(self, config: dict) -> None:
         self._apollo = None
         if "apollo_config" in config:
-            from alphadiana.integrations.apollo.direct_vla import ApolloDirectVLA
+            from alphadiana.harness.apollo.robotics.direct_vla import ApolloDirectVLA
 
             self._apollo = ApolloDirectVLA(config)
             return

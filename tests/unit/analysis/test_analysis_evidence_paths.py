@@ -53,7 +53,7 @@ def test_artifact_references_cannot_escape_root(tmp_path, reference):
 
 def test_native_opencode_bookkeeping_is_not_an_action():
     from alphadiana.harness.opencode.agent import _opencode_trajectory_records
-    from alphadiana.harness.proxies.preservation import build_event_trajectories
+    from alphadiana.harness.response_evidence import build_event_trajectories
 
     events = [
         {"type": "step_start", "part": {"type": "step-start"}},

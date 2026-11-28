@@ -1,29 +1,23 @@
-# Apollo robotics providers
+# Published Apollo robotics entry points
 
-[Robotics agent and scorers](robotics.py) consume Apollo episodes. [Robot Pi](robot_pi.py) connects a served episode to Pi.
-[`general_baselines/`](general_baselines/) holds the Apollo method recipes of the general
-RoboDojo baselines ([guide](../../../../../docs/benchmarks/robotics-general-baselines.md)).
+Runtime implementations live in [harness/apollo/robotics](../../harness/apollo/robotics/README.md).
+Episode scorers live in [scorer/robotics.py](../../scorer/robotics.py).
+Saved summaries live in [results/inspection/robotics.py](../../results/inspection/robotics.py).
 
-## Module map
+| Entry | Supported responsibility |
+| --- | --- |
+| [robotics.py](robotics.py) | Published agent, scorer and summary facade, including existing late patch hooks. |
+| [robot_pi.py](../../harness/apollo/robotics/robot_pi.py) | Published Pi module and command, forwarded to the harness implementation. |
+| [direct_vla.py](../../harness/apollo/robotics/direct_vla.py) | Published Direct VLA module identity, forwarded to the harness implementation. |
+| [robotics_worker.py](../../harness/apollo/robotics/worker.py) | Published worker module and command, forwarded to the canonical child entry point. |
+| [robodojo_fast10.py](robodojo_fast10.py) | Generate frozen official-method experiment recipes. |
+| [robodojo_fast10_general.py](robodojo_fast10_general.py) | Generate matched general-baseline recipes. |
+| [general_baselines/](general_baselines/README.md) | Packaged recipe inputs consumed by the general-baseline builder. |
 
-- [`robotics.py`](robotics.py): thin stable facade re-exporting Apollo robotics agents, scorers, config validation, evidence readback, and summaries.
-- [`_robotics/`](_robotics/README.md): private implementation package (`config.py`, `evidence.py`, `worker.py`, `agent.py`, `scoring.py`, `summary.py`).
-- [`robotics_worker.py`](robotics_worker.py): standalone child-process episode runner and recipe check CLI.
-- [`robotics_slots.py`](robotics_slots.py): host-wide GPU/port slot pool and quarantine ledger.
-- [`robotics_gate.py`](robotics_gate.py): reportable-run provenance gate.
-- [`robodojo_layouts.py`](robodojo_layouts.py): official RoboDojo layout stream cursor tracking.
-- [`robot_pi.py`](robot_pi.py): served general-baseline Pi harness over `ApolloRoboticsAgent`.
-- [`direct_vla.py`](direct_vla.py): direct VLA provider adapter.
-- [`robodojo_fast10.py`](robodojo_fast10.py), [`robodojo_fast10_general.py`](robodojo_fast10_general.py): RoboDojo Fast10 recipe builders.
+Built-in registration imports harnesses and scorers separately. This facade
+combines them only when a caller explicitly requests the published import.
+Use the [robotics guide](../../../../../docs/benchmarks/robotics.md) for runtime
+prerequisites and the [integration tests](../../../../../../../tests/unit/integrations/README.md)
+for facade, lifecycle and provenance checks.
 
-## Domain contract and usage
-
-- `robotics.py` is the supported facade; `_robotics/` owns configuration, orchestration, evidence, worker lifecycle, scoring, and summaries.
-- Sibling recipe builders, `robotics_slots.py`, `robotics_gate.py`, and `robodojo_layouts.py` own recipes, slots, provenance admission, and layout cursors.
-- Served Apollo episodes, direct VLA, and Robot Pi remain explicit profiles with their declared prerequisites.
-
-## Verification
-
-Use [the affected capability tests](../../../../../../../tests/unit/integrations/README.md).
-
-Parent guide: [Apollo-facing extension modules](../README.md).
+Parent guide: [Apollo integration compatibility](../README.md).

@@ -571,7 +571,7 @@ def test_recipe_writer_builds_the_direct_official_loop_experiment(
 def test_official_rollouts_carry_the_selected_layout_between_workers(
     official_loop, tmp_path, monkeypatch
 ):
-    from alphadiana.integrations.apollo.robodojo_layouts import apply_official_cursor
+    from alphadiana.harness.apollo.robotics.layouts import apply_official_cursor
 
     _, config = official_loop
     catalog = RoboDojoBenchmark().load_tasks(config)
@@ -668,7 +668,7 @@ def test_official_rollouts_carry_the_selected_layout_between_workers(
 
 
 def test_official_stream_refuses_an_unverified_predecessor():
-    from alphadiana.integrations.apollo.robodojo_layouts import OfficialLayoutStreams
+    from alphadiana.harness.apollo.robotics.layouts import OfficialLayoutStreams
 
     streams = OfficialLayoutStreams()
     first, second, *_ = fast5x50.case_specs()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from alphadiana.harness.base import AgentResponse
 
-from ..robotics_slots import SlotsCancelled
+from .slots import SlotsCancelled
 from . import facade_attr
 from .config import TERMINATE_GRACE_S
 from .evidence import verified_episode

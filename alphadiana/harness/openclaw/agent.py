@@ -72,7 +72,7 @@ from alphadiana.harness.proxies.logprob_proxy import (
     normalize_openai_proxy_upstream,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import add_artifact_file_refs
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 

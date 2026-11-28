@@ -8,7 +8,7 @@ import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.direct_vla.agent import DirectVLAExecutionError
-from alphadiana.integrations.apollo.direct_vla import ApolloDirectVLA
+from alphadiana.harness.apollo.robotics.direct_vla import ApolloDirectVLA
 
 
 @pytest.fixture(scope="module")

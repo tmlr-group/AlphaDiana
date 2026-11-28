@@ -8,10 +8,10 @@ def load_benchmarks() -> None:
 
 def load_agents() -> None:
     import alphadiana.harness.direct_vla.agent  # noqa: F401
-    import alphadiana.integrations.apollo.robot_pi  # noqa: F401
-    import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.harness.apollo.robotics.robot_pi  # noqa: F401
+    import alphadiana.harness.apollo.robotics.agent  # noqa: F401
 
 
 def load_scorers() -> None:
-    import alphadiana.integrations.apollo.robotics  # noqa: F401
+    import alphadiana.scorer.robotics  # noqa: F401
     import alphadiana.scorer.native_episode  # noqa: F401
