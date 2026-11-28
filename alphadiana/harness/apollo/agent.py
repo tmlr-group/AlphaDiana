@@ -82,10 +82,7 @@ class ApolloAgent(Agent):
             raise ValueError(
                 "Apollo owns its runtime; a Diana sandbox cannot be silently ignored"
             )
-        if task.attachments:
-            raise ValueError(
-                "Apollo execution API version 1 accepts text only; attachments are unsupported"
-            )
+        from .public_assets import bind_public_images
         control = self._execution.RunControl()
         with self._lock:
             if self._closed:
@@ -94,12 +91,16 @@ class ApolloAgent(Agent):
         output = self._output_root / uuid4().hex
         started = time.monotonic()
         try:
+            config, problem, workspace_binding, public_images = bind_public_images(
+                self._execution, self._config, task, output
+            )
             result = self._execution.execute_problem(
-                self._config,
+                config,
                 task_id=task.task_id,
-                problem=task.problem,
+                problem=problem,
                 output_dir=output,
                 control=control,
+                **({"workspace_binding": workspace_binding} if workspace_binding is not None else {}),
             )
             records = _jsonl(result.trajectory_path)
             workflow = self._execution.workflow_result_record(result.workflow_result)
@@ -124,6 +125,7 @@ class ApolloAgent(Agent):
                 apollo_status=result.status,
                 model_calls=result.model_calls,
                 tool_calls=result.tool_calls,
+                public_images=public_images,
             )
             if result.status != "completed":
                 raise ApolloExecutionError(response)

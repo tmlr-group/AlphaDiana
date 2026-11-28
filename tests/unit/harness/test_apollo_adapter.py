@@ -108,10 +108,10 @@ def test_repeated_task_ids_have_separate_execution_evidence(tmp_path):
         agent.solve(task)
 
 
-def test_attachments_and_foreign_sandbox_fail_before_execution(tmp_path, monkeypatch):
+def test_malformed_attachments_and_foreign_sandbox_fail_before_execution(tmp_path, monkeypatch):
     agent = adapter(tmp_path)
     monkeypatch.setattr(runtime._FakeBackend, "generate_batch", lambda *_: pytest.fail("model contacted"))
-    with pytest.raises(ValueError, match="attachments"):
+    with pytest.raises(ValueError, match="MIME"):
         agent.solve(BenchmarkTask("p", "public", None, attachments={"image": b"private"}))
     with pytest.raises(ValueError, match="sandbox"):
         agent.solve(BenchmarkTask("p", "public", None), sandbox=object())
