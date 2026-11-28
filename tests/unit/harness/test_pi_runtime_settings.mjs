@@ -9,6 +9,19 @@ const context = { model: {api: "openai-completions", contextWindow: 262144,
     getApiKeyAndHeaders: async () => ({ok: true, apiKey: "fixture", headers: {}}) } };
 const payload = {model: "fixture", messages: [{role: "assistant", content: "prior",
   reasoning_content: "reason"}], max_tokens: 4096};
+// The ordinary profile only normalizes transport; it needs no SDK or tokenizer.
+const ordinaryHandlers = new Map();
+await runtimeExtension({on: (name, fn) => ordinaryHandlers.set(name, fn)}, null);
+assert.deepEqual([...ordinaryHandlers.keys()], ["before_provider_request"]);
+const ordinary = ordinaryHandlers.get("before_provider_request");
+const ordinaryPayload = { ...payload, tools: [], tool_choice: "auto" };
+const ordinaryOriginal = structuredClone(ordinaryPayload);
+assert.deepEqual(ordinary({payload: ordinaryPayload}, context), payload);
+assert.deepEqual(ordinaryPayload, ordinaryOriginal);
+const advertisedTools = { ...payload, tools: [{type: "function"}], tool_choice: "auto" };
+assert.equal(ordinary({payload: advertisedTools}, context), advertisedTools);
+assert.equal(ordinary({payload}, context), payload);
+assert.equal(ordinary({payload: ordinaryPayload}, {model: {api: "anthropic-messages"}}), undefined);
 let count = 100, capacity = 262144, status = 200, body;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (_url, options) => {
