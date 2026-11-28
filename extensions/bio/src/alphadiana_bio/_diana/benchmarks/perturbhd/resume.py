@@ -57,6 +57,15 @@ def validate_perturbhd_resume(config: ExperimentConfig) -> list[str]:
                 errors.append(
                     "Pi model or tool configuration changed; use a new run_id"
                 )
+        if config.agent_name == "apollo":
+            from alphadiana.harness.apollo.agent import ApolloAgent
+
+            if saved.get("agent_name") != "apollo" or saved.get(
+                "agent_identity"
+            ) != ApolloAgent.configuration_identity(config.agent_config):
+                errors.append(
+                    "Apollo recipe or tool configuration changed; use a new run_id"
+                )
     except (ValueError, OSError, KeyError) as exc:
         errors.append(str(exc))
     return errors

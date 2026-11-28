@@ -190,6 +190,7 @@ class TaskToolSession:
         local=True,
         remaining_timeout=None,
         isolated=False,
+        endpoint=True,
     ):
         validate_tool_session(config)
         if (
@@ -210,6 +211,8 @@ class TaskToolSession:
         # An isolated container reaches this endpoint only through a host unix
         # socket route, so it never listens beyond the host loopback.
         self.isolated = isolated
+        # In-process clients call the owner directly and need no HTTP endpoint.
+        self.endpoint = endpoint
         self.session_id = uuid.uuid4().hex
         self.key = secrets.token_urlsafe(32)
         self.deadline = (
@@ -344,7 +347,8 @@ class TaskToolSession:
                 self._failure = "startup_timeout"
             if self._failure:
                 raise RuntimeError("MCP startup failed")
-            self._start_http()
+            if self.endpoint:
+                self._start_http()
             self._receipt["status"] = "running"
             return self
         except BaseException as exc:
@@ -448,6 +452,39 @@ class TaskToolSession:
 
     def receipt(self):
         return self._sanitize(copy.deepcopy(self._receipt))
+
+    def catalog(self):
+        """The granted provider definitions, as a client must expose them."""
+        return copy.deepcopy(self._catalog)
+
+    def _register(self, tool_ids, tools, *, failure):
+        with self._lock:
+            if tool_ids != list(self.tool_ids) or not _same_json_value(
+                tools, self._catalog, numeric_equivalence=True
+            ):
+                self._failure = self._failure or failure
+                return False
+            self._receipt["client_ready"] = True
+            return True
+
+    def register_client(self, tool_ids, tools, *, client):
+        """Record an in-process client's model-visible tool definitions.
+
+        Like Pi's ``/ready`` registration, the definitions the client reports are
+        compared with the provider catalog and a mismatch fails the session. The
+        report comes from Diana's own harness code (not from the model), so this
+        attests that harness-built specs match the catalog. ``client`` names the
+        harness for the receipt.
+        """
+        if not isinstance(client, str) or not client.strip():
+            raise ValueError("register_client requires a client identity")
+        if not self._register(tool_ids, tools, failure="client_tool_registration_mismatch"):
+            raise ToolSessionError(
+                "client tool registration does not match the provider catalog",
+                self.receipt(),
+            )
+        with self._lock:
+            self._receipt["client"] = client
 
     def _reply(self, *, result=None, error=None):
         return {
@@ -698,18 +735,13 @@ class TaskToolSession:
                 except (ValueError, TimeoutError):
                     return self.reply(400, {"error": "invalid_request"})
                 if self.path == "/ready":
-                    if (
-                        set(request) != {"tool_ids", "tools"}
-                        or request.get("tool_ids") != list(owner.tool_ids)
-                        or not _same_json_value(
-                            request.get("tools"),
-                            owner._catalog,
-                            numeric_equivalence=True,
-                        )
+                    if set(request) != {"tool_ids", "tools"} or not owner._register(
+                        request.get("tool_ids"),
+                        request.get("tools"),
+                        failure="pi_tool_registration_mismatch",
                     ):
                         owner._failure = "pi_tool_registration_mismatch"
                         return self.reply(400, {"error": "tool_registration_mismatch"})
-                    owner._receipt["client_ready"] = True
                     return self.reply(200, {"ok": True})
                 if self.path == "/nudge":
                     return self.reply(*owner.record_nudge(request))
@@ -736,6 +768,11 @@ class TaskToolSession:
         self._http_thread.start()
 
     def stage(self, public: Path):
+        if self._http is None:
+            raise RuntimeError(
+                "this tool session has no HTTP endpoint (endpoint=False); "
+                "in-process clients call the session directly"
+            )
         source = Path(__file__).with_name("assets") / "mcp_tools.ts"
         target = public / "diana-tools" / "mcp_tools.ts"
         target.parent.mkdir()

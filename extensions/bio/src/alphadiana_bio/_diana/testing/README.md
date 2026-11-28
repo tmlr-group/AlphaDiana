@@ -15,6 +15,6 @@ The [Bio Pi fixture](bio_pi_fixture.py) supplies constructed local responses to 
 
 ## Verification
 
-Use [the affected capability tests](../../../../../../tests/integration/test_bio_pi_evaluation.py).
+Use [the affected capability tests](../../../../../../tests/integration/test_bio_pi_evaluation.py) and [the Apollo route test](../../../../../../tests/integration/test_bio_apollo_evaluation.py).
 
 Parent guide: [Diana namespace additions](../README.md).
