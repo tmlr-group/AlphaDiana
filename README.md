@@ -217,11 +217,3 @@ We thank contributors, collaborators, and open-source communities behind [OpenCl
 ## Related Project
 
 Check out [AlphaApollo](https://alphaapollo.org/), our system for deep agentic reasoning ([arXiv](https://arxiv.org/abs/2510.06261), [GitHub](https://github.com/tmlr-group/AlphaApollo)). · [License](LICENSE) · [Notices](NOTICE.txt)
-
-## Choosing an entry point
-
-- Use the installation guide to establish compatible Diana, Core, and optional provider artifacts before running examples.
-- Start with `examples/evaluate_local.py` for model-free scoring and resume. Select a benchmark and harness before using a live recipe.
-- Keep experiment inputs in `configs/`, reusable behavior in `alphadiana/`, and domain companions in `extensions/`.
-- User procedures live in `docs/`. Folder READMEs explain local ownership and link to those procedures.
-- A dev checkout includes development skills and historical evidence. The release selection guide defines the separate public export.

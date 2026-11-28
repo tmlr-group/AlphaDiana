@@ -15,15 +15,8 @@ shows how to open and rescore an existing run.
 [Saved-run analysis](saved-run-analysis.md) owns built-in measurements, optional
 model judgments, custom plugins and figure exports.
 
-## Contents and responsibilities
-
-| Entry | Responsibility |
-| --- | --- |
-| [`saved-run-analysis.md`](saved-run-analysis.md) | Compute saved-run measurements, optional model judgments, plugin outputs, tables, and figures. |
-
-## Reading and maintaining this section
-
-- Start from an existing saved run. Distinguish offline measurements from explicitly configured model-judge annotations.
-- Keep each report linked to its evidence population, coverage, and source artifacts.
+Default measurements read saved evidence offline. Model annotations require an
+explicit judge configuration. Retain each report's source artifacts, coverage
+and evidence population.
 
 Parent guide: [AlphaDiana documentation](../README.md).

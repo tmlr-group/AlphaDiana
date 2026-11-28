@@ -77,7 +77,7 @@ you explicitly change them.
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/imo_answerbench_directllm_qwen35_27b.yaml \
-  -o run_id=imo_directllm_smoke
+  -o run_id=imo_directllm_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 Local-vLLM Qwen example with the rollout-plan `temperature=0.0` semantics:
@@ -103,8 +103,8 @@ python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/i
   -o agent.config.stream=true
 ```
 
-This command adds a bounded selector to the full-split macro config. Remove the
-override only after reviewing the run contract.
+This command runs the full split. For a smoke, add
+`-o benchmark.config.max_tasks=1 -o num_samples=1` and use a fresh `run_id`.
 
 On current main, `direct_llm` captures logprobs by default. For a local-vLLM
 Qwen pilot, use
@@ -126,10 +126,14 @@ docker build --network host \
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \
-  -o run_id=imo_opencode_smoke
+  -o run_id=imo_opencode_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
-Local-vLLM Qwen logprob smoke:
+Historical local-vLLM Qwen logprob invocation (April 24, 2026):
+
+This retained invocation has no task bound. For a new smoke, use the bounded
+command above with the required local provider settings and an unused run ID.
+Do not reuse its tracked identity or interpret `--redo-all` as recovery.
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/imo_answerbench_opencode_qwen35_27b.yaml \

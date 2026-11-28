@@ -122,6 +122,3 @@ schedules. Cancel or disable these dependencies before applying retention. Each
 upload step shares the existing run leases and checks native tombstones; deleting
 a source prevents later republishing from an old prepared export. Ordinary
 source-file expiry and an explicit deletion tombstone remain distinct states.
-
-This extends #177. Optional external-engine deployment, its coordinated upgrade
-and recovery acceptance, and the complete canonical issue remain open.

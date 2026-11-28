@@ -59,8 +59,10 @@ provider. Pi also accepts `context_window`, `presence_penalty`, `sampling_params
 DeepSeek rejects these Pi-only settings.
 
 Pi also accepts an optional [task-granted MCP tool session](pi-mcp-tools.md)
-for evaluation. It requires explicit public task grants and is incompatible
-with candidate extensions or enabled native training capture.
+for evaluation. It requires explicit public task grants. Candidate extensions
+are disabled by default; only the explicitly admitted
+[public-tool composition](pi-mcp-tools.md#bind-the-service-and-task-grants) is supported.
+Enabled native training capture remains incompatible.
 
 - Set `context_window` below the provider's model limit to account for tokenizer
   differences. For ordinary evaluation, a window above

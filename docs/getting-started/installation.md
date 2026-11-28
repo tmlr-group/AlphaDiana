@@ -301,8 +301,10 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 > The config validator (`alphadiana/workflows/config/validator.py`,
 > `ConfigValidator`) treats `None`, the empty string, the case-insensitive literal
 > `EMPTY`, and a string that is wholly an unresolved `${VAR}` placeholder as
-> **missing**. A local vLLM server ignores the key value, so use any non-`EMPTY`
-> string such as `sk-EMPTY` or `EMPTY-key`. Literal `EMPTY` fails validation.
+> **missing** where a field is required. Base DirectLLM validation requires an
+> endpoint and model, not an API key. Agent settings treat `EMPTY` as an
+> environment-fallback sentinel. Use `sk-EMPTY` as an explicit placeholder for a
+> keyless local endpoint; hosted providers require their own valid credentials.
 
 
 Config values may also reference these variables directly, for example

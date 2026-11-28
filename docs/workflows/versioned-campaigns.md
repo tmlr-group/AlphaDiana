@@ -16,7 +16,7 @@ agents = [
         controller_mode="podman",
         prepared_runtime=json.loads(Path(f"runtime-{version}.json").read_text()),
         model="custom/my-model", api_base="${OPENAI_BASE_URL}",
-        api_key="${OPENAI_API_KEY}", logprob_capture=False,
+        api_key="${OPENAI_API_KEY}", capture_logprobs=False,
     )
     for version in ("1.3.2", "1.3.3")
 ]

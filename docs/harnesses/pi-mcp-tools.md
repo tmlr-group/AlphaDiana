@@ -184,8 +184,9 @@ remain inside their native results and determine scientific resource usage.
 The endpoint and SDK stdio client close before the final receipt is returned.
 A bounded final ping detects a service that disappeared without a tool call.
 The MCP SDK owns subprocess shutdown; Apollo's service closes its own bridge
-and scientific resources. Simultaneous candidate extensions or enabled native
-training capture are rejected for this evaluation-only integration.
+and scientific resources. Candidate extensions are disabled by default; only
+the explicitly admitted public-tool composition described above is supported.
+Enabled native training capture remains incompatible.
 
 Direct clients can use the same task owner without Pi:
 

@@ -19,7 +19,7 @@ from candidate-specific validation evidence.
 
 | Guide | What it gives you |
 | --- | --- |
-| [Installation](getting-started/installation.md) | Verified packages, optional CLI and dashboard, environment setup, provider variables and optional ROCK services. See also [installer entry points](../install/README.md). |
+| [Installation](getting-started/installation.md) | Candidate availability, optional CLI and dashboard, environment setup, provider variables and optional ROCK services. See also [installer entry points](../install/README.md). |
 | [Offline Quickstart](getting-started/offline-quick-start.md) | Execute, score and resume a fixture task. Inspect the result files and analyze them through the CLI. |
 | [DirectLLM quick start](getting-started/quick-start.md) | Validate YAML, run one AIME task against a configured endpoint and inspect the saved result. |
 | [OpenCode walkthrough](getting-started/python-api.md#run-opencode-on-three-aime-tasks) | Build the Podman controller, then run and analyze three tasks with the CLI or Python. |
@@ -103,10 +103,5 @@ measurements depend on what the selected runtime actually captured.
 | Exercise source changes or a built wheel | [Source and wheel validation](development/validation.md), [test map](../tests/README.md), [operator scripts](../scripts/README.md) |
 
 Release maintainers: [document selection and artifact checks](development/release-documents.md).
-
-## Reading and maintaining this section
-
-- Start with getting-started for installation and the local scored example. Use configuration, benchmarks, and harnesses to select a live experiment.
-- Architecture and public-interfaces explain ownership. Analysis and workspaces explain operations on saved evidence.
 
 Parent guide: [AlphaDiana repository](../README.md).
