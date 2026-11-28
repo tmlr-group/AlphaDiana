@@ -57,3 +57,62 @@ def test_public_mapping_refuses_symlinks(tmp_path):
     (tmp_path / name).symlink_to(MAPPING_ROOT / name)
     with pytest.raises(FileNotFoundError, match="missing or a symlink"):
         state_mapping.load_state_public_mapping(spec, mapping_root=tmp_path)
+
+
+PINS_PATH = (
+    Path(state_mapping.__file__).parent / "state_release_pins" / "state-release-pins.json"
+)
+
+
+@pytest.mark.parametrize(
+    "binding_path", sorted(RECIPE_ROOT.glob("state-*.yaml")), ids=lambda p: p.stem
+)
+def test_every_packaged_binding_has_release_pins_for_its_checkpoint(binding_path):
+    spec = SimpleNamespace(**yaml.safe_load(binding_path.read_text())["model_spec"])
+    release = state_mapping.load_state_release_pins(spec)
+    assert (release.model_id, release.checkpoint_sha256) == (
+        spec.id,
+        spec.checkpoint_sha256,
+    )
+    assert release.repository == "arcinstitute/ST-HVG-Replogle"
+    assert release.revision == "bb6a9562cbbf1fd152df14cc53b4cc7517c77175"
+    assert release.adata_pred_sha256 != release.adata_real_sha256
+
+
+def test_release_pins_require_model_and_checkpoint_and_a_strict_schema(tmp_path):
+    spec = SimpleNamespace(
+        **yaml.safe_load((RECIPE_ROOT / "state-fewshot-k562.yaml").read_text())[
+            "model_spec"
+        ]
+    )
+    other = SimpleNamespace(
+        **yaml.safe_load((RECIPE_ROOT / "state-zeroshot-k562.yaml").read_text())[
+            "model_spec"
+        ]
+    )
+    for unpinned in (
+        SimpleNamespace(id=spec.id, checkpoint_sha256="0" * 64),
+        SimpleNamespace(id=spec.id, checkpoint_sha256=other.checkpoint_sha256),
+        SimpleNamespace(id="state-fewshot-unknown", checkpoint_sha256=spec.checkpoint_sha256),
+    ):
+        with pytest.raises(ValueError, match="no reviewed STATE release pins"):
+            state_mapping.load_state_release_pins(unpinned)
+
+    payload = json.loads(PINS_PATH.read_text())
+    payload["releases"][0]["var_dims_sha256"] = "0" * 64
+    extra = tmp_path / "extra.json"
+    extra.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="invalid STATE release pins"):
+        state_mapping.load_state_release_pins(spec, pins_path=extra)
+
+    payload = json.loads(PINS_PATH.read_text())
+    payload["releases"].append(dict(payload["releases"][0]))
+    duplicate = tmp_path / "duplicate.json"
+    duplicate.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="unique checkpoints"):
+        state_mapping.load_state_release_pins(spec, pins_path=duplicate)
+
+    link = tmp_path / "link.json"
+    link.symlink_to(PINS_PATH)
+    with pytest.raises(FileNotFoundError, match="missing or a symlink"):
+        state_mapping.load_state_release_pins(spec, pins_path=link)

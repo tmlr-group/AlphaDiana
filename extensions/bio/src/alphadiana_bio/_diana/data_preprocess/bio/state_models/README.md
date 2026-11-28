@@ -55,8 +55,9 @@ Execution requires the externally supplied checkpoint, configuration, ordered
 axes, public mapping, and digest-pinned STATE runtime image named by the binding.
 
 `alphacore.environments.bio.state_model.load_state_model_binding` verifies the
-model specification and runtime binding; `prepare_gene_discovery.py` calls it
-and checks the checkpoint hash. Confirm the
+model specification and runtime binding; `prepare_gene_discovery.py` calls it,
+checks the checkpoint hash, and checks the released `eval_best.ckpt` H5AD files
+against [`../state_release_pins/`](../state_release_pins/README.md). Confirm the
 declared checkpoint/configuration hashes, STATE version/revision, model-spec
 digest, and context/mode before selecting an image. An inventory YAML alone
 does not reproduce or build these external assets.

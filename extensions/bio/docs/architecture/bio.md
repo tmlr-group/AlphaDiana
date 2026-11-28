@@ -111,6 +111,12 @@ Diana does not implement another VC predictor or numerical STATE readout.
   constructed PerturbHD fixtures.
 - `gwas_prior`: rank candidates from task-bound synthetic L2G evidence.
 
+The scorer admits a non-agent method (`baseline`, `state`, `gears`, `gwas_prior`,
+`celloracle`) only with the matching `direct_bio` execution record: the response
+metadata must carry that mode's `execution_mode`, the same method identity and the
+public task digest. An agent's free-text answer therefore cannot claim a saved or
+deterministic method; agent answers use `kind: agent` and a task-bound tool session.
+
 `agent.config.artifacts` maps task/unit IDs to file bindings. Each saved mode
 checks its primary input against a `reference_path`. The GEARS, GWAS prior, CellOracle
 fixture and ordinary artifact bindings also carry a `sha256` field.
