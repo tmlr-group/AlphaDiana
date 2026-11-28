@@ -178,6 +178,9 @@ class ApolloAgent(Agent):
                 control.cancel()
 
     def teardown(self):
+        # The runner tears down after a failed setup too; there is nothing to close.
+        if not hasattr(self, "_lock"):
+            return
         with self._lock:
             self._closed = True
             for control in self._active:
