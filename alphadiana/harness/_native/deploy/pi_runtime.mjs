@@ -82,19 +82,22 @@ async function tokenize(url, request, retries, signal, attemptMs) {
   }
 }
 
+function omitEmptyTools(payload) {
+  if (!Array.isArray(payload.tools) || payload.tools.length !== 0) return payload;
+  // Pi leaves an empty list after reserving final delivery; vLLM rejects it.
+  const ready = { ...payload };
+  delete ready.tools;
+  delete ready.tool_choice;
+  return ready;
+}
+
 export async function preparePayload(payload, context, settings, kind, signal) {
   checkTokenizationCancellation(signal);
   const model = context.model;
   if (model?.api !== "openai-completions" || model.contextWindow !== settings.context_window) {
     throw new Error("Runtime settings require the declared OpenAI chat context window");
   }
-  const ready = structuredClone(payload);
-  // Pi may leave an empty tool list after the runtime reserves final delivery.
-  // vLLM rejects an explicit empty list even though a tool-free request is valid.
-  if (Array.isArray(ready.tools) && ready.tools.length === 0) {
-    delete ready.tools;
-    delete ready.tool_choice;
-  }
+  const ready = structuredClone(omitEmptyTools(payload));
   Object.assign(ready, settings.sampling);
   delete ready.reasoning_effort;
   ready.chat_template_kwargs = { ...(ready.chat_template_kwargs || {}),
@@ -145,6 +148,12 @@ export async function preparePayload(payload, context, settings, kind, signal) {
 }
 
 export default async function runtimeExtension(pi, settings, sdkPath) {
+  if (!settings) {
+    pi.on("before_provider_request", (event, context) => {
+      if (context.model?.api === "openai-completions") return omitEmptyTools(event.payload);
+    });
+    return;
+  }
   let failed = false;
   const fail = (context, error, kind) => {
     failed = true;
