@@ -52,6 +52,52 @@ those this adapter does not use: `dataset` must be present although Diana
 supplies the problem, and `verifiers` is an empty mapping (`{}`). The workflow
 has a single agent step marked `output: true` and no transitions.
 
+## Bio PerturbHD tasks with tools
+
+A PerturbHD task that declares `mcp_tool_grants` and an `agent_method` is scored
+only with a closed, task-bound MCP session receipt. The adapter provides one when
+its configuration also contains a `tool_session` (the same schema as Pi's, see the
+[Pi MCP tool guide](pi-mcp-tools.md); `native_tools` and candidate extensions are
+refused):
+
+```yaml
+agent:
+  name: apollo
+  version: execution-api.v1
+  config:
+    config_path: /absolute/path/to/diana_solver.yaml
+    output_root: /absolute/path/to/solver-evidence
+    tool_session: {server: ..., tool_ids: [state_predict], max_calls: 3}
+    timeout: 1800  # optional task deadline for provider startup and tool calls
+```
+
+For each task Diana starts the operator's Bio MCP provider (no HTTP endpoint is
+opened on this in-process path), checks that the tool definitions its harness gives
+Apollo equal the provider catalog (`client_ready`), and serves
+them through Apollo's `tool_environment_binding` to a recipe with
+`environment.type: provided` and identity
+`{provider: alphadiana.mcp_tool_session, version: 1}`. Every call goes through
+the session's grant, schema, budget and replay checks; the closed receipt is
+stored as `metadata.mcp_tool_session`. Use Apollo's
+`examples/bio/configs/diana_solver.yaml`; it needs an Apollo build whose
+`execute_problem` accepts `environment_binding`. Grants and `tool_session` must be
+supplied together. A one-task constructed run:
+
+```sh
+python -m alphadiana.workflows.bio_example --prepare-only --output /new/bio \
+  --apollo-solver-config /path/to/AlphaApollo/examples/bio/configs/diana_solver.yaml
+alpha-eval run /new/bio/apollo.yaml
+alpha-eval report /new/bio/apollo-task/results
+```
+
+The run manifest binds the solver recipe bytes, `timeout` and the tool session
+(credentials redacted) as the agent identity; changing any of them requires a new
+`run_id`, and tool sessions with file bindings never reuse saved scores.
+
+Without a tool session an Apollo answer is free text: `kind: agent` lacks the
+receipt, and the scorer admits non-agent methods only from their `direct_bio`
+execution record.
+
 The adapter retains Apollo's canonical workflow record and every agent trajectory
 in `AgentResponse.response_json`. Diana's normalized trace also exposes assistant
 text, reasoning, tool calls and matched results. Unknown token usage stays absent;
