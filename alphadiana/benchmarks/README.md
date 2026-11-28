@@ -2,11 +2,12 @@
 
 Benchmark adapters load task sets and define execution and scoring contracts.
 The registry selects a benchmark by name and the command API exposes catalog
-operations.
+operations. Registry entries include named suites and adapters for externally
+supplied task collections.
 
 - [ALE-Bench](ale/README.md) owns the benchmark, scorer and native evaluator.
 - [EvoX](evox/README.md) documents the prepared native and pinned SkyDiscover execution paths.
-- [Sky Harbor](sky_harbor/README.md) owns single-file task binding and its Podman verifier.
+- [Harbor task adapter](sky_harbor/README.md) binds externally supplied single-file tasks to their Podman verifier.
 
 [Supported benchmark suites](../../docs/benchmarks/README.md) lists the original
 configuration keys, scorers and input guides. Use [extensions](../../extensions/README.md)
@@ -27,7 +28,7 @@ to install the existing GEARS, PerturbHD and robotics suites.
 | [`imo/`](imo/README.md) | Load competition problems and retain their expected answers. |
 | [`math_optimization/`](math_optimization/README.md) | Task packaging, worker routing, candidate evaluation and scoring live here. |
 | [`mmmu_pro/`](mmmu_pro/README.md) | Load multimodal questions and prepare image-bearing tasks and answer choices for evaluation. |
-| [`sky_harbor/`](sky_harbor/README.md) | The benchmark and scorer bind a single-file task to its original Harbor test tree and local image. podman.py owns the per-attempt container and reads the original verifier reward. |
+| [`sky_harbor/`](sky_harbor/README.md) | Adapt externally supplied Harbor-format single-file tasks to Diana's task-loader and scorer interfaces. podman.py runs the original verifier in the bound local image. |
 | [`skysynth_kvstore/`](skysynth_kvstore/README.md) | benchmark.py loads the pinned KVStore tasks and prepares their public inputs. scorer.py scores the original selected tests. |
 | [`swe_bench/`](swe_bench/README.md) | Build tasks from repository issues and score submitted patches using the benchmark's execution protocol. |
 | [`terminal_bench2/`](terminal_bench2/README.md) | Load terminal tasks, replay saved attempts and score them using verifier results. |

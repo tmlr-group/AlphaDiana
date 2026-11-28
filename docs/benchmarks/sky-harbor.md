@@ -1,9 +1,13 @@
-# SkyDiscover Harbor single-file tasks
+# Harbor single-file task adapter
 
-Diana's `sky_harbor` benchmark and scorer use SkyDiscover's Harbor single-file
-protocol. The scorer injects one complete source file, invokes the original
-`tests/test.sh`, and reads the verifier's finite reward. A fresh Podman
-container owns each attempt.
+Diana's `sky_harbor` adapter implements SkyDiscover's single-file integration
+for externally supplied Harbor-format tasks. Its registry key selects a task
+loader and scorer; it defines no standalone benchmark suite or fixed task collection.
+
+Report the selected task collection, task-tree digests, image IDs and scoring
+protocol when comparing results. The scorer injects one complete source file,
+invokes the original `tests/test.sh`, and reads the verifier's finite reward.
+A fresh Podman container owns each attempt.
 
 Use a trusted original task directory with `instruction.md`,
 `environment/Dockerfile`, and `tests/test.sh`. Prepare the original environment
