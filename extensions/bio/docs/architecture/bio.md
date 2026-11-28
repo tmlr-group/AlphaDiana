@@ -172,6 +172,10 @@ Use a new run ID when replacing approved GWAS evidence.
 
 ## Use Pi with Apollo tools
 
+Pi and Diana's `apollo` agent both use this path: the same operator
+`tool_session`, task grants and receipt check (see the
+[Apollo adapter guide](../../../../docs/harnesses/apollo.md#bio-perturbhd-tasks-with-tools)).
+
 Configure a task-scoped MCP `tool_session` using the
 [Pi MCP tool guide](../../../../docs/harnesses/pi-mcp-tools.md).
 The operator allowlist must contain every task grant. Public projection occurs
