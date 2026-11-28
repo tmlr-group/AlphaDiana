@@ -45,9 +45,12 @@ Apollo's ALE launcher writes one, together with a matching Diana experiment:
 `python examples/math/ale_bench/run.py --deployment <deployment.json> --route diana
 --task ahc027 --output <new dir>` (from an AlphaApollo checkout; see its
 `examples/math/ale_bench/README.md`). It writes `solver.yaml` and `diana.yaml`;
-run `alphadiana run <new dir>/diana.yaml`. A hand-written solver recipe keeps a
-single agent step marked `output: true`, no transitions and an empty
-`verifiers: {}` mapping (Apollo requires the key).
+run `alphadiana run <new dir>/diana.yaml`. To write a recipe by hand, start from
+that generated `solver.yaml`. Apollo requires all of the top-level keys `version`,
+`workflow`, `dataset`, `runtimes`, `verifiers`, `environment` and `output`, even
+those this adapter does not use: `dataset` must be present although Diana
+supplies the problem, and `verifiers` is an empty mapping (`{}`). The workflow
+has a single agent step marked `output: true` and no transitions.
 
 The adapter retains Apollo's canonical workflow record and every agent trajectory
 in `AgentResponse.response_json`. Diana's normalized trace also exposes assistant
