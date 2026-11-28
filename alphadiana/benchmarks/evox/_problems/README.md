@@ -1,8 +1,8 @@
-# EvoX Problems execution
+# SkyDiscover task execution
 
-[problems.py](../problems.py) owns the registered benchmark and
-scorer. These private modules run its task-specific evaluators and Podman
-sessions against the pinned SkyDiscover checkout.
+[problems.py](../problems.py) owns the task loader and scorer registered under
+the historical key `evox_problems`. These private modules run task-specific
+evaluators and Podman sessions against the pinned SkyDiscover checkout.
 
 - [podman.py](podman.py) handles container execution.
 - [gpu_podman.py](gpu_podman.py) provides the GPU container runtime.
@@ -11,7 +11,8 @@ sessions against the pinned SkyDiscover checkout.
 - [hotpot.py](hotpot.py) and [sky_festival.py](sky_festival.py) run the
   prompt-based evaluators.
 
-The [EvoX benchmark guide](../README.md) lists the two EvoX entry points.
+The [SkyDiscover adapter guide](../README.md) explains both task-loading entry points
+and their historical EvoX names.
 
 ## Contents and responsibilities
 
@@ -21,11 +22,11 @@ The [EvoX benchmark guide](../README.md) lists the two EvoX entry points.
 | [`hotpot.py`](hotpot.py) | Run the pinned HotPotQA prompt evaluator in a private credential scope. |
 | [`kernelbench.py`](kernelbench.py) | Resolve the official KernelBench seed and bind its explicit GPU allocation. |
 | [`kernelbench_podman.py`](kernelbench_podman.py) | Run the official KernelBench evaluator on a specifically assigned local GPU. |
-| [`podman.py`](podman.py) | Run the pinned EvoX container evaluator through Podman. |
+| [`podman.py`](podman.py) | Run the pinned SkyDiscover task evaluator through Podman. |
 | [`sky_festival.py`](sky_festival.py) | Generate a Sky Festival image from a harness prompt and score the pinned rubric. |
 
 ## Verification
 
 Use [tests for this capability](../../../../tests/unit/benchmarks/README.md) to select affected tests.
 
-Parent guide: [EvoX benchmarks](../README.md).
+Parent guide: [SkyDiscover task adapters](../README.md).

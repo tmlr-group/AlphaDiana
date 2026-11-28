@@ -1,13 +1,18 @@
-# EvoX: pinned original verifiers with native candidate execution
+# Prepared SkyDiscover catalogs with isolated candidate execution
 
 Diana owns task loading, original-verifier scoring and isolated candidate
-execution for prepared EvoX catalogs. It does not run an optimization loop or
-decide which harness version to promote. AlphaHebe or another caller can submit
+execution for prepared SkyDiscover task catalogs. It does not run an optimization
+loop or decide which harness version to promote. AlphaHebe or another caller can submit
 successive harness outputs through the same Diana API.
+
+EvoX is a [search method](https://arxiv.org/abs/2602.23413), not the name of a
+standalone benchmark suite. The `evox_native` key and `evox/` package path
+retain their historical names. Results identify the actual task, source revision
+and declared evaluation protocol.
 
 ## Ownership and task coverage
 
-`alphadiana/benchmarks/evox/` contains the built-in benchmark/scorer registered as
+`alphadiana/benchmarks/evox/` contains the task loader and scorer registered as
 `evox_native`, the catalog loader/preparer and data-only wire codec.
 `alphadiana.harness.native_program` owns candidate execution, resource checks and
 exact process cleanup. Neither imports AlphaHebe or AlphaApollo.
@@ -159,5 +164,6 @@ rewards. Consumers must require `score_status: valid_scored`; process exit zero
 alone is not a score. Memory/scratch checks are reactive, not hard aggregate
 quotas; numeric thread environment variables are not CPU-core allocations.
 
-The `evox_problems` plugin runs SkyDiscover tasks through a separate execution
-path. Reopen saved campaigns with the scorer and runtime recorded for that run.
+The `evox_problems` adapter runs selected SkyDiscover tasks through a separate
+execution path. Reopen saved campaigns with the scorer and runtime recorded for
+that run.

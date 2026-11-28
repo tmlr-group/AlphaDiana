@@ -25,8 +25,8 @@ list the imports each companion enables.
 | `aime` | AIME math tasks |
 | `ale_bench` | Official ALE-Bench heuristic optimization (Docker & Apple Silicon native) |
 | `custom` | User-provided task data |
-| `evox_native` | Pinned EvoX native verifier tasks |
-| `evox_problems` | Pinned SkyDiscover single-file tasks (static, HotPotQA, Sky Festival, GPU Mode, KernelBench, ARC-AGI-2) |
+| `evox_native` | Prepared SkyDiscover task-catalog adapter; historical EvoX key |
+| `evox_problems` | Selected SkyDiscover task-directory adapter; historical EvoX key |
 | `flashinfer_bench` | FlashInfer GPU kernel definitions and workloads |
 | `frontier_cs` | SkyDiscover Frontier-CS C++ algorithmic tasks |
 | `gears_perturb` | Norman (2019) K562 Perturb-seq verified replay · Bio extension |
@@ -104,7 +104,7 @@ Generic harnesses and dedicated native executors are listed separately from benc
 | `ale_bench` | Official ALE-Bench Docker or native judge |
 | `frontier_cs` | Official Frontier-CS C++ judge API |
 | `flashinfer_bench` | Serial FlashInfer kernel verifier |
-| `evox_native` | Pinned EvoX native verifier |
+| `evox_native` | Original SkyDiscover verifier for prepared catalogs |
 | `evox_problems` | Pinned SkyDiscover task verifier |
 | `math_optimization` | Raw metric feedback and completion scorer for Mesh/MAPF packs |
 | `sky_harbor` | Podman `tests/test.sh` reward verifier for `sky_harbor` |
