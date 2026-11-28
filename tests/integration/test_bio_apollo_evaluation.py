@@ -402,3 +402,24 @@ def test_identity_binds_the_model_endpoint_and_the_setup_recipe(
         assert agent.execution_identity() == first
     finally:
         agent.teardown()
+
+
+@pytest.mark.parametrize("base_url", ["http://gateway:abc/v1", "http://gateway:99999/v1"])
+def test_an_invalid_endpoint_port_names_the_runtime(tmp_path, base_url, monkeypatch):
+    import yaml
+
+    from alphadiana.harness.apollo.agent import ApolloAgent
+
+    raw = recipe(tmp_path)
+    raw["defaults"] = ["_self_"]
+    raw["runtimes"]["solver"]["options"]["backend"] = {
+        "type": "openai_compatible",
+        "options": {"base_url": "${oc.env:OPENAI_BASE_URL}", "api_key": "EMPTY"},
+    }
+    path = tmp_path / "bad-endpoint.yaml"
+    path.write_text(yaml.safe_dump(raw))
+    monkeypatch.setenv("OPENAI_BASE_URL", base_url)
+    with pytest.raises(ValueError, match="runtime 'solver' has an invalid base_url"):
+        ApolloAgent.configuration_identity(
+            {"config_path": str(path), "output_root": str(tmp_path / "solver")}
+        )
