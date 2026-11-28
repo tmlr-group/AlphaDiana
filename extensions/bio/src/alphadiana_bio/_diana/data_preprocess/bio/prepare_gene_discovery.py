@@ -316,6 +316,8 @@ def load_gene_discovery_evidence(
         raise ValueError(
             "calibration requires a pinned released prediction and the bound gene axis"
         )
+    # Re-read the bytes calibration will use; the earlier check may be stale.
+    _require_release_file(prepared.released_prediction, prepared.released_prediction_sha256)
     if not prepared.state_output.is_file():
         raise FileNotFoundError(f"STATE output is missing: {prepared.state_output}")
     state_receipt = load_state_inference_receipt(

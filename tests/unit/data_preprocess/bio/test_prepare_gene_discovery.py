@@ -333,7 +333,7 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         candidate_tsv=tmp_path / "candidates.tsv",
         state_output=live,
         gene_axis=("G1", "G2"),
-        released_prediction_sha256="4" * 64,
+        released_prediction_sha256=_sha256(released),
     )
 
     evidence = prepare_module.load_gene_discovery_evidence(prepared)
@@ -356,6 +356,12 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         [evidence.effects["A"], evidence.effects["B"]], expected, atol=1e-12
     )
     assert evidence.train_count == 4
+
+    # The released prediction is re-hashed when calibration reads it.
+    with pytest.raises(ValueError, match="does not match its reviewed pin"):
+        prepare_module.load_gene_discovery_evidence(
+            dataclasses.replace(prepared, released_prediction_sha256="4" * 64)
+        )
 
     live_matrix.var_names = ["0", "1"]
     live_matrix.write_h5ad(live)
