@@ -12,7 +12,9 @@ import shutil
 import tempfile
 import threading
 import zipfile
-from collections.abc import Callable, Mapping, Sequence
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -40,10 +42,32 @@ _IMAGE_MEDIA_TYPES = {
     ".svg": "image/svg+xml",
     ".webp": "image/webp",
 }
-_PUBLIC_ASSET_LOCK = threading.Lock()
+_PUBLIC_ASSET_LOCK = threading.RLock()
+_PUBLIC_ASSET_TRANSACTION_DEPTH = 0
+_PUBLIC_ASSET_PENDING_RELEASES: deque[Callable[[], None]] = deque()
 _PUBLIC_ASSET_DIRECTORIES: set[Path] = set()
 _PUBLIC_ASSET_REFERENCES: dict[Path, int] = {}
 _PUBLIC_ASSET_ROOT: Path | None = None
+
+
+@contextmanager
+def _public_asset_transaction() -> Iterator[None]:
+    """Defer GC finalizers until the outer asset operation is complete."""
+
+    global _PUBLIC_ASSET_TRANSACTION_DEPTH
+
+    with _PUBLIC_ASSET_LOCK:
+        _PUBLIC_ASSET_TRANSACTION_DEPTH += 1
+        try:
+            yield
+        finally:
+            try:
+                if _PUBLIC_ASSET_TRANSACTION_DEPTH == 1:
+                    # A release can itself trigger GC and enqueue another release.
+                    while _PUBLIC_ASSET_PENDING_RELEASES:
+                        _PUBLIC_ASSET_PENDING_RELEASES.popleft()()
+            finally:
+                _PUBLIC_ASSET_TRANSACTION_DEPTH -= 1
 
 
 class AleBenchDataError(ValueError):
@@ -259,7 +283,7 @@ def _managed_directory_path(value: Path | str, *, where: str) -> str:
         resolved = Path(value).expanduser().resolve(strict=False)
     except (OSError, RuntimeError) as exc:
         raise AleBenchDataError(f"{where} must identify a valid directory path: {exc}") from exc
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         if _PUBLIC_ASSET_ROOT is None or resolved.parent != _PUBLIC_ASSET_ROOT:
             raise AleBenchDataError(f"{where} must identify an adapter-owned directory")
     return str(resolved)
@@ -331,7 +355,7 @@ def _load_public_assets(
 def _public_asset_path(task_id: str, archive_sha256: str) -> str:
     global _PUBLIC_ASSET_ROOT
 
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         if _PUBLIC_ASSET_ROOT is None:
             _PUBLIC_ASSET_ROOT = Path(tempfile.mkdtemp(prefix="alphaapollo-ale-public-")).resolve()
         return str(_PUBLIC_ASSET_ROOT / f"{task_id}-{archive_sha256}")
@@ -349,7 +373,7 @@ def _materialize_public_files(
         if previous != content:
             raise AleBenchDataError(f"ALE-Bench public assets conflict at {name!r}")
 
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         root = _PUBLIC_ASSET_ROOT
         if root is None or path.parent != root:
             raise AleBenchDataError("ALE-Bench public asset path is not adapter-owned")
@@ -392,34 +416,34 @@ def release_public_asset_directory(value: object) -> None:
         path = Path(value).resolve(strict=False)
     except (OSError, RuntimeError):
         return
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         if path not in _PUBLIC_ASSET_DIRECTORIES:
             return
         if _PUBLIC_ASSET_REFERENCES.get(path, 0):
             return
         _PUBLIC_ASSET_DIRECTORIES.remove(path)
-    shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def cleanup_public_asset_directories() -> None:
     """Remove every public-only directory materialized by this process."""
 
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         paths = tuple(_PUBLIC_ASSET_DIRECTORIES)
         _PUBLIC_ASSET_DIRECTORIES.clear()
         _PUBLIC_ASSET_REFERENCES.clear()
         root = _PUBLIC_ASSET_ROOT
-    for path in paths:
-        shutil.rmtree(path, ignore_errors=True)
-    if root is not None:
-        shutil.rmtree(root, ignore_errors=True)
+        for path in paths:
+            shutil.rmtree(path, ignore_errors=True)
+        if root is not None:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 def _acquire_public_asset_lease(values: Sequence[object]) -> Callable[[], None]:
     paths: tuple[Path, ...] = tuple(
         Path(value).resolve(strict=False) for value in values if isinstance(value, str) and value
     )
-    with _PUBLIC_ASSET_LOCK:
+    with _public_asset_transaction():
         missing = [
             path for path in paths if path not in _PUBLIC_ASSET_DIRECTORIES or not path.is_dir()
         ]
@@ -431,24 +455,27 @@ def _acquire_public_asset_lease(values: Sequence[object]) -> Callable[[], None]:
             _PUBLIC_ASSET_REFERENCES[path] = _PUBLIC_ASSET_REFERENCES.get(path, 0) + 1
     released = False
 
-    def release() -> None:
+    def release_now() -> None:
         nonlocal released
 
-        with _PUBLIC_ASSET_LOCK:
-            if released:
-                return
-            released = True
-            removable: list[Path] = []
-            for path in paths:
-                references = _PUBLIC_ASSET_REFERENCES.get(path, 0) - 1
-                if references > 0:
-                    _PUBLIC_ASSET_REFERENCES[path] = references
-                    continue
-                _PUBLIC_ASSET_REFERENCES.pop(path, None)
-                _PUBLIC_ASSET_DIRECTORIES.discard(path)
-                removable.append(path)
+        if released:
+            return
+        released = True
+        removable: list[Path] = []
+        for path in paths:
+            references = _PUBLIC_ASSET_REFERENCES.get(path, 0) - 1
+            if references > 0:
+                _PUBLIC_ASSET_REFERENCES[path] = references
+                continue
+            _PUBLIC_ASSET_REFERENCES.pop(path, None)
+            _PUBLIC_ASSET_DIRECTORIES.discard(path)
+            removable.append(path)
         for path in removable:
             shutil.rmtree(path, ignore_errors=True)
+
+    def release() -> None:
+        with _public_asset_transaction():
+            _PUBLIC_ASSET_PENDING_RELEASES.append(release_now)
 
     return release
 
