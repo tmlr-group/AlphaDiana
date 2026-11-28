@@ -28,7 +28,7 @@ from alphadiana.data_preprocess.core import (
     PreparedExample,
     prepare_dataset,
 )
-from alphadiana.data_preprocess.prepare_aime import prepare as prepare_aime
+from alphadiana.data_preprocess.math.aime import prepare as prepare_aime
 from alphadiana.data_preprocess.prepare_custom_data import prepare as prepare_custom_data
 
 
@@ -431,7 +431,7 @@ def test_a_hub_source_records_the_commit_it_read(
     finished build still names exactly what it read.
     """
 
-    import alphadiana.data_preprocess.prepare_aime as module
+    import alphadiana.data_preprocess.math.aime as module
 
     resolved = "0" * 40
     monkeypatch.setattr(module, "resolve_hub_revision", lambda _source: resolved)

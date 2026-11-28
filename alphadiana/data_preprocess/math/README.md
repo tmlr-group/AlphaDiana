@@ -1,12 +1,14 @@
 # Math and optimization preparation
 
 Catalog and task preparation write the normalized inputs used by ALE-Bench,
-AlgoTune and Horizon Math evaluations.
+AlgoTune and Horizon Math evaluations. AIME preparation writes public/private
+prepared datasets through the shared SDK; its published root import remains supported.
 
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
+| [`aime.py`](aime.py) | Normalize AIME rows, integer answers, source identities and provenance. |
 | [`horizon_math/`](horizon_math/README.md) | `qualification.json` contains the reviewed status, disposition, notes, original public problem source and verifier path for all 136 tasks. |
 | [`ale_bench.py`](ale_bench.py) | Load an external ALE-Bench dataset into public Math task data. |
 | [`algotune.py`](algotune.py) | Project an official AlgoTune checkout onto public Math task data. |

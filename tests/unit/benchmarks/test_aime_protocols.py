@@ -6,7 +6,7 @@ import pytest
 
 from alphadiana.benchmarks.aime.benchmark import AIMEBenchmark, PreparedAIMEBenchmark
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.data_preprocess.prepare_aime import prepare
+from alphadiana.data_preprocess.math.aime import prepare
 from alphadiana.harness.base import AgentResponse
 from alphadiana.results.status import infer_score_status, is_valid_completed_record
 from alphadiana.results.artifacts import Artifacts

@@ -10,7 +10,7 @@ from uuid import uuid4
 from alphacore.storage import FileLease, read_bytes
 
 from alphadiana.analysis.campaigns import population, run_facts
-from alphadiana.harness.studio_generation import budget
+from alphadiana.harness.studio.generation import budget
 from alphadiana.results.paths import (
     checked_result_file,
     relative_result_path,

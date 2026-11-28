@@ -148,7 +148,7 @@ def test_openclaw_install_version_is_explicit_and_override_is_preserved():
 
 @pytest.mark.parametrize("history_processors", [None, []])
 def test_sweagent_image_override_and_solver_visible_inputs(tmp_path, monkeypatch, history_processors):
-    from alphadiana.harness import sweagent
+    from alphadiana.harness.sweagent import agent as sweagent
 
     config_path = tmp_path / "default.yaml"
     config_path.write_text("agent: {}")
@@ -225,7 +225,7 @@ def test_opencode_context_limits_reach_native_model_config(tmp_path):
 
 
 def test_sweagent_native_exit_error_retains_evidence_and_is_not_scored(tmp_path, monkeypatch):
-    from alphadiana.harness import sweagent
+    from alphadiana.harness.sweagent import agent as sweagent
     from alphadiana.results.status import infer_score_status
 
     # Captured on A100: upstream run-batch exited zero, emitted an empty

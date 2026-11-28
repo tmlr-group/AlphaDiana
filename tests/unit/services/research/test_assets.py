@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from alphadiana.harness.studio_generation import admit
+from alphadiana.harness.studio.generation import admit
 from alphadiana.results.review import contracts
 from alphadiana.services.research.studio import StudioWorkspace
 

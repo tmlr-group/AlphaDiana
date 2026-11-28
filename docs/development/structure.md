@@ -98,7 +98,7 @@ Native archive readers live with the harness that emits their format.
 | `results/saved_provider.py` | `results/inspection/provider_exchanges.py` |
 | `results/harbor.py` for Terminus2 | `harness/terminus2/evidence.py` |
 | `results/harbor.py` for Pi | `harness/pi/harbor_evidence.py` |
-| `results/sweagent.py` | `harness/sweagent_evidence.py` |
+| `results/sweagent.py` | `harness/sweagent/evidence.py` |
 | `results/progress.py` | `workflows/progress.py` |
 
 Previously, finding a Pi archive reader required following the Pi README back
@@ -157,3 +157,28 @@ Four graph, timing, provider-capture and terminal-flow test files moved from
 `tests/unit/analysis/` to `tests/unit/results/`. Protected Bio scoring tests now
 live in `tests/unit/scorer/bio/`; CellOracle baseline tests live in
 `tests/unit/harness/`. Owner-scoped test commands now include these checks.
+
+
+## Dataset and subject locality
+
+DeepResearch dataset preparation lives in `data_preprocess/deepresearch/`.
+It covers research/search benchmark exports; `services/research/` remains the
+interactive workspace. Builder command keys and serialized dataset identities
+are unchanged. The old internal `data_preprocess.research` package was removed.
+
+| Previous lookup | Canonical owner |
+| --- | --- |
+| `data_preprocess/prepare_aime.py` | `data_preprocess/math/aime.py`; the published root import re-exports the builder. |
+| `harness/studio.py`, `studio_generation.py` | `harness/studio/agent.py`, `generation.py` |
+| `harness/sweagent.py`, `sweagent_evidence.py` | `harness/sweagent/agent.py`, `evidence.py` |
+
+Previously, an AIME builder lookup started beside shared serialization modules;
+now it starts under math. SWE-agent runtime and archive reading now share a
+subject directory while retaining independent imports. Studio generation
+admission sits beside its adapter and remains usable by workspace services.
+
+The StudioAgent and SWEAgent package exports preserve public class imports and
+historical pickle lookup. Internal helper imports and private monkeypatches use
+the canonical modules. Importing saved SWE-agent evidence does not load its
+runtime. Shared SDK storage, generic tabular builders and result persistence
+remain at their existing owners.

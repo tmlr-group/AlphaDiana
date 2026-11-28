@@ -40,7 +40,7 @@ These keys are selectable agents but are not additional generic harness families
 | Key | Scope | Guide |
 | --- | --- | --- |
 | `apollo` | Evaluates an AlphaApollo workflow as a subject via `EXECUTION_API_VERSION == 1` | [AlphaApollo subject adapter](apollo.md) |
-| `studio_llm` | Frozen Studio asset consumer over Core generation (`num_samples=1`, no retries/redo) | [`alphadiana/harness/studio.py`](../../alphadiana/harness/studio.py) |
+| `studio_llm` | Frozen Studio asset consumer over Core generation (`num_samples=1`, no retries/redo) | [`alphadiana/harness/studio/agent.py`](../../alphadiana/harness/studio/agent.py) |
 
 ## Companion extension agents
 

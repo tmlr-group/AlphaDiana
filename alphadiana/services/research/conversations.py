@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from alphadiana.harness.studio_generation import generate
+from alphadiana.harness.studio.generation import generate
 from alphadiana.results.review import contracts
 from alphadiana.services.research.assistant import frozen_messages
 from alphadiana.services.research.investigation import READ_OPERATIONS

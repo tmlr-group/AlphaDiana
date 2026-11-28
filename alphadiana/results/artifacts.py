@@ -305,7 +305,7 @@ class Artifacts:
         except (OSError, ValueError, TypeError, KeyError) as exc:
             error = f"provider_capture_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "sweagent":
-            from alphadiana.harness.sweagent_evidence import native_events, read_control
+            from alphadiana.harness.sweagent.evidence import native_events, read_control
 
             adapter = native_events
             try:

@@ -49,7 +49,7 @@ preserve the difference between missing scores and measured failures.
 Native archive formats stay with their harnesses:
 [Terminus2](../harness/terminus2/evidence.py),
 [Pi Harbor](../harness/pi/harbor_evidence.py),
-[SWE-agent](../harness/sweagent_evidence.py),
+[SWE-agent](../harness/sweagent/evidence.py),
 [OpenCode](../harness/opencode/README.md) and
 [OpenClaw](../harness/openclaw/README.md).
 [Workflow progress](../workflows/progress.py) reports in-flight execution.

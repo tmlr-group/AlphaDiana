@@ -69,7 +69,6 @@ transformations with saved or constructed inputs.
 | [`test_saved_bio_episode.py`](test_saved_bio_episode.py) | Checks structured report export needs no plotting runtime; originals verify identity hashes pages and repeated outputs. |
 | [`test_sccoda.py`](test_sccoda.py) | Checks counts keep composite samples and align external covariates; automatic reference uses raw counts before replacing zeros. |
 | [`test_signature_reversal.py`](test_signature_reversal.py) | Checks connectivity uses tie groups and saves query; unmatched query arm leaves existing results untouched. |
-| [`test_sweagent_native.py`](test_sweagent_native.py) | Checks native swe model turns tools and measured tokens; standalone tool record is not an extra model response. |
 | [`test_tasccoda.py`](test_tasccoda.py) | Checks prepare keeps cell types and reference ancestors; fixed lineage can contain unused cell types. |
 | [`test_tasccoda_visualization.py`](test_tasccoda_visualization.py) | Checks tree effect data keeps postorder and distinguishes matching root; umap effect data preserves cells and fit. |
 | [`test_task_bound_capture.py`](test_task_bound_capture.py) | Checks capture rejects wrong binding; capture rejects duplicate calls and malformed context. |

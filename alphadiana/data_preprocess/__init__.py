@@ -1,8 +1,9 @@
 """Prepare reproducible public/private datasets from Hub or local sources.
 
 The default serialized format is Parquet. JSON and JSONL are available for
-small datasets and debugging. General builders live in flat ``prepare_*.py``
-modules. Domain builders live in ``math/`` and ``research/``. The optional
+small datasets and debugging. AIME and mathematical catalogs live in ``math/``;
+DeepResearch and Deep Search builders live in ``deepresearch/``. Generic tabular
+preparation and shared storage contracts stay at this root. The optional
 robotics extension owns its dataset builders.
 """
 

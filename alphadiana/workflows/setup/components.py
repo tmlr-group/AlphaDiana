@@ -41,9 +41,9 @@ def load_builtin_benchmarks() -> None:
 
 
 def load_builtin_agents() -> None:
-    import alphadiana.harness.studio
+    import alphadiana.harness.studio.agent
     import alphadiana.harness.apollo.agent  # noqa: F401
-    import alphadiana.harness.sweagent  # noqa: F401
+    import alphadiana.harness.sweagent.agent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
     import alphadiana.harness.swebench_docker.agent  # noqa: F401
     import alphadiana.harness.direct_llm.terminal  # noqa: F401
@@ -63,7 +63,7 @@ def load_builtin_agents() -> None:
 
 def load_builtin_agent_validators() -> None:
     """Load only adapters that expose config hooks without optional runtimes."""
-    import alphadiana.harness.studio
+    import alphadiana.harness.studio.agent
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.harness.apollo.agent  # noqa: F401
     load_extension_components("agent")
