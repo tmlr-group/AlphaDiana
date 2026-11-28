@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from alphacore.storage import FileLease, LeaseBusyError
 
-from alphadiana.harness.studio_generation import budget
+from alphadiana.harness.studio.generation import budget
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import ReviewConflict
 from alphadiana.results.review.storage import WorkspaceStore

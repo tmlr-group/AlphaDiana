@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from alphadiana.data_preprocess import read_public_prepared
-from alphadiana.data_preprocess.prepare_aime import prepare
+from alphadiana.data_preprocess.math.aime import prepare
 
 
 def test_public_reader_never_needs_private_files(tmp_path):
@@ -31,7 +31,7 @@ def test_public_sdk_does_not_import_evaluation_or_optional_runtimes():
     code = """
 import sys
 from alphadiana.data_preprocess import read_public_prepared
-from alphadiana.data_preprocess.research import deep_research_bench, deep_research_datasets, deep_search
+from alphadiana.data_preprocess.deepresearch import deep_research_bench, deep_research_datasets, deep_search
 from alphadiana.data_preprocess.math import prepare, ale_bench, algotune
 from alphadiana.data_preprocess.math.horizon_math import problem, qualification
 assert not any(name.startswith((

@@ -9,15 +9,15 @@
   transport, and the deployable bridge.
 - [`attachments.py`](attachments.py) prepares binary attachments for OpenClaw
   and OpenCode. [`settings.py`](settings.py) resolves shared agent settings.
-- [`studio_generation.py`](studio_generation.py) supplies generation, budget,
-  and admission logic to [Studio](studio.py) and
+- [`studio/generation.py`](studio/generation.py) supplies generation, budget,
+  and admission logic to [Studio](studio/README.md) and
   [Research services](../services/research/).
 
 ## Agent implementations
 
 [Direct LLM](direct_llm/), [Apollo](apollo/), [DeepSeek](deepseek_harness/),
 [OpenClaw](openclaw/), [OpenCode](opencode/), [Pi](pi/),
-[Studio](studio.py), [SWE-agent](sweagent.py), [Terminus 2](terminus2/),
+[Studio](studio/README.md), [SWE-agent](sweagent/README.md), [Terminus 2](terminus2/),
 and [ZeroClaw](zeroclaw/) own their runtime adapters. Apollo supports its
 historical import and serialization names through a compatibility path.
 
@@ -53,6 +53,8 @@ with the adapter.
 | [`pi/`](pi/README.md) | `agent.py` runs native Pi. |
 | [`proxies/`](proxies/README.md) | Proxy code captures usage and log probabilities, mediates the advertised tool surface and preserves request evidence across harnesses. |
 | [`skills/`](skills/README.md) | Skill bundles consumed by `agent.config.skill_folder` in benchmark configs. |
+| [`studio/`](studio/README.md) | Frozen Studio subject and shared generation admission. |
+| [`sweagent/`](sweagent/README.md) | Upstream SWE-agent invocation and independent saved-evidence reader. |
 | [`swebench_docker/`](swebench_docker/README.md) | `agent.py` registers `swebench_docker`. |
 | [`terminus2/`](terminus2/README.md) | Submit terminal tasks and translate the job's saved results into the common evaluation response. |
 | [`zeroclaw/`](zeroclaw/README.md) | Configure the runtime, invoke the agent and capture terminal output and traces. |
@@ -61,10 +63,6 @@ with the adapter.
 | [`native.py`](native.py) | Versioned public operations for Diana-owned native harness runtimes. |
 | [`registry.py`](registry.py) | Agent registrations owned by this capability; no workflow imports. |
 | [`settings.py`](settings.py) | Subject configuration primitives, independent of workflow composition. |
-| [`studio.py`](studio.py) | A frozen Studio asset consumer over Core generation and the existing Runner. |
-| [`studio_generation.py`](studio_generation.py) | Admit a frozen native generation before constructing Core's provider client. |
-| [`sweagent.py`](sweagent.py) | Optional upstream SWE-agent adapter; native control loop stays upstream. |
-| [`sweagent_evidence.py`](sweagent_evidence.py) | Read retained SWE-agent control exits without counting them as model turns. |
 
 ## Invocation and evidence flow
 

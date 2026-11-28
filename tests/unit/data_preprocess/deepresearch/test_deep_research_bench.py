@@ -8,7 +8,7 @@ import pytest
 
 from alphadiana.data_preprocess.command_api import get_builder
 from alphadiana.data_preprocess.io import read_records
-from alphadiana.data_preprocess.research.deep_research_bench import prepare
+from alphadiana.data_preprocess.deepresearch.deep_research_bench import prepare
 
 
 @pytest.mark.parametrize(
@@ -20,7 +20,7 @@ from alphadiana.data_preprocess.research.deep_research_bench import prepare
     ],
 )
 def test_research_builder_keys_resolve_to_their_implementations(builder, module):
-    canonical = import_module(f"alphadiana.data_preprocess.research.{module}")
+    canonical = import_module(f"alphadiana.data_preprocess.deepresearch.{module}")
     assert get_builder(builder) is canonical
 
 

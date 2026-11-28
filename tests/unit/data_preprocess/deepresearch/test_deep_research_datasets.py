@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from alphadiana.data_preprocess.io import read_records
-from alphadiana.data_preprocess.research.deep_research_bench import prepare as prepare_bench
-from alphadiana.data_preprocess.research.deep_research_datasets import prepare
+from alphadiana.data_preprocess.deepresearch.deep_research_bench import prepare as prepare_bench
+from alphadiana.data_preprocess.deepresearch.deep_research_datasets import prepare
 
 
 def write_csv(path, fields, rows):

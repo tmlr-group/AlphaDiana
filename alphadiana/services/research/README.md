@@ -8,7 +8,7 @@ version prompt/skill assets, admit experiments, and monitor or export results.
 The service exposes those operations to Core GUI, Python, CLI and MCP clients.
 
 DeepResearch benchmark data preparation lives separately in
-[data_preprocess/research](../../data_preprocess/research/README.md).
+[data_preprocess/deepresearch](../../data_preprocess/deepresearch/README.md).
 
 Shared persistence lives in [review storage](../../results/review/README.md).
 

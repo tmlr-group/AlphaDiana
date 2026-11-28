@@ -73,7 +73,7 @@ def test_cost_exit_without_native_identity_is_not_counted_as_a_response(tmp_path
 
 
 def test_model_text_alone_does_not_establish_native_control():
-    from alphadiana.harness.sweagent_evidence import native_events
+    from alphadiana.harness.sweagent.evidence import native_events
 
     events = native_events({}, {"trajectory": [
         {"role": "assistant", "content": "Exit due to cost limit", "type": "message"}
@@ -82,7 +82,7 @@ def test_model_text_alone_does_not_establish_native_control():
 
 
 def test_native_control_rejects_other_task_identity(tmp_path):
-    from alphadiana.harness.sweagent_evidence import read_control
+    from alphadiana.harness.sweagent.evidence import read_control
     import pytest
 
     fixture = json.loads(Path("tests/fixtures/sweagent-native.json").read_text())

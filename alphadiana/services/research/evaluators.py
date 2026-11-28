@@ -6,7 +6,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from alphadiana.harness.studio_generation import admit, budget
+from alphadiana.harness.studio.generation import admit, budget
 from alphadiana.measurement.calibration import CalibrationManifest, request_digest
 from alphadiana.measurement.contracts import JudgmentRequest, project_solver_record
 from alphadiana.results.review import contracts

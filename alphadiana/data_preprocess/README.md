@@ -1,9 +1,10 @@
 # Prepared dataset SDK
 
 This package owns reproducible public/private dataset preparation, manifests,
-and readers. It was migrated from AlphaApollo's prepared-data implementation for
-issue 626. `core.py`, `io.py`, `prepare_aime.py`, and `prepare_custom_data.py`
-retain their established APIs and schema versions. Existing
+and readers. AIME preparation lives in [math/aime.py](math/aime.py);
+`prepare_aime.py` retains the published import and exports the same builder.
+Shared contracts, generic tabular preparation and schema versions retain their
+established APIs. Existing
 `ALPHAAPOLLO_DATA_DIR` and default storage locations remain readable unchanged.
 
 Install `alphadiana[data]` for the SDK. JSON/JSONL operations do not import
@@ -36,11 +37,11 @@ does not select a bare four-digit line. Explicit `{"answer":"0204"}` is selected
 These policies are preserved, not silently unified with the tolerant `numeric`
 scorer. Constructed golden cases live in `tests/unit/benchmarks/test_aime_protocols.py`.
 
-## Additional migrated data families
+## Dataset families
 
-[Research dataset preparation](research/README.md) covers DeepResearch Bench,
+[DeepResearch dataset preparation](deepresearch/README.md) covers DeepResearch Bench,
 DeepResearchGym, DeepConsult, and Deep Search datasets. Import the builders
-from the research package or run the existing AlphaCore preparation commands.
+from the deepresearch package or run the existing AlphaCore preparation commands.
 
 `math` owns independent public `MathTask` records, ALE-Bench archives/public
 assets, AlgoTune catalog projection, and the HorizonMath public catalog and
@@ -130,6 +131,19 @@ distinct prepared task IDs and manifest options, while the native panel and
 layout fingerprints remain unchanged. Use a separate dataset directory or
 version. Apollo must consume the matching extended budgets; preparation alone
 does not prove native execution. The fixed memory comparison rejects extensions.
+
+## Shared root modules
+
+| Entry | Responsibility |
+| --- | --- |
+| [core.py](core.py) | Prepared row and manifest contracts, normalization and publication. |
+| [io.py](io.py) | Source loading, manifest reads, digest verification and dataset reuse. |
+| [csv_records.py](csv_records.py) | Strict CSV parsing shared by local-source builders. |
+| [prepare_custom_data.py](prepare_custom_data.py) | Generic user-supplied column mappings across dataset domains. |
+| [flashinfer.py](flashinfer.py) | CPU-only FlashInfer source inventory without evaluation imports. |
+| [command_api.py](command_api.py) | Stable builder keys resolved to canonical domain modules. |
+
+These shared or single-domain modules need no additional grouping layer.
 
 ## Preparation contract
 

@@ -11,6 +11,9 @@ from pathlib import Path
 import pytest
 
 REMOVED = (
+    "alphadiana.data_preprocess.research",
+    "alphadiana.harness.studio_generation",
+    "alphadiana.harness.sweagent_evidence",
     "alphadiana.harness.proxies.preservation",
     "alphadiana.integrations.apollo._robotics",
     "alphadiana.integrations.apollo.robotics_gate",
@@ -31,6 +34,8 @@ def test_removed_namespace_fails_explicitly(name):
 
 
 @pytest.mark.parametrize("name", [
+    "harness.studio.agent", "harness.studio.generation",
+    "harness.sweagent.agent", "harness.sweagent.evidence",
     "harness.capture.records", "harness.capture.endpoint", "harness.capture.producer",
     "harness.capture.legacy_batches", "harness._native.configuration",
     "harness._native.invocation", "harness._native.evidence", "harness._native.process",
@@ -230,7 +235,7 @@ def test_saved_review_does_not_depend_on_research_operations():
 @pytest.mark.parametrize("module", [
     "alphadiana.harness.terminus2.evidence",
     "alphadiana.harness.pi.harbor_evidence",
-    "alphadiana.harness.sweagent_evidence",
+    "alphadiana.harness.sweagent.evidence",
 ])
 def test_saved_native_readers_do_not_load_runtime_or_analysis(module):
     code = """
@@ -244,6 +249,7 @@ class Guard(importlib.abc.MetaPathFinder):
             "harbor", "sweagent", "alphadiana.analysis",
             "alphadiana.workflows", "alphadiana.harness._native",
             "alphadiana.harness.terminus2.agent", "alphadiana.harness.pi.harbor",
+            "alphadiana.harness.sweagent.agent",
         )) and fullname != "alphadiana.harness.pi.harbor_evidence":
             raise AssertionError("Saved reader loaded runtime: " + fullname)
 
@@ -252,3 +258,38 @@ importlib.import_module(sys.argv[1])
 """
     subprocess.run([sys.executable, "-I", "-B", "-c", code, module],
                    check=True, timeout=20)
+
+
+@pytest.mark.parametrize(("public_module", "owner", "name"), (
+    ("alphadiana.data_preprocess.prepare_aime", "alphadiana.data_preprocess.math.aime", "prepare"),
+    ("alphadiana.harness.studio", "alphadiana.harness.studio.agent", "StudioAgent"),
+    ("alphadiana.harness.sweagent", "alphadiana.harness.sweagent.agent", "SWEAgent"),
+    ("alphadiana.harness.sweagent", "alphadiana.harness.sweagent.agent", "SWEAgentRuntimeError"),
+    ("alphadiana.harness.sweagent", "alphadiana.harness.sweagent.agent", "project_sweagent_history"),
+))
+def test_grouped_subjects_and_aime_preserve_public_objects(public_module, owner, name):
+    canonical = getattr(importlib.import_module(owner), name)
+    assert getattr(importlib.import_module(public_module), name) is canonical
+    historical = f"c{public_module}\n{name}\n.".encode()
+    assert pickle.loads(historical) is canonical
+    assert pickle.loads(pickle.dumps(canonical)) is canonical
+
+
+def test_studio_generation_does_not_import_its_subject_or_workspace():
+    code = """
+import importlib.abc
+import sys
+
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith((
+            "alphadiana.harness.studio.agent", "alphadiana.services",
+            "alphadiana.workflows",
+        )):
+            raise AssertionError("Generation loaded composition: " + fullname)
+
+sys.meta_path.insert(0, Guard())
+from alphadiana.harness.studio.generation import budget
+assert callable(budget)
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", code], check=True, timeout=20)

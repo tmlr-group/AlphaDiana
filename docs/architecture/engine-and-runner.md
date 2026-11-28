@@ -165,7 +165,7 @@ The `benchmarks` package no longer registers GPQA/MMMU merely on import.
 
 Execution adapters live under the executor that runs them: `harness/openclaw/`,
 `harness/opencode/`, `harness/zeroclaw/`, `harness/pi/`, `harness/direct_llm/`,
-`harness/terminus2/`, and `harness/sweagent.py`. The SWE-bench Docker agent
+`harness/terminus2/`, and `harness/sweagent/agent.py`. The SWE-bench Docker agent
 and its launch resources live in `harness/swebench_docker/`. Native agent image preparation and in-container execution
 are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
