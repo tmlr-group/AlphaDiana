@@ -102,6 +102,9 @@ environment-resolved recipe (Hydra defaults and `${oc.env:...}` values such as t
 model), the normalized model endpoint URLs, `timeout` and the tool session
 (credentials redacted) as the agent identity; changing any of them requires a new
 `run_id`, and tool sessions with file bindings never reuse saved scores.
+Endpoint URLs are normalized (scheme and host lower-cased, user info, query and
+fragment dropped); a credential embedded in the URL path stays part of the
+recorded identity, so pass credentials through the recipe's API-key setting.
 
 Without a tool session an Apollo answer is free text: `kind: agent` lacks the
 receipt, and the scorer admits non-agent methods only from their `direct_bio`

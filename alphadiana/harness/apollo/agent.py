@@ -399,7 +399,11 @@ def _model_endpoints(run_config):
         host = (parts.hostname or "").lower()
         if ":" in host:
             host = f"[{host}]"
-        netloc = host if parts.port is None else f"{host}:{parts.port}"
+        try:
+            port = parts.port
+        except ValueError as error:
+            raise ValueError(f"runtime {name!r} has an invalid base_url port") from error
+        netloc = host if port is None else f"{host}:{port}"
         endpoints[name] = urlunsplit(
             (parts.scheme.lower(), netloc, parts.path.rstrip("/"), "", "")
         )
