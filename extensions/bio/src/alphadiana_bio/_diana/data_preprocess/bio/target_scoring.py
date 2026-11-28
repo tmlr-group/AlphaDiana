@@ -72,7 +72,12 @@ def freeze_mapping(
 ) -> dict[str, Any]:
     """Export numeric coefficients instead of loading executable estimator pickles."""
     scaler, ridge = model.steps[0][1], model.steps[1][1]
-    if list(feature_ids) != list(model.feature_names_in_):
+    feature_ids = [str(name) for name in feature_ids]
+    trained = [str(name) for name in model.feature_names_in_]
+    # Published STATE releases write positional H5AD columns ("0", "1", ...);
+    # the bound model's ordered gene axis names them.
+    positions = [str(index) for index in range(len(feature_ids))]
+    if trained != feature_ids and trained != positions:
         raise ValueError("mapping gene axis does not match the training gene axis")
     coefficient = ridge.coef_ / scaler.scale_
     if len(coefficient) != len(feature_ids):
