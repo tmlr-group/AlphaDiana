@@ -4,6 +4,8 @@ A benchmark in AlphaDiana is a self-registering loader that turns a dataset into
 
 The registry includes named suites and adapters for externally supplied tasks.
 For example, `sky_harbor` selects a Harbor task-format adapter, not a fixed benchmark suite.
+The historical `evox_native` and `evox_problems` keys select SkyDiscover task
+adapters. EvoX itself names a search method; results identify the actual selected tasks.
 
 For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](../harnesses/podman-runtime-readiness.md).
 
@@ -58,8 +60,8 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `ale_bench` | `ale_bench` | Algorithms | Official ALE-Bench heuristic optimization (Docker judge or Apple Silicon native `ahc027` profile). |
 | `frontier_cs` | `frontier_cs` | Algorithms | SkyDiscover Frontier-CS C++ algorithmic tasks judged via the official judge API. |
 | `flashinfer_bench` | `flashinfer_bench` | GPU Kernels | [Pinned FlashInfer definitions/workloads](flashinfer-bench.md); concurrent Direct generation with serial scoring, verified offline replay and smoke-to-full reuse; GPU acceptance pending. |
-| `evox_native` | `evox_native` | Self-Evolution | Pinned original verifier/catalog; isolated Python submission. |
-| `evox_problems` | `evox_problems` | Self-Evolution | [Pinned SkyDiscover single-file tasks](skydiscover-tasks.md) (static, HotPotQA, Sky Festival, GPU Mode, KernelBench, ARC-AGI-2). |
+| `evox_native` | `evox_native` | Task adapter | [Prepared SkyDiscover task catalogs](evox-native.md) with original verifiers and isolated Python submission. |
+| `evox_problems` | `evox_problems` | Task adapter | [Selected SkyDiscover single-file tasks](skydiscover-tasks.md) (static, HotPotQA, Sky Festival, GPU Mode, KernelBench, ARC-AGI-2). |
 | `math_optimization` | `math_optimization` | Optimization | [Standalone Non-obtuse Mesh Repair and 1000-robot Warehouse MAPF packs](math-optimization.md) with raw metric feedback. |
 | `prepared` | `prepared_answer` | Data Pipeline | Canonical prepared text datasets with evaluator-private versioned grader bindings. |
 | `review_cases` | *(frozen task scorer)* | Regression | Immutable reviewed task cases frozen from the [Review Workspace](../workspaces/native-review-workspace.md). |
@@ -177,7 +179,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [SWE-bench Verified](./swebench-verified.md)
 - [SWE-bench Verified Mini](./swebench-verified-mini.md)
 - [Terminal-Bench 2](./terminal-bench-2.md)
-- [EvoX native tasks](./evox-native.md)
+- [Prepared SkyDiscover catalogs (`evox_native`)](./evox-native.md)
 - [SkyDiscover Tasks (`evox_problems`, Frontier-CS, GPU Mode, KernelBench)](./skydiscover-tasks.md)
 - [FlashInfer-Bench](./flashinfer-bench.md)
 - [Harbor task adapter (`sky_harbor`)](./sky-harbor.md)

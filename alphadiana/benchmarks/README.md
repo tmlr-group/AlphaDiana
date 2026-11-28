@@ -6,12 +6,12 @@ operations. Registry entries include named suites and adapters for externally
 supplied task collections.
 
 - [ALE-Bench](ale/README.md) owns the benchmark, scorer and native evaluator.
-- [EvoX](evox/README.md) documents the prepared native and pinned SkyDiscover execution paths.
+- [SkyDiscover task adapters](evox/README.md) document prepared catalogs and upstream task-directory evaluation under historical EvoX keys.
 - [Harbor task adapter](sky_harbor/README.md) binds externally supplied single-file tasks to their Podman verifier.
 
-[Supported benchmark suites](../../docs/benchmarks/README.md) lists the original
-configuration keys, scorers and input guides. Use [extensions](../../extensions/README.md)
-to install the existing GEARS, PerturbHD and robotics suites.
+See [task suites and adapters](../../docs/benchmarks/README.md) for configuration
+keys, scorers and input guides. Use [extensions](../../extensions/README.md) to
+install the existing GEARS, PerturbHD and robotics suites.
 
 ## Contents and responsibilities
 
@@ -21,7 +21,7 @@ to install the existing GEARS, PerturbHD and robotics suites.
 | [`ale/`](ale/README.md) | Own the ALE-Bench task loader, scorer, default Docker evaluation and native macOS implementation. |
 | [`ale_native/`](ale_native/README.md) | Preserve legacy imports and module commands by forwarding to ale/native/. The isolated worker still uses this entry point. |
 | [`custom/`](custom/README.md) | The custom benchmark adapter loads local task records for evaluations that use an application-supplied task set. |
-| [`evox/`](evox/README.md) | This package evaluates complete Python programs with pinned original EvoX / SkyDiscover verifiers. |
+| [`evox/`](evox/README.md) | Load prepared catalogs or selected SkyDiscover task directories through the historical evox_native and evox_problems keys. |
 | [`flashinfer_bench/`](flashinfer_bench/README.md) | These modules load kernel benchmark tasks, run candidate code in the designated runtime and produce correctness and timing scores. |
 | [`gpqa/`](gpqa/README.md) | Load GPQA questions and prepare multiple-choice tasks and answer labels for evaluation. |
 | [`hle/`](hle/README.md) | Humanity's Last Exam benchmarks |
@@ -37,7 +37,7 @@ to install the existing GEARS, PerturbHD and robotics suites.
 | [`base.py`](base.py) | Benchmark base class and BenchmarkTask dataclass. |
 | [`circle_packing_container.py`](circle_packing_container.py) | Circle Packing with candidate-only containers and independent trusted scoring. |
 | [`command_api.py`](command_api.py) | Lazy public benchmark catalog, packaging, and evaluation operations. |
-| [`evox_problems.py`](evox_problems.py) | Historical module path for the EvoX Problems benchmark and scorer. |
+| [`evox_problems.py`](evox_problems.py) | Compatibility import for the SkyDiscover task adapter registered as evox_problems. |
 | [`frontier_cs.py`](frontier_cs.py) | SkyDiscover Frontier-CS algorithmic tasks backed by the official judge API. |
 | [`hle_verified.py`](hle_verified.py) | Historical module path for the HLE-Verified benchmark and scorer. |
 | [`prepared.py`](prepared.py) | Canonical prepared text datasets with evaluator-private answer bindings. |
