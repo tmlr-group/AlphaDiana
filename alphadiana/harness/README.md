@@ -27,7 +27,7 @@ with the adapter.
 
 ## Sessions and evidence
 
-- [`environments/`](environments/) manages evaluation sessions, including
+- [`sandboxes/`](sandboxes/) manages evaluation sessions, including
   Podman environments and the runner's sandbox pool. Core supplies reusable
   process, workspace, and container operations.
 - [`capture/`](capture/) records model, policy, sampling, and token evidence
@@ -46,7 +46,7 @@ with the adapter.
 | [`container_patch/`](container_patch/README.md) | The historical `alphadiana.harness.container_patch.agent` module resolves to the SWE-bench Docker agent. |
 | [`deepseek_harness/`](deepseek_harness/README.md) | Run the DeepSeek harness and convert its rollout output into the common agent or training capture contract. |
 | [`direct_llm/`](direct_llm/README.md) | The agent sends model requests and returns answers, timing and captured usage. |
-| [`environments/`](environments/README.md) | `base.py` defines the sandbox and task session contracts. |
+| [`sandboxes/`](sandboxes/README.md) | `base.py` defines the sandbox and task session contracts. |
 | [`native_program/`](native_program/README.md) | `alphadiana.harness.native_program` is the public import surface for `NativeProgramConfig`, `NativePythonRunner`, `NativeRuntimeError`, and `cleanup_native_processes`. |
 | [`openclaw/`](openclaw/README.md) | Configure the gateway and runtime, submit a task and capture the response, terminal output and trace. |
 | [`opencode/`](opencode/README.md) | Prepare the OpenCode runtime and request settings, run a task and retain outputs and usage. |

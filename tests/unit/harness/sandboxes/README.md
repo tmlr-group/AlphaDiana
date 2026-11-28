@@ -1,4 +1,4 @@
-# Environment lifecycle tests
+# Sandbox lifecycle tests
 
 Check workspace ownership, runtime cleanup, file capture and supported process
 or container boundaries.
@@ -22,6 +22,6 @@ or container boundaries.
 
 ## Running and maintaining this scope
 
-- From the repository root, run `python -m pytest -q tests/unit/harness/environments` in the qualified development environment.
+- From the repository root, run `python -m pytest -q tests/unit/harness/sandboxes` in the qualified development environment.
 
 Parent guide: [Harness runtime tests](../README.md).

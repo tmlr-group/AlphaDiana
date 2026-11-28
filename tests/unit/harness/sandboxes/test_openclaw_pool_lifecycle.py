@@ -233,7 +233,7 @@ def test_uncertain_close_stops_new_campaign_gateway_allocations(tmp_path):
 def test_unconfirmed_rock_shutdown_retains_campaign_capacity(
     monkeypatch, stop_available
 ):
-    from alphadiana.harness.environments import rock
+    from alphadiana.harness.sandboxes import rock
     from alphadiana.harness.openclaw.gateway_pool import OpenClawGatewayPool
 
     stops = []

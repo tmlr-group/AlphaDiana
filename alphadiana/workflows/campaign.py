@@ -323,7 +323,7 @@ class CampaignPlan:
         from alphadiana.harness.registry import AgentRegistry
         from alphadiana.benchmarks.registry import BenchmarkRegistry
         from alphadiana.scorer.registry import ScorerRegistry
-        from alphadiana.harness.environments.registry import SandboxRegistry
+        from alphadiana.harness.sandboxes.registry import SandboxRegistry
 
         _validate_plan(self)
         if cancel_event is not None and cancel_event.is_set():

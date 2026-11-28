@@ -265,7 +265,7 @@ def test_saved_sweagent_native_failure_overrides_legacy_valid_score(status, expe
 @pytest.mark.parametrize("configured", [None, 240])
 def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, monkeypatch, configured):
     import subprocess
-    from alphadiana.harness.environments import terminal_bench2 as common
+    from alphadiana.harness.sandboxes import terminal_bench2 as common
 
     def docker(command, **kwargs):
         if command[:2] == ["docker", "run"]:
@@ -283,7 +283,7 @@ def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, 
 
 def test_tb2_failed_start_removes_only_the_container_recorded_by_docker(tmp_path, monkeypatch):
     import subprocess
-    from alphadiana.harness.environments import terminal_bench2 as common
+    from alphadiana.harness.sandboxes import terminal_bench2 as common
 
     removed = []
     def docker(command, **kwargs):

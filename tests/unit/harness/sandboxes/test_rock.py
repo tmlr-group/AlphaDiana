@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.harness.environments import rock
+from alphadiana.harness.sandboxes import rock
 
 
 def test_rock_session_reads_sdk_response_content(monkeypatch):

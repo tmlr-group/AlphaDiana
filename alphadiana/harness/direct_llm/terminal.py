@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import AgentRegistry
-from alphadiana.harness.environments.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     TerminalBench2ContainerMixin,
 )
 from alphadiana.benchmarks.base import BenchmarkTask

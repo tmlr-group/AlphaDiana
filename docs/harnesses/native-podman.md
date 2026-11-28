@@ -366,7 +366,7 @@ python -m pytest -c pyproject.toml tests -q -rs
 ALPHADIANA_NATIVE_IMAGE="$HARNESS_IMAGE" \
 ALPHADIANA_LIFECYCLE_IMAGE="$HARNESS_IMAGE" \
   python -m pytest tests/unit/harness/test_native_runtime.py \
-    tests/unit/harness/environments/test_native_cleanup_runtime.py -q
+    tests/unit/harness/sandboxes/test_native_cleanup_runtime.py -q
 ```
 
 To exercise an installed Pi executable in process mode:

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.harness.environments.container_runtime import agent_runtime as runtime
+from alphadiana.harness.sandboxes.container_runtime import agent_runtime as runtime
 from alphacore.execution.container_runtime.podman_cli import (
     PodmanCLI,
     PodmanError,

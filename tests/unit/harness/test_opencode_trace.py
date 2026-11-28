@@ -12,7 +12,7 @@ import pytest
 from alphadiana.analysis.actions.llm_annotations import source_blocks
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.benchmarks.terminal_bench2.scorer import TerminalBench2Scorer
-from alphadiana.harness.environments.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     LocalCommandResult,
     TerminalBench2RuntimeContext,
     VerifierResult,

@@ -6,10 +6,10 @@ import subprocess
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.environments.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     TerminalBench2ContainerMixin,
 )
-from alphadiana.harness.environments.terminal_bench2 import capture_snapshot, verifier_digest
+from alphadiana.harness.sandboxes.terminal_bench2 import capture_snapshot, verifier_digest
 from alphadiana.benchmarks.terminal_bench2.replay import (
     VerifierReplay,
 )
@@ -203,7 +203,7 @@ def test_native_harbor_hook_captures_pre_verifier_state(tmp_path):
 
 def test_replay_uses_the_shared_environment_owner():
     from alphadiana.benchmarks.terminal_bench2 import replay
-    from alphadiana.harness.environments import terminal_bench2 as snapshot
+    from alphadiana.harness.sandboxes import terminal_bench2 as snapshot
 
     assert replay.TerminalBench2ContainerMixin is snapshot.TerminalBench2ContainerMixin
     assert replay.verifier_digest is snapshot.verifier_digest
@@ -215,7 +215,7 @@ SNAPSHOT_IMAGE = 'sha256:' + 'a' * 64
 
 def test_capture_snapshot_excludes_docker29_stdout_notice(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from alphadiana.harness.environments import terminal_bench2 as snapshot
+    from alphadiana.harness.sandboxes import terminal_bench2 as snapshot
     tests = tmp_path / 'tests'
     tests.mkdir()
     (tests / 'test.sh').write_text('echo official')
@@ -256,7 +256,7 @@ def test_replay_reads_saved_docker_notice_without_editing_snapshot(tmp_path, mon
 @pytest.mark.parametrize('output', ['', 'other notice\n'+SNAPSHOT_IMAGE, SNAPSHOT_IMAGE+'\n'+SNAPSHOT_IMAGE])
 def test_snapshot_capture_rejects_ambiguous_image_output(tmp_path, monkeypatch, output):
     from types import SimpleNamespace
-    from alphadiana.harness.environments import terminal_bench2 as snapshot
+    from alphadiana.harness.sandboxes import terminal_bench2 as snapshot
 
     tests = tmp_path / "tests"
     tests.mkdir()

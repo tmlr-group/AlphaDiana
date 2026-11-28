@@ -22,7 +22,7 @@ from alphadiana.audit.kvstore import (
     run_kvstore_test,
     validate_kvstore_regression,
 )
-from alphadiana.harness.environments.podman import PodmanSandbox
+from alphadiana.harness.sandboxes.podman import PodmanSandbox
 
 UPSTREAM_REVISION = "0d932b690670a7e544388ad362e9876c8bd256a0"
 

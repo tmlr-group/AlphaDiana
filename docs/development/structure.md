@@ -109,3 +109,23 @@ Likewise, finding in-flight progress starts with the workflow owner.
 Import the current owners directly. The old internal Python paths above were
 removed. `Artifacts.information_flow` remains the saved-run entry point;
 persisted records, graph fields and benchmark/scorer keys are unchanged.
+
+## Task sandbox naming
+
+The package previously named `harness/environments/` now lives at
+[harness/sandboxes/](../../alphadiana/harness/sandboxes/README.md).
+Its existing interfaces are `Sandbox`, `SandboxSession` and `SandboxPool`.
+They create and reuse task sessions and own reset, replacement and cleanup.
+`container_runtime/` remains beside these adapters because it shares their
+Podman lifecycle and task-container operations.
+
+Previously, finding session reset or pool replacement started in the generic
+environment directory. Now `sandboxes/pool.py` names that responsibility directly.
+The corresponding unit tests moved from `tests/unit/harness/environments/` to
+`tests/unit/harness/sandboxes/`.
+
+Internal imports and generated task CLI invocations use
+`alphadiana.harness.sandboxes`. The old Python package path was removed;
+external callers of that internal path must update their imports.
+Configuration fields such as `env` and registered backend names remain unchanged.
+Historical release manifests retain the paths captured in their frozen source.

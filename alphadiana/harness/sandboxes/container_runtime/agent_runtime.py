@@ -1,6 +1,6 @@
 """Shared Podman-managed lifecycle for standard reasoning agent runtimes.
 
-This module stays inside ``alphadiana.harness.environments.container_runtime`` because it is the
+This module stays inside ``alphadiana.harness.sandboxes.container_runtime`` because it is the
 approved boundary for Podman lifecycle operations. Agent modules supply narrow
 specs; this runtime owns container startup, file injection, process launch,
 published-port resolution, readiness polling, artifact collection, and cleanup.

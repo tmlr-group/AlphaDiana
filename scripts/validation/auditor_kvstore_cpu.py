@@ -27,7 +27,7 @@ from alphadiana.audit.kvstore import (
 )
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
-from alphadiana.harness.environments.podman import PodmanSession
+from alphadiana.harness.sandboxes.podman import PodmanSession
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
 

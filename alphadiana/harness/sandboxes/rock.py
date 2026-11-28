@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from alphadiana.harness.environments.base import ExecutionResult, Sandbox, SandboxSession
-from alphadiana.harness.environments.registry import register_sandbox
+from alphadiana.harness.sandboxes.base import ExecutionResult, Sandbox, SandboxSession
+from alphadiana.harness.sandboxes.registry import register_sandbox
 
 # ROCK image and installation policy.
 DEFAULT_SANDBOX_IMAGE: str = os.environ.get(

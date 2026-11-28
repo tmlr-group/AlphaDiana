@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from alphadiana._registry import _Registry
 
 if TYPE_CHECKING:
-    from alphadiana.harness.environments.base import Sandbox
+    from alphadiana.harness.sandboxes.base import Sandbox
 
 
 class SandboxRegistry(_Registry["Sandbox"]):
