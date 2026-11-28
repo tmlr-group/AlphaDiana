@@ -1,9 +1,13 @@
 # SkyDiscover task evaluation
 
-The `evox_problems` benchmark loads explicitly selected tasks from the pinned
+The `evox_problems` task adapter loads explicitly selected tasks from the pinned
 SkyDiscover checkout. The target receives the public task and seed, while
 Diana binds the original evaluator paths and byte digests. Hebe owns the
 optimization policy and experiment budgets.
+
+EvoX names a [search method](https://arxiv.org/abs/2602.23413); the registry key
+retains that historical name. Identify results by the actual selected task collection,
+source revision and evaluation protocol rather than an EvoX benchmark label.
 
 ## Static tasks
 

@@ -1,4 +1,12 @@
-# EvoX benchmarks
+# SkyDiscover task adapters
+
+[EvoX](https://arxiv.org/abs/2602.23413) names a search method described in a
+paper. This package integrates task assets and original verifiers from SkyDiscover;
+it does not define a standalone EvoX benchmark suite or run that search method.
+
+The existing `evox/` path and `evox_native` / `evox_problems` registry keys
+retain their historical names. Report the selected task collection, source revision
+and evaluation protocol as the benchmark identity.
 
 - `evox_native` evaluates prepared task catalogs with the native verifier path described below.
 - `evox_problems` selects tasks from a pinned SkyDiscover checkout. Its
@@ -6,10 +14,10 @@
   [execution modules](_problems/README.md). The original
   `alphadiana.benchmarks.evox_problems` import resolves to the same module.
 
-## Pinned native EvoX tasks
+## Prepared catalogs with isolated candidate execution
 
-This package evaluates complete Python programs with pinned original EvoX /
-SkyDiscover verifiers. It does not implement optimization, promotion, artifact
+This package evaluates complete Python programs with pinned original SkyDiscover
+verifiers. It does not implement optimization, promotion, artifact
 mutation, or the EvoX paper's search budgets. Runtime-sensitive scores include
 RPC and platform overhead and are not paper-hardware comparisons.
 
@@ -129,7 +137,7 @@ constructor, executable source or import path from candidate output.
 
 This unit was migrated from AlphaHebe commit
 `af51334e63cbc09cca8f70ca6516509b0976c89d`. Original evaluator assets are not vendored.
-# Supervising an evaluator worker
+## Supervising an evaluator worker
 
 `EvoXNativeScorer.setup` accepts an optional `control_root` path alongside `native`
 and `runtime_identity`. A supervisor that can terminate the scorer worker must
