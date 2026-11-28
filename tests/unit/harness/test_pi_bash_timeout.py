@@ -56,15 +56,27 @@ def test_process_runtime_rejects_bash_timeout(tmp_path):
 )
 def test_native_shell_budget_kills_children_and_preserves_output(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(
+        bridge,
+        "_pi_sdk_root",
+        lambda *_: pytest.fail("Ordinary Pi must not load its SDK"),
+    )
     run = subprocess.run
 
     def native(*args, **kwargs):
         settings = json.loads((tmp_path / ".pi/agent/settings.json").read_text())
         shell = settings["shellPath"]
-        assert "--extension" not in args[0]
-        fast = run(
-            [shell, "-c", "printf FAST"], capture_output=True, text=True
+        command = args[0]
+        assert command.count("--extension") == 1
+        extension = Path(command[command.index("--extension") + 1])
+        assert extension == tmp_path / ".pi/agent/runtime-settings.mjs"
+        module = Path(bridge.__file__).with_name("pi_runtime.mjs").resolve().as_uri()
+        assert extension.read_text() == (
+            f"import policy from {json.dumps(module)};\n"
+            "export default async function(pi) { await policy(pi, null, null); }\n"
         )
+        assert "--no-extensions" in command
+        fast = run([shell, "-c", "printf FAST"], capture_output=True, text=True)
         assert fast.returncode == 0 and fast.stdout == "FAST"
         started = time.monotonic()
         slow = run(
@@ -98,6 +110,7 @@ def test_native_shell_budget_kills_children_and_preserves_output(tmp_path, monke
     monkeypatch.setattr(bridge.subprocess, "run", native)
     validate_config(config())
     assert bridge.pi_run({"config": config(), "problem": "fixture"})["answer"] == "ok"
+    assert not (tmp_path / ".pi/agent/runtime-settings.mjs").exists()
 
 
 @pytest.mark.skipif(
@@ -111,7 +124,8 @@ def test_installed_pi_continues_after_shell_timeout(tmp_path, monkeypatch):
 
     monkeypatch.setenv("HOME", str(tmp_path))
     with model_server(shell_command="printf START; sleep 3; printf TOO_LATE") as (
-        url, requests
+        url,
+        requests,
     ):
         result = bridge.pi_run(
             {
