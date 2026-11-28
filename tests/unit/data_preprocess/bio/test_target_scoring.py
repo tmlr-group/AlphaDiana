@@ -109,6 +109,63 @@ def test_positional_release_columns_take_the_bound_gene_axis(tmp_path):
             freeze_mapping(model, feature_ids=wrong, phenotype="target", train_ids=train_ids)
 
 
+def _fit_released(tmp_path, var_names):
+    ad = pytest.importorskip("anndata")
+    x = np.asarray(
+        [[0, 0, 1], [1, 0, 2], [0, 1, 0], [2, 1, 1], [-2, 1, 3], [1, -1, 0]],
+        dtype=float,
+    )
+    matrix = ad.AnnData(x, obs={"gene": ["control", "A", "B", "C", "D", "E"]})
+    matrix.var_names = list(var_names)
+    path = tmp_path / f"released-{'-'.join(var_names)}.h5ad"
+    matrix.write_h5ad(path)
+    benchmark = pd.DataFrame(
+        {
+            "pert": ["A", "B", "C", "D", "E"],
+            "pheno": ["target"] * 5,
+            "split": ["train"] * 5,
+            "mean_diff": [1.0, -1.0, 1.0, -3.0, 0.5],
+        }
+    )
+    return fit_train_mapping(
+        path,
+        benchmark,
+        phenotype="target",
+        split_column="split",
+        control="control",
+        alphas=[0.01, 1.0, 10.0],
+    )
+
+
+def test_positional_release_columns_freeze_like_gene_name_columns(tmp_path):
+    genes = ("GENE1", "GENE2", "GENE3")
+    positional, positional_ids, _ = _fit_released(tmp_path, ("0", "1", "2"))
+    named, named_ids, _ = _fit_released(tmp_path, genes)
+    frozen_positional = freeze_mapping(
+        positional, feature_ids=genes, phenotype="target", train_ids=positional_ids
+    )
+    frozen_named = freeze_mapping(
+        named, feature_ids=genes, phenotype="target", train_ids=named_ids
+    )
+    assert frozen_positional["feature_ids"] == frozen_named["feature_ids"] == list(genes)
+    np.testing.assert_array_equal(
+        frozen_positional["coefficients"], frozen_named["coefficients"]
+    )
+    assert frozen_positional["intercept"] == frozen_named["intercept"]
+    assert frozen_positional == frozen_named
+
+
+def test_shuffled_positional_release_columns_are_rejected(tmp_path):
+    shuffled, train_ids, _ = _fit_released(tmp_path, ("1", "0", "2"))
+    with pytest.raises(ValueError, match="training gene axis"):
+        freeze_mapping(
+            shuffled,
+            feature_ids=("GENE1", "GENE2", "GENE3"),
+            phenotype="target",
+            train_ids=train_ids,
+        )
+
+
 def test_training_targets_must_be_finite_and_unique(tmp_path):
     ad = pytest.importorskip("anndata")
     path = tmp_path / "matrix.h5ad"
