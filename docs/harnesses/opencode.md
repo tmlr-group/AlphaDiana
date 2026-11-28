@@ -358,9 +358,14 @@ Put inference controls in the top-level configuration.
 
 **Older recipes.** Recipes that declare options ignored by native execution (for
 example `presence_penalty`, `input_limit` or `streaming: false`) are rejected until
-those fields are removed or a supported consumer is selected explicitly. Recorded
-runs keep their original requested inputs and revision identities; no earlier result
-is relabeled as enforcing such an option. Validation adds no generic tool policy,
+those fields are removed or a supported consumer is selected explicitly. PR #406
+removed `presence_penalty` and `streaming: false` from the shipped OpenCode
+experiment recipes under `configs/experiments/` and their legacy mirrors. This did
+not change effective behavior: OpenCode never forwarded `presence_penalty`, and
+its CLI always streams. `alphadiana validate` now applies these OpenCode checks
+too, not only `alphadiana run`. Recorded runs keep their original requested
+inputs and revision identities; no earlier result is relabeled as enforcing such
+an option. Validation adds no generic tool policy,
 sampling implementation or native Mac OpenCode runtime acceptance; inspect the
 preserved `opencode.json` and request evidence to qualify actual execution.
 
