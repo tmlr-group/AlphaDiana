@@ -6,23 +6,32 @@ from pathlib import Path
 
 _COMPONENTS = {
     "bio": {
-        "benchmark": {"gears_perturb", "perturbhd"},
-        "agent": {"direct_bio", "gears"},
-        "scorer": {"gears_perturb", "perturbhd"},
+        "benchmark": {"gears_perturb", "perturbhd", "retrospective_perturbhd"},
+        "agent": {"direct_bio", "gears", "apollo_bio_db_on"},
+        "scorer": {"gears_perturb", "perturbhd", "retrospective_perturbhd"},
         "metric": {
-            "profile_all_gene_pearson", "profile_delta_mean", "profile_delta_pearson",
-            "profile_des", "profile_mae", "profile_pds",
+            "profile_all_gene_pearson",
+            "profile_delta_mean",
+            "profile_delta_pearson",
+            "profile_des",
+            "profile_mae",
+            "profile_pds",
         },
     },
     "robotics": {
         "benchmark": {"libero", "liberopro", "robocasa", "robodojo"},
         "agent": {
-            "apollo_direct_vla", "apollo_robot_pi", "apollo_robotics",
-            "apollo_robotics_replay", "direct_vla",
+            "apollo_direct_vla",
+            "apollo_robot_pi",
+            "apollo_robotics",
+            "apollo_robotics_replay",
+            "direct_vla",
         },
         "scorer": {
-            "apollo_direct_vla_episode", "apollo_robotics_episode",
-            "apollo_robotics_replay_episode", "native_episode",
+            "apollo_direct_vla_episode",
+            "apollo_robotics_episode",
+            "apollo_robotics_replay_episode",
+            "native_episode",
         },
     },
 }
