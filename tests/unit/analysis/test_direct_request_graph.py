@@ -2,7 +2,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from alphadiana.results.information_flow import build_information_flow, related_nodes
+from alphadiana.results.inspection.graph import build_information_flow, related_nodes
 
 
 def captured():

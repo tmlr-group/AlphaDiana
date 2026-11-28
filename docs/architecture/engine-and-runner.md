@@ -208,5 +208,7 @@ from alphadiana.measurement.registry import register_metric
 ```
 
 See the [harness package map](../../alphadiana/harness/README.md) for executor
-entry points. `alphadiana.results.harbor` reads saved Pi JSONL and Terminus ATIF
-evidence through the result API.
+entry points. Pi's `harness.pi.harbor_evidence` and Terminus2's
+`harness.terminus2.evidence` read native archives through
+`Artifacts.information_flow`. Shared graph projections live in
+`results.inspection`; native readers remain usable without their runtimes.

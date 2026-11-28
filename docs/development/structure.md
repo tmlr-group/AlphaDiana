@@ -81,3 +81,31 @@ ALE imports its native profile and the shared source extractor directly. Its nat
 `alphadiana.benchmarks.ale.native.worker`. These source changes produce a new
 profile digest. Re-admit tasks with the current installation; previously frozen
 profile identities are rejected by the existing source-drift checks.
+
+## Saved-result ownership
+
+The result root owns durable records, trace formats, recovery and score
+authority. Offline projections live under
+[results/inspection](../../alphadiana/results/inspection/README.md).
+Live progress lives with the runner in
+[workflows/progress.py](../../alphadiana/workflows/progress.py).
+Native archive readers live with the harness that emits their format.
+
+| Previous lookup | Current owner |
+| --- | --- |
+| `results/information_flow.py`, `flow_timing.py` | `results/inspection/graph.py`, `timing.py` |
+| `results/provider_capture.py`, `native_messages.py`, `terminal_verification.py` | Same filenames under `results/inspection/` |
+| `results/saved_provider.py` | `results/inspection/provider_exchanges.py` |
+| `results/harbor.py` for Terminus2 | `harness/terminus2/evidence.py` |
+| `results/harbor.py` for Pi | `harness/pi/harbor_evidence.py` |
+| `results/sweagent.py` | `harness/sweagent_evidence.py` |
+| `results/progress.py` | `workflows/progress.py` |
+
+Previously, finding a Pi archive reader required following the Pi README back
+into `results/harbor.py`, which also contained Terminus2-specific logic.
+Now the Pi README points directly to its own archive reader.
+Likewise, finding in-flight progress starts with the workflow owner.
+
+Import the current owners directly. The old internal Python paths above were
+removed. `Artifacts.information_flow` remains the saved-run entry point;
+persisted records, graph fields and benchmark/scorer keys are unchanged.

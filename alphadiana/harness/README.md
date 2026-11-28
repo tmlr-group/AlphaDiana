@@ -64,6 +64,7 @@ with the adapter.
 | [`studio.py`](studio.py) | A frozen Studio asset consumer over Core generation and the existing Runner. |
 | [`studio_generation.py`](studio_generation.py) | Admit a frozen native generation before constructing Core's provider client. |
 | [`sweagent.py`](sweagent.py) | Optional upstream SWE-agent adapter; native control loop stays upstream. |
+| [`sweagent_evidence.py`](sweagent_evidence.py) | Read retained SWE-agent control exits without counting them as model turns. |
 
 ## Invocation and evidence flow
 

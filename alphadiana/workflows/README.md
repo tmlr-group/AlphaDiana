@@ -17,6 +17,7 @@ registration.
 | [`campaign_assets.py`](campaign_assets.py) | Freeze explicitly selected prompt/skill inputs before campaign execution. |
 | [`flashinfer.py`](flashinfer.py) | Carry a frozen smoke10 into a full run without generating those tasks again. |
 | [`rollout_campaign.py`](rollout_campaign.py) | Expand model and path templates into concrete rollout campaign entries and check their inputs. |
+| [`progress.py`](progress.py) | Persist in-flight ALE feedback snapshots and update the plain-text run dashboard. |
 | [`runner.py`](runner.py) | Main orchestrator for running evaluation experiments. |
 | [`single_rollout.py`](single_rollout.py) | Run exactly one AlphaDiana task for an external controller. |
 | [`task_dispatcher.py`](task_dispatcher.py) | Task dispatcher for sequential or concurrent task execution. |

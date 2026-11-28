@@ -50,6 +50,7 @@ def native_run(tmp_path):
 def test_real_pi_models_tool_result_reasoning_and_tokens_reopen(native_run):
     source, record, _, _ = native_run
     graph = source.information_flow(record)
+    assert graph["coverage"]["projection"] == "_pi_native_events"
     models = [node for node in graph["nodes"] if node.get("kind") == "model_response"]
     tools = [node for node in graph["nodes"] if node.get("kind") == "tool_call"]
     assert len(models) == 2 and len(tools) == 1

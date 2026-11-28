@@ -63,7 +63,7 @@ Existing `wall_time_sec` and normalized trace semantics are preserved.
 ```python
 import alphadiana as ad
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.information_flow import related_nodes
+from alphadiana.results.inspection.graph import related_nodes
 
 saved = Artifacts("results/example.jsonl")
 report = ad.analyzer(saved).compute()["analyses"]["workflow"]
@@ -105,7 +105,7 @@ For an additional format, register a callable with
 startup, or pass `adapter=parse_events` to `Artifacts.information_flow`. It gets
 detached copies of the saved record and preserved evidence and returns events
 with stable IDs, `inputs`, `outputs`, explicit `depends_on` and optional
-`parent_id`, timing and source references. See `results/information_flow.py` and
+`parent_id`, timing and source references. See `results/inspection/graph.py` and
 the parallel/verification/repair adapter fixture in `tests/unit/analysis/test_workflow.py`.
 Both API and dashboard use the same registered projection. No harness or UI
 implementation needs changing for a new registered parser.

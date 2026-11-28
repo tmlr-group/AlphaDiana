@@ -11,7 +11,7 @@ from alphadiana.analysis.measurements import (
     conflicting_zero_usage,
     measured_usage,
 )
-from alphadiana.results.provider_capture import read_requests
+from alphadiana.results.inspection.provider_capture import read_requests
 from alphadiana.results.statistics import RunStatistics, latest_samples
 from alphadiana.results.status import VALID_SCORE_STATUS
 

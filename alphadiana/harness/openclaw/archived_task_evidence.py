@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from alphadiana.results.native_messages import json_text, message_events
+from alphadiana.results.inspection.native_messages import json_text, message_events
 
 
 def read_session(source, record):

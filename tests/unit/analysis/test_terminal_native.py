@@ -126,7 +126,7 @@ def test_external_single_attempt_ledger_binding(tmp_path, fault):
 
 
 def test_direct_terminal_graph_retains_batch_output_without_false_splitting():
-    from alphadiana.results.information_flow import build_information_flow
+    from alphadiana.results.inspection.graph import build_information_flow
 
     graph = build_information_flow(
         {
