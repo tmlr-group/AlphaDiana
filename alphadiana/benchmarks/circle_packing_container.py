@@ -23,7 +23,7 @@ from alphacore.containers import (
     DockerPythonRunner,
 )
 
-from .evox.problems import EvoXEvaluationError, _safe_path, _tree_digest, _verify_checkout
+from .skydiscover.problems import EvoXEvaluationError, _safe_path, _tree_digest, _verify_checkout
 
 SCORER_NAME = "circle_packing_container"
 

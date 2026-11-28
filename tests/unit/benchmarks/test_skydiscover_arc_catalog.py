@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.benchmarks.evox.arc_catalog import prepare_arc_catalog
-from alphadiana.benchmarks.evox.benchmark import EvoXNativeBenchmark
-from alphadiana.benchmarks.evox.catalog import load_catalog_task
-from alphadiana.benchmarks.evox.scorer import _correctness
+from alphadiana.benchmarks.skydiscover.arc_catalog import prepare_arc_catalog
+from alphadiana.benchmarks.skydiscover.benchmark import EvoXNativeBenchmark
+from alphadiana.benchmarks.skydiscover.catalog import load_catalog_task
+from alphadiana.benchmarks.skydiscover.scorer import _correctness
 
 
 def _commit(root, files):

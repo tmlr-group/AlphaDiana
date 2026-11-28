@@ -14,7 +14,7 @@ from alphadiana.harness.direct_llm.agent import DirectLLMAgent
 from alphadiana.results.store import ResultStore
 
 from alphadiana.benchmarks import ale_bench
-from alphadiana.benchmarks.evox import problems as evox_problems
+from alphadiana.benchmarks.skydiscover import problems as evox_problems
 from alphadiana.benchmarks.hle import verified as hle_verified
 
 
@@ -910,7 +910,7 @@ def test_evox_problem_uses_pinned_tree_and_protected_evaluator(
 
     monkeypatch.setitem(
         sys.modules,
-        "alphadiana.benchmarks.evox._problems.podman",
+        "alphadiana.benchmarks.skydiscover._problems.podman",
         SimpleNamespace(PodmanEvaluator=podman_evaluator),
     )
     try:

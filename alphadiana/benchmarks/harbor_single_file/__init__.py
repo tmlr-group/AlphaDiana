@@ -249,7 +249,7 @@ class SkyHarborScorer(Scorer):
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="python -m alphadiana.benchmarks.sky_harbor",
+        prog="python -m alphadiana.benchmarks.harbor_single_file",
         description="Print the Harbor task tree SHA-256",
     )
     parser.add_argument("task_dir", type=Path)

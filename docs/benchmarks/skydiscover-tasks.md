@@ -57,7 +57,7 @@ the original evaluator and its dependencies before dispatch.
 
 ## Separate task factories
 
-- [ARC-AGI-2 catalog preparation](../../alphadiana/benchmarks/evox/README.md)
+- [ARC-AGI-2 catalog preparation](../../alphadiana/benchmarks/skydiscover/README.md)
   binds the upstream challenge split and protects labels for an independent audit.
 - [Frontier-CS example](../../configs/examples/single_rollout/pi_frontier_cs.yaml)
   binds the original C++ task assets to a separately provided official judge.

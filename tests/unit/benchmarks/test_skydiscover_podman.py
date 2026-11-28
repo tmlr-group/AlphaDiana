@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    module_name = "alphadiana.benchmarks.evox._problems.podman"
+    module_name = "alphadiana.benchmarks.skydiscover._problems.podman"
     monkeypatch.delitem(sys.modules, module_name, raising=False)
     monkeypatch.setitem(
         sys.modules,

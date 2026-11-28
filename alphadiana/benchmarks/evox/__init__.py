@@ -1,1 +1,1 @@
-"""Pinned EvoX benchmarks; catalog preparation and scoring have separate owners."""
+"""Legacy preparation entry points; implementation lives in skydiscover."""

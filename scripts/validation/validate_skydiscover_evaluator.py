@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-from alphadiana.benchmarks.evox.problems import (
+from alphadiana.benchmarks.skydiscover.problems import (
     EvoXProblemsBenchmark,
     EvoXProblemsScorer,
 )

@@ -45,3 +45,16 @@ A named benchmark belongs in the benchmark catalog. Bio and robotics keep
 their established configuration keys and ship specialized implementations in
 companion wheels. Shared result code owns persistence and reuse. A native
 format reader sits with the harness that emits it and can run offline.
+
+## Task-adapter owners
+
+| Previous path | Canonical owner | Retained interface |
+| --- | --- | --- |
+| benchmarks/evox/ | [benchmarks/skydiscover/](../../alphadiana/benchmarks/skydiscover/README.md) | Catalog imports and the published ARC preparation command remain thin entry points under evox/. |
+| benchmarks/sky_harbor/ | [benchmarks/harbor_single_file/](../../alphadiana/benchmarks/harbor_single_file/README.md) | sky_harbor.py preserves the digest command and legacy imports. |
+| benchmarks/ale_native/ | [benchmarks/ale/native/](../../alphadiana/benchmarks/ale/native/README.md) | The published prepare/worker modules and existing source-hashed execution profile still use the legacy entry points. |
+
+Built-in composition, validation scripts and tests import canonical owners.
+Registry keys remain stable for existing experiment configurations and saved
+records. Compatibility entry points contain no independent task-loading or
+scoring implementation.

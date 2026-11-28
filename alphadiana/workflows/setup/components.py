@@ -19,8 +19,8 @@ from alphadiana._registry import _Registry as _Registry
 def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.flashinfer_bench
     import alphadiana.benchmarks.ale.ale_bench  # noqa: F401
-    import alphadiana.benchmarks.evox.problems  # noqa: F401
-    import alphadiana.benchmarks.sky_harbor  # noqa: F401
+    import alphadiana.benchmarks.skydiscover.problems  # noqa: F401
+    import alphadiana.benchmarks.harbor_single_file  # noqa: F401
     import alphadiana.benchmarks.frontier_cs  # noqa: F401
     import alphadiana.benchmarks.hle.verified  # noqa: F401
     import alphadiana.benchmarks.prepared  # noqa: F401
@@ -29,7 +29,7 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.aime.benchmark  # noqa: F401
     import alphadiana.benchmarks.custom.benchmark  # noqa: F401
     import alphadiana.benchmarks.skysynth_kvstore.benchmark  # noqa: F401
-    import alphadiana.benchmarks.evox.benchmark  # noqa: F401
+    import alphadiana.benchmarks.skydiscover.benchmark  # noqa: F401
     import alphadiana.benchmarks.gpqa.benchmark  # noqa: F401
     import alphadiana.benchmarks.hle.benchmark  # noqa: F401
     import alphadiana.benchmarks.imo.benchmark  # noqa: F401
