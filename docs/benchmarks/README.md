@@ -2,6 +2,9 @@
 
 A benchmark in AlphaDiana is a self-registering loader that turns a dataset into a list of `BenchmarkTask` objects. The runner resolves the loader by name, calls its `load_tasks(config)`, and feeds each task to the selected harness and scorer. This page covers the task data model, the registered benchmark names and their default scorers, how a benchmark is selected from config, and the smoke vs full convention. Per-benchmark detail lives in the sibling pages linked below.
 
+The registry includes named suites and adapters for externally supplied tasks.
+For example, `sky_harbor` selects a Harbor task-format adapter, not a fixed benchmark suite.
+
 For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](../harnesses/podman-runtime-readiness.md).
 
 > [!CAUTION] **Evidence availability** This repository checkout does not include `results/` or the reviewer-facing `context/` archive. Dated run IDs on the benchmark pages are provenance pointers, not independently verifiable artifacts in this branch. Before citing an exact result or promoting a support claim, obtain the matching task JSONs, raw run log, and audit context from the release evidence archive.
@@ -50,7 +53,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `custom` | `numeric` | Custom | Inline `problems` defined in YAML (`memory_mode` hook supported). |
 | `swe_bench` | `swe_bench` | SWE | `SWE-bench/SWE-bench_Verified` (and Verified Mini); ground truth is a patch. |
 | `terminal_bench2` | `terminal_bench2` | Terminal | Local task tree; ground truth is `"1"` against container verifier reward. |
-| `sky_harbor` | `sky_harbor` | Systems / Harbor | [SkyDiscover Harbor single-file tasks](sky-harbor.md) verified via `tests/test.sh` in rootless Podman. |
+| `sky_harbor` | `sky_harbor` | Task-format adapter | [Externally supplied Harbor single-file tasks](sky-harbor.md), verified via their original tests in rootless Podman. |
 | `skysynth_kvstore` | `skysynth_kvstore` | Systems | Frozen SkySynth C++ KVStore contract tasks with optional executed regression [Auditor](kv-auditor.md). |
 | `ale_bench` | `ale_bench` | Algorithms | Official ALE-Bench heuristic optimization (Docker judge or Apple Silicon native `ahc027` profile). |
 | `frontier_cs` | `frontier_cs` | Algorithms | SkyDiscover Frontier-CS C++ algorithmic tasks judged via the official judge API. |
@@ -177,7 +180,7 @@ For most macro configs, switching backends only requires changing the three stan
 - [EvoX native tasks](./evox-native.md)
 - [SkyDiscover Tasks (`evox_problems`, Frontier-CS, GPU Mode, KernelBench)](./skydiscover-tasks.md)
 - [FlashInfer-Bench](./flashinfer-bench.md)
-- [Sky Harbor (`sky_harbor`)](./sky-harbor.md)
+- [Harbor task adapter (`sky_harbor`)](./sky-harbor.md)
 - [Math Optimization (`math_optimization`)](./math-optimization.md)
 - [ALE-Bench (`ale_bench`)](../../alphadiana/benchmarks/ale/README.md)
 - [SkySynth KVStore (`skysynth_kvstore`)](../../alphadiana/benchmarks/skysynth_kvstore/README.md) and [KV Auditor](kv-auditor.md)
