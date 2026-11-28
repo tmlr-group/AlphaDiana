@@ -78,7 +78,7 @@ by the official judge, can still be a valid measured low score. ALE
 
 AlphaDiana registers the benchmark and scorer keys `hle_verified`,
 `ale_bench`, and `evox_problems` during setup. For the separate prepared
-`evox_native` route, use the [native EvoX guide](../benchmarks/evox-native.md).
+`evox_native` route, use the [prepared SkyDiscover catalog guide](../benchmarks/evox-native.md).
 
 `configs/examples/single_rollout/` has one entry per combination:
 
@@ -184,8 +184,8 @@ For the EvoX seed smoke, install Diana and use a clean SkyDiscover checkout at
 the commit above:
 
 ```bash
-python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover
-python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover --invalid-source
+python scripts/validation/validate_skydiscover_evaluator.py /path/to/skydiscover
+python scripts/validation/validate_skydiscover_evaluator.py /path/to/skydiscover --invalid-source
 ```
 
 These commands use Diana's adapter. They invoke the original SkyDiscover

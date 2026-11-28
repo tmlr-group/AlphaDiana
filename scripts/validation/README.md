@@ -43,7 +43,7 @@
 | [`sync_experiment_configs.py`](sync_experiment_configs.py) | Synchronize the published experiment YAML paths from configs/experiments. |
 | [`validate_ale_evaluator.py`](validate_ale_evaluator.py) | Replay a trusted C++ candidate through the pinned official ALE public judge. |
 | [`validate_api_matrix.py`](validate_api_matrix.py) | Execute explicit YAML cells through public APIs and retain every check receipt. |
-| [`validate_evox_evaluator.py`](validate_evox_evaluator.py) | Smoke selected pinned SkyDiscover evaluators through Diana's adapter. |
+| [`validate_skydiscover_evaluator.py`](validate_skydiscover_evaluator.py) | Smoke selected pinned SkyDiscover evaluators through Diana's adapter. |
 | [`validate_server_endpoint.py`](validate_server_endpoint.py) | Bounded external-adapter direct/service acceptance against an admitted endpoint. |
 
 ## Choosing a validation driver

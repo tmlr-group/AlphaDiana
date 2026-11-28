@@ -10,7 +10,7 @@ from dataclasses import asdict
 import pytest
 import yaml
 
-from alphadiana.benchmarks.evox.catalog import _tree_digest
+from alphadiana.benchmarks.skydiscover.catalog import _tree_digest
 from alphadiana.workflows.single_rollout import run_single
 from alphadiana.workflows.setup.components import AgentRegistry, BenchmarkRegistry
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
@@ -337,7 +337,7 @@ def test_original_task_refuses_unrelated_scorer_before_agent_setup(
 def test_verifier_machinery_failure_is_not_a_training_reward(
     tmp_path, fixture_recipe, monkeypatch
 ):
-    from alphadiana.benchmarks.evox import scorer
+    from alphadiana.benchmarks.skydiscover import scorer
 
     def fail(*args):
         raise RuntimeError("Constructed verifier machinery failure")

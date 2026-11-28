@@ -19,7 +19,7 @@ The file destination comes from the task's solution contract. Set it explicitly
 with its source language. To obtain the task tree digest, run:
 
 ```sh
-python -m alphadiana.benchmarks.sky_harbor /absolute/path/to/task
+python -m alphadiana.benchmarks.harbor_single_file /absolute/path/to/task
 ```
 
 Configure the task with the resulting digest and full `sha256:` image ID:

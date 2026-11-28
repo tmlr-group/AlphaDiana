@@ -12,9 +12,9 @@ import yaml
 
 from types import MappingProxyType, SimpleNamespace
 
-from alphadiana.benchmarks.evox import catalog as preparer_module
-from alphadiana.benchmarks.evox.benchmark import EvoXNativeBenchmark
-from alphadiana.benchmarks.evox.catalog import (
+from alphadiana.benchmarks.skydiscover import catalog as preparer_module
+from alphadiana.benchmarks.skydiscover.benchmark import EvoXNativeBenchmark
+from alphadiana.benchmarks.skydiscover.catalog import (
     _tree_digest,
     load_catalog_task,
     validate_native_task,

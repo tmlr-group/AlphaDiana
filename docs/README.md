@@ -51,7 +51,7 @@ and request or token evidence, see [observability](architecture/observability.md
   default scorers and benchmark-specific guides. Start there for AIME, GPQA,
   HLE, IMO-AnswerBench, MMMU-Pro, SWE-bench and Terminal-Bench 2.
 - [Math optimization](benchmarks/math-optimization.md),
-  [native EvoX](benchmarks/evox-native.md), [robotics](../extensions/robotics/docs/benchmarks/robotics.md)
+  [prepared SkyDiscover catalogs](benchmarks/evox-native.md), [robotics](../extensions/robotics/docs/benchmarks/robotics.md)
   and [Bio evaluation](../extensions/bio/docs/architecture/bio.md) cover specialized data, environment
   and verifier requirements.
 - [Preset map](../configs/README.md), [experiment provenance](../configs/experiments/README.md)

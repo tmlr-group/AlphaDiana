@@ -3,8 +3,8 @@ from importlib import import_module
 
 BENCHMARK_COMMAND_API_VERSION = 1
 _EXPORTS = {
-    "prepare_evox_catalog": ("evox.catalog", "prepare_catalog"),
-    "supported_evox_catalog_tasks": ("evox.catalog", "supported_catalog_tasks"),
+    "prepare_evox_catalog": ("skydiscover.catalog", "prepare_catalog"),
+    "supported_evox_catalog_tasks": ("skydiscover.catalog", "supported_catalog_tasks"),
     "evaluate_math_files": ("math_optimization.evaluate", "evaluate_files"),
     "materialize_math_pack": ("math_optimization.pack", "materialize"),
     "MATH_OPTIMIZATION_TASKS": ("math_optimization.pack", "TASKS"),
