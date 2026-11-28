@@ -19,9 +19,9 @@ install the existing GEARS, PerturbHD and robotics suites.
 | --- | --- |
 | [`aime/`](aime/README.md) | Load AIME contest questions with task IDs, problem statements and integer answer keys for numeric scoring. |
 | [`ale/`](ale/README.md) | Own the ALE-Bench task loader, scorer, default Docker evaluation and native macOS implementation. |
-| [`ale_native/`](ale_native/README.md) | Preserve legacy imports and module commands by forwarding to ale/native/. The isolated worker still uses this entry point. |
+| [`ale_native/`](ale_native/README.md) | Preserve legacy imports and module commands by forwarding to ale/native/. Internal execution uses the canonical native worker. |
 | [`custom/`](custom/README.md) | The custom benchmark adapter loads local task records for evaluations that use an application-supplied task set. |
-| [`skydiscover/`](skydiscover/README.md) | Load prepared catalogs or selected SkyDiscover task directories through the historical evox_native and evox_problems keys. |
+| [`skydiscover/`](skydiscover/README.md) | Own prepared catalogs, SkyDiscover task-directory evaluation, Frontier-CS and the Circle Packing container scorer. Historical registry keys remain stable. |
 | [`flashinfer_bench/`](flashinfer_bench/README.md) | These modules load kernel benchmark tasks, run candidate code in the designated runtime and produce correctness and timing scores. |
 | [`gpqa/`](gpqa/README.md) | Load GPQA questions and prepare multiple-choice tasks and answer labels for evaluation. |
 | [`hle/`](hle/README.md) | Humanity's Last Exam benchmarks |
@@ -32,16 +32,11 @@ install the existing GEARS, PerturbHD and robotics suites.
 | [`skysynth_kvstore/`](skysynth_kvstore/README.md) | benchmark.py loads the pinned KVStore tasks and prepares their public inputs. scorer.py scores the original selected tests. |
 | [`swe_bench/`](swe_bench/README.md) | Build tasks from repository issues and score submitted patches using the benchmark's execution protocol. |
 | [`terminal_bench2/`](terminal_bench2/README.md) | Load terminal tasks, replay saved attempts and score them using verifier results. |
-| [`_source_output.py`](_source_output.py) | Recover complete source from Diana agent responses. |
-| [`ale_bench.py`](ale_bench.py) | Compatibility import for the ALE-Bench benchmark and scorer. |
+| [`_source_output.py`](_source_output.py) | One shared complete-source extractor used by ALE, SkyDiscover and Harbor adapters. |
 | [`base.py`](base.py) | Benchmark base class and BenchmarkTask dataclass. |
-| [`circle_packing_container.py`](circle_packing_container.py) | Circle Packing with candidate-only containers and independent trusted scoring. |
 | [`command_api.py`](command_api.py) | Lazy public benchmark catalog, packaging, and evaluation operations. |
 | [`evox/`](evox/README.md) | Retain supported catalog imports and the ARC preparation command; implementation lives in skydiscover/. |
 | [`sky_harbor.py`](sky_harbor.py) | Forward the published Harbor digest command and imports to harbor_single_file/. |
-| [`evox_problems.py`](evox_problems.py) | Compatibility import for the SkyDiscover task adapter registered as evox_problems. |
-| [`frontier_cs.py`](frontier_cs.py) | SkyDiscover Frontier-CS algorithmic tasks backed by the official judge API. |
-| [`hle_verified.py`](hle_verified.py) | Historical module path for the HLE-Verified benchmark and scorer. |
 | [`prepared.py`](prepared.py) | Canonical prepared text datasets with evaluator-private answer bindings. |
 | [`registry.py`](registry.py) | Benchmark registrations owned by this capability; no workflow imports. |
 | [`review_cases.py`](review_cases.py) | Run immutable reviewed task cases through Diana's existing runner and scorer. |

@@ -1,4 +1,4 @@
-"""Dataset contracts; built-ins are discovered explicitly by engine.components."""
+"""Dataset contracts; built-ins are composed by workflows.setup.components."""
 
 from pkgutil import extend_path
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask

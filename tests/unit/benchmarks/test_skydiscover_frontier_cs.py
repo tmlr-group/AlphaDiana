@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks import frontier_cs
-from alphadiana.benchmarks.frontier_cs import (
+from alphadiana.benchmarks.skydiscover import frontier_cs
+from alphadiana.benchmarks.skydiscover.frontier_cs import (
     FrontierCSBenchmark,
     FrontierCSEvaluationError,
     FrontierCSScorer,

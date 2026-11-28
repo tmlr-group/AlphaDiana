@@ -39,7 +39,7 @@ def load_builtin_scorers() -> None:
     import alphadiana.benchmarks.ale.ale_bench  # noqa: F401
     import alphadiana.benchmarks.skydiscover.problems  # noqa: F401
     import alphadiana.benchmarks.harbor_single_file  # noqa: F401
-    import alphadiana.benchmarks.frontier_cs  # noqa: F401
+    import alphadiana.benchmarks.skydiscover.frontier_cs  # noqa: F401
     import alphadiana.benchmarks.hle.verified  # noqa: F401
     import alphadiana.scorer.prepared  # noqa: F401
     import alphadiana.benchmarks.math_optimization.scorer  # noqa: F401

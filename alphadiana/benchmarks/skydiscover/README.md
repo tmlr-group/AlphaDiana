@@ -13,8 +13,7 @@ evaluation protocol as the benchmark identity.
 - `evox_native` evaluates prepared task catalogs with the native verifier path described below.
 - `evox_problems` selects tasks from a pinned SkyDiscover checkout. Its
   [benchmark and scorer](problems.py) use the private
-  [execution modules](_problems/README.md). The original
-  `alphadiana.benchmarks.evox_problems` import resolves to the same module.
+  [execution modules](_problems/README.md).
 
 ## Prepared catalogs with isolated candidate execution
 
@@ -30,6 +29,8 @@ RPC and platform overhead and are not paper-hardware comparisons.
 | `catalog.py` | Catalog-relative assets, exact provenance validation, Circle Packing preparation CLI. |
 | `benchmark.py` | Public prompt and seed, private scorer binding, public-only agent projection. |
 | `scorer.py` | Trusted original verifier imports, candidate RPC proxy, score/error attribution. |
+| [`frontier_cs.py`](frontier_cs.py) | Load Frontier-CS tasks and call the official algorithmic judge API. |
+| [`circle_packing_container.py`](circle_packing_container.py) | Run candidate-only Circle Packing containers with independent trusted geometry scoring. |
 | `_codec.py` | Fixed data-only wire types; copied into the untrusted candidate process. |
 | `alphadiana.harness.native_program` | Candidate-only isolation, bounded RPC and owned process cleanup. |
 

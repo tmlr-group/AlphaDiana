@@ -13,7 +13,7 @@ handling for the supported benchmarks.
 | [`test_ale_public_reward.py`](test_ale_public_reward.py) | Checks complete acceptance outranks partial acceptance; partial reward accounts for accepted coverage. |
 | [`test_ale_submission_receipt.py`](test_ale_submission_receipt.py) | Checks explicit workspace judges and hashes exact saved source; missing workspace does not fall back or invent a judge receipt. |
 | [`test_benchmark_plugins.py`](test_benchmark_plugins.py) | HLE, ALE, and EvoX loader/scorer contracts, protected projections, pinned sources, original evaluator behavior, and invalid-result attribution. |
-| [`test_circle_packing_container.py`](test_circle_packing_container.py) | Checks setup uses core runtime with the existing ownership protocol; reject nonprimitive malformed or nonfinite outputs. |
+| [`test_skydiscover_circle_packing_container.py`](test_skydiscover_circle_packing_container.py) | Checks setup uses core runtime with the existing ownership protocol; reject nonprimitive malformed or nonfinite outputs. |
 | [`test_skydiscover_arc_catalog.py`](test_skydiscover_arc_catalog.py) | Checks prepares official ids and protected final bindings; subset keeps selected id and rejects invalid inputs. |
 | [`test_skydiscover_catalog.py`](test_skydiscover_catalog.py) | Portable catalog preparation, exclusive publication, provenance, authority-specific bindings, candidate dependencies, and serial/scorer admission. |
 | [`test_skydiscover_kernelbench.py`](test_skydiscover_kernelbench.py) | Checks resolves selected problem with pinned resolver; refuses invalid configuration before resolution. |
@@ -23,7 +23,7 @@ handling for the supported benchmarks.
 | [`test_exact_match_choice_formats.py`](test_exact_match_choice_formats.py) | Checks captured mmmu choice formats; declared choice accepts unambiguous label and exact option. |
 | [`test_flashinfer_bench.py`](test_flashinfer_bench.py) | CPU FlashInfer contracts for pinned data, public/private projections, official outcome accounting, saved evidence, and smoke-to-full resume. |
 | [`test_flashinfer_memory.py`](test_flashinfer_memory.py) | Checks parent releases cache before child without releasing baseline; reference failure cleans cache and keeps failure. |
-| [`test_frontier_cs.py`](test_frontier_cs.py) | Checks loads official statement seed and constraints; pinned assets must be clean. |
+| [`test_skydiscover_frontier_cs.py`](test_skydiscover_frontier_cs.py) | Checks loads official statement seed and constraints; pinned assets must be clean. |
 | [`test_gears_pipeline_cpu.py`](test_gears_pipeline_cpu.py) | Checks component registration; gears end to end and cell mean zero delta. |
 | [`test_math_optimization.py`](test_math_optimization.py) | Checks swap is counted without blocking motion; goal waits and unique conflicting robots. |
 | [`test_native_episode.py`](test_native_episode.py) | Checks completed native success and failure are both scored; invalid native result is rejected not scored zero. |

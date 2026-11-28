@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks import ale_bench as ale
+from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.harness.base import AgentResponse
 from alphadiana.workflows.ale_feedback import ALEFeedback
 from tests.unit.workflows.test_ale_feedback import protocol as protocol

@@ -52,9 +52,32 @@ format reader sits with the harness that emits it and can run offline.
 | --- | --- | --- |
 | benchmarks/evox/ | [benchmarks/skydiscover/](../../alphadiana/benchmarks/skydiscover/README.md) | Catalog imports and the published ARC preparation command remain thin entry points under evox/. |
 | benchmarks/sky_harbor/ | [benchmarks/harbor_single_file/](../../alphadiana/benchmarks/harbor_single_file/README.md) | sky_harbor.py preserves the digest command and legacy imports. |
-| benchmarks/ale_native/ | [benchmarks/ale/native/](../../alphadiana/benchmarks/ale/native/README.md) | The published prepare/worker modules and existing source-hashed execution profile still use the legacy entry points. |
+| benchmarks/ale_native/ | [benchmarks/ale/native/](../../alphadiana/benchmarks/ale/native/README.md) | Published prepare/worker module commands remain supported; internal execution uses the canonical native worker. |
 
 Built-in composition, validation scripts and tests import canonical owners.
 Registry keys remain stable for existing experiment configurations and saved
 records. Compatibility entry points contain no independent task-loading or
 scoring implementation.
+
+## Benchmark root consolidation
+
+SkyDiscover owns its Frontier-CS adapter and Circle Packing container scorer.
+Shared task contracts, registration, command dispatch and source extraction stay
+at the benchmark root. Prepared datasets and frozen review cases are independent
+task sources with their own adapters.
+
+The following historical Python module paths were removed. Import their
+canonical owners directly; benchmark/scorer configuration keys remain unchanged.
+
+| Removed module | Canonical import |
+| --- | --- |
+| `alphadiana.benchmarks.ale_bench` | `alphadiana.benchmarks.ale.ale_bench` |
+| `alphadiana.benchmarks.evox_problems` | `alphadiana.benchmarks.skydiscover.problems` |
+| `alphadiana.benchmarks.hle_verified` | `alphadiana.benchmarks.hle.verified` |
+| `alphadiana.benchmarks.frontier_cs` | `alphadiana.benchmarks.skydiscover.frontier_cs` |
+| `alphadiana.benchmarks.circle_packing_container` | `alphadiana.benchmarks.skydiscover.circle_packing_container` |
+
+ALE imports its native profile and the shared source extractor directly. Its native profile dispatches
+`alphadiana.benchmarks.ale.native.worker`. These source changes produce a new
+profile digest. Re-admit tasks with the current installation; previously frozen
+profile identities are rejected by the existing source-drift checks.
