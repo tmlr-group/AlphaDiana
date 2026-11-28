@@ -7,6 +7,7 @@ public-input boundary, not a filesystem sandbox for protected holdout data.
 from __future__ import annotations
 
 
+import copy
 import json
 import threading
 import time
@@ -48,6 +49,7 @@ class ApolloAgent(Agent):
         # and teardown() stay safe after a failed setup.
         self._lock = threading.Lock()
         self._active = set()
+        self._sessions = set()
         self._closed = False
         if (
             not isinstance(config, dict)
@@ -58,13 +60,16 @@ class ApolloAgent(Agent):
                 "Apollo adapter requires config_path and output_root, "
                 "plus optional tool_session and timeout"
             )
+        config = copy.deepcopy(config)
         self._timeout = config.get("timeout", DEFAULT_TOOL_SESSION_TIMEOUT_S)
         if (
             isinstance(self._timeout, bool)
             or not isinstance(self._timeout, (int, float))
             or not 0 < self._timeout < float("inf")
         ):
-            raise ValueError("Apollo adapter timeout must be a positive number of seconds")
+            raise ValueError(
+                "Apollo adapter timeout must be a positive number of seconds"
+            )
         self._tool_session = config.get("tool_session")
         if self._tool_session is not None:
             from alphadiana.harness.pi.tool_session import validate_tool_session
@@ -99,13 +104,12 @@ class ApolloAgent(Agent):
                 "accepts environment_binding (alphaapollo.execution.tool_environment_binding)"
             )
         self._execution = execution
-        self._config = execution.load_run_config(Path(config["config_path"]))
+        self._config, self._settings_identity = self._load_configuration(config)
         self._output_root = Path(config["output_root"]).resolve()
         self._identity = {
             "apollo": measure_package(alphaapollo, "alphaapollo"),
             "core": component_identity(),
         }
-        self._settings_identity = self.configuration_identity(config)
 
     @staticmethod
     def configuration_identity(config):
@@ -118,6 +122,10 @@ class ApolloAgent(Agent):
         redacted as for Pi), so a changed recipe, model or tool service cannot
         reuse saved scores under the same run ID.
         """
+        return ApolloAgent._load_configuration(config)[1]
+
+    @staticmethod
+    def _load_configuration(config):
         import hashlib
 
         from alphaapollo.execution import load_run_config
@@ -127,11 +135,14 @@ class ApolloAgent(Agent):
 
         path = Path(config["config_path"])
         recipe = path.read_bytes()
+        loaded = load_run_config(path)
+        if path.read_bytes() != recipe:
+            raise ValueError("Apollo recipe changed while loading configuration")
         tool_session = config.get("tool_session")
-        return {
+        return loaded, {
             "schema": "alphadiana.apollo-settings.v2",
             "recipe_sha256": hashlib.sha256(recipe).hexdigest(),
-            "resolved_recipe_digest": config_digest(load_run_config(path)),
+            "resolved_recipe_digest": config_digest(loaded),
             "timeout": config.get("timeout", DEFAULT_TOOL_SESSION_TIMEOUT_S),
             "tool_session": None
             if tool_session is None
@@ -139,7 +150,7 @@ class ApolloAgent(Agent):
         }
 
     def execution_identity(self):
-        return self._settings_identity
+        return copy.deepcopy(self._settings_identity)
 
     def validate_resume(self, manifest, *, has_results):
         if has_results and (self._tool_session or {}).get("files"):
@@ -182,6 +193,12 @@ class ApolloAgent(Agent):
             remaining_timeout=self._timeout,
             endpoint=False,
         )
+        control = self._execution.RunControl()
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Apollo adapter is closed")
+            self._active.add(control)
+            self._sessions.add(session)
         try:
             with session:
                 specs = _session_tool_specs(session.catalog())
@@ -202,7 +219,9 @@ class ApolloAgent(Agent):
                         MAX_OBSERVATION_STREAM_BYTES,
                     ),
                 )
-                response = self._solve(task, environment_binding=binding)
+                response = self._solve(
+                    task, environment_binding=binding, control=control
+                )
             session.raise_if_failed(require_ready=True)
         except Exception as exc:
             partial = getattr(exc, "partial_response", None) or AgentResponse(
@@ -213,14 +232,19 @@ class ApolloAgent(Agent):
                 **redact_payload(asdict(partial), credentials=session.credentials)
             )
             raise
+        finally:
+            with self._lock:
+                self._sessions.discard(session)
+                self._active.discard(control)
         response.metadata["mcp_tool_session"] = session.receipt()
         return AgentResponse(
             **redact_payload(asdict(response), credentials=session.credentials)
         )
 
-    def _solve(self, task, environment_binding=None):
+    def _solve(self, task, environment_binding=None, control=None):
         from .public_assets import bind_public_images
-        control = self._execution.RunControl()
+
+        control = control if control is not None else self._execution.RunControl()
         with self._lock:
             if self._closed:
                 raise RuntimeError("Apollo adapter is closed")
@@ -228,6 +252,7 @@ class ApolloAgent(Agent):
         output = self._output_root / uuid4().hex
         started = time.monotonic()
         try:
+            control.check()
             config, problem, workspace_binding, public_images = bind_public_images(
                 self._execution, self._config, task, output
             )
@@ -237,7 +262,11 @@ class ApolloAgent(Agent):
                 problem=problem,
                 output_dir=output,
                 control=control,
-                **({"workspace_binding": workspace_binding} if workspace_binding is not None else {}),
+                **(
+                    {"workspace_binding": workspace_binding}
+                    if workspace_binding is not None
+                    else {}
+                ),
                 **(
                     {"environment_binding": environment_binding}
                     if environment_binding is not None
@@ -320,6 +349,9 @@ class ApolloAgent(Agent):
         with self._lock:
             for control in self._active:
                 control.cancel()
+            sessions = tuple(self._sessions)
+        for session in sessions:
+            session.cancel()
 
     def teardown(self):
         # The runner may tear down an agent whose setup never ran.
@@ -329,6 +361,9 @@ class ApolloAgent(Agent):
             self._closed = True
             for control in self._active:
                 control.cancel()
+            sessions = tuple(self._sessions)
+        for session in sessions:
+            session.cancel()
 
 
 # Preserve the qualified names used by old callers and existing pickles.
