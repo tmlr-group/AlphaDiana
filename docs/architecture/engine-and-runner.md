@@ -28,6 +28,7 @@ run_id: example-run
 
 agent:
   name: direct_llm
+  version: "1.0"
   config: {}
 
 benchmark:
@@ -46,7 +47,11 @@ redo_all: false
 output_dir: results
 ```
 
-`num_samples` controls work-item expansion for every benchmark. It defaults to one; use a larger value only when the experiment explicitly requires multiple samples and Pass@k/Avg@k reporting.
+`num_samples` controls work-item expansion for every benchmark and defaults to
+one. For binary-scored tasks, independent runs report empirical Pass@k / Avg@k;
+cross-sample/task memory reports Sequential Any@k / Mean@k because samples share
+native state. Continuous contracts retain their benchmark metrics. Stateful
+dispatch, retry and recovery restrictions appear below.
 
 ## Work items and dispatcher
 
@@ -95,6 +100,18 @@ The completion split is:
 | Record produced by another scorer | No |
 
 `redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping for a new or legacy untracked run. Existing tracked attempt histories refuse in-place redo; use a distinct `run_id`. An admitted attempt without an attributable terminal row also refuses resume before setup, regardless of whether its previous lease is free.
+
+### Stateful memory restrictions
+
+For `memory_scope: cross_sample` or `cross_task`, Runner requires
+`task_retries: 0` and lowers effective dispatch concurrency to one. These scopes
+share native state across work items; their samples are dependent.
+
+A partial `cross_task` run cannot resume because its prior native state cannot
+be reconstructed. A `cross_sample` run can resume after fully completed task
+groups, but refuses a task with only some samples completed. Preserve the
+earlier evidence and use a new run ID for an independent execution. Tracked
+admissions still obey the uncertainty and in-place redo rules above.
 
 ## Lifecycle events and live status
 

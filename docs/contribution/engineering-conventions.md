@@ -13,13 +13,16 @@ The configs under `configs/` carry inline comments, block scalars (multi-line
 `yaml.safe_dump` (or `ruamel` reserialization) drops the comments and reflows
 everything, turning a one-line change into a 700-line diff.
 
-When you need to flip a value, patch the line in place:
+Patch the intended line without reserializing the document. For example, the
+SWE-Agent campaign's temperature field has six-space indentation:
 
-```bash
-# Good: surgical, comment-preserving
-sed -i '' 's/^  temperature: 0.7/  temperature: 0.6/' \
-  configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+```diff
+-      temperature: 0.0
++      temperature: 0.6
 ```
+
+This changes the experimental protocol. Preserve the original configuration and
+give an intentional variant its own configuration and run identity.
 
 ```python
 # Avoid: rewrites the whole file, loses comments and block scalars
@@ -67,13 +70,15 @@ git add configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_ca
 git add -u configs/
 ```
 
-## Use `sk-EMPTY` for local vLLM, never literal `EMPTY`
+## Use an explicit placeholder for keyless local endpoints
 
 The validator's `_has_nonempty_value` in
 `alphadiana/workflows/config/validator.py` treats `None`, the empty string,
 the literal `EMPTY` (case-insensitive), and a string that is wholly an
-unresolved `$VAR` / `${VAR}` placeholder as **not populated**. Most agents
-require a non-empty `api_key`, so a literal `EMPTY` fails validation.
+unresolved `$VAR` / `${VAR}` placeholder as **not populated** where a field
+is required. Base DirectLLM validation requires an endpoint and model; it does
+not universally require an API key. Agent settings use `EMPTY` as an
+environment-fallback sentinel.
 
 Use any other non-empty string for local vLLM:
 
@@ -81,12 +86,13 @@ Use any other non-empty string for local vLLM:
 agent:
   config:
     api_base: http://127.0.0.1:8000/v1
-    api_key: sk-EMPTY      # any non-"EMPTY" string passes; "EMPTY" fails
+    api_key: sk-EMPTY      # explicit placeholder for a keyless local endpoint
 ```
 
 The same `$VAR`-placeholder rule means `${OPENAI_API_KEY}` resolves from the
-shell, and if the env var is missing it degrades to `''` (caught as missing)
-rather than leaking the literal placeholder into the request.
+shell. An unresolved whole placeholder becomes an empty string; whether
+validation rejects it depends on the selected adapter's required fields.
+A hosted provider still requires a credential accepted by that provider.
 
 ## Run `security_guard` before launching services
 

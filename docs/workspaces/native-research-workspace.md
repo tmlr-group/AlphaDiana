@@ -14,7 +14,9 @@ offline analysis start no server, scheduler, model or worker service.
 
 Install `alphadiana[workspace]` with the matching approved provider combination.
 The [workspace extra and base dependencies](../../pyproject.toml) specify the
-required Core, GUI, and CLI versions. Published GUI wheels include the frontend assets.
+required Core, GUI, and CLI versions. GUI candidate wheels include frontend assets.
+Check [artifact availability](../getting-started/installation.md#install-the-package)
+before selecting this profile.
 
 ```sh
 alpha-evaluation-dashboard --results-dir ./results --configs-dir ./configs --port 8000
@@ -220,7 +222,10 @@ the same resource identity and instrumentation scope.
 
 ## Matching Core installation
 
-The `mac-arm64-core-layout-20261127` offline combination provides matching Core
-MCP clients and Diana operation annotations. Use its manifest, registry descriptor
-and supplied bundle together. The descriptor reserves OCI transport names; use
-the offline bundle unless the selected carrier has separately been published.
+The `mac-arm64-core-layout-20261127` manifest records one approved offline
+combination with matching Core MCP clients and Diana operation annotations. It
+is a macOS ARM64 profile, not a portable artifact set for other platforms. Use
+its manifest, registry descriptor and supplied bundle together when qualifying
+that profile. The descriptor reserves OCI transport names; it does not establish
+publication. Other platforms require their own compatible artifacts and evidence.
+See [installation](../getting-started/installation.md) for candidate selection.

@@ -232,7 +232,7 @@ Then validate and run:
 ```bash
 python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/mmmu_pro_zeroclaw_qwen35_27b.yaml \
-  -o run_id=mmmu_pro_zeroclaw_smoke
+  -o run_id=mmmu_pro_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 On the SJTU `qwen3vl` endpoint, multimodal ZeroClaw currently works most
@@ -341,7 +341,7 @@ Early full-run follow-up on the same provider:
 
 ## Result Locations
 
-- `direct_llm`: `./results/`
-- `openclaw`: `./results/openclaw_mmmu_pro/`
-- `opencode`: `./results/opencode_mmmu_pro/`
-- `zeroclaw`: `./results/zeroclaw_mmmu_pro_smoke/`
+The referenced configs use `output_dir: ./results`. Canonical records are
+`./results/<run_id>.jsonl`; task views are
+`./results/<run_id>/tasks/<task_id>.json`, and artifacts are
+`./results/<run_id>/artifacts/`. Choose an unused run ID for each fresh smoke.

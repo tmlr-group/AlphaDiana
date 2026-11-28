@@ -111,7 +111,7 @@ each. A follow-up image-backed smoke,
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_openclaw_qwen35_27b.yaml \
-  -o run_id=hle_openclaw_smoke
+  -o run_id=hle_openclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 OpenClaw HLE responses can take several minutes after the gateway returns HTTP 200. Wait for artifact collection and result writing before classifying the run as stuck.
@@ -147,7 +147,7 @@ If another branch is already using ROCK, edit `scripts/.rock_ports.env` before s
 
 ```bash
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/hle_zeroclaw_qwen35_27b.yaml \
-  -o run_id=hle_zeroclaw_smoke
+  -o run_id=hle_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 On the SJTU `qwen3vl` endpoint, multimodal ZeroClaw currently works most

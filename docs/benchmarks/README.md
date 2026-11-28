@@ -45,7 +45,7 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `gpqa_diamond` | `exact_match` | Reasoning | `fingertap/GPQA-Diamond`; A/B/C/D MCQ. |
 | `hle` | `exact_match` | Reasoning | `cais/hle` (gated); multiple-choice / short answer. |
 | `hle_verified` | `hle_verified` | Reasoning | `skylenage-ai/HLE-Verified`; deterministic MCQ + protected LLM semantic judging. |
-| `imo_answerbench` | `imo_verify` | Reasoning | `Hwilner/imo-answerbench`; official math-answer verifier. |
+| `imo_answerbench` | `imo_verify` | Reasoning | `Hwilner/imo-answerbench`; [Diana heuristic math-answer scorer](imo-answerbench.md). |
 | `mmmu_pro` | `exact_match` | Multimodal | `MMMU/MMMU_Pro`; multimodal MCQ with image attachments. |
 | `custom` | `numeric` | Custom | Inline `problems` defined in YAML (`memory_mode` hook supported). |
 | `swe_bench` | `swe_bench` | SWE | `SWE-bench/SWE-bench_Verified` (and Verified Mini); ground truth is a patch. |

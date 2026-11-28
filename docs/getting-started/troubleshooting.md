@@ -77,32 +77,18 @@ If you still need an outbound proxy for the dataset download but not for the
 sandbox, fetch the dataset first, then clear the proxy variables before
 launching the agent run.
 
-## The literal `EMPTY` api_key pitfall
+## API-key placeholders and provider credentials
 
-For a local vLLM endpoint the API key is irrelevant, but the validator treats
-the literal string `"EMPTY"` as a *missing* value. `ConfigValidator`
-considers a field unpopulated when it is `None`, an empty string, the literal
-`EMPTY` (case-insensitive, after stripping), or a string that is wholly an
-unresolved `${VAR}` placeholder.
+Agent settings treat literal `EMPTY` as an environment-fallback sentinel.
+Use `OPENAI_API_KEY=sk-EMPTY` for an explicit placeholder with a keyless local
+endpoint. Hosted providers require a credential they accept.
 
-So this fails validation:
-
-```yaml
-agent:
-  config:
-    api_key: "EMPTY"   # rejected: treated as missing
-```
-
-Use any other non-empty string instead:
-
-```yaml
-agent:
-  config:
-    api_key: "sk-EMPTY"   # passes; value is ignored by vLLM
-```
-
-The same rule applies on the command line and via environment defaults: prefer
-`sk-EMPTY` over `EMPTY` for `OPENAI_API_KEY`.
+Required-field validation treats `None`, empty strings, literal `EMPTY` and
+unresolved whole variable placeholders as missing. This applies only where the
+selected adapter requires that field. Base DirectLLM validation requires an
+endpoint and model, not an API key; the DirectLLM path inside `swebench_docker`
+does require one. A successful config check does not establish provider
+authentication.
 
 ### Where credentials come from
 
@@ -159,11 +145,13 @@ explicitly assign the provider URL to lower-case `agent.config.api_base`.
 
 ## ROCK service not up
 
-The `openclaw` harness and any run with `sandbox.name: rock` need the ROCK
-admin, proxy, and Redis services running. Before such a run, the CLI performs a
+ROCK-backed OpenClaw configurations and runs with `env.name: rock` need
+the ROCK admin, proxy, and Redis services running. Before such a run, the CLI performs a
 pre-flight that checks reachability *and* port ownership of the admin, proxy,
 and Redis ports. Non-ROCK runs (`direct_llm`, and the podman/opencode
-controllers) skip this check entirely.
+controllers) skip this check entirely. OpenClaw's
+[Podman and external-gateway modes](../harnesses/openclaw.md) have their own
+prerequisites; selecting OpenClaw alone does not require ROCK.
 
 A healthy pre-flight prints:
 
@@ -286,37 +274,36 @@ checkout or the wrong ROCK root, regenerate it:
 bash install/setup/setup_alphadiana_rock.sh   # or: bash install/setup/quickstart.sh
 ```
 
-## vLLM transient crashes producing `None` records
+## Provider failures and incomplete records
 
-A vLLM endpoint that hiccups mid-run can produce task records with a `null`
-predicted answer and an empty trajectory. This is a transient infrastructure
-failure, not a model failure, and the fix is to re-score the affected samples,
-not to restart the model.
+A null answer and empty trajectory do not identify the failure cause. Inspect
+the attempt's `score_status`, `finish_reason`, error and lifecycle evidence.
+Rescoring existing output does not make a new solver request and cannot recover
+a missing answer.
 
-`alphadiana run` checkpoints automatically: re-invoking the same config loads
-the existing `<run_id>.jsonl` (and per-sample files under
-`results/<run_id>/`), skips completed task or sample ids, and resumes the rest.
-So the normal recovery is:
+1. Check the provider's health and retained request errors. A successful
+   `curl http://<host>:<port>/v1/models` establishes endpoint reachability, not
+   correctness of earlier requests.
+2. Preserve the original records. For a non-timeout failure with an attributable
+   terminal record, a resumable run can retry that work item using the same
+   config and run ID. The append-only JSONL retains both attempts.
+3. If a tracked admission lacks a terminal record, reconcile its outcome before
+   recovery. Releasing a lease does not prove that the earlier request had no
+   effect. Stateful runs additionally refuse partial native state they cannot
+   reconstruct. See [Runner recovery](../architecture/engine-and-runner.md).
 
-1. Confirm vLLM is actually alive: `curl http://<host>:<port>/v1/models`. If
-   that fails, the endpoint is down and must be restarted. If it returns the
-   model list, the model is fine and only the records are bad.
-2. Re-run the same config and run id. A provider/runtime error or other invalid
-   record is not checkpoint-complete, so the runner evaluates that sample again
-   and the latest JSONL record wins during load. You do not need to edit the
-   result file.
-
-Timeout-classified outcomes are different: current harnesses record them as
-`score: 0`, `correct: false`, `finish_reason: timeout`, and
-`score_status: valid_scored`, so they are checkpoint-complete. Use `--redo-all`
-or a new run id when you intentionally want to rerun those samples.
-
-Use `--redo-all` only when you intend to discard the checkpoint and recompute
-every sample:
+Timeout outcomes explicitly represented as scored-zero `valid_scored` records
+count as complete and are skipped on resume. Continuous-score and native-runtime
+failures retain their benchmark-specific validity rules. For a fresh
+measurement, choose an unused run ID:
 
 ```bash
-alphadiana run config.yaml --redo-all   # bypass checkpoint; recompute everything
+alphadiana run config.yaml -o run_id=fresh_measurement_1
 ```
+
+Existing tracked histories refuse in-place `--redo-all`. That option bypasses
+checkpoints only for a new or legacy untracked run; it does not reconcile an
+uncertain admission.
 
 For runs with `num_samples > 1`, checkpointing is per `(task_id, sample_index)`.
 The flat `<run_id>.jsonl` stores every attempt, while
@@ -357,7 +344,7 @@ smoke. The `_campaign.yaml` file is a rollout manifest for
 | Dataset load `RuntimeError` | `huggingface.co` unreachable | Restore Hub access or configure a local snapshot |
 | Dataset load fails on a gated set | Missing access or token | Follow [the gated dataset setup](#gated-datasets-need-a-token) |
 | Agent requests fail oddly | Proxy vars leaking into sandbox | `source scripts/rock_env.sh` |
-| `api_key` rejected at validation | Literal `EMPTY` value | use `sk-EMPTY` |
+| Required `api_key` rejected at validation | Missing value or `EMPTY` sentinel | For a keyless local endpoint use `sk-EMPTY`; otherwise supply the provider credential |
 | OpenClaw provider returns gateway-auth `401` | Runtime config explicitly put the provider URL in lower-case gateway `api_base` | remove that `api_base`; keep the provider in `OPENAI_BASE_URL` / `agent.config.OPENAI_BASE_URL` |
 | Quickstart rejects an empty gateway token | Token generation happens after the current preflight | export a strong random `OPENCLAW_GATEWAY_TOKEN` before quickstart |
 | Pre-flight fails for OpenClaw/ROCK | ROCK services down or wrong ports | `alphadiana env`, then start/repair ROCK |
@@ -368,5 +355,5 @@ smoke. The `_campaign.yaml` file is a rollout manifest for
 | `ROCK proxy failed` after ~120s | Old proxy stream timeout or shared stale ports/env | dedicated env + ports, current `ref/ROCK` patch active |
 | Wrong provider despite exported vars | `OPENAI_BASE_URL:-` default kept stale `.env` value | export `OPENAI_*` explicitly or unset first; check argv |
 | Stale `scripts/.alphadiana_env` | Points at missing checkout/wrong ROCK root | `bash install/setup/setup_alphadiana_rock.sh` |
-| Records have `predicted: null` | Provider/runtime failure | check `/v1/models`, then rerun the same run id |
+| Records have `predicted: null` | Inspect status/error evidence to identify the cause | Follow [conditional recovery](#provider-failures-and-incomplete-records); preserve uncertain admissions |
 | Run completes with 0 tasks | `max_tasks: 0` | omit `max_tasks` or use a positive count |

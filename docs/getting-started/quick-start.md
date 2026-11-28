@@ -53,8 +53,9 @@ export OPENAI_API_KEY="sk-EMPTY"
 ```
 
 Use `sk-EMPTY` (any non-`EMPTY` string) for a keyless local server. The literal
-string `EMPTY` is treated as blank by both the validator and the agent. For a
-hosted provider, use its OpenAI-compatible base URL and API key. The endpoint
+string `EMPTY` is an environment-fallback sentinel in agent settings; validation
+rejects it only where that field is required. For a hosted provider, use its
+OpenAI-compatible base URL and API key. The endpoint
 must support the preset's streaming, logprobs, and
 `extra_body.chat_template_kwargs.enable_thinking` fields. For another model or
 endpoint, select or adapt a [configuration](../configuration/).

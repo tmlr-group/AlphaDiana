@@ -449,12 +449,19 @@ Adjust only if the local machine has enough Docker and API capacity.
 
 ## Result Interpretation
 
-The current AlphaDiana `terminal_bench2` scorer is binary:
+A verifier-scored `terminal_bench2` result requires an observed reward and successful
+verifier evidence (`verifier_status: ok`, or `skipped_duplicate` with an observed
+reward). Within that valid population:
 
-- `reward.txt == "1"` means pass
-- missing or non-`1` reward means fail
+- An observed `reward.txt == "1"` means pass.
+- An observed non-`1` reward means fail.
 
-The JSONL `score` comes from that reward path.
+Missing or unreadable rewards provide no observed pass/fail evidence. Verifier
+failures use `verifier_error`; separately classified provider/runtime failures
+retain their own statuses. They remain outside valid-scored coverage rather
+than becoming measured model failures. Timeout normalization follows the
+[shared status rules](../architecture/scoring-and-results.md). Inspect the JSONL
+`score_status` before interpreting its score.
 
 As of April 22, 2026, current main no longer fabricates `metadata.reward="0"`
 for `metadata.verifier_status="skipped_duplicate"` when no reward file was
