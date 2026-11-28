@@ -1,5 +1,7 @@
 # One public ALE task through Apollo; model/runtime settings belong to the solver recipe.
 # Set APOLLO_SOLVER_CONFIG, APOLLO_SOLVER_OUTPUT_ROOT and DIANA_ALE_OUTPUT_DIR.
+# Apollo's examples/math/ale_bench/run.py --route diana writes a solver-only recipe
+# (and an equivalent experiment); see docs/harnesses/apollo.md.
 run_id: ale_apollo_public_smoke
 output_dir: ${DIANA_ALE_OUTPUT_DIR}
 max_concurrent: 1
