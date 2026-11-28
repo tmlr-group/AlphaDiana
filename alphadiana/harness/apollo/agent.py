@@ -7,6 +7,7 @@ public-input boundary, not a filesystem sandbox for protected holdout data.
 from __future__ import annotations
 
 
+import hashlib
 import json
 import threading
 import time
@@ -64,7 +65,9 @@ class ApolloAgent(Agent):
             or not isinstance(self._timeout, (int, float))
             or not 0 < self._timeout < float("inf")
         ):
-            raise ValueError("Apollo adapter timeout must be a positive number of seconds")
+            raise ValueError(
+                "Apollo adapter timeout must be a positive number of seconds"
+            )
         self._tool_session = config.get("tool_session")
         if self._tool_session is not None:
             from alphadiana.harness.pi.tool_session import validate_tool_session
@@ -98,8 +101,17 @@ class ApolloAgent(Agent):
                 "Apollo tool sessions require an Apollo build whose execute_problem "
                 "accepts environment_binding (alphaapollo.execution.tool_environment_binding)"
             )
+        from .boundary import claims_workspace_only, describe
+
         self._execution = execution
-        self._config = execution.load_run_config(Path(config["config_path"]))
+        recipe_path = Path(config["config_path"])
+        # Bind the evidence to the recipe bytes actually loaded for this run.
+        self._recipe_sha256 = hashlib.sha256(recipe_path.read_bytes()).hexdigest()
+        self._config = execution.load_run_config(recipe_path)
+        self._boundary = describe(self._config)
+        # Only a run that qualifies for the workspace-only label is held to it;
+        # other Apollo runs record the description without being aborted by it.
+        self._enforce_boundary = claims_workspace_only(self._boundary)
         self._output_root = Path(config["output_root"]).resolve()
         self._identity = {
             "apollo": measure_package(alphaapollo, "alphaapollo"),
@@ -219,7 +231,11 @@ class ApolloAgent(Agent):
         )
 
     def _solve(self, task, environment_binding=None):
+        from .boundary import assert_unchanged
         from .public_assets import bind_public_images
+
+        if self._enforce_boundary:
+            assert_unchanged(self._boundary, self._config)
         control = self._execution.RunControl()
         with self._lock:
             if self._closed:
@@ -237,13 +253,20 @@ class ApolloAgent(Agent):
                 problem=problem,
                 output_dir=output,
                 control=control,
-                **({"workspace_binding": workspace_binding} if workspace_binding is not None else {}),
+                **(
+                    {"workspace_binding": workspace_binding}
+                    if workspace_binding is not None
+                    else {}
+                ),
                 **(
                     {"environment_binding": environment_binding}
                     if environment_binding is not None
                     else {}
                 ),
             )
+            if self._enforce_boundary:
+                # The host could change while the agent ran; re-check after it.
+                assert_unchanged(self._boundary, self._config)
             records = _jsonl(result.trajectory_path)
             workflow = self._execution.workflow_result_record(result.workflow_result)
             response = self._response(records, workflow, output)
@@ -268,6 +291,9 @@ class ApolloAgent(Agent):
                 model_calls=result.model_calls,
                 tool_calls=result.tool_calls,
                 public_images=public_images,
+                recipe_sha256=self._recipe_sha256,
+                solver_boundary=self._boundary,
+                candidate_sha256=_candidate_sha256(result),
             )
             if result.status != "completed":
                 raise ApolloExecutionError(response)
@@ -397,6 +423,18 @@ class _SessionToolExecutor:
             stderr=text if failed else "",
             exit_code=1 if failed else 0,
         )
+
+
+def _candidate_sha256(result):
+    """Digest of a frozen candidate file, checked against the returned answer."""
+    output = getattr(getattr(result, "workflow_result", None), "output", None)
+    artifact = (getattr(output, "metadata", None) or {}).get("candidate_artifact")
+    if not isinstance(artifact, dict) or result.final_answer is None:
+        return None
+    digest = hashlib.sha256(result.final_answer.encode("utf-8")).hexdigest()
+    if artifact.get("sha256") != digest:
+        raise ValueError("Apollo answer differs from its frozen candidate file")
+    return digest
 
 
 def _jsonl(path):

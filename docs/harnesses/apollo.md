@@ -51,6 +51,13 @@ that generated `solver.yaml`. Apollo requires all of the top-level keys `version
 those this adapter does not use: `dataset` must be present although Diana
 supplies the problem, and `verifiers` is an empty mapping (`{}`). The workflow
 has a single agent step marked `output: true` and no transitions.
+For one FlashInfer-Bench definition use
+[`configs/examples/flashinfer_apollo.yaml`](../../configs/examples/flashinfer_apollo.yaml)
+with a solver-only Pi recipe whose workspace tools run in a pinned
+`workspace_tool_image`; the benchmark verifies that boundary (see the
+[benchmark guide](../benchmarks/flashinfer-bench.md#contract-and-scope)).
+Every Apollo response records `recipe_sha256`, `solver_boundary` (derived from the
+loaded recipe) and, for file submissions, `candidate_sha256`.
 
 ## Bio PerturbHD tasks with tools
 
