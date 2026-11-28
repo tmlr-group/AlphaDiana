@@ -18,6 +18,27 @@ _INCORRECT = {"INCORRECT_SHAPE", "INCORRECT_DTYPE", "INCORRECT_NUMERICAL"}
 logger = logging.getLogger(__name__)
 
 
+def _encode_artifact(value, path, nonfinite):
+    """Represent non-finite evidence in JSON without changing evaluator inputs."""
+    if isinstance(value, float) and not math.isfinite(value):
+        label = (
+            "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
+        )
+        nonfinite.append({"path": path, "value": label})
+        return label
+    if isinstance(value, dict):
+        return {
+            key: _encode_artifact(item, path + "." + str(key), nonfinite)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [
+            _encode_artifact(item, path + "[" + str(index) + "]", nonfinite)
+            for index, item in enumerate(value)
+        ]
+    return value
+
+
 def make_solution(response, definition: str, language: str) -> dict:
     if response.finish_reason in {"length", "timeout"}:
         raise ValueError(
@@ -299,12 +320,27 @@ class FlashInferScorer(Scorer):
     @staticmethod
     def _save(response, name: str, value) -> None:
         path = f"flashinfer/{name}"
+        nonfinite = []
+        encoded = _encode_artifact(value, "$", nonfinite)
         response.workspace_file_contents[path] = json.dumps(
-            value, indent=2, ensure_ascii=False, allow_nan=False
+            encoded, indent=2, ensure_ascii=False, allow_nan=False
         )
         response.artifact_manifest.setdefault("files", {})[
             "flashinfer_" + name.removesuffix(".json")
         ] = path
+        sidecar = path + ".nonfinite.json"
+        sidecar_key = "flashinfer_" + name + ".nonfinite"
+        if nonfinite:
+            response.workspace_file_contents[sidecar] = json.dumps(
+                {"encoding": "ieee754_nonfinite_strings_v1", "values": nonfinite},
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            response.artifact_manifest["files"][sidecar_key] = sidecar
+        else:
+            response.workspace_file_contents.pop(sidecar, None)
+            response.artifact_manifest["files"].pop(sidecar_key, None)
 
     def teardown(self) -> None:
         with self._runtime_lock:
