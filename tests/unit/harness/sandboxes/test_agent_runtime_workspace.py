@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import os
 import uuid
 import pytest
-from alphadiana.harness.environments.container_runtime.agent_runtime import PodmanAgentRuntime, PodmanAgentSpec
+from alphadiana.harness.sandboxes.container_runtime.agent_runtime import PodmanAgentRuntime, PodmanAgentSpec
 
 
 def test_workspace_is_created_before_agent_install_and_launch(monkeypatch):

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from alphadiana.audit.kvstore import _status
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 
 REVISION = "0d932b690670a7e544388ad362e9876c8bd256a0"
 

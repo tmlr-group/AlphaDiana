@@ -24,7 +24,7 @@ from alphadiana.services.evaluation.data_loader import _build_summary
 FAMILIES = [
     ("benchmarks", "Benchmark", "benchmark"),
     ("harness", "Agent", "agent"),
-    ("harness.environments", "Sandbox", "sandbox"),
+    ("harness.sandboxes", "Sandbox", "sandbox"),
     ("scorer", "Scorer", "scorer"),
     ("engine.components", "Metric", "metric"),
 ]
@@ -63,7 +63,7 @@ importlib.import_module({first!r})
 from alphadiana.workflows.setup import components as r
 assert not any(name in sys.modules for name in (
     'alphadiana.harness.direct_llm.agent', 'alphadiana.harness.pi.agent',
-    'alphadiana.harness.environments.podman', 'docker', 'harbor', 'swebench'))
+    'alphadiana.harness.sandboxes.podman', 'docker', 'harbor', 'swebench'))
 families = [r.BenchmarkRegistry, r.AgentRegistry, r.SandboxRegistry, r.ScorerRegistry, r.MetricRegistry]
 assert len({{id(f._registry) for f in families}}) == 5
 for i, family in enumerate(families):

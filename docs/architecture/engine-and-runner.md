@@ -11,7 +11,7 @@
 5. The report generator reads persisted records and the run manifest to produce `RunSummary` and Markdown output.
 6. After owned work drains, `Runner.teardown()` releases agent and sandbox resources and the run lease. A torn-down Runner is terminal; create a new Runner for later supported work.
 
-Evaluation-specific environment policy lives under `harness/environments`.
+Evaluation-specific environment policy lives under `harness/sandboxes`.
 Core supplies generic container and workspace mechanisms. Candidate-only Python evaluation uses
 `harness/native_program`. Official verifier/replay consumers use these explicit
 evaluation contracts without importing concrete agent adapters.
@@ -71,7 +71,7 @@ before Runner invokes the scorer.
 
 SWE task projection lives in `benchmarks/swe_bench/tasks.py`. Both the sandbox and
 the scorer use that schema. Container build hooks live in
-`harness/environments/container_runtime/swebench_build.py`; official SWE-bench runtime imports
+`harness/sandboxes/container_runtime/swebench_build.py`; official SWE-bench runtime imports
 remain deferred until a build is requested. `utils/swebench.py` and
 `utils/rollout_campaign.py` are replaced by these owners and
 `workflows/rollout_campaign.py` respectively.
@@ -142,8 +142,8 @@ Use the exact command syntax shown by `python -m alphacore_cli.evaluation.comman
 ## Shared runtime and evidence owners
 
 - `workflows/config/experiment_config.py` resolves provider fields for DirectLLM, OpenCode and ZeroClaw. Their explicit value, EMPTY and environment precedence remains unchanged.
-- `harness/environments/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
-- `harness/environments/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
+- `harness/sandboxes/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
+- `harness/sandboxes/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
 - `harness/base.py` resolves runtime skill folders against the packaged `harness/skills/` bundle.
 - `harness/openclaw/trace.py` parses saved sessions and recovers partial response/reasoning/error evidence.
 - `harness/openclaw/security.py` owns gateway token creation and validation; `integrity.py` checks response completeness and request identity.
@@ -169,7 +169,7 @@ Execution adapters live under the executor that runs them: `harness/openclaw/`,
 and its launch resources live in `harness/swebench_docker/`. Native agent image preparation and in-container execution
 are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
-`harness/environments/terminal_bench2.py`. Official replay uses that owner directly and
+`harness/sandboxes/terminal_bench2.py`. Official replay uses that owner directly and
 never imports solver adapters. Controller Dockerfiles live in each agent's
 `deploy/` directory because those images also serve reasoning and SWE tasks.
 
@@ -177,7 +177,7 @@ never imports solver adapters. Controller Dockerfiles live in each agent's
 flowchart LR
     B["benchmarks: dataset → BenchmarkTask"] --> R["Runner"]
     R --> H["harness: task → AgentResponse"]
-    H --> E["harness/environments: task container"]
+    H --> E["harness/sandboxes: task container"]
     S["benchmark scorer / official replay"] --> E
     H --> R
     R --> S

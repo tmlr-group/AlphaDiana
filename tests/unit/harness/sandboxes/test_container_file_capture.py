@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.harness.environments.container_runtime.agent_runtime import (
+from alphadiana.harness.sandboxes.container_runtime.agent_runtime import (
     PodmanAgentRuntime,
     PodmanAgentSpec,
 )

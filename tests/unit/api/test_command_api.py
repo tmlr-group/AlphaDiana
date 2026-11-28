@@ -13,7 +13,7 @@ from click.testing import CliRunner
 from alphadiana import command_api as api
 from alphacore_cli.evaluation.commands import main
 from alphadiana.workflows.runner import Runner
-from alphadiana.harness.environments import rock_ports
+from alphadiana.harness.sandboxes import rock_ports
 
 
 def config_file(tmp_path, *, sandbox=""):

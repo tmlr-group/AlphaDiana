@@ -11,7 +11,7 @@ from alphadiana.audit.kvstore import (
     run_kvstore_test,
     validate_kvstore_regression,
 )
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 
 
 class RecordedSession:

@@ -23,7 +23,7 @@ from alphadiana.scorer.answer_candidates import extract_answer_candidate, extrac
 from alphadiana.harness.attachments import iter_binary_attachments, write_attachments
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import resolve_agent_setting
-from alphadiana.harness.environments.container_runtime import (
+from alphadiana.harness.sandboxes.container_runtime import (
     PodmanAgentRuntime,
     PodmanAgentSpec,
     PodmanCLI,
@@ -1462,7 +1462,7 @@ class OpenCodeAgent(Agent):
                 "container_id": container_id,
             })
             if self._installation.version:
-                from alphadiana.harness.environments.base import ExecutionResult
+                from alphadiana.harness.sandboxes.base import ExecutionResult
 
                 def execute_installation_probe(command):
                     value = agent_runtime.exec(["/bin/sh", "-c", command], timeout=self._timeout, check=False)

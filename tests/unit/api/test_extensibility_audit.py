@@ -5,8 +5,8 @@ import pytest
 import alphadiana as ad
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
 from alphadiana.benchmarks.registry import BenchmarkRegistry
-from alphadiana.harness.environments.local import LocalSandbox, LocalSession
-from alphadiana.harness.environments.registry import SandboxRegistry
+from alphadiana.harness.sandboxes.local import LocalSandbox, LocalSession
+from alphadiana.harness.sandboxes.registry import SandboxRegistry
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.scorer.base import Scorer, ScoreResult

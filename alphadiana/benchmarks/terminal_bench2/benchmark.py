@@ -41,7 +41,7 @@ class TerminalBench2Benchmark(Benchmark):
     name = "terminal_bench2"
 
     def campaign_task_identity(self, tasks: list[BenchmarkTask]) -> object:
-        from alphadiana.harness.environments.terminal_bench2 import verifier_digest
+        from alphadiana.harness.sandboxes.terminal_bench2 import verifier_digest
 
         return [
             {"task_id": task.task_id, "verifier_sha256": verifier_digest(task.metadata["task_dir"])}

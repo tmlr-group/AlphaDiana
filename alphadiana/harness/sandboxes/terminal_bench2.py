@@ -496,22 +496,22 @@ class TerminalBench2ContainerMixin:
         if container_engine == "podman":
             exec_command = (
                 f"{runtime_env}\n"
-                f"exec {runtime_python} -m alphadiana.harness.environments.container_runtime.task_cli "
+                f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
                 f"exec {quoted_container} bash -lc \"$*\""
             )
             copy_from_command = (
                 f"{runtime_env}\n"
-                f"exec {runtime_python} -m alphadiana.harness.environments.container_runtime.task_cli "
+                f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
                 f"cp {quoted_container}:\"$1\" \"$2\""
             )
             copy_to_command = (
                 f"{runtime_env}\n"
-                f"exec {runtime_python} -m alphadiana.harness.environments.container_runtime.task_cli "
+                f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
                 f"cp \"$1\" {quoted_container}:\"$2\""
             )
             test_command = (
                 f"{runtime_env}\n"
-                f"exec {runtime_python} -m alphadiana.harness.environments.container_runtime.task_cli "
+                f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
                 f"exec {quoted_container} bash /tests/test.sh"
             )
         else:

@@ -28,8 +28,8 @@ flowchart LR
 | Concern | Owner |
 | --- | --- |
 | Evidence types and decisions | `alphadiana/audit/evidence.py` |
-| Upstream KV test/validator protocol | `alphadiana/audit/kvstore.py` (over `harness.environments.base.SandboxSession`) |
-| Disposable verifier containers | `alphadiana/audit/verification.py` (over `harness.environments.podman.PodmanSandbox`) |
+| Upstream KV test/validator protocol | `alphadiana/audit/kvstore.py` (over `harness.sandboxes.base.SandboxSession`) |
+| Disposable verifier containers | `alphadiana/audit/verification.py` (over `harness.sandboxes.podman.PodmanSandbox`) |
 | Audit → feedback → repair → re-audit loop | `alphadiana/audit/stage.py` (fresh agents from `harness.registry`) |
 | Budgets and supported combinations | `alphadiana/audit/config.py` |
 | Frozen task loading and private-input projection | `alphadiana/benchmarks/skysynth_kvstore/benchmark.py` |

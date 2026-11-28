@@ -7,7 +7,7 @@ training capture. The environment child covers task and container lifecycle.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`environments/`](environments/README.md) | Check workspace ownership, runtime cleanup, file capture and supported process or container boundaries. |
+| [`sandboxes/`](sandboxes/README.md) | Check workspace ownership, runtime cleanup, file capture and supported process or container boundaries. |
 | [`fixtures/`](fixtures/README.md) | The saved legacy capture pickle record is used to check historical record decoding and class ownership. |
 | [`test_apollo_adapter.py`](test_apollo_adapter.py) | Checks real apollo three task scoring replay and public input; repeated task ids have separate execution evidence. |
 | [`test_apollo_optional.py`](test_apollo_optional.py) | Checks adapter import has no apollo or hebe dependency. |

@@ -19,7 +19,7 @@ from alphacore.execution.container_runtime.podman_socket import (
     podman_socket_env,
     resolve_podman_docker_api_version,
 )
-from alphadiana.harness.environments.container_runtime.swebench_build import (
+from alphadiana.harness.sandboxes.container_runtime.swebench_build import (
     ensure_swebench_build_network_mode,
     harden_test_spec_repo_clone,
     qualify_swebench_test_spec_for_podman,

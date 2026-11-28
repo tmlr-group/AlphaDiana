@@ -18,7 +18,7 @@ import yaml
 
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
-from alphadiana.harness.environments.rock_ports import (
+from alphadiana.harness.sandboxes.rock_ports import (
     check_rock_services,
     resolve_rock_ports_from_env,
 )

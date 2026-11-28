@@ -156,7 +156,7 @@ verifies that orphan cleanup removes only its execution, including on retry:
 read -r -p 'Local Podman image with sleep: ' local_image
 image_id=$(podman image inspect --format '{{.Id}}' "$local_image") &&
   ALPHADIANA_LIFECYCLE_IMAGE="$image_id" \
-  python -m pytest tests/unit/harness/environments/test_native_cleanup_runtime.py -q
+  python -m pytest tests/unit/harness/sandboxes/test_native_cleanup_runtime.py -q
 ```
 
 This tests the real cleanup primitive, not a killed Pi process or a live model.

@@ -23,8 +23,8 @@ from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.settings import (
     coerce_config_bool as _coerce_config_bool,
 )
-from alphadiana.harness.environments.base import session_failure_reason
-from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.sandboxes.base import session_failure_reason
+from alphadiana.harness.sandboxes.rock_ports import resolve_rock_ports_from_env
 from alphadiana.workflows.task_dispatcher import TaskDispatcher
 from alphadiana.workflows.termination import graceful_termination
 from alphadiana.measurement.observations import measure_observations
@@ -39,7 +39,7 @@ from alphadiana.harness.openclaw.integrity import (
 )
 from alphadiana.harness.registry import AgentRegistry
 from alphadiana.benchmarks.registry import BenchmarkRegistry
-from alphadiana.harness.environments.registry import SandboxRegistry
+from alphadiana.harness.sandboxes.registry import SandboxRegistry
 from alphadiana.scorer.registry import ScorerRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 from alphadiana.results.paths import checked_result_path, relative_result_path
@@ -54,7 +54,7 @@ from alphadiana.results.store import ResultStore, ResultViewWriteError
 if TYPE_CHECKING:
     from alphadiana.benchmarks.base import Benchmark
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
-    from alphadiana.harness.environments.base import Sandbox
+    from alphadiana.harness.sandboxes.base import Sandbox
     from alphadiana.harness.base import Agent
     from alphadiana.measurement.observations import EvaluationMetric
     from alphadiana.scorer.base import Scorer
@@ -881,8 +881,8 @@ class Runner:
             and _needs_auto_rock_sandbox(self.config)
         ):
             try:
-                import alphadiana.harness.environments.rock  # noqa: F401 — trigger registration
-                from alphadiana.harness.environments.registry import SandboxRegistry
+                import alphadiana.harness.sandboxes.rock  # noqa: F401 — trigger registration
+                from alphadiana.harness.sandboxes.registry import SandboxRegistry
 
                 rock_cls = SandboxRegistry.get("rock")
                 _auto_sandbox = rock_cls()
@@ -1015,7 +1015,7 @@ class Runner:
             and sandbox_supports_pooling
             and self.config.agent_name != "openclaw"
         ):
-            from alphadiana.harness.environments.pool import SandboxPool
+            from alphadiana.harness.sandboxes.pool import SandboxPool
 
             pool_size = effective_max_concurrent
             logger.info("Creating SandboxPool with %d sessions", pool_size)

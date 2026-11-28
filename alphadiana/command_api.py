@@ -134,7 +134,7 @@ def check_runtime(config) -> RuntimeStatus | None:
 
     if config.sandbox_name != "rock" and not is_openclaw_autodeploy(config):
         return None
-    from alphadiana.harness.environments.rock_ports import (
+    from alphadiana.harness.sandboxes.rock_ports import (
         check_rock_service_ownership, check_rock_services, resolve_rock_ports_from_env,
     )
 
@@ -217,7 +217,7 @@ def saved_reports(results_dir: str | Path) -> list[SavedReport]:
 
 
 def environment_status() -> EnvironmentStatus:
-    from alphadiana.harness.environments.rock_ports import (
+    from alphadiana.harness.sandboxes.rock_ports import (
         _find_rock_ports_env_file, check_rock_service_ownership,
         check_rock_services, default_rock_redis_container, resolve_rock_ports_from_env,
     )

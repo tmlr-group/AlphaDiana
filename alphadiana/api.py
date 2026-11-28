@@ -123,7 +123,7 @@ class EvaluationRunner:
         from alphadiana.workflows.setup.components import register_builtin_components
         from alphadiana.workflows.config.validator import ConfigValidator
         from alphadiana.workflows.runner import Runner
-        from alphadiana.harness.environments.registry import SandboxRegistry
+        from alphadiana.harness.sandboxes.registry import SandboxRegistry
         from alphadiana.harness.registry import AgentRegistry
         from alphadiana.scorer.registry import ScorerRegistry
 

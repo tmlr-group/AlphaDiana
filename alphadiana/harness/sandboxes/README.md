@@ -1,6 +1,10 @@
-# Evaluation environments
+# Task sandboxes
 
-[`base.py`](base.py) defines the sandbox and task session contracts.
+This package owns task execution sessions and their sandbox lifecycles.
+It contains local, Podman and ROCK adapters, reusable session pools, and
+task-container setup. It does not manage Python dependency environments.
+
+[`base.py`](base.py) defines the Sandbox and SandboxSession contracts.
 [`registry.py`](registry.py) maps configured environment names to implementations.
 
 - [`local.py`](local.py) manages local task sessions.
@@ -41,6 +45,6 @@ processes. The runner's sandbox pool manages task sessions.
 
 ## Verification
 
-Use [tests for this capability](../../../tests/unit/harness/environments/README.md) to select affected tests.
+Use [tests for this capability](../../../tests/unit/harness/sandboxes/README.md) to select affected tests.
 
 Parent guide: [Harness ownership](../README.md).

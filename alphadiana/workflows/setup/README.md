@@ -8,7 +8,7 @@ services or import optional native runtimes.
 | --- | --- |
 | Benchmarks | [`benchmarks/registry.py`](../../benchmarks/registry.py) |
 | Agents | [`harness/registry.py`](../../harness/registry.py) |
-| Sandboxes | [`harness/environments/registry.py`](../../harness/environments/registry.py) |
+| Sandboxes | [`harness/sandboxes/registry.py`](../../harness/sandboxes/registry.py) |
 | Scorers | [`scorer/registry.py`](../../scorer/registry.py) |
 | Metrics and observations | [`measurement/`](../../measurement/README.md) |
 

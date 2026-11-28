@@ -18,6 +18,6 @@ shared across environment adapters.
 
 ## Verification
 
-Use [tests for this capability](../../../../tests/unit/harness/environments/README.md) to select affected tests.
+Use [tests for this capability](../../../../tests/unit/harness/sandboxes/README.md) to select affected tests.
 
 Parent guide: [Evaluation environments](../README.md).

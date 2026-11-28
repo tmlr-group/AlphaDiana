@@ -22,14 +22,14 @@ from alphacore.execution.container_runtime.podman_socket import (
     podman_socket_env,
     resolve_podman_docker_api_version,
 )
-from alphadiana.harness.environments.container_runtime.swebench_build import (
+from alphadiana.harness.sandboxes.container_runtime.swebench_build import (
     ensure_swebench_build_network_mode,
     harden_test_spec_repo_clone,
     qualify_swebench_test_spec_for_podman,
     swebench_runtime_environment,
 )
-from alphadiana.harness.environments.base import ExecutionResult, Sandbox, SandboxSession
-from alphadiana.harness.environments.registry import register_sandbox
+from alphadiana.harness.sandboxes.base import ExecutionResult, Sandbox, SandboxSession
+from alphadiana.harness.sandboxes.registry import register_sandbox
 
 if TYPE_CHECKING:
     from alphadiana.benchmarks.base import BenchmarkTask

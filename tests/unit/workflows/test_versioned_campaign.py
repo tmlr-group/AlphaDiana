@@ -766,7 +766,7 @@ def test_nested_implicit_api_key_keeps_its_environment_authority(
 
 def test_campaign_capacity_bounds_eager_sandbox_pool(tmp_path, harnesses, monkeypatch):
     from types import SimpleNamespace
-    from alphadiana.harness.environments.registry import SandboxRegistry
+    from alphadiana.harness.sandboxes.registry import SandboxRegistry
 
     starts = []
     closes = []
@@ -948,7 +948,7 @@ def test_terminal_verifier_drift_refuses_complete_and_partial_resume(
 
 def test_campaign_bounds_aggregate_sandbox_allocation(tmp_path, harnesses, monkeypatch):
     from types import SimpleNamespace
-    from alphadiana.harness.environments.registry import SandboxRegistry
+    from alphadiana.harness.sandboxes.registry import SandboxRegistry
 
     lock = threading.Lock()
     state = {"active": 0, "peak": 0}

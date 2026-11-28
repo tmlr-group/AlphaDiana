@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.environments.terminal_bench2 import TerminalBench2ContainerMixin
+from alphadiana.harness.sandboxes.terminal_bench2 import TerminalBench2ContainerMixin
 
 
 @pytest.mark.parametrize("helper,args,expected", [
