@@ -9,7 +9,7 @@ generated run files live in the configured output directory.
 - [store.py](store.py): write append-only attempt records and artifact references.
 - [artifacts.py](artifacts.py): reopen records, inspect evidence and append a
   provenance-linked rescoring history without rerunning the solver.
-- [reader.py](reader.py): load a saved run bundle and resolve its retained files.
+- [reader.py](reader.py): load all samples in saved task views and resolve retained files.
 - [inspection/](inspection/README.md): derive information-flow graphs and timing
   from recorded evidence.
 - [review/](review/README.md): open a review workspace or freeze a regression case.

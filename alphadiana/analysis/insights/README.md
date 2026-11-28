@@ -17,6 +17,15 @@ results into behavior reports.
 - `corpus.py` binds the selected population; `cases.py` creates source anchors; `claims.py` checks support and falsifiers.
 - `reports.py` renders the resulting report. Claims must retain the population, denominator, and linked evidence that support them.
 
+## Sample selection
+
+Current insights use the latest persisted attempt for each task and sample,
+including failures. JSONL is authoritative when present. Task JSON is a fallback
+for older exports without JSONL; its complete sample list is retained.
+[Result statistics](../../results/statistics.py) owns the selection rule.
+Denominators, cases and extracted events consume the same selected records.
+The explicit historical keyword interface keeps its original population policy.
+
 ## Verification
 
 Use [tests for this capability](../../../tests/unit/analysis/README.md) to select affected tests.

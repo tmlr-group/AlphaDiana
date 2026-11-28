@@ -47,7 +47,9 @@ def analyze(
             for record in load_selected_task_records(bundle)
         ]
         selected_records.extend(spec_records)
-        event_rows.extend(extract_action_event_rows(bundle, harness=spec.harness))
+        event_rows.extend(
+            extract_action_event_rows(bundle, harness=spec.harness, records=spec_records)
+        )
 
     metrics = compute_outcome_conditioned_metrics(
         event_rows,

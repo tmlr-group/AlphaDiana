@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from alphadiana.analysis.actions.keyword_baseline import normalized_records
+from alphadiana.results.statistics import latest_samples
 from alphadiana.results.reader import RunBundle, load_run_bundle
 from alphadiana.results.status import VALID_SCORE_STATUS, infer_score_status
 
@@ -191,8 +191,15 @@ def load_insight_corpus_specs(
 
 
 def load_selected_task_records(bundle: RunBundle) -> list[dict[str, Any]]:
-    """Return scorer-aware selected records for denominator and behavior analysis."""
-    return normalized_records(bundle)
+    """Select latest attempts from authoritative JSONL or legacy task-only views."""
+    records = bundle.records
+    if not records and not bundle.jsonl_path.exists():
+        records = [
+            record
+            for task_id in sorted(bundle.task_records)
+            for record in bundle.task_records[task_id]
+        ]
+    return latest_samples(records)
 
 
 def inventory_corpus_spec(spec: CorpusSpec) -> CorpusInventoryRow:
