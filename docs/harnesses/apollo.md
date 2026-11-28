@@ -41,6 +41,13 @@ For a one-task ALE public evaluation use
 Supply an Apollo **solver-only** recipe: Diana owns the benchmark and scorer.
 The output of Apollo's `prepare_math` contains its own verifier, task IDs and
 iteration controls and is not a solver-only recipe for this adapter.
+Apollo's ALE launcher writes one, together with a matching Diana experiment:
+`python examples/math/ale_bench/run.py --deployment <deployment.json> --route diana
+--task ahc027 --output <new dir>` (from an AlphaApollo checkout; see its
+`examples/math/ale_bench/README.md`). It writes `solver.yaml` and `diana.yaml`;
+run `alphadiana run <new dir>/diana.yaml`. A hand-written solver recipe keeps a
+single agent step marked `output: true`, no transitions and an empty
+`verifiers: {}` mapping (Apollo requires the key).
 
 The adapter retains Apollo's canonical workflow record and every agent trajectory
 in `AgentResponse.response_json`. Diana's normalized trace also exposes assistant
