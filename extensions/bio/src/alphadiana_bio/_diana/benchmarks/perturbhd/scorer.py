@@ -8,6 +8,18 @@ from dataclasses import asdict
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import register_scorer
 
+# Non-agent candidate scores are only admitted from the direct_bio execution
+# that produced them. A model's free-text answer cannot claim another method's
+# identity: answer text is subject-controlled, while this record is written by
+# the Diana harness that ran the saved or deterministic method.
+_DIRECT_EXECUTION_MODES = {
+    "baseline": frozenset({"offline_train_mean", "offline_saved_artifact"}),
+    "state": frozenset({"offline_saved_artifact"}),
+    "gears": frozenset({"offline_gears", "offline_saved_artifact"}),
+    "gwas_prior": frozenset({"offline_gwas_prior"}),
+    "celloracle": frozenset({"offline_celloracle"}),
+}
+
 
 @register_scorer("perturbhd")
 class PerturbHDScorer(Scorer):
@@ -144,6 +156,24 @@ class PerturbHDScorer(Scorer):
                 "agent scores require a completed task-bound MCP session with successful evidence calls"
             )
 
+    @staticmethod
+    def _direct_execution(public, artifact, response):
+        """Bind a non-agent method to its recorded direct_bio execution."""
+        kind = artifact.method.kind
+        metadata = response.metadata
+        if (
+            metadata.get("execution_mode") not in _DIRECT_EXECUTION_MODES[kind]
+            or metadata.get("task_digest") != public.digest
+            or metadata.get("method")
+            != artifact.method.model_dump(
+                mode="json", exclude={"precheck_decision_json"}
+            )
+        ):
+            raise ValueError(
+                f"{kind} scores require the matching direct_bio execution record; "
+                "an agent answer cannot claim another method's identity"
+            )
+
     def score(self, task, response):
         from alphadiana.benchmarks.bio.manifest import task_context
         from alphadiana.benchmarks.bio.score_artifact import (
@@ -190,6 +220,8 @@ class PerturbHDScorer(Scorer):
             raise ValueError(
                 "baseline method identity and scores must match the declared TRAIN-mean protocol"
             )
+        if artifact.method.kind != "agent":
+            self._direct_execution(public, artifact, response)
         baseline = baseline_artifact.submission(public)
         mode = context.entry.evaluator.kind
         if mode == "constructed_fixture":
