@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.information_flow import build_information_flow
+from alphadiana.results.inspection.graph import build_information_flow
 
 
-def test_existing_harbor_import_reads_saved_terminus_evidence(native_run):
-    from alphadiana.results.harbor import native_events, read_trajectory
+def test_terminus_owner_reads_saved_harbor_evidence(native_run):
+    from alphadiana.harness.terminus2.evidence import native_events, read_trajectory
 
     source, record, capture, _ = native_run
     trajectory, provenance = read_trajectory(source, record)

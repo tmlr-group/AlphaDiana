@@ -164,7 +164,7 @@ def native_events(record, evidence):
                 "gaps": ["receiving_provider_context_unavailable"]})
         else:
             tool.setdefault("gaps", []).append("delegation_return_not_unambiguously_matched")
-    from alphadiana.results.provider_capture import context_events
+    from alphadiana.results.inspection.provider_capture import context_events
 
     events = context_events(events, evidence.get("provider_capture"))
     if evidence.get("provider_capture") is not None:

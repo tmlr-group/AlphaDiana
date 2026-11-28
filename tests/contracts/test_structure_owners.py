@@ -220,3 +220,30 @@ def test_saved_review_does_not_depend_on_research_operations():
         "Keep shared review state in alphadiana.results.review; "
         "research operations consume it. " + ", ".join(violations)
     )
+
+
+@pytest.mark.parametrize("module", [
+    "alphadiana.harness.terminus2.evidence",
+    "alphadiana.harness.pi.harbor_evidence",
+    "alphadiana.harness.sweagent_evidence",
+])
+def test_saved_native_readers_do_not_load_runtime_or_analysis(module):
+    code = """
+import importlib
+import importlib.abc
+import sys
+
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith((
+            "harbor", "sweagent", "alphadiana.analysis",
+            "alphadiana.workflows", "alphadiana.harness._native",
+            "alphadiana.harness.terminus2.agent", "alphadiana.harness.pi.harbor",
+        )) and fullname != "alphadiana.harness.pi.harbor_evidence":
+            raise AssertionError("Saved reader loaded runtime: " + fullname)
+
+sys.meta_path.insert(0, Guard())
+importlib.import_module(sys.argv[1])
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", code, module],
+                   check=True, timeout=20)

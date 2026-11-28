@@ -8,7 +8,7 @@ import math
 from collections import Counter
 
 from alphadiana.results.bio.materialization import materialization_report
-from alphadiana.results.saved_provider import saved_provider_events
+from alphadiana.results.inspection.provider_exchanges import saved_provider_events
 
 
 def _canonical_json(native):

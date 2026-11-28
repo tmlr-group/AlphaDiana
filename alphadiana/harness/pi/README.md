@@ -17,7 +17,7 @@ resolve to this implementation. See the
 
 ## Reading saved trials
 
-[`results/harbor.py`](../../results/harbor.py) validates the retained artifact
+[`harbor_evidence.py`](harbor_evidence.py) validates the retained artifact
 hashes, trial and task identities, and recorded prompt before projecting native
 Pi events. It reads saved artifacts without starting Pi or Harbor.
 
@@ -30,6 +30,7 @@ Pi events. It reads saved artifacts without starting Pi or Harbor.
 | [`deploy/`](deploy/README.md) | The Compose definition describes the Pi deployment services and their runtime configuration. |
 | [`agent.py`](agent.py) | Pi JSON CLI in a disposable Podman task container. |
 | [`harbor.py`](harbor.py) | AlphaDiana harness that delegates Pi + Terminal-Bench execution to Harbor. |
+| [`harbor_evidence.py`](harbor_evidence.py) | Read retained Pi Harbor artifacts, validate identities and project native events offline. |
 | [`tool_session.py`](tool_session.py) | One task's owned MCP process, explicit grants, bounded calls and Pi endpoint. |
 | [`version.py`](version.py) | The Pi version Diana pins, and the version a host-process Pi actually runs. |
 

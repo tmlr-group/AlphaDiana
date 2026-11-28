@@ -10,7 +10,7 @@ from alphadiana.analysis.measurements import captured_provider_usage
 from alphadiana.analysis.pipeline import Analyzer
 from alphadiana.analysis.workflow import WorkflowMetrics
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.provider_capture import context_events, read_capture
+from alphadiana.results.inspection.provider_capture import context_events, read_capture
 
 
 def fixture(tmp_path, *, complete=True):

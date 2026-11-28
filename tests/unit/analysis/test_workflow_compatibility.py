@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.information_flow import build_information_flow
+from alphadiana.results.inspection.graph import build_information_flow
 from alphadiana.services.evaluation.data_loader import DataLoader
 from tests.unit.analysis.test_workflow import record, source
 

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from alphadiana.results.information_flow import build_information_flow, related_nodes
-from alphadiana.results.flow_timing import graph_timing
+from alphadiana.results.inspection.graph import build_information_flow, related_nodes
+from alphadiana.results.inspection.timing import graph_timing
 
 
 def captured(name="terminal-direct-verifier"):

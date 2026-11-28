@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from alphadiana.results.information_flow import common_events
+from alphadiana.results.inspection.graph import common_events
 
 
 def read_control(source, record):

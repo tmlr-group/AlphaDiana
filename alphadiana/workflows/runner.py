@@ -843,7 +843,7 @@ class Runner:
         # Initialize plain-text dashboard.
         dashboard = None
         try:
-            from alphadiana.results.progress import PlainTextDashboard
+            from alphadiana.workflows.progress import PlainTextDashboard
             status = checked_result_path(
                 self.result_store.output_dir, Path(self.config.run_id) / "status" / "dashboard.txt"
             )
@@ -1069,7 +1069,7 @@ class Runner:
             runtime_task.metadata["_lifecycle_run_id"] = self.config.run_id
             ale_progress = None
             if self._ale_feedback is not None:
-                from alphadiana.results.progress import ALEFeedbackProgress
+                from alphadiana.workflows.progress import ALEFeedbackProgress
 
                 progress_path = checked_result_path(
                     self.result_store.output_dir,
