@@ -31,6 +31,7 @@ transformations with saved or constructed inputs.
 | [`test_drug_interactions.py`](test_drug_interactions.py) | Checks dgidb preserves rows and groups in source order; pharmgkb defaults to type and filters relationships. |
 | [`test_energy_distance.py`](test_energy_distance.py) | Checks pairwise axis order and observed values; invalid requests. |
 | [`test_energy_distance_permutation.py`](test_energy_distance_permutation.py) | Checks permutation statistics preserve order and correction; layer and embedding permutation have same results. |
+| [`test_insight_corpus.py`](test_insight_corpus.py) | Checks writer-to-reader sample retention, authoritative latest attempts, legacy views and matching report events. |
 | [`test_english_reports.py`](test_english_reports.py) | Checks behavior writer preserves evidence and writes one report; synced corpus keeps local source without assuming public reference. |
 | [`test_evidence_snapshot.py`](test_evidence_snapshot.py) | Checks plugins see one snapshot despite source and projection mutation; snapshot reads result once and retains projected identity. |
 | [`test_expression_edger.py`](test_expression_edger.py) | Checks edger keeps two fits independent; edger follows near integer and sparse count validation. |

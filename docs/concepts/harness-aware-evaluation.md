@@ -47,7 +47,7 @@ extended observability fields such as `reasoning_trajectory`, `request_messages`
 `response_json`, `system_prompt`, `finish_reason`, and `artifact_manifest`, so
 two harnesses are compared on an identical record schema. Raw harness runtime
 artifacts are normalized into these fields by
-`alphadiana/harness/proxies/preservation.py`, and the result store at
+[`alphadiana/harness/response_evidence.py`](../../alphadiana/harness/response_evidence.py), and the result store at
 [`alphadiana/results/store.py`](../../alphadiana/results/store.py) writes them
 to disk.
 
