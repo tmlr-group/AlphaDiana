@@ -1,4 +1,4 @@
-"""Versioned public STATE source, axis, and split-membership contracts."""
+"""Versioned public STATE source, axis, split-membership, and release-file contracts."""
 
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 _SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 _CELL_CONTEXTS = ("k562", "rpe1", "hepg2", "jurkat")
 _PUBLIC_MAPPING_ROOT = Path(__file__).resolve().parent / "public_mappings"
+_RELEASE_PINS_PATH = (
+    Path(__file__).resolve().parent / "state_release_pins" / "state-release-pins.json"
+)
+_GIT_REVISION = re.compile(r"^[0-9a-f]{40}$")
 _STRICT_FROZEN = ConfigDict(
     extra="forbid", frozen=True, strict=True, allow_inf_nan=False
 )
@@ -231,13 +235,109 @@ def load_state_public_mapping(
     return mapping
 
 
+class StateReleasePin(BaseModel):
+    """Reviewed release-file digests for one STATE model and checkpoint."""
+
+    model_config = _STRICT_FROZEN
+
+    model_id: str
+    checkpoint_sha256: str
+    repository: str
+    revision: str
+    path: str
+    adata_pred_sha256: str
+    adata_real_sha256: str
+
+    @field_validator("repository", "path")
+    @classmethod
+    def _non_empty(cls, value: str, info: Any) -> str:
+        return _require_non_empty(value, field_name=info.field_name)
+
+    @field_validator("checkpoint_sha256", "adata_pred_sha256", "adata_real_sha256")
+    @classmethod
+    def _sha256(cls, value: str, info: Any) -> str:
+        return _require_sha256_hex(value, field_name=info.field_name)
+
+    @field_validator("revision")
+    @classmethod
+    def _revision(cls, value: str) -> str:
+        if _GIT_REVISION.fullmatch(value) is None:
+            raise ValueError("revision must be a full lowercase Git commit")
+        return value
+
+    @model_validator(mode="after")
+    def _identity_is_consistent(self) -> StateReleasePin:
+        # A release directory such as "fewshot/k562" serves "state-fewshot-k562".
+        if self.model_id != "state-" + self.path.replace("/", "-"):
+            raise ValueError(f"model_id {self.model_id!r} does not match path {self.path!r}")
+        return self
+
+
+class StateReleasePins(BaseModel):
+    """Packaged inventory of reviewed STATE release-file digests."""
+
+    model_config = _STRICT_FROZEN
+
+    schema_version: Literal[1]
+    releases: tuple[StateReleasePin, ...]
+
+    @field_validator("releases", mode="before")
+    @classmethod
+    def _tuple_from_json(cls, value: Any) -> Any:
+        return tuple(value) if isinstance(value, list) else value
+
+    @model_validator(mode="after")
+    def _unique_checkpoints(self) -> StateReleasePins:
+        checkpoints = [release.checkpoint_sha256 for release in self.releases]
+        if not checkpoints or len(checkpoints) != len(set(checkpoints)):
+            raise ValueError("releases must pin unique checkpoints")
+        return self
+
+
+def load_state_release_pins(
+    model_spec: StateModelSpec,
+    *,
+    pins_path: str | Path = _RELEASE_PINS_PATH,
+) -> StateReleasePin:
+    """Return the reviewed release digests for ``model_spec`` and its checkpoint.
+
+    Pins are keyed by model id and checkpoint digest, so a different checkpoint
+    never reuses another model's release-file digests.
+    """
+
+    path = Path(pins_path)
+    if not path.is_file() or path.is_symlink():
+        raise FileNotFoundError(f"STATE release pins are missing or a symlink: {path}")
+    try:
+        pins = StateReleasePins.model_validate(
+            json.loads(path.read_text(encoding="utf-8"))
+        )
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise ValueError(f"invalid STATE release pins: {exc}") from exc
+    for release in pins.releases:
+        if (release.model_id, release.checkpoint_sha256) == (
+            model_spec.id,
+            model_spec.checkpoint_sha256,
+        ):
+            return release
+    raise ValueError(
+        "no reviewed STATE release pins for model "
+        f"{model_spec.id!r} with checkpoint {model_spec.checkpoint_sha256}"
+    )
+
+
 StatePublicSource.model_rebuild()
 StateSplitMembership.model_rebuild()
 StatePublicMapping.model_rebuild()
+StateReleasePin.model_rebuild()
+StateReleasePins.model_rebuild()
 
 __all__ = [
     "StatePublicSource",
     "StateSplitMembership",
     "StatePublicMapping",
+    "StateReleasePin",
+    "StateReleasePins",
     "load_state_public_mapping",
+    "load_state_release_pins",
 ]
