@@ -29,7 +29,7 @@ def _apollo_recipe_errors(agent_config: dict) -> list[str]:
     AlphaApollo's workspace tools inside rootless Podman, where the task
     directory is the only host path (no dataset root, network or GPU).
     """
-    from alphadiana.harness.apollo.boundary import describe, workspace_only_errors
+    from alphadiana.results.apollo_boundary import describe, workspace_only_errors
 
     if agent_config.get("tool_session") is not None:
         # Diana's task-owned MCP session runs its tools on the host.
