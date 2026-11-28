@@ -232,7 +232,7 @@ def check_code(identities: dict) -> dict:
 
 def recipe_check(python_executable: str, config_paths: dict, recipe_env=None) -> dict:
     """Resolve recipes and code identity in the interpreter that runs episodes."""
-    worker = Path(__file__).with_name("robotics_worker.py")
+    worker = Path(__file__).with_name("worker.py")
     completed = subprocess.run(
         [
             python_executable,
@@ -270,7 +270,7 @@ def reportable_provenance(
     config: dict, *, driver: str, concurrent: bool, recipe_env=None
 ) -> dict:
     """Run every gate check; return the run-level provenance or raise."""
-    from .robotics_worker import code_identity
+    from .worker import code_identity
 
     if driver == "agent" and not (
         type(config["timeout"]) in (int, float)

@@ -31,6 +31,7 @@ model responses. Missing or rejected evidence appears in graph diagnostics.
 
 | Entry | Responsibility |
 | --- | --- |
+| [artifact_manifest.py](artifact_manifest.py) | Merge artifact file aliases without mutating input metadata or importing a harness. |
 | [attempts.py](attempts.py) | Admit and identify subject attempts; terminal authority remains in result JSONL. |
 | [lifecycle.py](lifecycle.py) | Append lifecycle telemetry alongside long-running attempts. |
 | [logprobs.py](logprobs.py) | Encode raw or compact log probabilities and compute top-K entropy. Capture and analysis share this format. |
@@ -66,3 +67,5 @@ The [validation guide](../../docs/development/validation.md) describes the
 qualified environment and optional extension dependencies.
 
 Parent guide: [Package ownership](../README.md).
+
+The robotics companion adds [offline episode summaries](../../extensions/robotics/src/alphadiana_robotics/_diana/results/inspection/README.md).

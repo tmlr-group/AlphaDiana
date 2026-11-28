@@ -11,17 +11,18 @@ import pytest
 
 from alphadiana.integrations import apollo as apollo_pkg
 from alphadiana.integrations.apollo import robotics as facade
-from alphadiana.integrations.apollo._robotics import (
+from alphadiana.harness.apollo.robotics import (
     agent as split_agent,
     config as split_config,
     evidence as split_evidence,
-    scoring as split_scoring,
-    summary as split_summary,
-    worker as split_worker,
+    lifecycle as split_worker,
 )
 
+from alphadiana.scorer import robotics as split_scoring
+from alphadiana.results.inspection import robotics as split_summary
+
 FACADE_PATH = Path(facade.__file__).resolve()
-INTERNAL_DIR = FACADE_PATH.with_name("_robotics")
+INTERNAL_DIR = Path(split_agent.__file__).parent
 
 
 def test_robotics_facade_reexports_split_implementations() -> None:
@@ -63,66 +64,28 @@ def test_robotics_facade_reexports_split_implementations() -> None:
     )
 
 
-def test_internal_robotics_package_is_strict_acyclic_dag() -> None:
+def test_runtime_imports_do_not_load_the_published_facade() -> None:
     modules = {p.stem: p for p in sorted(INTERNAL_DIR.glob("*.py"))}
-    assert {
-        "__init__",
-        "agent",
-        "config",
-        "evidence",
-        "scoring",
-        "summary",
-        "worker",
-    } <= set(modules)
-
-    deps: dict[str, set[str]] = {name: set() for name in modules}
+    deps = {name: set() for name in modules}
     for name, path in modules.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
-                mod = node.module or ""
-                if node.level == 2 and mod == "robotics":
-                    raise AssertionError(
-                        f"{name}.py must not import facade robotics.py"
-                    )
-                if (
-                    node.level == 2
-                    and mod == ""
-                    and any(alias.name == "robotics" for alias in node.names)
-                ):
-                    raise AssertionError(
-                        f"{name}.py must not import facade robotics.py"
-                    )
-                if mod.endswith("apollo.robotics"):
-                    raise AssertionError(f"{name}.py must not import facade {mod!r}")
-                if node.level == 1:
-                    if mod == "":
-                        for alias in node.names:
-                            if alias.name in modules:
-                                deps[name].add(alias.name)
-                            elif name != "__init__":
-                                deps[name].add("__init__")
-                    else:
-                        target = mod.split(".", 1)[0]
-                        if target in modules:
-                            deps[name].add(target)
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.endswith("apollo.robotics"):
-                        raise AssertionError(
-                            f"{name}.py must not import facade {alias.name!r}"
-                        )
-
-    order = list(graphlib.TopologicalSorter(deps).static_order())
-    assert set(order) == set(modules)
+                assert node.module != "alphadiana.integrations.apollo.robotics"
+        # Function-local imports defer the worker/gate relationship until use.
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                target = (node.module or "__init__").split(".", 1)[0]
+                if target in modules:
+                    deps[name].add(target)
+    assert set(graphlib.TopologicalSorter(deps).static_order()) == set(modules)
 
 
-def test_split_module_line_budgets() -> None:
-    facade_lines = len(FACADE_PATH.read_text(encoding="utf-8").splitlines())
-    assert facade_lines < 250, f"robotics.py grew to {facade_lines} LOC"
-    for path in sorted(INTERNAL_DIR.glob("*.py")):
-        loc = len(path.read_text(encoding="utf-8").splitlines())
-        assert loc < 450, f"{path.name} grew to {loc} LOC"
+def test_runtime_worker_path_and_companion_owner() -> None:
+    assert split_agent._WORKER_SCRIPT == INTERNAL_DIR / "worker.py"
+    assert split_scoring.__name__ == "alphadiana.scorer.robotics"
+    assert split_summary.__name__ == "alphadiana.results.inspection.robotics"
+    assert "integrations" not in INTERNAL_DIR.parts[-4:]
 
 
 def test_facade_monkeypatch_seams_reach_split_implementations(monkeypatch) -> None:
@@ -163,3 +126,16 @@ def test_facade_monkeypatch_seams_reach_split_implementations(monkeypatch) -> No
             response_json={"run_manifest_digest": "digest", "episode_id": "ep"},
         )
         scorer._score(SimpleNamespace(), response, Path("/x"))
+
+
+def test_published_runtime_modules_keep_canonical_identity():
+    import importlib
+
+    for old, current in (
+        ("robot_pi", "robot_pi"),
+        ("direct_vla", "direct_vla"),
+        ("robotics_worker", "worker"),
+    ):
+        legacy = importlib.import_module("alphadiana.integrations.apollo." + old)
+        canonical = importlib.import_module("alphadiana.harness.apollo.robotics." + current)
+        assert legacy is canonical

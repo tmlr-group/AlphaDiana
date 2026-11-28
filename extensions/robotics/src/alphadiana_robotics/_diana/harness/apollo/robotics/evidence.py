@@ -7,7 +7,7 @@ from pathlib import Path
 
 from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 
-from ..robotics_worker import (
+from .worker import (
     APOLLO_DRIVERS,
     FAST_PROTOCOL,
     check_episode,

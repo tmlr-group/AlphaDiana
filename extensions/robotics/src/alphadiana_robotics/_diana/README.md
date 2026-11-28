@@ -9,6 +9,7 @@ This source tree contains workload files installed under their established Diana
 | [`benchmarks/`](benchmarks/README.md) | The robotics catalog maps prepared task sources to execution and scoring. |
 | [`data_preprocess/`](data_preprocess/README.md) | Robotics preparation owns builders, snapshots and preparation protocols. |
 | [`harness/`](harness/README.md) | Start with the Direct VLA agent for the native-policy execution boundary. |
+| [`results/`](results/README.md) | Offline summaries of saved robotics outcomes. |
 | [`integrations/`](integrations/README.md) | See Apollo modules for the extension's provider and compatibility paths. |
 | [`scorer/`](scorer/README.md) | Native episode scorer reads retained execution evidence and determines score validity. |
 

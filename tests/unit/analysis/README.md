@@ -25,7 +25,6 @@ transformations with saved or constructed inputs.
 | [`test_delegated_usage.py`](test_delegated_usage.py) | Checks parent tokens are not complete workflow totals; complete exclusive service ledger can cover children. |
 | [`test_delivered_observations.py`](test_delivered_observations.py) | Checks retain state and numeric override have distinct recorded lineage; invalid recorded controller evidence fails. |
 | [`test_dialogue.py`](test_dialogue.py) | Checks hlm models score as the response; fit validates cell metadata before mutation. |
-| [`test_direct_request_graph.py`](test_direct_request_graph.py) | Checks captured single request context and reasoning are linked; repeated response content does not guess attribution. |
 | [`test_distribution_distances.py`](test_distribution_distances.py) | Checks mmd direct group and bootstrap; featurewise ks and tie behavior. |
 | [`test_dose_response.py`](test_dose_response.py) | Checks measured distance uses embedding and mean expression uses selected layer; hill fits preserve row order and mark unfit groups. |
 | [`test_drug_annotations.py`](test_drug_annotations.py) | Checks drug annotation preserves feature order and copy; moa matches case insensitively and masks unconfirmed targets. |
@@ -41,7 +40,6 @@ transformations with saved or constructed inputs.
 | [`test_expression_statsmodels.py`](test_expression_statsmodels.py) | Checks glm contrasts use statsmodels link and feature order; mixed model preserves degenerate feature and group order. |
 | [`test_expression_tests.py`](test_expression_tests.py) | Checks paired tests align shuffled rows by id and use selected layer; incomplete or ambiguous pairs raise. |
 | [`test_figure_category_labels.py`](test_figure_category_labels.py) | Checks grouped bars keep larger later groups visible; exported bar preserves measured category labels. |
-| [`test_gantt_timing.py`](test_gantt_timing.py) | Checks nested parent span is displayed but not parallel work; real parallel windows and boundary touching are distinct. |
 | [`test_gene_set_enrichment.py`](test_gene_set_enrichment.py) | Checks overrepresentation uses measured universe and corrects each cluster; nested selection uses first definition for duplicate names. |
 | [`test_gene_set_scores.py`](test_gene_set_scores.py) | Checks gene set scores follow the cell axis; small seurat gene pool produces finite scores. |
 | [`test_general_analysis.py`](test_general_analysis.py) | Judge admission and lifecycle, entropy/resource/reliability denominators, failure/action annotations, renderer behavior, and run comparisons. |
@@ -65,7 +63,6 @@ transformations with saved or constructed inputs.
 | [`test_perturbation_efficacy.py`](test_perturbation_efficacy.py) | Checks replicate signature respects interleaved rows and copy; signature reports split without controls before writing result. |
 | [`test_perturbation_spaces.py`](test_perturbation_spaces.py) | Checks feature alignment and metadata; distance axes follow requested groups. |
 | [`test_pi_native.py`](test_pi_native.py) | Checks real pi models tool result reasoning and tokens reopen; pi rejects changed or misbound external evidence. |
-| [`test_provider_capture.py`](test_provider_capture.py) | Checks captured usage joins by identity not line order; duplicate provider identity is rejected. |
 | [`test_pseudobulk.py`](test_pseudobulk.py) | Checks pseudobulk preserves axes values and constant metadata; embedding pseudobulk retains named components. |
 | [`test_request_entropy.py`](test_request_entropy.py) | Checks entropy uses observed request boundaries and survives rescoring; missing sidecar is missing not zero entropy. |
 | [`test_resource_usage.py`](test_resource_usage.py) | Checks selected session excludes unrelated runtime requests; incomplete or unverified session does not become partial total. |
@@ -76,7 +73,6 @@ transformations with saved or constructed inputs.
 | [`test_tasccoda.py`](test_tasccoda.py) | Checks prepare keeps cell types and reference ancestors; fixed lineage can contain unused cell types. |
 | [`test_tasccoda_visualization.py`](test_tasccoda_visualization.py) | Checks tree effect data keeps postorder and distinguishes matching root; umap effect data preserves cells and fit. |
 | [`test_task_bound_capture.py`](test_task_bound_capture.py) | Checks capture rejects wrong binding; capture rejects duplicate calls and malformed context. |
-| [`test_terminal_flow.py`](test_terminal_flow.py) | Checks real native verifier feedback and output binding; captured terminal context has ten requests not eleven. |
 | [`test_terminal_native.py`](test_terminal_native.py) | Checks captured terminal usage and graph reconcile service; terminal usage never accepts unbound or partial session. |
 | [`test_wasserstein_distance.py`](test_wasserstein_distance.py) | Checks wasserstein regularized cost and group axis. |
 | [`test_workflow.py`](test_workflow.py) | Saved workflow graphs, timing, retries, resume costs, adapter projection, evidence preservation, and incomplete or unknown resource accounting. |

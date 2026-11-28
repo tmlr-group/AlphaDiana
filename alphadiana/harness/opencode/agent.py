@@ -45,8 +45,8 @@ from alphadiana.harness.proxies.logprob_capture import (
 from alphadiana.harness.opencode.request_config import model_request_options
 from alphadiana.harness.opencode.usage import extract_usage
 from alphadiana.harness.proxies.logprob_proxy import LogprobCaptureProxy
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_event_trajectories,
     build_runtime_trace_summary,
 )

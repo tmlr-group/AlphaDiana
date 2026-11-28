@@ -11,6 +11,11 @@ from pathlib import Path
 import pytest
 
 REMOVED = (
+    "alphadiana.harness.proxies.preservation",
+    "alphadiana.integrations.apollo._robotics",
+    "alphadiana.integrations.apollo.robotics_gate",
+    "alphadiana.integrations.apollo.robotics_slots",
+    "alphadiana.integrations.apollo.robodojo_layouts",
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
     "alphadiana.harness._internal", "alphadiana.harness.environments",
     "alphadiana.workflows.components", "alphadiana.workflows.observations",

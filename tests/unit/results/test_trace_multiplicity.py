@@ -92,3 +92,33 @@ def test_reasoning_projection_preserves_repeated_entries(reasoning):
     assert (
         result == [{"role": "assistant", "type": "reasoning", "content": "repeat"}] * 2
     )
+
+
+def test_shared_artifact_aliases_do_not_mutate_input():
+    from copy import deepcopy
+
+    from alphadiana.results.artifact_manifest import add_artifact_file_refs
+
+    original = {"files": {"native": "run/native.json"}, "metadata": {"tags": ["raw"]}}
+    before = deepcopy(original)
+    merged = add_artifact_file_refs(original, trace="run/trace.json", empty="", absent=None)
+    merged["metadata"]["tags"].append("projected")
+    assert original == before
+    assert merged["files"] == {"native": "run/native.json", "trace": "run/trace.json"}
+
+
+def test_result_writer_does_not_import_provider_proxies():
+    import subprocess
+    import sys
+
+    code = """
+import importlib.abc
+import sys
+class Guard(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith('alphadiana.harness.proxies'):
+            raise AssertionError('Result metadata loaded provider transport: ' + fullname)
+sys.meta_path.insert(0, Guard())
+from alphadiana.results.store import ResultStore
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", code], check=True, timeout=30)

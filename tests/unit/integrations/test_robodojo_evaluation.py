@@ -394,7 +394,7 @@ def test_direct_dispatch_and_saved_score_keep_driver_identity(
 
 
 def test_every_apollo_adapter_driver_is_accepted_by_the_worker_and_readback():
-    from alphadiana.integrations.apollo.robotics_worker import APOLLO_DRIVERS
+    from alphadiana.harness.apollo.robotics.worker import APOLLO_DRIVERS
 
     classes = [
         value

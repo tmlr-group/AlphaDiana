@@ -129,3 +129,31 @@ Internal imports and generated task CLI invocations use
 external callers of that internal path must update their imports.
 Configuration fields such as `env` and registered backend names remain unchanged.
 Historical release manifests retain the paths captured in their frozen source.
+
+## Robotics and response evidence owners
+
+Robotics runtime implementations now live in the companion payload under
+`harness/apollo/robotics/`. Episode scoring lives in `scorer/robotics.py`;
+offline outcome summaries live in `results/inspection/robotics.py`.
+Previously, agent and scorer discovery both imported the combined
+`integrations/apollo/robotics.py` facade and registered both families.
+Registration now imports each canonical owner separately.
+
+The published robotics facade and `robot_pi`, `direct_vla` and `robotics_worker`
+entry points retain their existing objects and commands. Internal `_robotics`,
+`robotics_gate`, `robotics_slots` and `robodojo_layouts` imports moved to the
+canonical runtime. Update callers of those internal paths. The worker remains
+an isolated child process; deadlines, GPU leases, cleanup and native scoring
+contracts are unchanged. Provenance still covers the worker payload and the
+protocol package imported by its child interpreter.
+
+Response trajectory projection moved from `harness/proxies/preservation.py`
+to `harness/response_evidence.py`. Shared artifact aliases moved to
+`results/artifact_manifest.py`, so result persistence no longer imports a
+network proxy package for metadata. The old internal preservation path was
+removed. Projection fields and artifact bytes are unchanged.
+
+Four graph, timing, provider-capture and terminal-flow test files moved from
+`tests/unit/analysis/` to `tests/unit/results/`. Protected Bio scoring tests now
+live in `tests/unit/scorer/bio/`; CellOracle baseline tests live in
+`tests/unit/harness/`. Owner-scoped test commands now include these checks.
