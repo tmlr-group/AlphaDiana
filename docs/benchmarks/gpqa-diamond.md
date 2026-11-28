@@ -67,17 +67,15 @@ python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/g
 
 ## OpenCode
 
-Historical requested protocol: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`.
-It includes `agent.config.presence_penalty`, which the current OpenCode adapter
-rejects. Copy the YAML to a new path, remove that field, and assign an unused
-`run_id`. This is a new protocol variant; the removed setting is not enforced.
-Keep the original YAML unchanged and record the difference.
-
-After preparing the copy:
+Config: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`. It no
+longer declares `presence_penalty`. The OpenCode adapter never forwarded that
+field to model requests, so removing it in PR #406 did not change effective
+behavior. Earlier recorded runs keep their original requested inputs; do not read
+them as having enforced a presence penalty.
 
 ```bash
-python -m alphacore_cli.evaluation.commands validate /absolute/path/gpqa-opencode-current.yaml
-python -m alphacore_cli.evaluation.commands run /absolute/path/gpqa-opencode-current.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml \
   -o run_id=gpqa_opencode_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 

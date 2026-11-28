@@ -44,6 +44,7 @@ training capture. The environment child covers task and container lifecycle.
 | [`test_opencode_container_contract.py`](test_opencode_container_contract.py) | Checks native container config preserves limits and permissions; explicit version is installed and observed. |
 | [`test_opencode_preparation.py`](test_opencode_preparation.py) | Checks preparation is reused without run inputs; concurrent preparations publish one completed image. |
 | [`test_opencode_proxy_auth.py`](test_opencode_proxy_auth.py) | Checks cli capture authenticates to provider. |
+| [`test_opencode_shipped_configs.py`](test_opencode_shipped_configs.py) | Checks every shipped OpenCode recipe and campaign variant passes OpenCode validation; `alphadiana validate` rejects streaming=false and presence_penalty in a fresh interpreter. |
 | [`test_opencode_recovery_status.py`](test_opencode_recovery_status.py) | Checks native completed recovery does not become adapter failure; partial or unverified recovery still fails. |
 | [`test_opencode_trace.py`](test_opencode_trace.py) | Checks swebench docker legacy agent and packaged launch assets; cli events preserve distinct text tool calls and errors. |
 | [`test_opencode_usage.py`](test_opencode_usage.py) | Checks usage sums distinct native steps and deduplicates events; unreported or conflicting usage is not invented zero cost. |
