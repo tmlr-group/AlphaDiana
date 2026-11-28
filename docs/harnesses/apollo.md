@@ -6,17 +6,41 @@ select the `apollo` agent with exactly these configuration fields:
 ```yaml
 agent:
   name: apollo
+  version: execution-api.v1
   config:
     config_path: /absolute/path/to/solver-recipe.yaml
     output_root: /absolute/path/to/solver-evidence
 ```
 
-The recipe belongs to Apollo. Diana sends only the task ID and problem text to
-`alphaapollo.execution.execute_problem` version 1. Attachments and a separately
-supplied Diana sandbox are rejected because the current execution API cannot
-honor them. Every invocation receives a fresh output directory, including repeats
-of the same task ID. Diana's result store owns evaluation resume and rescoring;
+The recipe belongs to Apollo. Diana sends only the public task ID and problem
+to `alphaapollo.execution.execute_problem` version 1. Every invocation receives
+a fresh output directory and separate external-runtime workspaces, including
+repeats of the same task ID. A recipe's shared `workspace_root` is replaced with
+an invocation-owned location. A separately supplied Diana sandbox is rejected.
+Diana's result store owns evaluation resume and rescoring;
 Apollo's API does not replay a nonempty directory.
+
+Public statement images (including ALE-Bench images) are copied into the selected
+agent's `public-assets/` workspace directory through Apollo's existing
+`WorkflowWorkspaceBinding`. The public problem includes the generated relative
+paths, MIME types, sizes and SHA-256 digests so a tool-capable solver can inspect
+them. The adapter never sends the task's benchmark metadata or ground truth to
+Apollo. Files use generated names rather than attachment keys; Runtime owns
+workspace cleanup, including failures. Changed files are rejected before a later
+solver invocation.
+
+Image delivery requires an Apollo build whose `execute_problem` accepts
+`workspace_binding`, exactly one external agent runtime, `environment: none`,
+and an image-capable `read` tool. The adapter accepts PNG, JPEG, WebP and GIF,
+up to 32 images / 32 MiB per task, with explicit MIME entries. Unsupported or
+malformed attachments fail before agent execution. Existing text-only calls
+remain compatible with older version-1 providers.
+
+For a one-task ALE public evaluation use
+[`configs/examples/ale_apollo.yaml`](../../configs/examples/ale_apollo.yaml).
+Supply an Apollo **solver-only** recipe: Diana owns the benchmark and scorer.
+The output of Apollo's `prepare_math` contains its own verifier, task IDs and
+iteration controls and is not a solver-only recipe for this adapter.
 
 The adapter retains Apollo's canonical workflow record and every agent trajectory
 in `AgentResponse.response_json`. Diana's normalized trace also exposes assistant
