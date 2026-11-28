@@ -11,6 +11,23 @@ checkout. The recorded mathematical status and disposition are reviewer
 judgments. Checking the manifest does not independently repeat those reviews
 or run the verifiers.
 
+## Qualification evidence
+
+### Catalog indices 0 to 39
+
+Read the `tasks` entries with `task_index` from 0 through 39 in the bundled
+manifest.
+
+### Catalog indices 40 to 79
+
+Read the `tasks` entries with `task_index` from 40 through 79 in the bundled
+manifest.
+
+### Catalog indices 80 to 135
+
+Read the `tasks` entries with `task_index` from 80 through 135 in the bundled
+manifest.
+
 ## Contents and responsibilities
 
 | Entry | Responsibility |
