@@ -48,6 +48,7 @@ from alphadiana.harness.openclaw.responses import (
     response_as_chat,
 )
 from alphadiana.harness.openclaw.security import (
+    gateway_request_token,
     is_weak_openclaw_gateway_token,
     resolve_openclaw_gateway_token,
 )
@@ -85,10 +86,7 @@ def _is_unresolved_placeholder(value: str) -> bool:
 
 
 def _resolve_gateway_token(value: Any) -> str:
-    token = str(value or "").strip()
-    if not token or _is_unresolved_placeholder(token):
-        return "OPENCLAW"
-    return token
+    return gateway_request_token(value)
 
 
 def _record_task_lifecycle(

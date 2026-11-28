@@ -75,6 +75,7 @@ def successful_deployment(service, observed):
         deployed.status = "completed"
         deployed.sandbox_id = "test-resource"
         deployed.api_base = "http://fixture.invalid/v1"
+        deployed._gateway_token = "fixture-resolved-gateway-credential"
 
     return deploy
 
@@ -122,7 +123,13 @@ def test_owned_deployment_observes_durable_admission_then_real_evaluation(
         "_async_deploy",
         successful_deployment(service, observed),
     )
-    monkeypatch.setattr(service.job_manager, "_probe_gateway", lambda url: True)
+    probes = []
+
+    def probe(url, *, gateway_token):
+        probes.append((url, gateway_token))
+        return gateway_token == "fixture-resolved-gateway-credential"
+
+    monkeypatch.setattr(service.job_manager, "_probe_gateway", probe)
     try:
         result = service.deploy_and_run(request(model_api_key="private-model-secret"))
         job = join(service, result["job_id"])
@@ -142,6 +149,16 @@ def test_owned_deployment_observes_durable_admission_then_real_evaluation(
         persisted = json.loads(Path(service.job_manager._jobs_file).read_text())[0]
         assert persisted["deployment_result"]["sandbox_id"] == "test-resource"
         assert "private-model-secret" not in json.dumps(persisted)
+        assert probes == [("http://fixture.invalid/v1", "fixture-resolved-gateway-credential")]
+        assert subject[0][1]["gateway_token"] == "fixture-resolved-gateway-credential"
+        for public in (
+            service.sandbox_manager.list_deploy_jobs(),
+            job.model_dump(),
+            persisted,
+            (tmp_path / "configs/run.yaml").read_text(),
+            service.job_manager.get_job_logs(job.job_id),
+        ):
+            assert "fixture-resolved-gateway-credential" not in str(public)
         assert subject[0][1]["api_base"] == "http://fixture.invalid/v1"
         assert subject[1:] == [("solve", "one")]
         assert len((tmp_path / "results/run.jsonl").read_text().splitlines()) == 1
@@ -419,3 +436,204 @@ def test_crashed_deployment_refuses_replay_and_preserves_uncertain_history(tmp_p
         assert service.sandbox_manager.list_deploy_jobs() == []
     finally:
         service.close(timeout=5)
+
+
+@pytest.mark.parametrize("num_sandboxes", [1, 3])
+@pytest.mark.parametrize("configured_token", [None, "OPENCLAW", "fixture-explicit-gateway-credential"])
+def test_real_deploy_uses_one_private_resolved_token(
+    tmp_path, monkeypatch, num_sandboxes, configured_token,
+):
+    import asyncio
+    import socket
+    import tempfile
+    import types
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import httpx
+    import yaml
+
+    from alphadiana.harness.openclaw.security import is_weak_openclaw_gateway_token
+    from alphadiana.services.evaluation import sandbox_manager as deployment
+
+    if configured_token is None:
+        monkeypatch.delenv("OPENCLAW_GATEWAY_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("OPENCLAW_GATEWAY_TOKEN", configured_token)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(deployment, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(deployment, "_get_rock_urls", lambda: ("http://fixture/admin", "http://fixture/proxy"))
+    monkeypatch.setattr(deployment, "configure_rock_runtime_for_image", lambda image: None)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+    monkeypatch.setattr(socket, "create_connection", lambda *args, **kwargs: nullcontext())
+
+    async def no_sleep(seconds):
+        pass
+
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+    installed = {}
+    manager = deployment.SandboxManager()
+    job = deployment.DeployJob("fixture-deploy")
+    manager._deploy_jobs[job.deploy_id] = job
+
+    class Sandbox:
+        def __init__(self, config):
+            self.sandbox_id = f"fixture-{len(installed)}"
+            # Allocate an ID before the first asynchronous operation.
+            installed[self.sandbox_id] = None
+            self.agent = self
+
+        async def start(self):
+            pass
+
+        async def get_status(self):
+            return SimpleNamespace(is_alive=True, status="running")
+
+        async def install(self, *, config):
+            installed[self.sandbox_id] = yaml.safe_load(Path(config).read_text())["env"]["OPENCLAW_GATEWAY_TOKEN"]
+
+        async def run(self, prompt):
+            pass
+
+    monkeypatch.setitem(sys.modules, "rock.sdk.sandbox.client", types.SimpleNamespace(Sandbox=Sandbox))
+    monkeypatch.setitem(sys.modules, "rock.sdk.sandbox.config", types.SimpleNamespace(SandboxConfig=lambda **options: options))
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.url.path.endswith("/models"):
+            sid = request.url.path.split("/sandboxes/")[1].split("/")[0]
+            assert request.headers["Authorization"] == f"bearer {installed[sid]}"
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={})
+
+    client_type = httpx.AsyncClient
+    def client(**options):
+        options.setdefault("trust_env", False)
+        return client_type(**options, transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    logs = []
+    asyncio.run(manager._async_deploy(
+        job.deploy_id, None, "http://model.invalid/v1", "fixture-model-credential",
+        "fixture-model", 60, logs.append, num_sandboxes,
+    ))
+    assert job.status == "completed"
+    assert len(installed) == num_sandboxes
+    assert set(installed.values()) == {job._gateway_token}
+    assert not is_weak_openclaw_gateway_token(job._gateway_token)
+    assert "${" not in job._gateway_token
+    if configured_token and configured_token != "OPENCLAW":
+        assert job._gateway_token == configured_token
+    for sid in installed:
+        assert manager._gateway_token_for_sandbox(sid) == job._gateway_token
+    assert len([path for method, path in calls if path.endswith("/models")]) == num_sandboxes
+    assert all(method == "GET" for method, path in calls)
+    assert job._gateway_token not in json.dumps(job.to_dict())
+    assert job._gateway_token not in "\n".join(logs)
+
+
+@pytest.mark.parametrize("route", ["existing", "legacy_wait"])
+@pytest.mark.parametrize("pool", [False, True])
+def test_existing_deployment_hands_authentication_to_evaluation(
+    tmp_path, monkeypatch, subject, route, pool,
+):
+    from alphadiana.services.evaluation.sandbox_manager import DeployJob
+
+    service = DashboardService(tmp_path / "results", tmp_path / "configs")
+    deployed = DeployJob("existing")
+    deployed.status = "completed"
+    deployed.api_base = "http://fixture.invalid/v1"
+    deployed._gateway_token = "fixture-existing-gateway-credential"
+    if pool:
+        deployed.gateway_pool = [deployed.api_base, "http://second.invalid/v1"]
+    service.sandbox_manager._deploy_jobs[deployed.deploy_id] = deployed
+    config = {"gateway_pool": deployed.gateway_pool} if pool else {"api_base": deployed.api_base}
+    calls = []
+
+    def probe(api_base, *, gateway_token):
+        calls.append((api_base, gateway_token))
+        return gateway_token == deployed._gateway_token
+
+    monkeypatch.setattr(service.job_manager, "_probe_gateway", probe)
+    req = CreateJobRequest(
+        run_id="run", agent_name="openclaw", benchmark_name="deployment_fixture",
+        scorer_name="numeric", agent_config=config if route == "existing" else {},
+    )
+    try:
+        if route == "existing":
+            job = service.create_job(req)
+        else:
+            job = service.job_manager.create_job_after_deploy(
+                req, service.sandbox_manager, deployed.deploy_id,
+            )
+        job = join(service, job.job_id)
+        assert job.status == "completed", job.error
+        assert calls == [(deployed.api_base, deployed._gateway_token)]
+        assert subject[0][1]["gateway_token"] == deployed._gateway_token
+        assert deployed._gateway_token not in json.dumps(job.model_dump())
+        if route == "legacy_wait":
+            return
+        resumed = service.resume_job(job.job_id)
+        resumed = join(service, resumed.job_id)
+        assert resumed.status == "completed", resumed.error
+        assert calls == [(deployed.api_base, deployed._gateway_token)] * 2
+        setups = [config for event, config in subject if event == "setup"]
+        assert len(setups) == 2
+        assert all(config["gateway_token"] == deployed._gateway_token for config in setups)
+        assert deployed._gateway_token not in json.dumps(resumed.model_dump())
+
+        # A restart loses in-memory credentials; never send the persisted mask.
+        if route == "existing":
+            from alphadiana.services.evaluation.service import DashboardError
+
+            service.sandbox_manager._deploy_jobs.clear()
+            with pytest.raises(DashboardError, match="masked gateway token"):
+                service.resume_job(resumed.job_id)
+            assert len(calls) == 2
+    finally:
+        service.close(timeout=10)
+
+
+@pytest.mark.parametrize("second_endpoint", ["managed", "unowned"])
+def test_automatic_authentication_rejects_mixed_gateway_pools(
+    tmp_path, second_endpoint,
+):
+    from alphadiana.services.evaluation.sandbox_manager import DeployJob
+    from alphadiana.services.evaluation.service import DashboardError
+
+    service = DashboardService(tmp_path / "results", tmp_path / "configs")
+    try:
+        for name in ("first", "second"):
+            job = DeployJob(name)
+            job.status = "completed"
+            job.api_base = f"http://{name}.invalid/v1"
+            job._gateway_token = f"fixture-{name}-gateway-credential"
+            service.sandbox_manager._deploy_jobs[name] = job
+        req = CreateJobRequest(
+            agent_name="openclaw", benchmark_name="deployment_fixture",
+            agent_config={
+                "api_base": "http://first.invalid/v1",
+                "gateway_pool": [
+                    "http://first.invalid/v1",
+                    f"http://{'second' if second_endpoint == 'managed' else 'unowned'}.invalid/v1",
+                ],
+            },
+        )
+        with pytest.raises(DashboardError, match="mixed gateway pool"):
+            service.create_job(req)
+        assert service.job_manager._threads == {}
+        assert "gateway_token" not in req.agent_config
+        req.agent_config["gateway_token"] = "fixture-explicit-pool-credential"
+        service._restore_managed_gateway_auth(req)
+        assert req.agent_config["gateway_token"] == "fixture-explicit-pool-credential"
+
+        # A pool takes precedence over a separate, owned api_base.
+        req.agent_config = {
+            "api_base": "http://first.invalid/v1",
+            "gateway_pool": ["http://unowned.invalid/v1"],
+        }
+        service._restore_managed_gateway_auth(req)
+        assert "gateway_token" not in req.agent_config
+    finally:
+        service.close(timeout=10)

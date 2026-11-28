@@ -238,6 +238,33 @@ class DashboardService:
         if req.agent_name == "studio_llm" and req.benchmark_name == "review_cases":
             req.benchmark_config = {**req.benchmark_config, "results_dir": str(self.results_dir)}
 
+    def _restore_managed_gateway_auth(
+        self, req: CreateJobRequest, *, restore_masked: bool = False,
+    ) -> None:
+        if req.agent_name != "openclaw":
+            return
+        configured = req.agent_config.get("gateway_token")
+        masked = restore_masked and isinstance(configured, str) and (
+            configured == "***" or "..." in configured
+        )
+        if configured and not masked:
+            return
+        endpoints = req.agent_config.get("gateway_pool") or []
+        if not endpoints and req.agent_config.get("api_base"):
+            endpoints = [req.agent_config["api_base"]]
+        try:
+            token = self._get_sandbox_manager()._gateway_token_for_endpoints(endpoints)
+        except ValueError as exc:
+            raise DashboardError(400, str(exc)) from exc
+        if token:
+            req.agent_config["gateway_token"] = token
+        elif masked:
+            raise DashboardError(
+                400,
+                "Cannot resume: the masked gateway token could not be restored. "
+                "Resubmit with an explicit gateway credential reference.",
+            )
+
     def create_job(self, req: CreateJobRequest):
         """Create and start a new evaluation job."""
         self._validate_openclaw_submission_mode(req)
@@ -248,6 +275,7 @@ class DashboardService:
         for key in ("api_key", "gateway_token"):
             if key in req.agent_config and isinstance(req.agent_config[key], str):
                 req.agent_config[key] = self.resolve_env_ref(req.agent_config[key])
+        self._restore_managed_gateway_auth(req)
         return self._get_job_manager().create_job(req)
 
     def get_job(self, job_id: str):
@@ -381,6 +409,7 @@ class DashboardService:
                 },
             )
         else:
+            self._restore_managed_gateway_auth(req, restore_masked=True)
             new_job = mgr.create_job(req, replace_job_id=job_id)
 
         # Carry over old logs with a separator so history is preserved

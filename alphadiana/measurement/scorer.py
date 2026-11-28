@@ -57,7 +57,7 @@ class ReferenceFreeScorer(Scorer):
         request = project_solver_record(
             {
                 "task_id": metadata.get("item_id", task.task_id),
-                "sample_index": 0,
+                "sample_index": metadata.get("sample_index", 0),
                 "problem": task.problem,
                 "predicted": response.answer,
                 "answer_type": self._answer_type or metadata.get("answer_type"),

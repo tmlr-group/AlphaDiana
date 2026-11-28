@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from alphadiana.harness.openclaw.gateway import probe_gateway
 from alphadiana.results.paths import normalize_evaluation_run_id
 from alphadiana.results.statistics import RunStatistics
 from alphadiana.services.evaluation.models import CreateJobRequest, JobStatus
@@ -935,6 +936,7 @@ class JobManager:
                         else:
                             _log(f"Sandbox deployed! API base: {deploy_job.api_base}")
                             req.agent_config["api_base"] = deploy_job.api_base
+                        req.agent_config["gateway_token"] = deploy_job._gateway_token
                         req.agent_config.setdefault("model", "openclaw")
                         break
                     elif deploy_job.status == "failed":
@@ -1095,6 +1097,7 @@ class JobManager:
                         req.agent_config["gateway_pool"] = deployed.gateway_pool
                     else:
                         req.agent_config["api_base"] = deployed.api_base
+                    req.agent_config["gateway_token"] = deployed._gateway_token
                     req.agent_config.setdefault("model", "openclaw")
                     # ExperimentConfig may copy the request mapping.
                     config.agent_config = dict(req.agent_config)
@@ -1134,14 +1137,15 @@ class JobManager:
                         return
 
                 # Pre-evaluation gateway health check for openclaw agents.
-                # Use api_base if set (single sandbox), otherwise fall back to the
-                # first URL in gateway_pool (multi-sandbox deploy-and-run).
+                # Match the agent's gateway_pool precedence over api_base.
                 _api_base = req.agent_config.get("api_base", "") or ""
                 _gateway_pool = req.agent_config.get("gateway_pool") or []
-                probe_url = _api_base or (_gateway_pool[0] if _gateway_pool else "")
+                probe_url = _gateway_pool[0] if _gateway_pool else _api_base
                 if req.agent_name == "openclaw" and probe_url:
                     _log(f"Probing OpenClaw gateway at {probe_url} ...")
-                    if not self._probe_gateway(probe_url):
+                    if not self._probe_gateway(
+                        probe_url, gateway_token=req.agent_config.get("gateway_token")
+                    ):
                         _log("[ERROR] OpenClaw gateway is not responding. Aborting job.")
                         self._update_job(
                             job_id, status="failed",
@@ -1237,46 +1241,20 @@ class JobManager:
             logger.debug("Failed to save config for %s", run_id, exc_info=True)
 
     @staticmethod
-    def _probe_gateway(api_base: str, timeout: float = 30.0, retries: int = 2) -> bool:
-        """Synchronous gateway health check via chat/completions endpoint.
-
-        Retries a few times to tolerate transient failures.
-        """
-        import json as _json
-        import urllib.request
-        import time as _time
-
-        payload = _json.dumps({
-            "model": "openclaw",
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 1,
-        }).encode()
-
+    def _probe_gateway(
+        api_base: str, timeout: float = 30.0, retries: int = 2,
+        *, gateway_token: object = None,
+    ) -> bool:
+        """Check authenticated readiness without invoking the configured model."""
         for attempt in range(retries + 1):
             try:
-                req = urllib.request.Request(
-                    f"{api_base}/chat/completions",
-                    data=payload,
-                    headers={
-                        "Authorization": "bearer OPENCLAW",
-                        "Content-Type": "application/json",
-                    },
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    body = _json.loads(resp.read())
-                    if isinstance(body, dict) and body.get("status") == "Failed":
-                        logger.warning("Gateway probe attempt %d: ROCK returned Failed", attempt + 1)
-                    elif isinstance(body, dict) and body.get("choices"):
-                        return True
-                    else:
-                        logger.warning("Gateway probe attempt %d: unexpected response: %s", attempt + 1, body)
+                if probe_gateway(api_base, gateway_token, timeout=timeout):
+                    return True
+                logger.warning("Gateway probe attempt %d: not ready", attempt + 1)
             except Exception as exc:
                 logger.warning("Gateway probe attempt %d failed: %s", attempt + 1, exc)
-
             if attempt < retries:
-                _time.sleep(5)
-
+                time.sleep(5)
         return False
 
     def refresh_progress(self, job_id: str) -> None:
