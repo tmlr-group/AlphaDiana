@@ -52,5 +52,3 @@ both successful recovery and rejection of nonzero exits. An optional protected
 `DIANA_DELIVERY_TEST_PACKET` path replays a captured JSON packet without adding
 its content to the repository. These checks do not constitute a model experiment
 or an official benchmark evaluation.
-
-Related: AlphaHebe issue #125 and the overlapping transport work in Diana #192.

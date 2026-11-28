@@ -11,7 +11,7 @@ AlphaDiana provides generic reasoning harnesses, dedicated native executors, and
 | [`openclaw`](./openclaw.md) | OpenClaw gateway or local-agent memory path | OpenClaw tools | Optional solve/store path with LanceDB memory |
 | [`zeroclaw`](./zeroclaw.md) | Native ZeroClaw CLI in a live sandbox or Podman runtime | ZeroClaw tools | Optional shared HOME, vector recall, and post-solve store turn |
 
-These memory paths are opt-in and now exist in the current source. They are not implied by ordinary fresh-per-task runs, and their transfer-experiment controls must be configured explicitly.
+These memory paths are opt-in. They are not implied by ordinary fresh-per-task runs, and their transfer-experiment controls must be configured explicitly.
 
 ## Additional native executors
 
