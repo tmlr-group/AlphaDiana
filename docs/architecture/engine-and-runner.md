@@ -161,7 +161,7 @@ Former internal `utils.*` imports migrate to these owners. No forwarding package
 scoring/replay. `harness/` owns agent execution and response projection. Both use
 `BenchmarkTask` from `benchmarks/base.py`; that contract does not discover any
 concrete dataset. `workflows/setup/components.py` explicitly loads each registry family.
-The `benchmarks` package no longer registers GPQA/MMMU merely on import.
+Importing the `benchmarks` package does not register GPQA/MMMU.
 
 Execution adapters live under the executor that runs them: `harness/openclaw/`,
 `harness/opencode/`, `harness/zeroclaw/`, `harness/pi/`, `harness/direct_llm/`,

@@ -101,43 +101,37 @@ Native archive readers live with the harness that emits their format.
 | `results/sweagent.py` | `harness/sweagent/evidence.py` |
 | `results/progress.py` | `workflows/progress.py` |
 
-Previously, finding a Pi archive reader required following the Pi README back
-into `results/harbor.py`, which also contained Terminus2-specific logic.
-Now the Pi README points directly to its own archive reader.
-Likewise, finding in-flight progress starts with the workflow owner.
+The Pi README points directly to its own archive reader, separate from
+Terminus2's, and in-flight progress starts with the workflow owner.
 
-Import the current owners directly. The old internal Python paths above were
-removed. `Artifacts.information_flow` remains the saved-run entry point;
+Import the current owners directly; the previous internal Python paths above no
+longer exist. `Artifacts.information_flow` remains the saved-run entry point;
 persisted records, graph fields and benchmark/scorer keys are unchanged.
 
 ## Task sandbox naming
 
-The package previously named `harness/environments/` now lives at
-[harness/sandboxes/](../../alphadiana/harness/sandboxes/README.md).
-Its existing interfaces are `Sandbox`, `SandboxSession` and `SandboxPool`.
-They create and reuse task sessions and own reset, replacement and cleanup.
-`container_runtime/` remains beside these adapters because it shares their
-Podman lifecycle and task-container operations.
-
-Previously, finding session reset or pool replacement started in the generic
-environment directory. Now `sandboxes/pool.py` names that responsibility directly.
-The corresponding unit tests moved from `tests/unit/harness/environments/` to
+Task sandboxes live at
+[harness/sandboxes/](../../alphadiana/harness/sandboxes/README.md) (formerly
+`harness/environments/`). Its interfaces are `Sandbox`, `SandboxSession` and
+`SandboxPool`; they create and reuse task sessions and own reset, replacement and
+cleanup. Session reset and pool replacement start at `sandboxes/pool.py`.
+`container_runtime/` sits beside these adapters because it shares their Podman
+lifecycle and task-container operations. Unit tests live in
 `tests/unit/harness/sandboxes/`.
 
-Internal imports and generated task CLI invocations use
-`alphadiana.harness.sandboxes`. The old Python package path was removed;
-external callers of that internal path must update their imports.
-Configuration fields such as `env` and registered backend names remain unchanged.
-Historical release manifests retain the paths captured in their frozen source.
+- Internal imports and generated task CLI invocations use
+  `alphadiana.harness.sandboxes`; the `harness.environments` package path does not
+  exist, so external callers of that internal path must update their imports.
+- Configuration fields such as `env` and registered backend names are unchanged.
+- Earlier release manifests keep the paths captured in their frozen source.
 
 ## Robotics and response evidence owners
 
-Robotics runtime implementations now live in the companion payload under
+Robotics runtime implementations live in the companion payload under
 `harness/apollo/robotics/`. Episode scoring lives in `scorer/robotics.py`;
 offline outcome summaries live in `results/inspection/robotics.py`.
-Previously, agent and scorer discovery both imported the combined
-`integrations/apollo/robotics.py` facade and registered both families.
-Registration now imports each canonical owner separately.
+Registration imports each canonical owner separately rather than through the
+combined `integrations/apollo/robotics.py` facade.
 
 The published robotics facade and `robot_pi`, `direct_vla` and `robotics_worker`
 entry points retain their existing objects and commands. Internal `_robotics`,
@@ -147,16 +141,16 @@ an isolated child process; deadlines, GPU leases, cleanup and native scoring
 contracts are unchanged. Provenance still covers the worker payload and the
 protocol package imported by its child interpreter.
 
-Response trajectory projection moved from `harness/proxies/preservation.py`
-to `harness/response_evidence.py`. Shared artifact aliases moved to
-`results/artifact_manifest.py`, so result persistence no longer imports a
-network proxy package for metadata. The old internal preservation path was
-removed. Projection fields and artifact bytes are unchanged.
+Response trajectory projection lives in `harness/response_evidence.py`
+(formerly `harness/proxies/preservation.py`, which no longer exists). Shared
+artifact aliases live in `results/artifact_manifest.py`, so result persistence
+does not import a network proxy package for metadata. Projection fields and
+artifact bytes are unchanged.
 
 Four graph, timing, provider-capture and terminal-flow test files moved from
-`tests/unit/analysis/` to `tests/unit/results/`. Protected Bio scoring tests now
+`tests/unit/analysis/` to `tests/unit/results/`. Protected Bio scoring tests
 live in `tests/unit/scorer/bio/`; CellOracle baseline tests live in
-`tests/unit/harness/`. Owner-scoped test commands now include these checks.
+`tests/unit/harness/`. Owner-scoped test commands include these checks.
 
 
 ## Dataset and subject locality
@@ -172,9 +166,8 @@ are unchanged. The old internal `data_preprocess.research` package was removed.
 | `harness/studio.py`, `studio_generation.py` | `harness/studio/agent.py`, `generation.py` |
 | `harness/sweagent.py`, `sweagent_evidence.py` | `harness/sweagent/agent.py`, `evidence.py` |
 
-Previously, an AIME builder lookup started beside shared serialization modules;
-now it starts under math. SWE-agent runtime and archive reading now share a
-subject directory while retaining independent imports. Studio generation
+An AIME builder lookup starts under `math/`. SWE-agent runtime and archive reading
+share a subject directory while keeping independent imports. Studio generation
 admission sits beside its adapter and remains usable by workspace services.
 
 The StudioAgent and SWEAgent package exports preserve public class imports and
