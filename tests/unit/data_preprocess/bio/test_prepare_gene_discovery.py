@@ -333,7 +333,7 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         candidate_tsv=tmp_path / "candidates.tsv",
         state_output=live,
         gene_axis=("G1", "G2"),
-        released_prediction_sha256="4" * 64,
+        released_prediction_sha256=_sha256(released),
     )
 
     evidence = prepare_module.load_gene_discovery_evidence(prepared)
@@ -365,3 +365,57 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         prepare_module.load_gene_discovery_evidence(
             dataclasses.replace(prepared, gene_axis=("G1", "G2", "G3"))
         )
+
+
+def test_calibration_rechecks_release_after_preparation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ad = pytest.importorskip("anndata")
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("sklearn")
+    paths = _release_fixture(tmp_path, monkeypatch, pred_pin=None, real_pin=None)
+    released = paths.state_model_dir / "eval_best.ckpt" / "adata_pred.h5ad"
+    matrix = ad.AnnData(
+        np.asarray([[0, 0], [1, 0], [0, 1], [2, 1], [-2, 1]], dtype=float),
+        obs={"gene": ["non-targeting", "T1", "T2", "T3", "T4"]},
+    )
+    matrix.var_names = ["0", "1"]
+    matrix.write_h5ad(released)
+    pd.DataFrame(
+        {
+            "pert": ["T1", "T2", "T3", "T4", "A", "B"],
+            "pheno": [prepare_module.PHENOTYPE] * 6,
+            "mean_diff": [1.0, -1.0, 1.0, -3.0, 0.0, 0.0],
+            "split-3": ["train"] * 4 + ["val"] * 2,
+        }
+    ).to_parquet(paths.perturbhd_parquet)
+    pins = SimpleNamespace(
+        adata_pred_sha256=_sha256(released),
+        adata_real_sha256=_sha256(released.with_name("adata_real.h5ad")),
+    )
+    monkeypatch.setattr(prepare_module, "load_state_release_pins", lambda _: pins)
+    prepared = prepare_module.prepare_gene_discovery_inputs(paths)
+    assert prepared.released_prediction_sha256 == pins.adata_pred_sha256
+    live = ad.AnnData(
+        np.asarray([[0, 0], [1, 0], [0, 1]], dtype=float),
+        obs={"gene": ["non-targeting", "A", "B"]},
+    )
+    live.var_names = ["G1", "G2"]
+    live.write_h5ad(prepared.state_output)
+    monkeypatch.setattr(
+        prepare_module,
+        "load_state_inference_receipt",
+        lambda *args, **kwargs: SimpleNamespace(
+            image_reference="image", image_digest="sha256:" + "1" * 64, output_sha256="2" * 64
+        ),
+    )
+    # Real preparation and calibration succeed before a long-running inference gap.
+    evidence = prepare_module.load_gene_discovery_evidence(prepared)
+    assert evidence.train_count == 4
+    assert set(evidence.effects) == {"A", "B"}
+    matrix.X *= 3.0
+    matrix.write_h5ad(released)
+    assert _sha256(released) != prepared.released_prediction_sha256
+    with pytest.raises(ValueError, match=r"adata_pred\.h5ad does not match"):
+        prepare_module.load_gene_discovery_evidence(prepared)
