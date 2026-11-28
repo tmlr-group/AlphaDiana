@@ -104,7 +104,7 @@ class ApolloAgent(Agent):
                 "Apollo tool sessions require an Apollo build whose execute_problem "
                 "accepts environment_binding (alphaapollo.execution.tool_environment_binding)"
             )
-        from .boundary import claims_workspace_only, describe
+        from alphadiana.results.apollo_boundary import claims_workspace_only, describe
 
         self._execution = execution
         self._config, self._settings_identity = self._load_configuration(config)
@@ -253,7 +253,7 @@ class ApolloAgent(Agent):
         )
 
     def _solve(self, task, environment_binding=None, control=None):
-        from .boundary import assert_unchanged
+        from alphadiana.results.apollo_boundary import assert_unchanged
         from .public_assets import bind_public_images
 
         if self._enforce_boundary:

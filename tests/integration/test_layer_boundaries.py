@@ -57,3 +57,24 @@ assert not any(name in sys.modules for name in ('harbor', 'sweagent', 'swebench'
 """
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_apollo_boundary_contract_has_one_adapter_independent_owner():
+    code = """
+import sys
+from alphadiana.results import apollo_boundary as contract
+from alphadiana.benchmarks.flashinfer_bench import benchmark, scorer
+assert not any(name.startswith('alphadiana.harness.apollo') for name in sys.modules)
+from alphadiana.harness.apollo import boundary as legacy
+assert legacy is contract
+for name in ('describe', 'workspace_only_errors', 'claims_workspace_only',
+             'assert_unchanged', 'composed_sha256', 'WORKSPACE_ONLY'):
+    assert getattr(legacy, name) is getattr(contract, name)
+legacy._workspace_tools_supported = lambda: 'shared-owner'
+assert contract._workspace_tools_supported() == 'shared-owner'
+assert 'alphadiana.harness.apollo.agent' not in sys.modules
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

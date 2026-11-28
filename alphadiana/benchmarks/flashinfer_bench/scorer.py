@@ -50,7 +50,7 @@ def subject_evidence(response) -> tuple[dict | None, str | None]:
     metadata = response.metadata or {}
     if metadata.get("transport") != "apollo.execution.v1":
         return None, None
-    from alphadiana.harness.apollo.boundary import WORKSPACE_ONLY, workspace_only_errors
+    from alphadiana.results.apollo_boundary import WORKSPACE_ONLY, workspace_only_errors
 
     boundary = metadata.get("solver_boundary")
     answer = response.raw_output if isinstance(response.raw_output, str) else ""
