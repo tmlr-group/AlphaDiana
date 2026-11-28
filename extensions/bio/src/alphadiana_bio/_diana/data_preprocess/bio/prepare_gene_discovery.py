@@ -20,7 +20,10 @@ from alphadiana.data_preprocess.bio.perturbhd.contracts import (
     PerturbHDSplitManifest,
     load_contract,
 )
-from alphadiana.data_preprocess.bio.state_mapping import load_state_public_mapping
+from alphadiana.data_preprocess.bio.state_mapping import (
+    load_state_public_mapping,
+    load_state_release_pins,
+)
 
 DATASET_ID = "replogle_k562_essential_full"
 PHENOTYPE = "HALLMARK_TNFA_SIGNALING_VIA_NFKB"
@@ -87,6 +90,8 @@ class PreparedGeneDiscoveryInputs:
     state_output: Path
     dataset_id: str = DATASET_ID
     split_manifest_digest: str | None = None
+    gene_axis: tuple[str, ...] = ()
+    released_prediction_sha256: str | None = None
 
 
 def validate_gene_discovery_binding(
@@ -177,12 +182,20 @@ def prepare_gene_discovery_inputs(
     if paths.cells_per_perturbation < 1:
         raise ValueError("cells_per_perturbation must be positive")
 
+    release = load_state_release_pins(binding.model_spec)
     checkpoint_sha256 = _sha256(checkpoint)
     if checkpoint_sha256 != binding.checkpoint_sha256:
         raise ValueError(
             "selected STATE checkpoint does not match state_model_binding: "
             f"expected {binding.checkpoint_sha256}, got {checkpoint_sha256}"
         )
+    # Basal controls always come from adata_real; calibration reads adata_pred.
+    _require_release_file(released_real, release.adata_real_sha256)
+    released_prediction_sha256 = None
+    if released_prediction in required_inputs:
+        _require_release_file(released_prediction, release.adata_pred_sha256)
+        released_prediction_sha256 = release.adata_pred_sha256
+    mapping = load_state_public_mapping(binding.model_spec)
     split_manifest_digest = None
     if paths.split_manifest is not None:
         candidates, split_manifest_digest = load_gene_discovery_candidate_split(
@@ -191,7 +204,7 @@ def prepare_gene_discovery_inputs(
         labels = None
     else:
         assert parquet is not None  # GeneDiscoveryInputs requires one candidate source.
-        supported = set(load_state_public_mapping(binding.model_spec).perturbation_axis) - {CONTROL}
+        supported = set(mapping.perturbation_axis) - {CONTROL}
         candidates, labels = _benchmark_candidates_and_labels(parquet, supported)
 
     paths.run_dir.mkdir(parents=True, exist_ok=True)
@@ -226,7 +239,18 @@ def prepare_gene_discovery_inputs(
         state_output=state_output,
         dataset_id=paths.dataset_id,
         split_manifest_digest=split_manifest_digest,
+        gene_axis=tuple(mapping.gene_axis),
+        released_prediction_sha256=released_prediction_sha256,
     )
+
+
+def _require_release_file(path: Path, expected_sha256: str) -> None:
+    actual = _sha256(path)
+    if actual != expected_sha256:
+        raise ValueError(
+            f"STATE release file {path.name} does not match its reviewed pin: "
+            f"expected {expected_sha256}, got {actual}"
+        )
 
 
 def _write_state_basal(basal: Any, path: Path) -> None:
@@ -284,10 +308,14 @@ def load_gene_discovery_evidence(
     import numpy as np
     import pandas as pd
 
-    from .target_scoring import fit_train_mapping
+    from .target_scoring import fit_train_mapping, require_training_axis
 
     if prepared.perturbhd_parquet is None or prepared.labels is None:
         raise ValueError("calibration and grading require the PerturbHD benchmark Parquet")
+    if prepared.released_prediction_sha256 is None or not prepared.gene_axis:
+        raise ValueError(
+            "calibration requires a pinned released prediction and the bound gene axis"
+        )
     if not prepared.state_output.is_file():
         raise FileNotFoundError(f"STATE output is missing: {prepared.state_output}")
     state_receipt = load_state_inference_receipt(
@@ -306,11 +334,13 @@ def load_gene_discovery_evidence(
         alphas=np.logspace(-2, 5, 16),
     )
     ridge = calibration.steps[-1][1]
+    # Releases may name columns positionally; live STATE output carries gene names.
+    require_training_axis(calibration.feature_names_in_, prepared.gene_axis)
 
     live = ad.read_h5ad(prepared.state_output, backed="r")
     try:
-        if live.var_names.tolist() != calibration.feature_names_in_.tolist():
-            raise ValueError("prediction gene axis does not match the training gene axis")
+        if live.var_names.tolist() != list(prepared.gene_axis):
+            raise ValueError("prediction gene axis does not match the bound STATE gene axis")
         live_labels = live.obs["gene"].astype(str).to_numpy()
         live_means = _mean_by_label(live, live_labels)
     finally:
