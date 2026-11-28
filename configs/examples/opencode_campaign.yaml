@@ -10,7 +10,7 @@ defaults:
       model: custom/my-model
       api_base: ${OPENAI_BASE_URL}
       api_key: ${OPENAI_API_KEY}
-      logprob_capture: false
+      capture_logprobs: false
   data:
     name: custom
     config:

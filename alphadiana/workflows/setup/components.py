@@ -66,6 +66,7 @@ def load_builtin_agent_validators() -> None:
     import alphadiana.harness.studio.agent
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.harness.apollo.agent  # noqa: F401
+    import alphadiana.harness.opencode.agent  # noqa: F401
     load_extension_components("agent")
 
 
