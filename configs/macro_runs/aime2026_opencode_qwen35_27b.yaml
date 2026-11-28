@@ -15,7 +15,6 @@ agent:
     tool_call: true
     temperature: 0.0
     top_p: 0.95
-    presence_penalty: 1.5
     max_tokens: 32768
     enable_thinking: true
     capture_logprobs: true
