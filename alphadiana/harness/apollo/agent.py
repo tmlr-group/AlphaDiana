@@ -44,6 +44,11 @@ class ApolloAgent(Agent):
         return []
 
     def setup(self, config):
+        # Lifecycle state exists before any validation can fail, so cancel()
+        # and teardown() stay safe after a failed setup.
+        self._lock = threading.Lock()
+        self._active = set()
+        self._closed = False
         if not isinstance(config, dict) or set(config) != {
             "config_path",
             "output_root",
@@ -73,9 +78,6 @@ class ApolloAgent(Agent):
             "apollo": measure_package(alphaapollo, "alphaapollo"),
             "core": component_identity(),
         }
-        self._lock = threading.Lock()
-        self._active = set()
-        self._closed = False
 
     def solve(self, task, sandbox=None):
         if sandbox is not None:
@@ -173,12 +175,14 @@ class ApolloAgent(Agent):
 
     def cancel(self):
         """Request cooperative stop; arbitrary provider calls have no hard deadline."""
+        if not hasattr(self, "_lock"):
+            return
         with self._lock:
             for control in self._active:
                 control.cancel()
 
     def teardown(self):
-        # The runner tears down after a failed setup too; there is nothing to close.
+        # The runner may tear down an agent whose setup never ran.
         if not hasattr(self, "_lock"):
             return
         with self._lock:

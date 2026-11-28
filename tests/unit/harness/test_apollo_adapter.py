@@ -248,4 +248,16 @@ def test_teardown_after_failed_setup_keeps_the_setup_error(tmp_path):
     agent = ApolloAgent()
     with pytest.raises(Exception, match="verifiers"):
         agent.setup({"config_path": config, "output_root": tmp_path / "solver"})
+    agent.cancel()
+    agent.teardown()
+
+
+@pytest.mark.parametrize("config", [None, {"config_path": ""}])
+def test_cancel_and_teardown_are_safe_without_a_completed_setup(config):
+    agent = ApolloAgent()
+    agent.cancel()
+    agent.teardown()
+    with pytest.raises(ValueError):
+        agent.setup(config)
+    agent.cancel()
     agent.teardown()
