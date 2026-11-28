@@ -260,7 +260,13 @@ def test_without_turn_limit_does_not_install_budget_extension(tmp_path, monkeypa
     monkeypatch.setenv("HOME", str(tmp_path))
 
     def native(command, **kwargs):
-        assert "--extension" not in command
+        extensions = [
+            Path(command[index + 1])
+            for index, arg in enumerate(command[:-1])
+            if arg == "--extension"
+        ]
+        assert [path.name for path in extensions] == ["runtime-settings.mjs"]
+        assert "null, null" in extensions[0].read_text()
         return SimpleNamespace(
             stderr="",
             stdout=json.dumps(
@@ -281,6 +287,7 @@ def test_without_turn_limit_does_not_install_budget_extension(tmp_path, monkeypa
         )["finish_reason"]
         == "stop"
     )
+    assert not (tmp_path / ".pi/agent/runtime-settings.mjs").exists()
 
 
 @pytest.mark.skipif(
