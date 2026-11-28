@@ -31,17 +31,17 @@ evaluation contract.
 |---|---|---|
 | `direct_llm` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
 | `openclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
-| `opencode` | Historical requested protocol; adapt before current validation | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
+| `opencode` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
 | `zeroclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
 
 The opt-in [Podman runtime runbook](../harnesses/podman-runtime-readiness.md) covers the separate
 scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
 
-The historical OpenCode YAML includes `agent.config.presence_penalty`, which the
-current OpenCode adapter rejects. To run a current variant, copy that YAML to a
-new path, remove the unsupported field, and assign an unused `run_id`. Validate
-the copy before execution. The removed setting is not enforced; retain the
-original YAML and record this protocol change with the new run.
+The OpenCode macro config no longer declares `presence_penalty`. The OpenCode
+adapter never forwarded that field to model requests, so removing it in PR #406
+did not change effective behavior. It now passes current validation directly.
+Earlier recorded runs keep their original requested inputs; do not read them as
+having enforced a presence penalty.
 
 ## Run a checked-in smoke
 
