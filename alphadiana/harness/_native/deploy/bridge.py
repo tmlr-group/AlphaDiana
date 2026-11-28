@@ -597,16 +597,18 @@ def pi_run(request):
             command.append("--no-builtin-tools")
         command += ["--extension", client["extension_path"]]
         environment["DIANA_MCP_TOOL_SESSION"] = json.dumps(client)
-    runtime_extension = None
-    if runtime_settings:
-        runtime_extension = home / "runtime-settings.mjs"
-        module = Path(__file__).with_name("pi_runtime.mjs").resolve().as_uri()
-        sdk = str(_pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi")))
-        runtime_extension.write_text(
-            f"import policy from {json.dumps(module)};\n"
-            f"export default async function(pi) {{ await policy(pi, "
-            f"{json.dumps(runtime_settings)}, {json.dumps(sdk)}); }}\n"
-        )
+    runtime_extension = home / "runtime-settings.mjs"
+    module = Path(__file__).with_name("pi_runtime.mjs").resolve().as_uri()
+    sdk = (
+        str(_pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi")))
+        if runtime_settings
+        else None
+    )
+    runtime_extension.write_text(
+        f"import policy from {json.dumps(module)};\n"
+        f"export default async function(pi) {{ await policy(pi, "
+        f"{json.dumps(runtime_settings)}, {json.dumps(sdk)}); }}\n"
+    )
     if "candidate_entry" in config:
         command += [
             "--extension",
