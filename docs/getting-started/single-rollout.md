@@ -178,22 +178,18 @@ The following checks are narrower than a Pi/Qwen end-to-end benchmark run:
 | EvoX | SkyDiscover commit `700711ec4c37d0be677456f66d38461310c0bcf8`: original Python `circle_packing/evaluator.py` seed **0.3642368945** (A100-2); default `third_autocorr_ineq/evaluator` Docker seed **0.5783624315** (A800). The corrected smoke expects deliberately failing sources to retain the official candidate verdict: finite zero, `correct=False`, `valid_scored`. | Only these selected evaluator paths were checked. Both the Python backend and the autocorrelation shell ignore `mode`; neither provides an independent held-out split. Resolver, Harbor, GPU, and multi-file problems are outside this adapter's scope. |
 | HLE-Verified | The Pi template and plugin are present; this change tests the result contract. | No new live HLE/Pi run was made for this change. Keep final-audit item-level evidence out of optimization. |
 
-To reproduce the EvoX seed smoke after installing both repositories in one
-environment, use a clean checkout at the commit above:
+The EvoX results above record selected seed evaluations through an AlphaHebe
+adapter. This public release neither supplies that companion adapter nor pins
+a publicly available compatible build. The optional wrapper smoke cannot
+currently be reproduced from these public instructions.
 
-```bash
-python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover
-python scripts/validation/validate_evox_evaluator.py /path/to/skydiscover --invalid-source
-```
-
-These commands require the companion [Hebe EvoX error-handling fix](https://github.com/AndrewZhou924/AlphaHebe-dev/pull/16). They invoke
-the original SkyDiscover evaluator on trusted seed code and a deliberately
-failing source, respectively; the latter must retain the evaluator's measured
-candidate-failure zero and error message. Machinery failures still raise typed
-verifier errors, with no reward. They do not exercise the Pi model. To select the default
-container evaluator instead, add `--problem third_autocorr_ineq`. That
-evaluator ignores `mode`, as does the Python backend used for `circle_packing`;
-neither `train`/`test` pair is an independent held-out split.
+A compatible adapter must preserve the original evaluator's measured
+candidate-failure zero and error message. Machinery failures must raise typed
+verifier errors without a reward. The recorded checks used trusted seed code
+and deliberately failing sources; they did not exercise the Pi model.
+The autocorrelation container evaluator and the Python backend used for
+`circle_packing` ignore `mode`. Their `train`/`test` modes do not provide an
+independent held-out split.
 
 To replay the accepted ALE candidate using the pinned installed ALE checkout,
 cached published data (`ahc027.zip` and `problem_ids_lite.txt`), and Docker:
