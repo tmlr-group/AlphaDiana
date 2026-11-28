@@ -74,6 +74,26 @@ def method_head(method: Path, search_path: Sequence[Path] = ()) -> dict:
     }
 
 
+def serial_execution(execution: dict) -> dict:
+    """Overrides that let a method's parallel-run settings run one case serially.
+
+    Each case runs alone in its own Apollo process (``concurrency: 1``). A method
+    composed for parallel streams, such as the harness recipes' ``task_timeout_s``
+    or an episode split, is refused at that concurrency; Diana's agent deadline
+    bounds the case instead. Settings the method does not use are left untouched.
+    """
+    overrides = {
+        key: None
+        for key in ("task_timeout_s", "worker_timeout_s")
+        if execution.get(key)
+    }
+    if execution.get("parallel_unit", "task") != "task":
+        overrides["parallel_unit"] = "task"
+    if execution.get("episode_assignment", "contiguous") != "contiguous":
+        overrides["episode_assignment"] = "contiguous"
+    return overrides
+
+
 def case_recipe(
     method: Path,
     task: dict,
@@ -81,6 +101,7 @@ def case_recipe(
     *,
     clock: bool = True,
     search_path: Sequence[Path] = (),
+    execution: dict | None = None,
 ) -> dict:
     case = task["case"]
     command = list(worker_command)
@@ -93,6 +114,7 @@ def case_recipe(
         },
         "execution": {
             "run_id": f"fast10-{case['case_id']}",
+            **(execution or {}),
             "concurrency": 1,
             "resume": False,
             "coverage": {
@@ -117,6 +139,7 @@ def write(
     worker_command: list[str],
     agent: str = "apollo_robotics",
     search_path: Sequence[Path] = (),
+    execution: dict | None = None,
 ) -> Path:
     scorer, protocols = AGENTS[agent]
     if not method.is_file():
@@ -138,6 +161,7 @@ def write(
             worker_command,
             clock=agent == "apollo_robotics",
             search_path=search_path,
+            execution=execution,
         )
         path.write_text(yaml.safe_dump(recipe))
         paths[task.task_id] = str(path)
@@ -213,6 +237,7 @@ def main(argv=None) -> None:
             worker_command=command,
             agent=args.agent,
             search_path=search_path,
+            execution=serial_execution(composed.get("execution") or {}),
         )
     )
 
