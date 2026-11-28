@@ -263,6 +263,19 @@ def test_changed_recipe_or_tool_session_blocks_score_reuse(tmp_path, apollo_task
         agent.validate_resume({}, has_results=True)
     agent.teardown()
 
+    # Without the Apollo package the identity cannot be computed: a clear error.
+    from alphadiana.harness.apollo.agent import ApolloAgent
+
+    def missing(*args, **kwargs):
+        raise ImportError("No module named 'alphaapollo'")
+
+    original = ApolloAgent.__dict__["configuration_identity"]
+    ApolloAgent.configuration_identity = staticmethod(missing)
+    try:
+        assert any("installed alphaapollo" in e for e in resume_errors(agent_config))
+    finally:
+        ApolloAgent.configuration_identity = original
+
 
 def test_composed_recipe_changes_block_score_reuse(tmp_path, apollo_task, monkeypatch):
     """A model chosen through ${oc.env:...} or a Hydra defaults file is identity."""
@@ -329,3 +342,63 @@ def test_composed_recipe_changes_block_score_reuse(tmp_path, apollo_task, monkey
     assert any("Apollo recipe or tool" in e for e in resume_errors())
     changed = ApolloAgent.configuration_identity(config)
     assert changed != first and changed["recipe_sha256"] == first["recipe_sha256"]
+
+
+def test_identity_binds_the_model_endpoint_and_the_setup_recipe(
+    tmp_path, apollo_task, monkeypatch
+):
+    import yaml
+
+    import alphaapollo.execution as execution
+    from alphadiana.harness.apollo.agent import ApolloAgent
+
+    fixture = apollo_task[0]
+    raw = recipe(tmp_path)
+    raw["defaults"] = ["_self_"]
+    raw["runtimes"]["solver"]["options"]["backend"] = {
+        "type": "openai_compatible",
+        "options": {
+            "base_url": "${oc.env:OPENAI_BASE_URL}",
+            "api_key": "${oc.env:OPENAI_API_KEY,EMPTY}",
+            "max_retries": 0,
+            "timeout": 5,
+            "return_token_ids": False,
+            "max_concurrency": 1,
+        },
+    }
+    path = tmp_path / "endpoint.yaml"
+    path.write_text(yaml.safe_dump(raw))
+    config = {"config_path": str(path), "output_root": str(tmp_path / "solver")}
+
+    def identity(base_url, key="k1"):
+        monkeypatch.setenv("OPENAI_BASE_URL", base_url)
+        monkeypatch.setenv("OPENAI_API_KEY", key)
+        return ApolloAgent.configuration_identity(config)
+
+    first = identity("http://gateway-a:9000/v1")
+    assert first["model_endpoints"] == {"solver": "http://gateway-a:9000/v1"}
+    assert "k1" not in repr(first)
+    # Same endpoint: credentials, case, trailing slash and user info do not matter.
+    assert identity("http://gateway-a:9000/v1", key="k2") == first
+    assert identity("HTTP://user:pw@Gateway-A:9000/v1/") == first
+    # Another endpoint with the same model name is a different method.
+    assert identity("http://gateway-b:9000/v1") != first
+    assert identity("http://gateway-a:9001/v1") != first
+
+    # setup() binds the recipe it composed; it does not load it a second time.
+    calls = []
+    original = execution.load_run_config
+
+    def counting(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://gateway-a:9000/v1")
+    monkeypatch.setattr(execution, "load_run_config", counting)
+    agent = ApolloAgent()
+    agent.setup(config)
+    try:
+        assert len(calls) == 1
+        assert agent.execution_identity() == first
+    finally:
+        agent.teardown()

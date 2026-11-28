@@ -1,0 +1,30 @@
+# One FlashInfer definition through Apollo; model/runtime settings belong to the solver recipe.
+# Set APOLLO_SOLVER_CONFIG: a solver-only Pi recipe (candidate_file: main.py, workspace
+# tools only, pinned workspace_tool_image, tool_mode: no_builtin); validation rejects others.
+# Also set APOLLO_SOLVER_OUTPUT_ROOT, DIANA_FIB_OUTPUT_DIR, FIB_DATASET_PATH, FIB_MANIFEST_PATH.
+# Set CUDA_VISIBLE_DEVICES to one allocated GPU matching the manifest target.
+run_id: flashinfer_apollo_selected_smoke
+output_dir: ${DIANA_FIB_OUTPUT_DIR}
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+strict_isolation: false
+agent:
+  name: apollo
+  version: execution-api.v1
+  config:
+    config_path: ${APOLLO_SOLVER_CONFIG}
+    output_root: ${APOLLO_SOLVER_OUTPUT_ROOT}
+data:
+  name: flashinfer_bench
+  config:
+    dataset_root: ${FIB_DATASET_PATH}
+    manifest_path: ${FIB_MANIFEST_PATH}
+    language: triton
+    stage: selected
+    definitions: [fused_add_rmsnorm_h2048]
+    prompt_profile: agent_file
+scorer:
+  name: flashinfer_bench
+  config:
+    allow_execution: false  # Explicit opt-in only in an approved isolated GPU environment.

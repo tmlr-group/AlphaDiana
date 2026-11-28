@@ -261,3 +261,22 @@ def test_cancel_and_teardown_are_safe_without_a_completed_setup(config):
         agent.setup(config)
     agent.cancel()
     agent.teardown()
+
+
+def test_candidate_digest_must_match_the_frozen_file():
+    import hashlib
+
+    from alphadiana.harness.apollo.agent import _candidate_sha256
+
+    source = "def run(x):\n    return x\n"
+    digest = hashlib.sha256(source.encode()).hexdigest()
+
+    def result(sha):
+        output = SimpleNamespace(metadata={"candidate_artifact": {"sha256": sha}})
+        return SimpleNamespace(final_answer=source, workflow_result=SimpleNamespace(output=output))
+
+    assert _candidate_sha256(result(digest)) == digest
+    with pytest.raises(ValueError, match="differs from its frozen candidate"):
+        _candidate_sha256(result("0" * 64))
+    no_file = SimpleNamespace(final_answer=source, workflow_result=SimpleNamespace(output=None))
+    assert _candidate_sha256(no_file) is None
