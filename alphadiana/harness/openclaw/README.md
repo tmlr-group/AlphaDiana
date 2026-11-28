@@ -14,6 +14,7 @@ against its task and projects retained native messages without starting OpenClaw
 | [`agent.py`](agent.py) | OpenClaw agent wrapper. |
 | [`archived_task_evidence.py`](archived_task_evidence.py) | Read the retained OpenClaw task session without guessing tool causality. |
 | [`container_runtime.py`](container_runtime.py) | OpenClaw runtime manager for task-local SWE-bench containers. |
+| [`gateway.py`](gateway.py) | Shared authenticated readiness probes for runtime and dashboard services. |
 | [`gateway_pool.py`](gateway_pool.py) | OpenClaw gateway pool: startup, leases, replenishment, quarantine, and shutdown. |
 | [`integrity.py`](integrity.py) | Reject incomplete or tainted OpenClaw responses before benchmark scoring. |
 | [`responses.py`](responses.py) | Pinned OpenClaw Responses transport for image-bearing native agent turns. |
@@ -27,3 +28,12 @@ against its task and projects retained native messages without starting OpenClaw
 Use [tests for this capability](../../../tests/unit/harness/README.md) to select affected tests.
 
 Parent guide: [Harness ownership](../README.md).
+
+Gateway readiness uses authenticated `GET /v1/models`. Missing-route responses
+(404/405) retain the runtime's existing readiness policy; authentication failures
+and ROCK failure envelopes are rejected. Readiness does not invoke the model.
+Runtime model warmup remains a separate optional step.
+
+Deployment generates one resolved token for its sandbox pool. The evaluation
+worker receives it through private in-memory deployment state. Public deployment
+records omit it, and saved evaluation configuration masks credential fields.
