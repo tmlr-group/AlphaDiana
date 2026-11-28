@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks import ale_bench as ale
+from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.results.store import ResultStore

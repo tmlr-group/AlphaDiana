@@ -16,8 +16,8 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import ScorerRegistry
 
-from ._source_output import complete_source_output
-from .skydiscover.problems import verify_source_checkout
+from .._source_output import complete_source_output
+from .problems import verify_source_checkout
 
 _NAME = "frontier_cs"
 _SKY_TASK = Path("benchmarks/frontier-cs-eval")

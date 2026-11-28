@@ -170,7 +170,7 @@ class NativeALEProfile:
                     str(self.python),
                     "-I",
                     "-m",
-                    "alphadiana.benchmarks.ale_native.worker",
+                    "alphadiana.benchmarks.ale.native.worker",
                 ],
                 cwd=root,
                 env=env,

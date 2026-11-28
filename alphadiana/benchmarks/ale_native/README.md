@@ -4,10 +4,9 @@ This directory contains compatibility entry points, not a second ALE-Bench
 implementation. The [canonical native package](../ale/native/README.md) owns
 the evaluator and preparation code under `ale/native/`.
 
-Legacy imports and module commands forward to that package. The
-[execution profile](../ale/native/profile.py) still launches the isolated worker
-as `alphadiana.benchmarks.ale_native.worker`. Keep this entry point while that
-caller and the published legacy interfaces remain supported.
+Published legacy imports and module commands forward to the canonical package.
+The internal [execution profile](../ale/native/profile.py) launches
+`alphadiana.benchmarks.ale.native.worker` directly.
 
 ## Contents and responsibilities
 
