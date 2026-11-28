@@ -169,9 +169,14 @@ alphadiana run fast10-agent/experiment.yaml
 
   A method recipe may also live outside AlphaApollo and inherit its run recipes:
   the writer adds the installed checkout's `examples/robotics/configs/runs` to each
-  case recipe's search path. Diana's general baselines (Vanilla model, Pi coding
+  case recipe's search path, so such a method sets no `hydra.searchpath` of its own
+  (Hydra accepts one only in the primary config, and the writer composes the method
+  through a generated head). Diana's general baselines (Vanilla model, Pi coding
   agent) are such recipes; see
   [General RoboDojo baselines](../../../extensions/robotics/docs/benchmarks/robotics-general-baselines.md).
+  The writer composes the method once, so run it in the run's environment: every
+  `${oc.env:...}` the recipe needs without a default (for example
+  `ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT`) must already be set.
 
 The method may be any Apollo agent recipe on the RoboDojo backend, for example
 Apollo's GPT default `robodojo_default_toolset_gpt.yaml` (Pi with an external
@@ -184,6 +189,14 @@ clock, and a slot adds only the worker port. Running such a recipe also depends 
   `<python_executable> -I robotics_worker.py`, and `-I` ignores `PYTHONPATH`.
   Install `alphadiana` and `alphadiana-robotics` in that interpreter (a wheel or
   a `.pth` file) beside the Apollo provider.
+  An rd-sim worker also needs Apollo's `rdsim_site` pin there. Because `-I`
+  ignores `PYTHONPATH`, add a `.pth` file whose single line puts that directory
+  first, `import sys; sys.path.insert(0, '<rdsim_site dir>')`; a plain path line
+  is appended after the standard library, so a distribution `sitecustomize`
+  (Debian/Ubuntu system Python) would load instead. Keep `RDSIM_HOST_ROBODOJO`
+  in the runner's environment (Apollo's `components/rdsim-worker.md` documents
+  that pin); otherwise every case fails with
+  `Fast RoboDojo case differs from its frozen catalog`.
 - **One environment per run.** Every episode inherits the runner's environment,
   so the recipe's `${oc.env:...}` values (`ALPHAAPOLLO_ROBODOJO_DATASET`,
   `APOLLO_ROBODOJO_CHECKOUT`, `ALPHAAPOLLO_ROBOTICS_ARTIFACT_ROOT`,
