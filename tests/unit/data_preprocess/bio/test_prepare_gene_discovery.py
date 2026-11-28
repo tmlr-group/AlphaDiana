@@ -14,7 +14,9 @@ import pytest
 
 from alphadiana.data_preprocess.bio import GeneDiscoveryInputs
 
-prepare_module = importlib.import_module("alphadiana.data_preprocess.bio.prepare_gene_discovery")
+prepare_module = importlib.import_module(
+    "alphadiana.data_preprocess.bio.prepare_gene_discovery"
+)
 state_mapping = importlib.import_module("alphadiana.data_preprocess.bio.state_mapping")
 
 
@@ -74,7 +76,8 @@ def test_state_basal_write_preserves_nullable_strings_in_legacy_encoding(
 
 
 @pytest.mark.parametrize(
-    "with_released_prediction,inference_only", [(True, False), (False, False), (False, True)]
+    "with_released_prediction,inference_only",
+    [(True, False), (False, False), (False, True)],
 )
 def test_candidates_come_from_the_inference_axis_not_released_predictions(
     tmp_path: Path,
@@ -158,7 +161,9 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
         "load_state_release_pins",
         lambda _: SimpleNamespace(
             adata_real_sha256=_sha256(evaluation_dir / "adata_real.h5ad"),
-            adata_pred_sha256=_sha256(prediction) if with_released_prediction else "0" * 64,
+            adata_pred_sha256=_sha256(prediction)
+            if with_released_prediction
+            else "0" * 64,
         ),
     )
 
@@ -173,7 +178,9 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     )
     if not with_released_prediction and not inference_only:
         with pytest.raises(FileNotFoundError, match=r"adata_pred\.h5ad"):
-            prepare_module.prepare_gene_discovery_inputs(paths, reuse_state_output=False)
+            prepare_module.prepare_gene_discovery_inputs(
+                paths, reuse_state_output=False
+            )
     prepared = prepare_module.prepare_gene_discovery_inputs(
         paths,
         reuse_state_output=False,
@@ -197,7 +204,9 @@ def test_candidates_come_from_the_inference_axis_not_released_predictions(
     assert ad.read_h5ad(prepared.basal_path).n_obs == paths.cells_per_perturbation
 
 
-def _release_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, pred_pin, real_pin):
+def _release_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, pred_pin, real_pin
+):
     ad = pytest.importorskip("anndata")
     np = pytest.importorskip("numpy")
     pd = pytest.importorskip("pandas")
@@ -207,12 +216,18 @@ def _release_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, pred_pi
     evaluation_dir.mkdir(parents=True)
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"checkpoint")
-    obs = {"gene": ["non-targeting"] * 4, "cell_line": ["k562"] * 4, "gem_group": ["1"] * 4}
+    obs = {
+        "gene": ["non-targeting"] * 4,
+        "cell_line": ["k562"] * 4,
+        "gem_group": ["1"] * 4,
+    }
     with _nullable_string_writes(ad, True):
         ad.AnnData(X=np.zeros((4, 2)), obs={"gene": ["A"] * 4}).write_h5ad(
             evaluation_dir / "adata_pred.h5ad"
         )
-        ad.AnnData(X=np.ones((4, 2)), obs=obs).write_h5ad(evaluation_dir / "adata_real.h5ad")
+        ad.AnnData(X=np.ones((4, 2)), obs=obs).write_h5ad(
+            evaluation_dir / "adata_real.h5ad"
+        )
     parquet = tmp_path / "replogle_k562_essential_full-h.all-all.pq"
     pd.DataFrame(
         {
@@ -251,14 +266,18 @@ def _release_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, pred_pi
 def test_release_files_must_match_their_reviewed_pins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    paths = _release_fixture(tmp_path / "real", monkeypatch, pred_pin=None, real_pin="0" * 64)
+    paths = _release_fixture(
+        tmp_path / "real", monkeypatch, pred_pin=None, real_pin="0" * 64
+    )
     for require_prediction in (True, False):
         with pytest.raises(ValueError, match=r"adata_real\.h5ad does not match"):
             prepare_module.prepare_gene_discovery_inputs(
                 paths, require_released_prediction=require_prediction
             )
 
-    paths = _release_fixture(tmp_path / "pred", monkeypatch, pred_pin="0" * 64, real_pin=None)
+    paths = _release_fixture(
+        tmp_path / "pred", monkeypatch, pred_pin="0" * 64, real_pin=None
+    )
     with pytest.raises(ValueError, match=r"adata_pred\.h5ad does not match"):
         prepare_module.prepare_gene_discovery_inputs(paths)
     # Without calibration the released prediction is neither read nor trusted.
@@ -319,7 +338,9 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         prepare_module,
         "load_state_inference_receipt",
         lambda *args, **kwargs: SimpleNamespace(
-            image_reference="image", image_digest="sha256:" + "1" * 64, output_sha256="2" * 64
+            image_reference="image",
+            image_digest="sha256:" + "1" * 64,
+            output_sha256="2" * 64,
         ),
     )
     prepared = prepare_module.PreparedGeneDiscoveryInputs(
@@ -351,7 +372,9 @@ def test_live_output_is_checked_against_the_bound_gene_axis(
         control="non-targeting",
         alphas=np.logspace(-2, 5, 16),
     )
-    expected = reference.predict(pd.DataFrame([[1.0, 0.0], [0.0, 1.0]], columns=["G1", "G2"]))
+    expected = reference.predict(
+        pd.DataFrame([[1.0, 0.0], [0.0, 1.0]], columns=["G1", "G2"])
+    )
     np.testing.assert_allclose(
         [evidence.effects["A"], evidence.effects["B"]], expected, atol=1e-12
     )
@@ -413,7 +436,9 @@ def test_calibration_rechecks_release_after_preparation(
         prepare_module,
         "load_state_inference_receipt",
         lambda *args, **kwargs: SimpleNamespace(
-            image_reference="image", image_digest="sha256:" + "1" * 64, output_sha256="2" * 64
+            image_reference="image",
+            image_digest="sha256:" + "1" * 64,
+            output_sha256="2" * 64,
         ),
     )
     # Real preparation and calibration succeed before a long-running inference gap.
