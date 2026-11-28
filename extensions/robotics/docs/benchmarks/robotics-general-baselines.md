@@ -3,7 +3,7 @@
 The general baselines answer one question: how far does a general agent get on the
 same robot tools and infrastructure as our method, without our method? They run the
 same Apollo episodes, model settings and clocks as the RoboDojo default (P1, AlphaApollo
-toolset `robodojo_default_v1_2_4_programs`) and differ from it only in the tools
+toolset `robodojo_programs`) and differ from it only in the tools
 granted and the prompt sections. Runs use the frozen Fast subset
 (`robodojo_fast10_v1`) through the `apollo_robotics` route.
 
@@ -20,7 +20,7 @@ else in the default is shared infrastructure that a general baseline may use.
 
 | Part of the default (P1) | Owner | In the baselines |
 |---|---|---|
-| Robot tools `observe`, `locate`, `move`, `grasp`, `release`, `wait`, `finish`: descriptions, schemas, execution (v1.2.4) | shared | yes, identical |
+| Robot tools `observe`, `locate`, `move`, `grasp`, `release`, `wait`, `finish`: descriptions, schemas, execution (base toolset) | shared | yes, identical |
 | `locate` by multi-view clicks and calibrated triangulation (no learned perception model) | shared | yes |
 | Workspace tools `read`, `bash`, `edit`, `write`; `robot` module; `robot_cli` relay (32 actions per bash call, stop after a failed grasp or move) | shared | Pi coding agent only |
 | Prompt sections "Robot and scene", "Work from evidence", "Locate", "Recover", "Finish" | shared | yes, word for word |
@@ -45,9 +45,9 @@ at it.
 | Vanilla model | the seven robot tools only, one robot call per tool call; no workspace, no programs | opening, Robot and scene, Work from evidence (with the record-keeping line), Locate, Recover, Finish |
 | Pi coding agent | the seven robot tools, `read`, `bash`, `edit`, `write`, `robot_cli` (32 actions per bash call) | opening, Robot and scene, Work from evidence, Locate, Workspace and programs (mechanics only), Recover, Finish |
 
-Both use AlphaApollo toolset `robodojo_general_v1_2_4`: P1's tools, descriptions and
+Both use AlphaApollo toolset `robodojo_general`: P1's tools, descriptions and
 execution, with a prompt built by AlphaApollo (a toolset owns its prompt and refuses a
-configured one). Without the general tools its prompt is v1.2.4's robot-only prompt
+configured one). Without the general tools its prompt is the base toolset's robot-only prompt
 without "Pick, carry, place"; with them it is P1's prompt without "Pick, carry, place"
 and with this "Workspace and programs" section:
 
@@ -95,7 +95,7 @@ Both keep the 2 + 6 image window, JPEG images, compaction 16384/20000,
 and the 120 s tool timeout. `tests/unit/integrations/test_robodojo_general_baselines.py`
 composes each recipe and its default and fails if anything else differs.
 
-The recipes need an AlphaApollo checkout that has the `robodojo_general_v1_2_4` toolset
+The recipes need an AlphaApollo checkout that has the `robodojo_general` toolset
 and accepts `workspace: null`. The Fast writer puts AlphaApollo's
 `examples/robotics/configs/runs` (from the installed checkout) after the method's own
 directory on each case recipe's search path, so a method recipe outside AlphaApollo can
