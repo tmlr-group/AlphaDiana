@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import logging
 import math
@@ -37,6 +38,48 @@ def _encode_artifact(value, path, nonfinite):
             for index, item in enumerate(value)
         ]
     return value
+
+
+def subject_evidence(response) -> tuple[dict | None, str | None]:
+    """Re-check an Apollo subject's recorded boundary before any GPU work.
+
+    Direct responses carry no tools and keep their existing evidence. Apollo
+    responses must carry the workspace-only boundary derived from the loaded
+    recipe and an answer equal to the frozen candidate file.
+    """
+    metadata = response.metadata or {}
+    if metadata.get("transport") != "apollo.execution.v1":
+        return None, None
+    from alphadiana.harness.apollo.boundary import WORKSPACE_ONLY, workspace_only_errors
+
+    boundary = metadata.get("solver_boundary")
+    answer = response.raw_output if isinstance(response.raw_output, str) else ""
+    subject = {
+        "harness": "apollo",
+        "boundary": None,
+        "recipe_sha256": metadata.get("recipe_sha256"),
+        "composed_sha256": (boundary or {}).get("composed_sha256")
+        if isinstance(boundary, dict)
+        else None,
+        "candidate_sha256": metadata.get("candidate_sha256"),
+        "solver_boundary": boundary,
+    }
+    if not isinstance(boundary, dict):
+        return subject, "Apollo response carries no solver boundary"
+    if metadata.get("mcp_tool_session") is not None:
+        return subject, "Apollo used a host MCP tool session"
+    runtime = next(iter((boundary.get("runtimes") or {}).values()), {})
+    subject["solver_model"] = runtime.get("model")
+    errors = workspace_only_errors(boundary, candidate_file="main.py")
+    if errors:
+        return subject, "Apollo solver boundary rejected: " + "; ".join(errors)
+    if (
+        metadata.get("candidate_sha256")
+        != hashlib.sha256(answer.encode("utf-8")).hexdigest()
+    ):
+        return subject, "Apollo answer is not the recorded frozen main.py"
+    subject["boundary"] = WORKSPACE_ONLY
+    return subject, None
 
 
 def make_solution(response, definition: str, language: str) -> dict:
@@ -246,6 +289,23 @@ class FlashInferScorer(Scorer):
         self._save(response, "inventory.json", manifest)
         self._save(response, "definition.json", definition)
         self._save(response, "workloads.json", workloads)
+        subject, boundary_error = subject_evidence(response)
+        if subject is not None:
+            evidence["subject"] = subject
+        if boundary_error is not None:
+            evidence.update(category="subject_boundary_unverified", scorable=False)
+            self._save(response, "evaluation.json", evidence)
+            return ScoreResult(
+                None,
+                None,
+                "All official workloads pass",
+                None,
+                boundary_error,
+                {
+                    "error": "flashinfer_subject_boundary_unverified",
+                    "flashinfer": evidence,
+                },
+            )
         solution = None
         try:
             solution = make_solution(response, task.task_id, binding["language"])

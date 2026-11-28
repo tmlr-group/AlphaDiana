@@ -11,6 +11,7 @@ training-capture settings and single-rollout inputs.
 | [`single_rollout/`](single_rollout/README.md) | These configurations use benchmark and scorer keys registered by AlphaDiana. |
 | [`aime2026_opencode.yaml`](aime2026_opencode.yaml) | `aime` tasks with `opencode`; scorer `numeric`. |
 | [`aime2026_prepared.yaml`](aime2026_prepared.yaml) | `aime_prepared` tasks with `direct_llm`; scorer `integer_answer`. |
+| [`flashinfer_apollo.yaml`](flashinfer_apollo.yaml) | One selected `flashinfer_bench` definition with the `apollo` subject; scorer `flashinfer_bench`. |
 | [`deepseek_harness.yaml`](deepseek_harness.yaml) | `custom` tasks with `deepseek_harness`; scorer `exact_match`. |
 | [`opencode_campaign.yaml`](opencode_campaign.yaml) | Versioned campaign for `campaign-plan` / `campaign-run`; variants bind separate agent/runtime selections. |
 | [`opencode_preparation.yaml`](opencode_preparation.yaml) | Agent-only preparation input for `alphadiana prepare-agent`; not an experiment. |
