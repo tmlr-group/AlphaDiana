@@ -101,7 +101,7 @@ agent:
     #   - `agent_type: openclaw|opencode|zeroclaw` uses nested `config.env.OPENAI_*`
 
 # audit: (optional) Independent SkySynth-format KV audit; disabled by default.
-# See configs/examples/auditor/kvstore.yaml and docs/validation/auditor.md.
+# See configs/examples/auditor/kvstore.yaml and docs/benchmarks/kv-auditor.md.
 audit:
   enabled: boolean                 # default false; requires Pi Podman + skysynth_kvstore
   agent_name: string               # currently pi

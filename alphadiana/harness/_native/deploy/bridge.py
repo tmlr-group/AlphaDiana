@@ -250,7 +250,7 @@ def text_blocks(content, kind="text"):
 class PiContextExhausted(RuntimeError):
     """A counted prompt no longer fits although shared compaction is enabled.
 
-    Reported as the method's own context stop (AlphaDiana-dev#332).
+    Reported as the method's own context stop.
     """
 
     def __init__(self, context_exhaustion, model_input, retry_policy):

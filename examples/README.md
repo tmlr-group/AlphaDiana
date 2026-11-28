@@ -8,7 +8,7 @@ labeled fixture; success demonstrates API composition and persistence only.
 With the approved non-editable Core and Diana wheels installed:
 
 ```sh
-python /path/to/AlphaDiana-dev/examples/evaluate_local.py --output /tmp/diana-example-new
+python /path/to/AlphaDiana/examples/evaluate_local.py --output /tmp/diana-example-new
 ```
 
 The output directory must not exist. The script never modifies `sys.path` or

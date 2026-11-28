@@ -149,7 +149,7 @@ export default async function runtimeExtension(pi, settings, sdkPath) {
   const fail = (context, error, kind) => {
     failed = true;
     // Only an ordinary request that no longer fits is the method's own context
-    // stop (AlphaDiana-dev#332); a summary request keeps the tokenizer stage.
+    // stop; a summary request keeps the tokenizer stage.
     const exhausted = kind === "generation" && error instanceof ContextExhaustedError;
     const stage = exhausted ? "context_exhausted"
       : error instanceof TokenizationError ? "tokenize" : "execution";

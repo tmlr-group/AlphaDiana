@@ -12,6 +12,11 @@ license-files = ["LICENSE", "NOTICE.txt"]
 requires-python = ">=3.10"
 dependencies = ["alphadiana==0.2.4", "alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]
 
+[project.urls]
+Homepage = "https://github.com/tmlr-group/AlphaDiana"
+Repository = "https://github.com/tmlr-group/AlphaDiana"
+Issues = "https://github.com/tmlr-group/AlphaDiana/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["alphadiana_robotics", "alphadiana_robotics.*"]
