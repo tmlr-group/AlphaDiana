@@ -9,6 +9,7 @@ See [direct baselines](direct_bio/README.md), [GEARS](gears/README.md) and the [
 | [`direct_bio/`](direct_bio/README.md) | The direct agent and baseline readers convert prepared CellOracle, GEARS and prior outputs into candidate artifacts for scoring. |
 | [`gears/`](gears/README.md) | Read the task settings for the GEARS harness and return candidate output through Diana's agent interface. |
 | [`pi/`](pi/README.md) | Single-cell tool server is the Bio-owned Pi entry point. |
+| [`apollo_bio_db_on/`](apollo_bio_db_on/README.md) | Invoke Apollo's owned DB-on runtime and retain full prediction seals or explicitly incomplete startup evidence. |
 
 ## Domain contract and usage
 
