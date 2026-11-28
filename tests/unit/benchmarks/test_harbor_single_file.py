@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks import sky_harbor
-from alphadiana.benchmarks.sky_harbor import podman
+from alphadiana.benchmarks import harbor_single_file as sky_harbor
+from alphadiana.benchmarks.harbor_single_file import podman
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def harbor(tmp_path):
 
 
 def test_module_command_prints_original_task_digest(harbor, monkeypatch, capsys):
-    module_path = "alphadiana.benchmarks.sky_harbor"
+    module_path = "alphadiana.benchmarks.harbor_single_file"
     monkeypatch.setattr(sys, "argv", [module_path, harbor["task_dir"]])
     runpy.run_module(module_path, run_name="__main__")
     assert capsys.readouterr().out == harbor["task_tree_sha256"] + "\n"

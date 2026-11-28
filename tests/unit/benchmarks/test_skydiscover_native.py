@@ -16,14 +16,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.benchmarks.evox._codec import Codec, WireError, dispatch
-from alphadiana.benchmarks.evox.scorer import (
+from alphadiana.benchmarks.skydiscover._codec import Codec, WireError, dispatch
+from alphadiana.benchmarks.skydiscover.scorer import (
     EvoXNativeScorer,
     _correctness,
     _evaluate_original,
     _verdict_excerpt,
 )
-from alphadiana.benchmarks.evox.scorer import EvoXEvaluationError
+from alphadiana.benchmarks.skydiscover.scorer import EvoXEvaluationError
 
 
 class Session:
@@ -149,7 +149,7 @@ def test_scorer_transports_exact_raw_source_and_keeps_invalid_source_attributabl
 ):
     # AST parsing models initialization attribution only; no generated Python
     # executes in this test or in the trusted verifier process.
-    from alphadiana.benchmarks.evox import scorer as module
+    from alphadiana.benchmarks.skydiscover import scorer as module
 
     evaluator = tmp_path / "evaluator.py"
     evaluator.write_text(
@@ -704,7 +704,7 @@ def test_measured_zero_is_not_confused_with_missing_or_invalid_measurement(
     monkeypatch, metrics, raises
 ):
     from contextlib import nullcontext
-    from alphadiana.benchmarks.evox import scorer as module
+    from alphadiana.benchmarks.skydiscover import scorer as module
 
     bound = {
         "id": "synthetic",
@@ -749,7 +749,7 @@ def test_task_preflight_and_direct_score_check_candidate_runtime_dependencies(
 ):
     import importlib.metadata
     from contextlib import nullcontext
-    from alphadiana.benchmarks.evox import scorer as module
+    from alphadiana.benchmarks.skydiscover import scorer as module
 
     calls = []
     identity = {"software_roots": ["/foreign/runtime/site-packages"]}

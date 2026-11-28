@@ -6,13 +6,13 @@ loop or decide which harness version to promote. AlphaHebe or another caller can
 successive harness outputs through the same Diana API.
 
 EvoX is a [search method](https://arxiv.org/abs/2602.23413), not the name of a
-standalone benchmark suite. The `evox_native` key and `evox/` package path
-retain their historical names. Results identify the actual task, source revision
+standalone benchmark suite. The `evox_native` key retains its historical name. The implementation lives in
+`alphadiana.benchmarks.skydiscover`. Results identify the actual task, source revision
 and declared evaluation protocol.
 
 ## Ownership and task coverage
 
-`alphadiana/benchmarks/evox/` contains the task loader and scorer registered as
+`alphadiana/benchmarks/skydiscover/` contains the task loader and scorer registered as
 `evox_native`, the catalog loader/preparer and data-only wire codec.
 `alphadiana.harness.native_program` owns candidate execution, resource checks and
 exact process cleanup. Neither imports AlphaHebe or AlphaApollo.

@@ -2,6 +2,6 @@
 
 import sys
 
-from alphadiana.benchmarks.evox import problems
+from alphadiana.benchmarks.skydiscover import problems
 
 sys.modules[__name__] = problems
