@@ -77,6 +77,38 @@ def test_train_only_serialized_mapping_matches_estimator(tmp_path, sparse):
         score_matrix(path, frozen, ("A",), control="control")
 
 
+def test_positional_release_columns_take_the_bound_gene_axis(tmp_path):
+    ad = pytest.importorskip("anndata")
+    x = np.asarray([[0, 0], [1, 0], [0, 1], [2, 1], [-2, 1]], dtype=float)
+    matrix = ad.AnnData(x, obs={"gene": ["control", "A", "B", "C", "D"]})
+    matrix.var_names = ["0", "1"]
+    path = tmp_path / "released.h5ad"
+    matrix.write_h5ad(path)
+    benchmark = pd.DataFrame(
+        {
+            "pert": ["A", "B", "C", "D"],
+            "pheno": ["target"] * 4,
+            "split": ["train"] * 4,
+            "mean_diff": [1.0, -1.0, 1.0, -3.0],
+        }
+    )
+    model, train_ids, _ = fit_train_mapping(
+        path,
+        benchmark,
+        phenotype="target",
+        split_column="split",
+        control="control",
+        alphas=[0.01, 1.0],
+    )
+    frozen = freeze_mapping(
+        model, feature_ids=("GENE1", "GENE2"), phenotype="target", train_ids=train_ids
+    )
+    assert frozen["feature_ids"] == ["GENE1", "GENE2"]
+    for wrong in (("GENE1",), ("GENE1", "GENE2", "GENE3")):
+        with pytest.raises(ValueError, match="training gene axis"):
+            freeze_mapping(model, feature_ids=wrong, phenotype="target", train_ids=train_ids)
+
+
 def test_training_targets_must_be_finite_and_unique(tmp_path):
     ad = pytest.importorskip("anndata")
     path = tmp_path / "matrix.h5ad"
