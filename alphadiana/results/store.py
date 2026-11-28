@@ -20,7 +20,7 @@ from alphacore.hashing import file_sha256
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
-from alphadiana.harness.proxies.preservation import add_artifact_file_refs
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
 from alphadiana.results.logprobs import INT16_PROB_SCALE, raw_record_to_int16_record
 from alphadiana.results.paths import (
     checked_result_file,

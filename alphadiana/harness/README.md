@@ -77,3 +77,11 @@ with the adapter.
 Use [tests for this capability](../../tests/unit/harness/README.md) to select affected tests.
 
 Parent guide: [Package ownership](../README.md).
+
+## Shared response projection
+
+[response_evidence.py](response_evidence.py) projects retained runtime events into
+agent response trajectories. It performs no network proxying. File aliases are
+shared result metadata owned by [artifact_manifest.py](../results/artifact_manifest.py).
+
+The robotics companion adds [Apollo episode harnesses](../../extensions/robotics/src/alphadiana_robotics/_diana/harness/apollo/robotics/README.md).

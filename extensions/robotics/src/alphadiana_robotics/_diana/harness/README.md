@@ -19,3 +19,6 @@ Start with the [Direct VLA agent](direct_vla/README.md) for the native-policy ex
 Use [the affected capability tests](../../../../../../tests/unit/harness/README.md).
 
 Parent guide: [Diana namespace additions](../README.md).
+
+[Apollo robotics](apollo/README.md) owns manifest-bound episodes, Pi baselines,
+worker cancellation, slot leases and reportable-run admission.

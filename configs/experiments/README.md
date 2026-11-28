@@ -7,7 +7,7 @@ documentation in `configs/examples/`.
 
 Edit experiment YAML here and use these paths in new commands and examples.
 The [legacy path list](../legacy_experiment_paths.txt) records 73 published
-paths under `configs/macro_runs/`, `configs/micro_runs/`, `configs/robotics/`,
+paths under `configs/macro_runs/`, `configs/micro_runs/`,
 and `configs/gears/`. New profiles live here only.
 
 After editing a profile with a published legacy path, regenerate the legacy

@@ -22,7 +22,7 @@ import yaml
 from alphadiana.benchmarks.robotics.robodojo import RoboDojoBenchmark
 
 from .robodojo_fast10 import AGENT_TIMEOUT_S, case_recipe
-from .robot_pi import DEFAULT_SYSTEM_PROMPT, IMAGE_INPUT, MODES, TRANSIENT_RETRY
+from alphadiana.harness.apollo.robotics.robot_pi import DEFAULT_SYSTEM_PROMPT, IMAGE_INPUT, MODES, TRANSIENT_RETRY
 
 PI_RUNTIME = {
     "llm-tools": {

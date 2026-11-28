@@ -8,8 +8,8 @@ from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.native_episode import OFFICIAL_EXCLUSION_REASON
 from alphadiana.scorer.registry import register_scorer
 
-from . import facade_attr
-from .evidence import (
+from alphadiana.harness.apollo.robotics import facade_attr
+from alphadiana.harness.apollo.robotics.evidence import (
     OfficialExclusionEvidence,
     expected_episode,
     robodojo_boundary,

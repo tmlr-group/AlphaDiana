@@ -327,7 +327,7 @@ def test_an_episode_pi_never_ran_is_never_a_baseline_result(
 def test_reportable_gate_refuses_a_recipe_without_the_served_agent(
     tmp_path, monkeypatch, agents
 ):
-    from alphadiana.integrations.apollo import robotics_gate
+    from alphadiana.harness.apollo.robotics import gate as robotics_gate
 
     settings = _settings(tmp_path)
     path = settings["config_paths"]["robodojo-task"]
@@ -432,7 +432,7 @@ def test_validator_pairs_the_baseline_with_verified_apollo_evidence(tmp_path):
 def test_gpu_slots_run_concurrent_served_episodes_on_their_own_gpu(
     tmp_path, harness, monkeypatch
 ):
-    from alphadiana.integrations.apollo import robotics_slots
+    from alphadiana.harness.apollo.robotics import slots as robotics_slots
 
     # This host may already use the fixture's worker ports; the probe is not under test.
     monkeypatch.setattr(robotics_slots, "port_free", lambda port: True)
@@ -863,7 +863,7 @@ def test_a_pi_wrapper_outside_its_package_fails_at_setup(tmp_path):
 
 def test_pi_recipe_gate_uses_the_episode_model_label(tmp_path, harness, monkeypatch):
     import hashlib
-    from alphadiana.integrations.apollo import robotics_gate
+    from alphadiana.harness.apollo.robotics import gate as robotics_gate
 
     settings = _settings(tmp_path)
     path = settings["config_paths"]["robodojo-task"]

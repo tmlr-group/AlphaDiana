@@ -73,6 +73,7 @@ training capture. The environment child covers task and container lifecycle.
 | [`test_runtime_skill_gif_validator.py`](test_runtime_skill_gif_validator.py) | GIF duration and dimension validation, cancellation propagation, unexpected failures, and real animation metadata. |
 | [`test_zeroclaw_runtime.py`](test_zeroclaw_runtime.py) | Checks real pinned zeroclaw bridge starts with native python3; podman readiness queries models without solver probe. |
 | [`test_zeroclaw_trace.py`](test_zeroclaw_trace.py) | Checks captured tool trace has real actions and observed usage; partial or malformed usage is not a total. |
+| [`test_direct_bio_celloracle.py`](test_direct_bio_celloracle.py) | Checks grn ridge and multistep propagation match closed form; self edges and inactive grn are rejected. |
 
 ## Running and maintaining this scope
 

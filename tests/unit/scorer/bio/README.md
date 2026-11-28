@@ -17,6 +17,7 @@ validation and metric calculation.
 | [`test_profile_models.py`](test_profile_models.py) | Checks gene axis digest matches state models convention; profile submission validates reorders and roundtrips. |
 | [`test_sandbox_bundle.py`](test_sandbox_bundle.py) | Checks strict aggregate schema rejects label shaped output; podman command has no network mounts or writable root. |
 | [`test_validator.py`](test_validator.py) | Checks production validator decodes full rows and uses podman. |
+| [`test_protected_scoring.py`](test_protected_scoring.py) | Checks formal comparison uses one existing claim and never reopens test; saved state cannot bypass the upstream decision contract. |
 
 ## Running and maintaining this scope
 

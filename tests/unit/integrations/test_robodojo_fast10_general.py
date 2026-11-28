@@ -19,7 +19,7 @@ from alphadiana.harness.pi.version import pinned_pi_version
 from alphadiana.integrations.apollo import robot_pi
 from alphadiana.integrations.apollo import robotics as adapter
 from alphadiana.integrations.apollo import robotics_worker as worker
-from alphadiana.integrations.apollo.robotics_gate import check_recipe_summary
+from alphadiana.harness.apollo.robotics.gate import check_recipe_summary
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.workflows.config.validator import ConfigValidator
 

@@ -28,8 +28,8 @@ from alphadiana.data_preprocess.robotics.protocols import (
     robodojo_fast5x50,
     robodojo_fast10,
 )
-from alphadiana.integrations.apollo.robotics_gate import MIN_AGENT_DEADLINE_S
-from alphadiana.integrations.apollo.robotics_worker import FAST_EPISODE_TIMEOUT_S
+from alphadiana.harness.apollo.robotics.gate import MIN_AGENT_DEADLINE_S
+from alphadiana.harness.apollo.robotics.worker import FAST_EPISODE_TIMEOUT_S
 
 # Diana agent and paired scorer for each driver, and the catalogs it may run.
 AGENTS = {

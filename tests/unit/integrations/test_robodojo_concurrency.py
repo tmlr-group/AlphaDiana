@@ -18,10 +18,10 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.integrations.apollo import robotics as adapter
-from alphadiana.integrations.apollo import robotics_gate as gate
+from alphadiana.harness.apollo.robotics import gate as gate
 from alphadiana.integrations.apollo import robotics_worker as worker
 from alphadiana.harness._native.process import run_native
-from alphadiana.integrations.apollo.robotics_slots import (
+from alphadiana.harness.apollo.robotics.slots import (
     SlotPool,
     SlotsCancelled,
     owner_alive,
@@ -1256,7 +1256,7 @@ def test_reportability_checks_worker_and_imported_robotics_checkouts(tmp_path, m
     from alphadiana.data_preprocess.robotics import protocols
 
     primary = tmp_path / "alphadiana" / "__init__.py"
-    script = tmp_path / "runner/alphadiana_robotics/_diana/integrations/apollo/robotics_worker.py"
+    script = tmp_path / "runner/alphadiana_robotics/_diana/harness/apollo/robotics/worker.py"
     child = tmp_path / "child/alphadiana_robotics/_diana/data_preprocess/robotics/protocols/__init__.py"
     for path in (primary, script, child):
         path.parent.mkdir(parents=True)
@@ -1276,7 +1276,7 @@ def test_reportability_checks_worker_and_imported_robotics_checkouts(tmp_path, m
     identity = worker.code_identity(("alphadiana",))
     assert gate.check_code(identity) == identity
     sources = {source["path"]: source for source in identity["alphadiana"]["robotics_sources"]}
-    assert set(sources) == {str(script.parents[3]), str(child.parents[4])}
+    assert set(sources) == {str(script.parents[4]), str(child.parents[4])}
 
     child.with_name("untracked.py").write_text("value = 1\n")
     with pytest.raises(ValueError, match="child.*uncommitted changes"):
