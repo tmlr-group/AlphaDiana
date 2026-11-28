@@ -81,10 +81,9 @@ python -m alphacore_cli.evaluation.commands run /absolute/path/gpqa-opencode-cur
   -o run_id=gpqa_opencode_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
-The checked-in OpenCode benchmark config now uses Docker controller isolation by
-default. Build `alphadiana/tb2-opencode-controller:latest` first if it is not
-already present. If you need the old host-process path for debugging, override
-`-o agent.config.controller_mode=host`.
+The OpenCode benchmark config uses Docker controller isolation. Build
+`alphadiana/tb2-opencode-controller:latest` first if it is not already present.
+For debugging only, override `-o agent.config.controller_mode=host`.
 
 ## ZeroClaw
 
