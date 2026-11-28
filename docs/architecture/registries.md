@@ -43,7 +43,7 @@ list the imports each companion enables.
 | `review_cases` | Immutable regression cases frozen from Review Workspace |
 | `robocasa` | RoboCasa365 target50 tasks · robotics extension |
 | `robodojo` | RoboDojo evaluation streams · robotics extension |
-| `sky_harbor` | SkyDiscover Harbor single-file Podman tasks |
+| `sky_harbor` | Adapter for externally supplied Harbor-format single-file tasks; no fixed task collection |
 | `skysynth_kvstore` | Frozen SkySynth C++ KVStore contract tasks |
 | `swe_bench` | SWE-bench Verified and Verified Mini |
 | `terminal_bench2` | TerminalBench 2 |
