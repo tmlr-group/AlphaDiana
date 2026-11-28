@@ -8,8 +8,8 @@ and optional post-run observations.
 
 The [Pi harness](../../alphadiana/harness/pi/harbor.py) owns the live trial
 configuration, Pi launch entry point, and collection of completed evidence.
-The [result reader](../../alphadiana/results/harbor.py) opens saved Pi and
-Terminus trials for reporting.
+The [Pi evidence reader](../../alphadiana/harness/pi/harbor_evidence.py) opens saved Pi trials for reporting.
+[Terminus2 evidence](../../alphadiana/harness/terminus2/evidence.py) has its own reader.
 
 ## Execution boundary
 

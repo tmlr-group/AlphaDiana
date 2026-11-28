@@ -1,6 +1,6 @@
 """Project completed structured native messages using explicit tool identities."""
 
-from alphadiana.results.information_flow import common_events
+from alphadiana.results.inspection.graph import common_events
 
 
 def json_text(content):

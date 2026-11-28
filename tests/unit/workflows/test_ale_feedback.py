@@ -534,7 +534,7 @@ def test_runner_publishes_round_before_solver_and_judge(protocol, monkeypatch, f
 
 
 def test_progress_write_failure_preserves_readable_status_and_other_samples(tmp_path, monkeypatch):
-    from alphadiana.results.progress import ALEFeedbackProgress
+    from alphadiana.workflows.progress import ALEFeedbackProgress
 
     first = ALEFeedbackProgress(
         tmp_path / "sample_0.json", tmp_path / "sample_0.jsonl",
@@ -551,7 +551,7 @@ def test_progress_write_failure_preserves_readable_status_and_other_samples(tmp_
     def unavailable(_source, _target):
         raise OSError("fixture storage unavailable")
 
-    monkeypatch.setattr("alphadiana.results.progress.os.replace", unavailable)
+    monkeypatch.setattr("alphadiana.workflows.progress.os.replace", unavailable)
     first.update("public", current_round=3)
     assert (tmp_path / "sample_0.json").read_bytes() == original
     assert json.loads((tmp_path / "sample_1.json").read_text())["current_round"] == 8

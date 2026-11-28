@@ -9,7 +9,7 @@ from pathlib import Path
 
 from alphacore.storage import read_bytes
 
-from alphadiana.results.saved_provider import saved_provider_events
+from alphadiana.results.inspection.provider_exchanges import saved_provider_events
 
 LIMIT = 64 * 1024 * 1024
 

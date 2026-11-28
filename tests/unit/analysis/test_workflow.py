@@ -7,7 +7,7 @@ from alphadiana.analysis.workflow import WorkflowMetrics
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import AgentResponse
 from alphadiana.results.artifacts import Artifacts
-from alphadiana.results.information_flow import build_information_flow, related_nodes
+from alphadiana.results.inspection.graph import build_information_flow, related_nodes
 from alphadiana.results.store import ResultStore
 from alphadiana.scorer.base import ScoreResult
 
@@ -268,7 +268,7 @@ def test_captured_zeroclaw_events_keep_time_but_do_not_invent_dependencies(tmp_p
 def test_registered_new_format_reaches_dashboard_without_harness_changes(
     tmp_path, monkeypatch
 ):
-    from alphadiana.results import information_flow
+    from alphadiana.results.inspection import graph as information_flow
     from alphadiana.services.evaluation.data_loader import DataLoader
 
     monkeypatch.setattr(information_flow, "_TRACE_ADAPTERS", {})

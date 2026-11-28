@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import pytest
-from alphadiana.results.provider_capture import read_requests
+from alphadiana.results.inspection.provider_capture import read_requests
 
 
 def bound(tmp_path, fixture):

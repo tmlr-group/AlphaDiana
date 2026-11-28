@@ -341,7 +341,7 @@ def build_information_flow(
 ) -> dict:
     """Build a versioned graph using one projection, never duplicate projections."""
     if adapter is None and isinstance(evidence, dict) and "saved_provider_trace" in evidence:
-        from alphadiana.results.saved_provider import saved_provider_events
+        from alphadiana.results.inspection.provider_exchanges import saved_provider_events
 
         adapter = saved_provider_events
     if adapter is None:
@@ -547,7 +547,7 @@ def build_information_flow(
                     "evidence": "recorded reasoning; individual request attribution unavailable",
                 }
             )
-    from alphadiana.results.terminal_verification import verification_graph
+    from alphadiana.results.inspection.terminal_verification import verification_graph
 
     try:
         verifier_nodes, verifier_edges, verifier_gaps = verification_graph(record)
@@ -584,7 +584,7 @@ def build_information_flow(
         },
     }
 
-    from alphadiana.results.flow_timing import graph_timing
+    from alphadiana.results.inspection.timing import graph_timing
 
     graph["timing"] = graph_timing(graph)
     trace = evidence.get("saved_provider_trace")

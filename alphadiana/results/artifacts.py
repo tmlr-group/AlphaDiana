@@ -284,7 +284,7 @@ class Artifacts:
 
     def information_flow(self, record: dict, *, adapter=None) -> dict:
         """Reconstruct a graph offline; an adapter consumes saved evidence only."""
-        from alphadiana.results.information_flow import build_information_flow
+        from alphadiana.results.inspection.graph import build_information_flow
 
         evidence, error = {}, None
         try:
@@ -296,7 +296,7 @@ class Artifacts:
         except (OSError, ValueError, TypeError, KeyError) as exc:
             evidence = {}
             error = f"evidence_unavailable: {type(exc).__name__}: {exc}"
-        from alphadiana.results.provider_capture import read_capture
+        from alphadiana.results.inspection.provider_capture import read_capture
 
         try:
             capture = read_capture(self, record)
@@ -305,7 +305,7 @@ class Artifacts:
         except (OSError, ValueError, TypeError, KeyError) as exc:
             error = f"provider_capture_unavailable: {type(exc).__name__}: {exc}"
         if adapter is None and record.get("agent_name") == "sweagent":
-            from alphadiana.results.sweagent import native_events, read_control
+            from alphadiana.harness.sweagent_evidence import native_events, read_control
 
             adapter = native_events
             try:
@@ -363,8 +363,13 @@ class Artifacts:
                     adapter = native_events
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 error = f"native_evidence_unavailable: {type(exc).__name__}: {exc}"
-        if adapter is None:
-            from alphadiana.results.harbor import read_saved_evidence
+        if adapter is None and record.get("agent_name") in {
+            "terminus2", "terminal_bench2_pi_harbor"
+        }:
+            if record["agent_name"] == "terminus2":
+                from alphadiana.harness.terminus2.evidence import read_saved_evidence
+            else:
+                from alphadiana.harness.pi.harbor_evidence import read_saved_evidence
 
             try:
                 native = read_saved_evidence(self, record)

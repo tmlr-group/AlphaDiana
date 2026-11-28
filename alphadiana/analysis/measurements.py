@@ -288,7 +288,7 @@ def _recover_conflicting_usage(source, record, extractors) -> MeasuredUsage:
 
 def captured_provider_usage(source, record):
     """Measure actual workflow requests, including children, with strict scope."""
-    from alphadiana.results.provider_capture import read_capture, valid_request_usage
+    from alphadiana.results.inspection.provider_capture import read_capture, valid_request_usage
 
     capture = read_capture(source, record)
     if capture is None:
