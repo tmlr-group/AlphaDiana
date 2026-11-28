@@ -238,3 +238,14 @@ def test_real_bounded_calculation_preserves_tool_id_result_and_final_55(tmp_path
         assert saved["steps"][1]["tool_results"][0]["tool_use_id"] == "calculate-55"
     finally:
         agent.teardown()
+
+
+def test_teardown_after_failed_setup_keeps_the_setup_error(tmp_path):
+    raw = recipe(tmp_path)
+    del raw["verifiers"]
+    config = tmp_path / "apollo.json"
+    config.write_text(json.dumps(raw))
+    agent = ApolloAgent()
+    with pytest.raises(Exception, match="verifiers"):
+        agent.setup({"config_path": config, "output_root": tmp_path / "solver"})
+    agent.teardown()
