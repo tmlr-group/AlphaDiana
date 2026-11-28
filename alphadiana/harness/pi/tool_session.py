@@ -222,6 +222,7 @@ class TaskToolSession:
         )
         self._lock = threading.Lock()
         self._ready = threading.Event()
+        self._cancelled = threading.Event()
         self._task = None
         self._loop = self._stop = self._session = None
         self._worker = self._http_thread = self._http = None
@@ -336,6 +337,8 @@ class TaskToolSession:
 
     def __enter__(self):
         try:
+            if self._cancelled.is_set():
+                raise RuntimeError("MCP session was cancelled before startup")
             self._check_files()
             self._worker = threading.Thread(
                 target=self._worker_main, name="diana-mcp-client", daemon=True
@@ -379,6 +382,8 @@ class TaskToolSession:
         self._loop = asyncio.get_running_loop()
         self._task = asyncio.current_task()
         self._stop = asyncio.Event()
+        if self._cancelled.is_set():
+            raise asyncio.CancelledError
         cfg = self.config["server"]
         args = [
             self.session_id if v == "{task_session_id}" else v
@@ -478,7 +483,9 @@ class TaskToolSession:
         """
         if not isinstance(client, str) or not client.strip():
             raise ValueError("register_client requires a client identity")
-        if not self._register(tool_ids, tools, failure="client_tool_registration_mismatch"):
+        if not self._register(
+            tool_ids, tools, failure="client_tool_registration_mismatch"
+        ):
             raise ToolSessionError(
                 "client tool registration does not match the provider catalog",
                 self.receipt(),
@@ -522,7 +529,7 @@ class TaskToolSession:
 
     def call(self, call_id, name, arguments):
         with self._lock:
-            if self._closing or self._failure:
+            if self._closing or self._failure or self._cancelled.is_set():
                 return self._reply(error="tool_session_unavailable")
             self._attempts += 1
             self._receipt["attempts"] = self._attempts
@@ -795,6 +802,17 @@ class TaskToolSession:
             "image_history_messages": self.config.get("image_history_messages"),
             "continue_nudges": self.config.get("continue_nudges", 0),
         }
+
+    def cancel(self):
+        """Request shutdown without racing the owning context manager's close."""
+        self._cancelled.set()
+        loop, task = self._loop, self._task
+        if loop is not None and task is not None:
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:
+                if not loop.is_closed():
+                    raise
 
     def close(self):
         if self._closing:
