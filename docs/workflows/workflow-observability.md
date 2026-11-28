@@ -35,6 +35,7 @@ Additional integration evidence:
 | --- | --- | --- |
 | `direct_bio` | Shared retained-response and observation contract; continuous scoring belongs to the canonical Bio scorer | Native model and service coverage is unverified |
 | `apollo` | Historical public integration result reopens: 39 input / 3 output tokens, correct answer 55 | Not a new registry-runner native evaluation; no complete internal timing |
+| `apollo_bio_db_on` | Verified episode digests and a prediction seal, or an explicit startup-only partial response | Startup-only output is incomplete and unscored; this inventory does not establish native STATE execution or complete usage totals |
 | `direct_vla` | Shared response/record/graph contract | Native result coverage is unverified |
 | `apollo_direct_vla` | Shared response/record/graph contract | No representative native result located; no VLA service started |
 | `apollo_robotics` | Shared response/record/graph contract | No representative native result located; no robot episode executed |
