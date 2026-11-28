@@ -76,8 +76,9 @@ findings remain separate.
 
 ## Run through Diana
 
-Use rootless Podman. You need a Pi 0.85.1 image built from the current
-`harness/_native/deploy/` directory, because the bridge is copied into the image.
+Use rootless Podman and a matching current native image (Pi 1.5.0), built from
+`alphadiana/harness/_native/deploy/`, because the bridge is copied into the image.
+A retained `agent.version` label does not establish the image's installed Pi version.
 You also need a separate verifier image with Python 3, Bash, GNU timeout and g++
 (C++17). Both image settings need immutable SHA-256 identities. An older agent
 image does not report requested output files. Diana refuses its response at the

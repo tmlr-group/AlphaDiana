@@ -31,11 +31,17 @@ evaluation contract.
 |---|---|---|
 | `direct_llm` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
 | `openclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
-| `opencode` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
+| `opencode` | Historical requested protocol; adapt before current validation | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
 | `zeroclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
 
 The opt-in [Podman runtime runbook](../harnesses/podman-runtime-readiness.md) covers the separate
 scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
+
+The historical OpenCode YAML includes `agent.config.presence_penalty`, which the
+current OpenCode adapter rejects. To run a current variant, copy that YAML to a
+new path, remove the unsupported field, and assign an unused `run_id`. Validate
+the copy before execution. The removed setting is not enforced; retain the
+original YAML and record this protocol change with the new run.
 
 ## Run a checked-in smoke
 
@@ -43,7 +49,8 @@ Validate the selected year/config pair, then run it:
 
 ```bash
 python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
-python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml \
+  -o run_id=aime2026_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 Start ROCK and export its URLs first as described in the

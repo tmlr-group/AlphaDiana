@@ -72,13 +72,14 @@ exercise the evaluation stages on saved representations.
 
 ## Model execution evidence
 
-The repository provides 24 cell-embedding TOMLs under `biollm/config/embeddings/cell_emb`.
+The pinned BioLLM repository provides 24 cell-embedding TOMLs under
+`biollm/config/embeddings/cell_emb`.
 The four `gene_exp_emb` TOMLs currently select gene expression for Geneformer
 and scGPT and cell embeddings for scBERT and scFoundation. The documentation
 also provides separate `gene`, `cell` and `gene-expression` examples. A `gene`
 loader call requires explicit gene IDs and does not produce a cell embedding.
 
-| Model | Cell configurations in the package | Actual loader path | Public asset evidence |
+| Model | Cell configurations in pinned BioLLM | Actual loader path | Public asset evidence |
 | --- | --- | --- | --- |
 | scGPT | blood, hPancreas, hPBMC, kidney, liver | `get_cell_embedding`, CLS | Zenodo contains `best_model.pt`, `args.json` and `vocab.json`. |
 | Geneformer | blood, hPancreas, hPBMC, kidney, liver, Zheng68K | transcriptome tokenization and `get_embs`, mean non-padding pooling | Zenodo contains both weight formats, vocabulary, mapping and gene medians. |

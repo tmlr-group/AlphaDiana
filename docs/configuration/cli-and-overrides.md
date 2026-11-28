@@ -35,11 +35,15 @@ for ROCK-backed runs, then drives `Runner.setup() -> run() -> teardown()` in a
 `try`/`finally`. On completion it prints accuracy, mean score, Pass@k, Avg@k, and
 completed/total counts, exiting 1 when `strict_report` is set and the strict checks fail.
 
-To ignore the checkpoint and re-run every task:
+For an independent rerun, use a new run ID:
 
 ```bash
-alphadiana compute configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml --redo-all
+alphadiana compute configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
+  -o run_id=aime2026_openclaw_fresh
 ```
+
+Choose an unused ID for each rerun. Existing tracked histories refuse in-place
+`--redo-all`; see [checkpoint and recovery rules](#--redo-all).
 
 ### `validate`
 
@@ -169,9 +173,10 @@ By default `run` resumes from the checkpoint: any task with an existing valid-sc
 is skipped. `--redo-all` sets `overrides['redo_all'] = True`, which bypasses the checkpoint
 and re-runs every `(task, sample_index)` work item in a new or legacy untracked run. Existing tracked histories refuse in-place redo; choose a distinct new `run_id`, as in the example above. Checkpoint state lives in the result
 JSONL itself, not a separate file: completion means a record whose
-`infer_score_status` is `valid_scored`. Current supported harness timeouts are
-scored-zero `valid_scored` samples and count as complete; explicit legacy
-timeout records are normalized the same way on load. Non-timeout provider or
+`infer_score_status` is `valid_scored`. Timeout outcomes explicitly recorded as
+scored-zero `valid_scored` samples count as complete; qualifying legacy timeout
+records are normalized on load. Continuous-score and native failures retain
+their benchmark-specific validity rules. Non-timeout provider or
 runtime errors, context overflow, taint, and unresolved no-answer rows remain
 incomplete and can be retried only when their attempt has an attributable terminal record. A tracked admission without such a record refuses resume before setup; a free lease is not proof that no effect occurred. See [runner resume behavior](../architecture/engine-and-runner.md).
 
@@ -203,8 +208,13 @@ Each JSONL record embeds the problem, `ground_truth`, `predicted` (the response 
 `num_samples` (default `1`) controls how many samples are drawn per task. The work list is
 the cartesian expansion `[(task, si) for task in tasks for si in range(num_samples)]`, so a
 30-task benchmark at `num_samples=4` produces 120 work items. The choice also changes how
-metrics are computed: with `num_samples > 1` the report exposes Pass@k (fraction of tasks
+metrics are computed: for binary-scored tasks, independent runs report empirical
+Pass@k (fraction of tasks
 with at least one correct sample) and Avg@k (mean per-task correct fraction).
+Cross-sample and cross-task memory share native state and report Sequential
+Any@k / Mean@k. Continuous contracts omit these binary metrics and retain their
+benchmark metrics. Stateful sequential/no-retry and resume restrictions are described
+in [Runner lifecycle](../architecture/engine-and-runner.md).
 
 There is no validator-enforced benchmark-specific sample count. AIME and GPQA
 may both use one or multiple samples; choose the protocol before the run, keep
@@ -252,7 +262,9 @@ Common top-level keys: `run_id`, `max_concurrent`, `num_samples`, `output_dir`,
 
 > [!NOTE] **Local vLLM API key**
 > The validator treats the literal string `EMPTY` (and unresolved `$VAR`) as blank. For local
-> vLLM use `sk-EMPTY` or any other non-`EMPTY` string.
+> vLLM use `sk-EMPTY` or any other non-`EMPTY` string. Rejection applies only
+> where the selected adapter requires the field; config validation does not
+> establish provider authentication.
 
 
 For agent-specific config blocks see the harness pages

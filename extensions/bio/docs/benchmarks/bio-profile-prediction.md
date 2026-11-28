@@ -13,7 +13,7 @@ Metric definitions follow the original **`cell-gears==0.1.2`** and **Virtual Cel
 | Submission shape | Scalar `hit_score` per `(pert, pheno)` row (`RankingSubmission`) | Full predicted mean expression vector $\hat{\mu}_p \in \mathbb{R}^G$ per perturbation (`ProfileSubmission`) |
 | Protected ground truth | Boolean `hit`, `mean_effect`, `hit_threshold` | `true_profiles` ($\mu_p$), `ctrl_mean` ($\mu_{\text{ctrl}}$), `train_mean`, `de_indices` |
 | Metrics | `recall_at_budget` (0.05), `recall_at_fdr` (0.20) | `p_delta_top20`, `all_gene_pearson` (contrast only), `mae`, `pds`, `des` (`deferred`), `Δmean` |
-| Frozen ranking impact | Untouched (`models.py`, `metrics.py`, `image_entrypoint.py`, `perturbhd/json/*`, `public_mappings/*` have zero changes) | Isolated sibling modules (`profile_*.py`, `data_preprocess/bio/profile/`) |
+| Implementation boundary | Ranking schemas, metrics, evaluator image, task snapshots and public mappings | Separate profile modules (`profile_*.py`, `data_preprocess/bio/profile/`) |
 | Sandbox payload cap | 16 MiB input / 64 KiB output (`1g` memory) | 512 MiB total serialized input (sized for full-precision `initial` + `final` two-submission batches up to 2,000 × 5,045 genes at ~383.5 MB; up to 4 submissions and 60M scalars allowed within 512 MiB, preflighted before ledger claim) / 64 KiB output (`4g` memory) |
 
 ---
@@ -36,7 +36,9 @@ For each held-out perturbation $p \in \{1, \dots, N\}$ ($N \ge 2$) on a shared g
 
 1. **Top-$k$ DE Delta Pearson (`p_delta_top20` / `profile_delta_pearson`, primary)**
    $$\rho_{\Delta, p} = \text{Pearson}\!\left(\hat{\Delta}_p[I_p],\; \Delta_p[I_p]\right)$$
-   where $I_p$ ($|I_p| = k = 20$) are the top-$k$ differentially expressed genes computed **inside the evaluator** from ground truth via `select_de_genes(...)`.
+   where $I_p$ ($|I_p| = k = 20$) contains the protected top-$k$ DE indices sealed
+   into the evaluator bundle. The `ttest` contract requires reference indices at
+   bundle construction; `abs_delta` derives or verifies them from protected means.
    - Following `cell-gears==0.1.2` (`gears/data_utils.py::get_DE_genes` and `gears/inference.py` over `batch.de_idx`), the default `"ttest"` contract (`PROFILE_EVALUATOR_CONTRACT_DIGEST`) selects the top-20 DE genes straight from the Welch's two-sample t-test $|t|$ ranking (`rank_genes_groups(..., method='t-test', rankby_abs=True)`) on single-cell ground truth with **dropout genes not excluded** (`de_exclude_dropouts = false`), matching GEARS' headline Pearson-delta metric (secondary GEARS variants `top_non_dropout_de_20` / `top_non_zero_de_20` exist for dropout-filtered analysis). `build_protected_profile_bundle` requires explicit reference `de_indices` computed with the matching `exclude_dropouts` policy whenever `de_selection_method == "ttest"`. Mean-only bundles must declare `de_selection_method="abs_delta"` (which produces a distinct `evaluator_contract_digest` via `profile_evaluator_contract_digest`) and rank by $|\mu_p - \mu_{\text{ctrl}}|$ with the declared `de_exclude_dropouts` policy and deterministic ascending index tie-breaking.
    - Pure function `delta_pearson_topk(...)` raises `ValueError` on constant vectors by default; inside aggregate/baseline evaluation, zero-variance predicted deltas (such as `cell_mean` where $\hat{\Delta}_p = 0$) evaluate to `0.0` (matching `cell-gears` and `gears_perturb`).
 

@@ -183,6 +183,7 @@ python scripts/pi_training_capture.py \
   --config configs/examples/pi_training_grpo.yaml \
   --tasks /path/to/public-tasks.json \
   --plan /path/to/sampling-plan.json \
+  --scores /path/to/task-scores.json \
   --output /path/to/native-batch.json
 ```
 

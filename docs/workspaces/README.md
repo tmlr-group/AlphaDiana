@@ -9,7 +9,7 @@ explains workspace setup, roles and Python operations.
 | Review source-linked output and build a regression case | [Native review workspace](native-review-workspace.md) |
 | Resume a saved investigation | [Assistant conversations](native-assistant-conversations.md) |
 | Inspect and index observations | [Observation lifecycle](native-observation-lifecycle.md), [observation index](native-observation-index.md) |
-| Export workspace objects or index observations | [Object exports](native-object-exports.md), [observation lifecycle](native-observation-lifecycle.md) |
+| Publish public exports or schedule export windows | [Object exports](native-object-exports.md) |
 
 Diana owns the [evaluation service](../../alphadiana/services/evaluation/README.md),
 [research operations](../../alphadiana/services/research/README.md) and

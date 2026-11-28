@@ -2,16 +2,16 @@
 
 A benchmark in AlphaDiana is a `Benchmark` subclass that loads a dataset and
 returns a list of `BenchmarkTask` objects. Classes self-register into the
-`BenchmarkRegistry` by string name. The runner imports every benchmark module to
-trigger that registration, then resolves the class with
+`BenchmarkRegistry` by string name. Runner setup calls the deferred built-in loader to
+trigger registration, then resolves the class with
 `BenchmarkRegistry.get(benchmark_name)`. Adding a new benchmark is four edits:
-subclass `Benchmark`, set `name` and `default_scorer`, register at the module
-bottom, and add the import to `load_builtin_benchmarks()` in `alphadiana/workflows/setup/components.py`.
+subclass `Benchmark`, set `name` and `default_scorer`, register the class,
+and add the import to `load_builtin_benchmarks()` in `alphadiana/workflows/setup/components.py`.
 
 ## The `Benchmark` contract
 
 All benchmarks subclass `Benchmark` in `alphadiana/benchmarks/base.py`, an
-ABC with one abstract method and one overridable hook:
+ABC with one abstract method and overridable scoring, projection and validation hooks:
 
 ```python
 from typing import Any
@@ -40,7 +40,8 @@ unless overridden; it only *suggests* a scorer, and the run config's
 ## `BenchmarkTask`
 
 `BenchmarkTask` in `alphadiana/benchmarks/base.py` is the unit the runner
-hands to a harness and the scorer:
+loads as the canonical scoring task. The harness receives the benchmark's
+`public_task(task)` projection:
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -54,6 +55,13 @@ hands to a harness and the scorer:
 MCQ benchmarks (`aime`, `gpqa_diamond`, `hle`, `mmmu_pro`, `custom`,
 `imo_answerbench`) and the sentinel string `"1"` for `terminal_bench2`. Pick
 the shape your scorer expects.
+
+Override `public_task(task)` when a benchmark contains grader-private answers or
+metadata. Preserve the canonical task ID and return only solver-visible inputs.
+The default hook returns the original task, so privacy requires an explicit
+projection. Runner passes the projection to `agent.solve` and retains the
+original task for scoring and persistence. See the
+[AIME projection](../../alphadiana/benchmarks/aime/benchmark.py) for an example.
 
 ## Loading a HuggingFace dataset
 
@@ -103,9 +111,9 @@ set `max_tasks` together with a pre-sliced split.
 
 Two things make a benchmark discoverable.
 
-1. **Self-register at the module bottom.** Every shipped benchmark ends with an
-   explicit call (the `register_benchmark` decorator in `alphadiana/workflows/setup/components.py` exists but
-   is unused by the shipped loaders):
+1. **Register the class when its module is imported.** Use an explicit call
+   or `@register_benchmark("my_benchmark")` from
+   `alphadiana.benchmarks.registry`. Shipped loaders use both forms:
 
    ```python
    BenchmarkRegistry.register("my_benchmark", MyBenchmark)

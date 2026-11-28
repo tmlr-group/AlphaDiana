@@ -67,12 +67,18 @@ python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/g
 
 ## OpenCode
 
-Config: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`
+Historical requested protocol: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`.
+It includes `agent.config.presence_penalty`, which the current OpenCode adapter
+rejects. Copy the YAML to a new path, remove that field, and assign an unused
+`run_id`. This is a new protocol variant; the removed setting is not enforced.
+Keep the original YAML unchanged and record the difference.
+
+After preparing the copy:
 
 ```bash
-python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml
-python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml \
-  -o benchmark.config.max_tasks=1 -o num_samples=1
+python -m alphacore_cli.evaluation.commands validate /absolute/path/gpqa-opencode-current.yaml
+python -m alphacore_cli.evaluation.commands run /absolute/path/gpqa-opencode-current.yaml \
+  -o run_id=gpqa_opencode_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 The checked-in OpenCode benchmark config now uses Docker controller isolation by
@@ -102,12 +108,12 @@ Then validate and run:
 ```bash
 python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml
 python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml \
-  -o run_id=gpqa_zeroclaw_smoke
+  -o run_id=gpqa_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 ## Result Locations
 
-- `direct_llm`: `./results/`
-- `openclaw`: `./results/openclaw_gpqa_diamond/`
-- `opencode`: `./results/opencode_gpqa_diamond/`
-- `zeroclaw`: `./results/zeroclaw_gpqa_diamond_smoke/`
+The referenced configs use `output_dir: ./results`. Canonical records are
+`./results/<run_id>.jsonl`; task views are
+`./results/<run_id>/tasks/<task_id>.json`, and artifacts are
+`./results/<run_id>/artifacts/`. Choose an unused run ID for each fresh smoke.

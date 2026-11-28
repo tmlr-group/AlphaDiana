@@ -162,17 +162,17 @@ stops the worker. An inherited file lock prevents another analysis from starting
 until the old worker exits. Interrupted jobs remain visible for resubmission.
 Use one backend process per results directory. On restart, unfinished jobs become
 `interrupted` after the old worker releases its slot; completed reports and
-downloads remain available. The dashboard extra requires Pydantic 2.
+downloads remain available. Diana's `dashboard` extra requires Pydantic 2.
 
 ### Implementation ownership
 
 | Owner | Responsibility |
 | --- | --- |
-| `frontend/src/pages/AnalysisPage.tsx` | Selection, options, polling, table/figure views, and downloads |
-| `backend/analysis_api.py` | Analysis HTTP endpoints and HTTP errors |
-| `backend/analysis_jobs.py` | Worker lifecycle, persisted status, and bounded export access |
-| `alphadiana/analysis/pipeline.py` | Canonical measurement composition and optional judge lifetime |
-| `alphadiana/analysis/export.py` | Canonical report and figure export |
+| AlphaCore GUI evaluation frontend | Selection, options, polling, table/figure views, and downloads |
+| AlphaCore GUI evaluation HTTP routes | Analysis endpoints and HTTP errors over Diana's provider |
+| [`alphadiana/services/evaluation/analysis_jobs.py`](../../alphadiana/services/evaluation/analysis_jobs.py) | Worker lifecycle, persisted status, and bounded export access |
+| [`alphadiana/analysis/pipeline.py`](../../alphadiana/analysis/pipeline.py) | Canonical measurement composition and optional judge lifetime |
+| [`alphadiana/analysis/export.py`](../../alphadiana/analysis/export.py) | Canonical report and figure export |
 
 The analysis worker is separate from evaluation jobs because it reads saved
 evidence and renders reports without starting a harness, scorer, or sandbox.

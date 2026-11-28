@@ -28,7 +28,10 @@ provenance metadata, not evidence that the graph is scientifically valid.
 
 ## Prepare and inspect
 
-Install Diana's `data` or `bio` extra. Write `spec.json` beside the input files:
+Install the matching Bio companion through `alphadiana[bio]`; the `data` extra
+alone does not provide Bio modules. Follow the
+[installation guide](../../../../docs/getting-started/installation.md#install-the-package)
+for available candidate artifacts. Write `spec.json` beside the input files:
 
 ```json
 {"sources": [{

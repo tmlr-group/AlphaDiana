@@ -103,9 +103,15 @@ inherit its recipes. `method.json` records that search path.
 
 ### Running a Fast campaign
 
-Run exactly as the P1 default through `apollo_robotics`, with the same environment
-(Pi login or endpoint, `ALPHAAPOLLO_*` and `APOLLO_ROBODOJO_*` variables, `gpu_slots`),
-and change only `--method`:
+Use the same robot and model environment as P1 (Pi login or endpoint,
+`ALPHAAPOLLO_*` and `APOLLO_ROBODOJO_*` variables). This writer emits a serial
+experiment without `gpu_slots`. For a campaign with GPU slots, retain the
+comparison campaign's `gpu_slots` and `max_concurrent` settings in every generated
+experiment. Change `--method` to select the baseline.
+
+The generator's interpreter must import matching Diana Robotics and AlphaApollo
+packages. `--python` selects the episode worker; it does not supply generator
+dependencies.
 
 ```bash
 BASELINES=$(python -c 'from alphadiana.integrations.apollo import robodojo_fast10 as r; print(r.GENERAL_BASELINES)')
@@ -241,8 +247,8 @@ alphadiana run fast10-general/pi-coding/experiment.yaml
 
 The generator writes the following:
 - One frozen recipe per Fast case under `recipes/`, shared by both modes.
-- One experiment per mode. `max_concurrent` equals the number of slots, or 1
-  without `--gpus`.
+- One experiment per mode. `max_concurrent` equals the slot count capped by the
+  number of selected cases, or 1 without `--gpus`.
 - `method.json`, recording the method recipe's digest.
 
 `--case-ids build_tower__standard__g1__l0` selects some cases, for example

@@ -53,7 +53,7 @@ These map one-to-one onto `ExperimentConfig` in
 | `scorer.name` | string | required | Registered values are listed in the scorer table below. |
 | `scorer.config` | dict | `{}` | Scorer-specific params. |
 | `max_concurrent` | int | `1` | Parallel task executions; validator requires `1 <= n <= 64`. |
-| `num_samples` | int | `1` | Independent samples per task; `> 1` reports pass@k / avg@k. |
+| `num_samples` | int | `1` | Samples per task. Binary contracts report empirical Pass@k / Avg@k, or Sequential Any@k / Mean@k for shared-memory samples. Continuous contracts retain benchmark metrics. |
 | `output_dir` | string | `./results` | Result-store root. |
 | `redo_all` | bool | `false` | Bypass checkpoints for a new or legacy untracked run (CLI: `--redo-all`). Existing tracked histories require a distinct new `run_id`. |
 | `task_retries` | int | `0` | Retry attempts per task; validator requires `>= 0`. |
@@ -181,7 +181,10 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 > [!NOTE] **The `EMPTY` sentinel**
 > `ConfigValidator._has_nonempty_value()` treats `None`, `""`, `EMPTY` (case-insensitive),
 > and a lone `$VAR` / `${VAR}` placeholder as **not populated**. For local vLLM,
-> use `api_key: "sk-EMPTY"` or another non-empty placeholder.
+> use `api_key: "sk-EMPTY"` or another non-empty placeholder. Missing-value
+> rejection applies only where the selected adapter requires that field.
+> Base DirectLLM validation does not require a key; provider authentication is
+> checked by the provider.
 
 
 ## CLI overrides
@@ -231,11 +234,17 @@ From a local checkout the equivalent module form works too:
 python -m alphacore_cli.evaluation.commands run config.yaml -o run_id=my_test -o output_dir=/tmp/runs/my_test -o max_concurrent=5
 ```
 
-Re-invoking the same config **resumes**: `run` loads the existing `<run_id>` records and
-skips already-completed tasks (or samples, when `num_samples > 1`) unless `--redo-all` is
-given. The checkpoint source of truth is `output_dir/<run_id>.jsonl`; the
-manifest, task JSON, lifecycle events, and artifacts live under
-`output_dir/<run_id>/` (see `alphadiana/results/store.py`).
+For a resumable run, `run` skips work items with `valid_scored` records, including
+timeouts explicitly represented as scored zero. Continuous-score and native
+failures retain their benchmark-specific validity rules. Non-timeout failures may be retried only when their
+admission has an attributable terminal record. An admission without that record
+refuses resume before setup. Stateful runs also refuse partial histories when
+their native state cannot be reconstructed. Use a distinct new `run_id` for a
+fresh measurement; existing tracked histories refuse in-place `--redo-all`.
+See [recovery rules](../architecture/engine-and-runner.md).
+
+The checkpoint source is `output_dir/<run_id>.jsonl`; manifests, task JSON,
+lifecycle events, admissions and artifacts live under `output_dir/<run_id>/`.
 
 ## Editing configs
 
