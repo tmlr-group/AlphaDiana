@@ -33,6 +33,5 @@ python -m alphadiana.harness.apollo.robotics.robot_pi --help
 
 These tests use constructed episodes. Real simulator runs require the pinned
 Apollo/Core installations, data, images, host admission and explicit resources.
-Configuration keys, episode deadlines, schemas and cleanup policy are unchanged.
 
 Parent guide: [Apollo harness additions](../README.md).

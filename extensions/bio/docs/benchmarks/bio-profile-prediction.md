@@ -20,13 +20,40 @@ Metric definitions follow the original **`cell-gears==0.1.2`** and **Virtual Cel
 
 ## Task definition & protected evaluation boundary
 
-- **Public task contract (`ProfileTaskPackage`)**: exposes `unit_id`, `dataset_id`, `cell_line`, `split`, `seed`, `gene_axis_digest` (SHA-256 of compact UTF-8 JSON array of ordered gene names, matching `state_models/README.md`), `n_genes`, ordered `evaluation_index` (held-out perturbation IDs), `train_perturbation_ids`, `combinatorial_perturbation_ids` (preserved for future combinatorial splits), `de_selection_method` (`"ttest"` by default) and `de_exclude_dropouts` (`false` by default, both bound into `evaluator_contract_digest`), and contract digests. Importing `ProfileTaskPackage` or `ProfileEvaluatorBinding` loads Pydantic data models only without requiring `numpy` or `scipy`. No ground-truth vectors or DE indices appear in the public package.
-- **Submission validation (`ProfileSubmission`)**: verifies exact gene-axis digest match, finite real-valued vectors of length `n_genes` (constant predicted rows such as all-zeros are permitted and score `0.0` on both `p_delta_top20` and `all_gene_pearson` during aggregate evaluation rather than failing after budget/ledger claims), and exact perturbation coverage (no missing, extra, or duplicate perturbations).
-- **Protected evaluator (`profile_entrypoint.py`)**: ground truth lives exclusively inside the digest-pinned OCI evaluator image (`/opt/profile-pred/evaluator-bundle.json`, built via `alphadiana/data_preprocess/bio/profile/evaluator_image.py` following `perturbhd/evaluator_image.py`).
+- **Public task contract (`ProfileTaskPackage`)** exposes:
+  - `unit_id`, `dataset_id`, `cell_line`, `split`, `seed`;
+  - `gene_axis_digest` (SHA-256 of the compact UTF-8 JSON array of ordered gene
+    names, matching `state_models/README.md`) and `n_genes`;
+  - ordered `evaluation_index` (held-out perturbation IDs),
+    `train_perturbation_ids`, and `combinatorial_perturbation_ids` (kept for
+    future combinatorial splits);
+  - `de_selection_method` (default `"ttest"`) and `de_exclude_dropouts`
+    (default `false`), both bound into `evaluator_contract_digest`;
+  - contract digests.
+
+  No ground-truth vectors or DE indices appear in the public package. Importing
+  `ProfileTaskPackage` or `ProfileEvaluatorBinding` loads Pydantic data models
+  only, without `numpy` or `scipy`.
+- **Submission validation (`ProfileSubmission`)** checks:
+  - exact gene-axis digest match;
+  - finite real-valued vectors of length `n_genes`;
+  - exact perturbation coverage (no missing, extra or duplicate perturbations).
+
+  Constant predicted rows such as all-zeros are permitted; during aggregate
+  evaluation they score `0.0` on both `p_delta_top20` and `all_gene_pearson`
+  instead of failing after budget or ledger claims.
+- **Protected evaluator (`profile_entrypoint.py`)**: ground truth lives only
+  inside the digest-pinned OCI evaluator image
+  (`/opt/profile-pred/evaluator-bundle.json`), built by
+  `alphadiana/data_preprocess/bio/profile/evaluator_image.py` following
+  `perturbhd/evaluator_image.py`.
 - **Anti-leakage controls**:
   - Returns **aggregate metrics only** (never per-perturbation scores or vectors).
   - Enforces a claim-before-run validation call budget (`max_calls: 16`, no refund on failure).
-  - Reuses `TestOnceLedger` via `FinalProfileEvaluationBundle` so final test evaluation runs exactly once per `(task_package, evaluator_binding)` scope, after preflighting serialized byte limits, submission count (`<= 4`), and total decoded scalar entries (`<= 60,000,000`).
+  - Reuses `TestOnceLedger` via `FinalProfileEvaluationBundle`, so final test
+    evaluation runs exactly once per `(task_package, evaluator_binding)` scope.
+    It first preflights serialized byte limits, submission count (`<= 4`) and
+    total decoded scalar entries (`<= 60,000,000`).
 
 ---
 
@@ -39,7 +66,23 @@ For each held-out perturbation $p \in \{1, \dots, N\}$ ($N \ge 2$) on a shared g
    where $I_p$ ($|I_p| = k = 20$) contains the protected top-$k$ DE indices sealed
    into the evaluator bundle. The `ttest` contract requires reference indices at
    bundle construction; `abs_delta` derives or verifies them from protected means.
-   - Following `cell-gears==0.1.2` (`gears/data_utils.py::get_DE_genes` and `gears/inference.py` over `batch.de_idx`), the default `"ttest"` contract (`PROFILE_EVALUATOR_CONTRACT_DIGEST`) selects the top-20 DE genes straight from the Welch's two-sample t-test $|t|$ ranking (`rank_genes_groups(..., method='t-test', rankby_abs=True)`) on single-cell ground truth with **dropout genes not excluded** (`de_exclude_dropouts = false`), matching GEARS' headline Pearson-delta metric (secondary GEARS variants `top_non_dropout_de_20` / `top_non_zero_de_20` exist for dropout-filtered analysis). `build_protected_profile_bundle` requires explicit reference `de_indices` computed with the matching `exclude_dropouts` policy whenever `de_selection_method == "ttest"`. Mean-only bundles must declare `de_selection_method="abs_delta"` (which produces a distinct `evaluator_contract_digest` via `profile_evaluator_contract_digest`) and rank by $|\mu_p - \mu_{\text{ctrl}}|$ with the declared `de_exclude_dropouts` policy and deterministic ascending index tie-breaking.
+   - **Default `"ttest"` contract** (`PROFILE_EVALUATOR_CONTRACT_DIGEST`),
+     following `cell-gears==0.1.2` (`gears/data_utils.py::get_DE_genes` and
+     `gears/inference.py` over `batch.de_idx`):
+     - selects the top-20 DE genes straight from the Welch two-sample t-test
+       $|t|$ ranking (`rank_genes_groups(..., method='t-test', rankby_abs=True)`)
+       on single-cell ground truth;
+     - does **not** exclude dropout genes (`de_exclude_dropouts = false`),
+       matching GEARS' headline Pearson-delta metric (GEARS' secondary
+       `top_non_dropout_de_20` / `top_non_zero_de_20` variants exist for
+       dropout-filtered analysis);
+     - `build_protected_profile_bundle` requires explicit reference `de_indices`
+       computed with the matching `exclude_dropouts` policy.
+   - **Mean-only bundles** must declare `de_selection_method="abs_delta"`, which
+     yields a distinct `evaluator_contract_digest` (via
+     `profile_evaluator_contract_digest`). They rank by
+     $|\mu_p - \mu_{\text{ctrl}}|$ with the declared `de_exclude_dropouts`
+     policy and deterministic ascending-index tie-breaking.
    - Pure function `delta_pearson_topk(...)` raises `ValueError` on constant vectors by default; inside aggregate/baseline evaluation, zero-variance predicted deltas (such as `cell_mean` where $\hat{\Delta}_p = 0$) evaluate to `0.0` (matching `cell-gears` and `gears_perturb`).
 
 2. **All-Gene Pearson (`all_gene_pearson` / `profile_all_gene_pearson`, contrast only — misleading)**
@@ -58,7 +101,11 @@ For each held-out perturbation $p \in \{1, \dots, N\}$ ($N \ge 2$) on a shared g
 
 5. **Differential Expression Score (`des` / `profile_des`) — `deferred`**
    - Pure F1 overlap `des(true_de_set, pred_de_set)` $= \frac{2 |T \cap P|}{|T| + |P|}$ is implemented and unit-tested in `profile_metrics.py`.
-   - **Blocker 1 resolution**: DES is marked **`deferred`** (`des: null, des_status: "deferred"`) in `bio_profile_pred.yaml` and `profile_entrypoint.py` because existing evaluator bundles and `ProfileSubmission` carry aggregated mean expression vectors rather than the single-cell matrices required for Wilcoxon rank-sum DE calling on predictions.
+   - Marked **`deferred`** (`des: null, des_status: "deferred"`) in
+     `bio_profile_pred.yaml` and `profile_entrypoint.py`: evaluator bundles and
+     `ProfileSubmission` carry aggregated mean expression vectors, not the
+     single-cell matrices that Wilcoxon rank-sum DE calling on predictions
+     requires.
 
 6. **Percent Improvement over Baseline (`Δmean` / `profile_delta_mean`)**
    $$\Delta\text{mean}(m, b) = \begin{cases} 100 \cdot \dfrac{m - b}{|b|} & \text{(higher is better)} \\[6pt] 100 \cdot \dfrac{b - m}{|b|} & \text{(lower is better, e.g. MAE)} \end{cases}$$
@@ -76,12 +123,21 @@ For each held-out perturbation $p \in \{1, \dots, N\}$ ($N \ge 2$) on a shared g
 
 Both baselines are computed inside the protected evaluator image and returned alongside candidate aggregates:
 
-- **`cell_mean`** (new): predicts $\hat{\mu}_p = \mu_{\text{ctrl}}$ (the unperturbed control mean) for every held-out perturbation. Captures baseline gene expression levels only ($\hat{\Delta}_p = 0$), yielding high `all_gene_pearson`, `p_delta_top20 = 0.0`, and `pds = 0.5`.
-- **`train_mean`** (existing definition, unchanged): predicts $\hat{\mu}_p = \frac{1}{|P_{\text{train}}|} \sum_{q \in P_{\text{train}}} \mu_q$ (the mean across training-set perturbation profiles) for every held-out perturbation. Captures the generic perturbation shift shared across training perturbations (so `p_delta_top20 > 0`), while still outputting an identical vector for every perturbation (`pds = 0.5`).
+- **`cell_mean`** predicts $\hat{\mu}_p = \mu_{\text{ctrl}}$ (the unperturbed control mean) for every held-out perturbation. Captures baseline gene expression levels only ($\hat{\Delta}_p = 0$), yielding high `all_gene_pearson`, `p_delta_top20 = 0.0`, and `pds = 0.5`.
+- **`train_mean`** predicts $\hat{\mu}_p = \frac{1}{|P_{\text{train}}|} \sum_{q \in P_{\text{train}}} \mu_q$ (the mean across training-set perturbation profiles) for every held-out perturbation. Captures the generic perturbation shift shared across training perturbations (so `p_delta_top20 > 0`), while still outputting an identical vector for every perturbation (`pds = 0.5`).
 
 ### Measured Norman (`seed=42`, single-gene split) baseline values
 
-Measured directly on pinned `norman.zip` (`perturb_processed.h5ad`, 5,045 genes; `train=103`, `val=14`, `test=35` single-gene perturbations; `131` double perturbations preserved for future combinatorial splits) under the primary contract (`de_selection_method="ttest"`, `de_exclude_dropouts=False`, verified `152/152` perturbations / `3,040/3,040` ordered genes against `cell-gears==0.1.2` `get_DE_genes` `rank_genes_groups_cov_all[:20]`; `exclude_dropouts=True` was separately verified `152/152` against `get_dropout_non_zero_genes` `top_non_dropout_de_20` as a secondary check, where `train_mean` `p_delta_top20` is `0.5531`):
+Measured on the pinned `norman.zip` (`perturb_processed.h5ad`, 5,045 genes):
+
+- Split: `train=103`, `val=14`, `test=35` single-gene perturbations; `131`
+  double perturbations kept for future combinatorial splits.
+- Contract: primary (`de_selection_method="ttest"`, `de_exclude_dropouts=False`),
+  verified on `152/152` perturbations and `3,040/3,040` ordered genes against
+  `cell-gears==0.1.2` `get_DE_genes` `rank_genes_groups_cov_all[:20]`.
+- Secondary check: `exclude_dropouts=True` verified `152/152` against
+  `get_dropout_non_zero_genes` `top_non_dropout_de_20`; there `train_mean`
+  `p_delta_top20` is `0.5531`.
 
 | Baseline | `p_delta_top20` (↑) | `all_gene_pearson` (contrast) | `mae` (↓) | `pds` (↑) | `des` |
 |---|---:|---:|---:|---:|---|
@@ -92,6 +148,29 @@ Measured directly on pinned `norman.zip` (`perturb_processed.h5ad`, 5,045 genes;
 
 ## Datasets, splits, and out-of-scope follow-ups
 
-- **Source registry & verification**: `alphadiana/data_preprocess/bio/profile/source_registry_v1.json` pins exact URIs, byte sizes, and SHA-256 digests for K562, RPE1, HepG2, Jurkat, and Norman (`norman.zip` + inner `perturb_processed.h5ad`). `verify_profile_dataset_source(...)` checks raw `.h5ad` or `norman.zip` byte size and SHA-256 on single `O_NOFOLLOW` file descriptors (plus both the zipped `.h5ad` stream and `extracted_h5ad_path` against `inner_h5ad_sha256`, recording `extracted_h5ad_verified=True`), producing a `ProfileSourceVerification` that must be bound into `generate_single_gene_split(..., source_verification=...)` across all 5 datasets at their fixed `PROFILE_DEFAULT_SEEDS` (with `extracted_h5ad_verified=True` required for archive sources) before `build_split_generation_receipt(...)` will emit a `"passed"` receipt.
-- **Splits**: Fixed-seed single-gene splits (`seed=42`, matching `cell-gears==0.1.2` `DataSplitter.get_simulation_split_single` across both the `0.75` outer and `0.90` inner stages) recorded in `ProfileSplitGenerationReceipt`, enforcing gene-level disjointness across `train`/`val`/`test`. While upstream `cell-gears` recognizes `"G+ctrl"` and `"ctrl+G"` with literal `"ctrl"`, `classify_perturbation` intentionally extends single-gene condition parsing to bare gene symbols (`"G"`) and `"non-targeting"` / `"control"` tokens so the same split protocol applies uniformly to the four Replogle/Nadig single-gene datasets. Norman double perturbations are retained in `combinatorial_perturbation_ids` and excluded from primary single-gene evaluation.
+- **Source registry and verification**:
+  - `alphadiana/data_preprocess/bio/profile/source_registry_v1.json` pins exact
+    URIs, byte sizes and SHA-256 digests for K562, RPE1, HepG2, Jurkat and
+    Norman (`norman.zip` + inner `perturb_processed.h5ad`).
+  - `verify_profile_dataset_source(...)` checks the raw `.h5ad` or `norman.zip`
+    byte size and SHA-256 on single `O_NOFOLLOW` file descriptors. For the
+    archive it also checks both the zipped `.h5ad` stream and
+    `extracted_h5ad_path` against `inner_h5ad_sha256`, recording
+    `extracted_h5ad_verified=True`. It returns a `ProfileSourceVerification`.
+  - `build_split_generation_receipt(...)` emits a `"passed"` receipt only when
+    that verification is bound into
+    `generate_single_gene_split(..., source_verification=...)` for all 5
+    datasets at their fixed `PROFILE_DEFAULT_SEEDS` (with
+    `extracted_h5ad_verified=True` required for archive sources).
+- **Splits**:
+  - Fixed-seed single-gene splits (`seed=42`, matching `cell-gears==0.1.2`
+    `DataSplitter.get_simulation_split_single` across both the `0.75` outer and
+    `0.90` inner stages), recorded in `ProfileSplitGenerationReceipt`, with
+    gene-level disjointness across `train`/`val`/`test`.
+  - Upstream `cell-gears` recognizes `"G+ctrl"` and `"ctrl+G"` with a literal
+    `"ctrl"`. `classify_perturbation` also accepts bare gene symbols (`"G"`) and
+    `"non-targeting"` / `"control"` tokens, so the same split protocol applies
+    to the four Replogle/Nadig single-gene datasets.
+  - Norman double perturbations are kept in `combinatorial_perturbation_ids` and
+    excluded from primary single-gene evaluation.
 - **Explicitly out of scope**: combinatorial splits stratified by interaction type, cross-cell-line transfer splits, chemical perturbation, representation tasks, `energy_distance`, and scGPT/GEARS model bindings.
