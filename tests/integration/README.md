@@ -15,6 +15,7 @@ together. Fixture directories contain saved inputs for reproducible cases.
 | [`test_apollo_direct_vla_robodojo.py`](test_apollo_direct_vla_robodojo.py) | Checks official exclusion is distinct from failure and runtime error. |
 | [`test_apollo_direct_vla_runner.py`](test_apollo_direct_vla_runner.py) | Checks interrupted third case keeps verified outcomes visible. |
 | [`test_bio_kg_pi.py`](test_bio_kg_pi.py) | Checks kg generated configuration binds candidate values; real pi calls kg and reads the returned evidence. |
+| [`test_bio_apollo_evaluation.py`](test_bio_apollo_evaluation.py) | A constructed PerturbHD task through Diana's Apollo agent and task-owned Bio MCP session, scored only with the closed receipt. |
 | [`test_bio_pi_evaluation.py`](test_bio_pi_evaluation.py) | Constructed PerturbHD tasks through Pi, Apollo MCP, protected scoring, saved reports, and identity-bound resume refusal. |
 | [`test_cli_analysis.py`](test_cli_analysis.py) | CLI/Python analysis parity, comparison exports, input validation, export admission, and explicit judge failures. |
 | [`test_cli_run.py`](test_cli_run.py) | Checks run reaches config validation; run routes rock preflight. |

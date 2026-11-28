@@ -23,7 +23,17 @@ def _write(path, value):
     }
 
 
-def create_fixture(root, *, grants=("state_predict",), fail_prediction=False):
+PI_METHOD = {"kind": "agent", "name": "pi", "source_revision": "pi-mcp-v1"}
+APOLLO_METHOD = {
+    "kind": "agent",
+    "name": "apollo",
+    "source_revision": "apollo-execution-api-v1",
+}
+
+
+def create_fixture(
+    root, *, grants=("state_predict",), fail_prediction=False, agent_method=None
+):
     from alphadiana.benchmarks.bio.score_artifact import BioPublicTask, TrainExample
 
     root = Path(root).resolve()
@@ -65,11 +75,7 @@ def create_fixture(root, *, grants=("state_predict",), fail_prediction=False):
                 {
                     "public": public.model_dump(mode="json"),
                     "mcp_tool_grants": list(grants),
-                    "agent_method": {
-                        "kind": "agent",
-                        "name": "pi",
-                        "source_revision": "pi-mcp-v1",
-                    },
+                    "agent_method": dict(agent_method or PI_METHOD),
                     "evaluator": {
                         "kind": "constructed_fixture",
                         "synthetic": True,
@@ -165,17 +171,6 @@ def make_executor(config):
 
 
 def agent_config(fixture, *, pi_bin, process_root, api_base, model, api_key="keyless"):
-    from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
-
-    server = bio_external_bridge(
-        factory="alphadiana.testing.bio_pi_fixture:make_executor",
-        config=fixture["provider"]["path"],
-        tool_ids=fixture["grants"],
-        timeout_s=15,
-        max_tool_calls=len(fixture["grants"]),
-    )
-    server["command"] = sys.executable
-    server["args"] += ["--session-id", "{task_session_id}"]
     Path(process_root).mkdir(mode=0o700, parents=True, exist_ok=True)
     return {
         "runtime": "process",
@@ -198,18 +193,59 @@ def agent_config(fixture, *, pi_bin, process_root, api_base, model, api_key="key
             "No markdown, extra keys or tool calls after the budget is exhausted. "
             "If a tool fails, report the failure instead of inventing scores."
         ),
-        "tool_session": {
-            "server": server,
-            "tool_ids": fixture["grants"],
-            "max_calls": len(fixture["grants"]),
-            "call_timeout_s": 15,
-            "files": [
-                {
-                    "path": fixture["provider"]["path"],
-                    "expected_path": fixture["provider"]["expected_path"],
-                }
-            ],
+        "tool_session": tool_session_config(fixture),
+    }
+
+
+def tool_session_config(fixture, *, max_calls=None, timeout_s=15):
+    """Diana's task-owned MCP service over the fixture provider and its grants."""
+    from alphaapollo.domains.bio.tools.mcp import bio_external_bridge
+
+    calls = len(fixture["grants"]) if max_calls is None else max_calls
+    server = bio_external_bridge(
+        factory="alphadiana.testing.bio_pi_fixture:make_executor",
+        config=fixture["provider"]["path"],
+        tool_ids=fixture["grants"],
+        timeout_s=timeout_s,
+        max_tool_calls=calls,
+    )
+    server["command"] = sys.executable
+    server["args"] += ["--session-id", "{task_session_id}"]
+    return {
+        "server": server,
+        "tool_ids": list(fixture["grants"]),
+        "max_calls": calls,
+        "call_timeout_s": timeout_s,
+        "files": [
+            {
+                "path": fixture["provider"]["path"],
+                "expected_path": fixture["provider"]["expected_path"],
+            }
+        ],
+    }
+
+
+def apollo_run_config(fixture, *, solver_config, output_root, run_id, max_calls=3):
+    """A one-task Diana run of Apollo's solver recipe through the MCP session."""
+    return {
+        "run_id": run_id,
+        "output_dir": str(fixture["root"] / "results"),
+        "max_concurrent": 1,
+        "num_samples": 1,
+        "task_retries": 0,
+        "strict_report": True,
+        "strict_isolation": False,
+        "agent": {
+            "name": "apollo",
+            "version": "execution-api.v1",
+            "config": {
+                "config_path": str(Path(solver_config).resolve()),
+                "output_root": str(Path(output_root).resolve()),
+                "tool_session": tool_session_config(fixture, max_calls=max_calls),
+            },
         },
+        "benchmark": {"name": "perturbhd", "config": {"manifest": fixture["manifest"]}},
+        "scorer": {"name": "perturbhd", "config": {"allow_constructed_fixtures": True}},
     }
 
 

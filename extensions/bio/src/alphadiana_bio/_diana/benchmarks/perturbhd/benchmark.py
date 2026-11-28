@@ -129,21 +129,25 @@ class PerturbHDBenchmark(Benchmark):
             contexts = [task_context(t) for t in tasks]
             _check_saved_bio_inputs(config, tasks, contexts)
             tool_session = config.agent_config.get("tool_session")
+            # Pi and Apollo admit agent answers only through Diana's task-owned
+            # MCP session; both need the operator's service and explicit grants.
+            tool_agent = config.agent_name in {"pi", "apollo"}
+            label = {"pi": "Pi", "apollo": "Apollo"}.get(config.agent_name)
             if (
-                config.agent_name == "pi"
+                tool_agent
                 and tool_session is None
                 and any(c.entry.mcp_tool_grants for c in contexts)
             ):
-                errors.append("Pi Bio task grants require an operator tool_session")
-            if config.agent_name == "pi" and tool_session is not None:
+                errors.append(f"{label} Bio task grants require an operator tool_session")
+            if tool_agent and tool_session is not None:
                 if not isinstance(tool_session, dict):
-                    raise ValueError("Pi tool_session must be an object")
+                    raise ValueError(f"{label} tool_session must be an object")
                 allowed = set(tool_session.get("tool_ids", ()))
                 for context in contexts:
                     grants = context.entry.mcp_tool_grants
                     if not grants or not set(grants) <= allowed:
                         errors.append(
-                            "Pi Bio tasks must explicitly grant a nonempty subset of the operator's MCP tools"
+                            f"{label} Bio tasks must explicitly grant a nonempty subset of the operator's MCP tools"
                         )
             protected = any(c.entry.evaluator.kind == "protected" for c in contexts)
             if (
