@@ -352,7 +352,7 @@ def test_identity_binds_the_model_endpoint_and_the_setup_recipe(
     import alphaapollo.execution as execution
     from alphadiana.harness.apollo.agent import ApolloAgent
 
-    fixture = apollo_task[0]
+    apollo_task[0]
     raw = recipe(tmp_path)
     raw["defaults"] = ["_self_"]
     raw["runtimes"]["solver"]["options"]["backend"] = {
