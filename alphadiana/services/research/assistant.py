@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from uuid import uuid4
 
-from alphadiana.harness.studio_generation import admit, budget
+from alphadiana.harness.studio.generation import admit, budget
 from alphadiana.results.review import contracts
 from alphadiana.results.review.evidence import (
     ReviewConflict,

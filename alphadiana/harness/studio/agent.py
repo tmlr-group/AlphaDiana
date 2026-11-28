@@ -7,7 +7,7 @@ from pathlib import Path
 
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.registry import register_agent
-from alphadiana.harness.studio_generation import (
+from alphadiana.harness.studio.generation import (
     GenerationControl,
     admit,
     budget,

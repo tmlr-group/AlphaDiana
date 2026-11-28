@@ -8,7 +8,7 @@ run. Both paths retain upstream SWE-Agent execution and official scoring.
 ## Native executor through Runner and the Python API
 
 The README's native SWE-Agent route uses `agent.name: sweagent`, implemented
-in `alphadiana/harness/sweagent.py`. Runner supplies each selected SWE task;
+in `alphadiana/harness/sweagent/agent.py`. Runner supplies each selected SWE task;
 the installed upstream SWE-Agent executable owns its agent loop and environment.
 The configured `swe_bench` scorer evaluates the predicted patch through the
 official SWE-bench verifier. Omit an external `sandbox` for this executor.

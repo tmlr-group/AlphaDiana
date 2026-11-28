@@ -75,6 +75,11 @@ training capture. The environment child covers task and container lifecycle.
 | [`test_zeroclaw_trace.py`](test_zeroclaw_trace.py) | Checks captured tool trace has real actions and observed usage; partial or malformed usage is not a total. |
 | [`test_direct_bio_celloracle.py`](test_direct_bio_celloracle.py) | Checks grn ridge and multistep propagation match closed form; self edges and inactive grn are rejected. |
 
+## SWE-agent saved evidence
+
+[test_sweagent_evidence.py](test_sweagent_evidence.py) checks retained native
+control events, task identity and unsupported parameter evidence offline.
+
 ## Running and maintaining this scope
 
 - From the repository root, run `python -m pytest -q tests/unit/harness` in the qualified development environment.
