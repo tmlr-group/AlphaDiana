@@ -6,9 +6,9 @@ loop or decide which harness version to promote. AlphaHebe or another caller can
 successive harness outputs through the same Diana API.
 
 EvoX is a [search method](https://arxiv.org/abs/2602.23413), not the name of a
-standalone benchmark suite. The `evox_native` key retains its historical name. The implementation lives in
-`alphadiana.benchmarks.skydiscover`. Results identify the actual task, source revision
-and declared evaluation protocol.
+standalone benchmark suite; the `evox_native` key keeps its historical name. The
+implementation lives in `alphadiana.benchmarks.skydiscover`. Results identify the
+actual task, source revision and declared evaluation protocol.
 
 ## Ownership and task coverage
 
@@ -22,7 +22,7 @@ caller-provided pinned SkyDiscover checkout and prepared asset directories. The
 catalog verifies exact Git cleanliness/revision and individual file/tree hashes;
 it is not a copy of the original data into the Diana package.
 
-The migrated adapter covers the existing prepared task interfaces:
+The adapter covers these prepared task interfaces:
 
 - Math: signal processing, 2D/3D min-max distance, square/rectangle circle
   packing, triangular/convex Heilbronn and third autocorrelation inequality.
@@ -30,10 +30,11 @@ The migrated adapter covers the existing prepared task interfaces:
   layout and transaction scheduling.
 - ARC-AGI-2: explicitly prepared training task and separately bound final audit.
 
-The loader accepts prepared task IDs, not a hardcoded whitelist or an automatic
-claim of complete paper coverage. The no-execution preparation CLI currently
-builds **only square Circle Packing**. Other tasks need their original prepared
-catalog/data/interface bindings; no data is silently reduced or downloaded.
+- The loader accepts prepared task IDs, not a hardcoded whitelist or an automatic
+  claim of complete paper coverage.
+- The no-execution preparation CLI builds **only square Circle Packing**. Other
+  tasks need their original prepared catalog/data/interface bindings; no data is
+  silently reduced or downloaded.
 
 ## Prepare an original Circle Packing catalog
 
@@ -43,16 +44,21 @@ Install the checkout and native extras in your own Python environment:
 python -m pip install -e '.[evox-native]'
 ```
 
-Linux needs `bwrap`, `cc`, runtime `libseccomp.so.2` and permitted namespaces.
-macOS uses Seatbelt. Windows is unsupported. The candidate Python runtime must
-contain the original task's scientific dependencies. System-task packages/data
-are task-specific and are not all included in this minimal extra.
+| Platform | Requirement |
+| --- | --- |
+| Linux | `bwrap`, `cc`, runtime `libseccomp.so.2` and permitted namespaces |
+| macOS | Seatbelt |
+| Windows | Unsupported |
 
-Every task must declare `dependency_requirements` (use `[]` for standard-library
-only tasks). Before agent execution, Diana checks these requirements against the
-candidate interpreter's declared package roots, not the controller environment.
-Scoring rechecks them and records `dependency_versions`; validation never installs
-packages or imports candidate scientific packages into the controller.
+- The candidate Python runtime must contain the original task's scientific
+  dependencies. System-task packages/data are task-specific and are not all
+  included in this minimal extra.
+- Every task must declare `dependency_requirements` (use `[]` for
+  standard-library-only tasks). Before agent execution, Diana checks them against
+  the candidate interpreter's declared package roots, not the controller
+  environment. Scoring rechecks them and records `dependency_versions`;
+  validation never installs packages or imports candidate scientific packages
+  into the controller.
 
 From the repository root, after obtaining a clean SkyDiscover checkout:
 
@@ -80,13 +86,15 @@ python scripts/evaluate_evox_program.py \
   --source /absolute/path/submission.py --output results/evox-replay
 ```
 
-Use `--python /absolute/environment/bin/python` and `--timeout-seconds` to bind
-the candidate environment and finite candidate budget. Each invocation uses a
-new run ID by default. An explicit run ID must be fresh. `--authority promotion`
-labels an independent measurement; it does not perform a promotion decision.
-`final_held_out` requires an explicit nonempty catalog binding and must never be
-fed back into optimization. A replay is a new measurement, not an overwrite or
-exact reproduction of a historical score.
+- `--python /absolute/environment/bin/python` and `--timeout-seconds` bind the
+  candidate environment and a finite candidate budget.
+- Each invocation uses a new run ID by default; an explicit run ID must be fresh.
+- `--authority promotion` labels an independent measurement; it does not perform
+  a promotion decision.
+- `final_held_out` requires an explicit nonempty catalog binding and must never
+  be fed back into optimization.
+- A replay is a new measurement, not an overwrite or exact reproduction of an
+  earlier score.
 
 ## Use another agent or an external optimization controller
 
@@ -109,11 +117,13 @@ artifacts = ad.runner(
 records = artifacts.records()
 ```
 
-Replace the harness and caller variables deliberately. The agent must put exact
-complete Python source in `AgentResponse.answer`; a math-answer extractor that
-returns only a scalar is not suitable. Do not assume every existing harness has
-that output contract. Fences are not stripped and source is not repaired by the
-scorer. Configure the harness to submit source explicitly.
+Replace the harness and caller variables deliberately. The agent must put exact,
+complete Python source in `AgentResponse.answer`:
+
+- A math-answer extractor that returns only a scalar is not suitable; do not
+  assume every existing harness has this output contract.
+- The scorer does not strip fences or repair source. Configure the harness to
+  submit source explicitly.
 
 The equivalent YAML benchmark/scorer fragments are:
 
@@ -134,35 +144,47 @@ scorer:
 ```
 
 Keep the selected harness's normal `agent` section, then use
-`python -m alphacore_cli.evaluation.single_rollout config.yaml` or the normal `run` command.
-Native candidate isolation does not remove an independently selected harness's
-own runtime requirements (for example, Diana's Podman Pi adapter still needs its
-container image). The Hebe Codex/Pi orchestration is not migrated by this task PR.
+`python -m alphacore_cli.evaluation.single_rollout config.yaml` or the normal
+`run` command. Native candidate isolation does not remove an independently
+selected harness's own runtime requirements (for example, Diana's Podman Pi
+adapter still needs its container image). Diana does not include the AlphaHebe
+Codex/Pi orchestration.
 
 ## Public inputs, valid scores and cleanup
 
-Only public prompt, seed, interface/dependency declarations, helper basenames and
-runner-assigned `sample_index`/`execution_id` reach the agent. The two identity
-fields keep multi-sample training capture aligned with runner dispatch.
-`Benchmark.public_task` removes all other metadata, attachments and gold;
-single-rollout task selection preserves that projection. The full original task
-remains scorer-side. Native candidate processes receive neither the verifier
-files/data nor real credentials/network authority.
+### What the agent sees
 
-Original verifiers execute outside candidate processes; the transport substitutes
-data-only RPC, never pickle or candidate imports into the trusted verifier.
-Verifier imports temporarily change cwd/import/environment state. Both config
-validation and Runner setup therefore require `max_concurrent=1`; the scorer
-also serializes its original-verifier region. Scorer teardown closes only its
-owned sessions and private runtime resources.
+- Only the public prompt, seed, interface/dependency declarations, helper
+  basenames and runner-assigned `sample_index`/`execution_id` reach the agent.
+  The two identity fields keep multi-sample training capture aligned with runner
+  dispatch.
+- `Benchmark.public_task` removes all other metadata, attachments and gold;
+  single-rollout task selection preserves that projection. The full original
+  task stays scorer-side.
+- Native candidate processes receive neither the verifier files/data nor real
+  credentials/network authority.
 
-The original finite `combined_score` and feasibility/validity verdict are
-preserved. Syntax errors, invalid witnesses and attributable candidate limits can
-be measured low/zero outcomes. Broken transport, missing private data, changed
-assets/runtime and verifier machinery failures are invalid evaluations, not
-rewards. Consumers must require `score_status: valid_scored`; process exit zero
-alone is not a score. Memory/scratch checks are reactive, not hard aggregate
-quotas; numeric thread environment variables are not CPU-core allocations.
+### Verifier execution
+
+- Original verifiers execute outside candidate processes. The transport uses
+  data-only RPC, never pickle or candidate imports into the trusted verifier.
+- Verifier imports temporarily change cwd/import/environment state, so config
+  validation and Runner setup require `max_concurrent=1`, and the scorer
+  serializes its original-verifier region.
+- Scorer teardown closes only its owned sessions and private runtime resources.
+
+### Valid scores
+
+- The original finite `combined_score` and feasibility/validity verdict are
+  preserved.
+- Syntax errors, invalid witnesses and attributable candidate limits can be
+  measured low/zero outcomes.
+- Broken transport, missing private data, changed assets/runtime and verifier
+  machinery failures are invalid evaluations, not rewards.
+- Consumers must require `score_status: valid_scored`; process exit zero alone is
+  not a score.
+- Memory/scratch checks are reactive, not hard aggregate quotas; numeric thread
+  environment variables are not CPU-core allocations.
 
 The `evox_problems` adapter runs selected SkyDiscover tasks through a separate
 execution path. Reopen saved campaigns with the scorer and runtime recorded for

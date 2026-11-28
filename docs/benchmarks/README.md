@@ -1,15 +1,27 @@
 # Benchmarks Overview
 
-A benchmark in AlphaDiana is a self-registering loader that turns a dataset into a list of `BenchmarkTask` objects. The runner resolves the loader by name, calls its `load_tasks(config)`, and feeds each task to the selected harness and scorer. This page covers the task data model, the registered benchmark names and their default scorers, how a benchmark is selected from config, and the smoke vs full convention. Per-benchmark detail lives in the sibling pages linked below.
+A benchmark in AlphaDiana is a self-registering loader that turns a dataset into
+a list of `BenchmarkTask` objects. The runner resolves the loader by name, calls
+its `load_tasks(config)`, and feeds each task to the selected harness and scorer.
 
-The registry includes named suites and adapters for externally supplied tasks.
-For example, `sky_harbor` selects a Harbor task-format adapter, not a fixed benchmark suite.
-The historical `evox_native` and `evox_problems` keys select SkyDiscover task
-adapters. EvoX itself names a search method; results identify the actual selected tasks.
+This page covers the task data model, the registered benchmark names and their
+default scorers, how a benchmark is selected from config, and the smoke vs full
+convention. Per-benchmark detail lives in the [sibling pages](#per-benchmark-pages).
+
+The registry includes named suites and adapters for externally supplied tasks:
+
+- `sky_harbor` selects a Harbor task-format adapter, not a fixed benchmark suite.
+- The `evox_native` and `evox_problems` keys keep their historical names but
+  select SkyDiscover task adapters. EvoX itself names a search method; results
+  identify the actual selected tasks.
 
 For the opt-in container runtime shared by several benchmark paths, see the [Podman runtime readiness runbook](../harnesses/podman-runtime-readiness.md).
 
-> [!CAUTION] **Evidence availability** This repository checkout does not include `results/` or the reviewer-facing `context/` archive. Dated run IDs on the benchmark pages are provenance pointers, not independently verifiable artifacts in this branch. Before citing an exact result or promoting a support claim, obtain the matching task JSONs, raw run log, and audit context from the release evidence archive.
+> [!CAUTION]
+> **Evidence availability.** This repository does not include `results/` or the
+> reviewer-facing `context/` archive. Before citing an exact result or promoting a
+> support claim, obtain the matching task JSONs, raw run log, and audit context
+> from the release evidence archive.
 
 ## The `BenchmarkTask` data model
 
@@ -36,9 +48,6 @@ Every loader emits `BenchmarkTask` instances defined in `alphadiana/benchmarks/b
 HuggingFace-backed loaders fetch through `load_dataset_with_retry()` in `alphadiana/benchmarks/base.py`: up to four total attempts (the initial call plus three retries) with exponential backoff (base `2.0s`, cap `60.0s`, jitter) for transient `ConnectionError`/`TimeoutError`. It does not retry `NON_RETRYABLE_DATASET_ERRORS` (`PermissionError`, `FileNotFoundError`, `ValueError`, `OSError`), and a read-only HF cache is converted into an actionable error asking you to set `HF_DATASETS_CACHE`.
 
 ## Registered benchmarks and default scorers
-
-For Bio inputs, start with the [knowledge-graph artifact guide](../../extensions/bio/docs/benchmarks/bio-knowledge-graphs.md)
-or the [saved STATE readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md).
 
 A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(config: dict) -> list[BenchmarkTask]`, and may override `default_scorer()` (the base default is `exact_match`). Registrations use either an explicit `BenchmarkRegistry.register(<name>, <cls>)` call or the `register_benchmark(<name>)` decorator.
 
@@ -76,6 +85,9 @@ A `Benchmark` subclass sets a class attribute `name`, implements `load_tasks(con
 | `liberopro` | `native_episode` / `apollo_robotics_episode` | `alphadiana[robotics]` | Published 16-cell (160-task) catalog; Direct VLA or Apollo planner streams. |
 | `robocasa` | `native_episode` / `apollo_robotics_episode` | `alphadiana[robotics]` | RoboCasa365 target50 catalog; Direct VLA or Apollo planner streams. |
 | `robodojo` | `apollo_*_episode` | `alphadiana[robotics]` | RoboDojo robot evaluation streams (Apollo Direct VLA, planner, Pi baselines, and trace replay). |
+
+For Bio inputs, start with the [knowledge-graph artifact guide](../../extensions/bio/docs/benchmarks/bio-knowledge-graphs.md)
+or the [saved STATE readout precheck](../../extensions/bio/docs/benchmarks/bio-state-readout-precheck.md).
 
 `BenchmarkRegistry` (`alphadiana/benchmarks/registry.py`) keeps a class-level `_registry` dict. `BenchmarkRegistry.get(name)` raises `KeyError` listing the available names if the loader was never imported, and `BenchmarkRegistry.list()` returns the sorted names. Shipped benchmarks use explicit `.register()` calls or `register_benchmark` decorators; both require the owner module to be imported by the deferred loader.
 
@@ -193,14 +205,13 @@ For most macro configs, switching backends only requires changing the three stan
 
 ## ALE-Bench submission evidence
 
-For single-rollout Pi on Podman, set `agent.config.workspace_output_file: solution.cpp`
-to retain only that file, and `scorer.config.submission_source: workspace` to judge
-it. Tell the solver to save `solution.cpp`. If the file is missing or blank, the
-scorer records `no_submission` with no official score; it does not fall back to
-the final answer. Use `submission_source: response` to judge the final answer
-instead. The choice is separate from `scorer.config.record_case_results`; a
-legacy recipe that omits `submission_source` still uses the workspace when
-`record_case_results` is true, and the response otherwise.
+`scorer.config.submission_source` chooses what the ALE judge scores:
+
+| Value | Judged source | Notes |
+| --- | --- | --- |
+| `workspace` | The workspace file | For single-rollout Pi on Podman, also set `agent.config.workspace_output_file: solution.cpp` to retain only that file, and tell the solver to save `solution.cpp`. A missing or blank file records `no_submission` with no official score; it does not fall back to the final answer. |
+| `response` | The final answer | |
+| omitted | Workspace when `scorer.config.record_case_results` is true, otherwise the response | Kept for existing recipes; the choice is otherwise independent of `record_case_results`. |
 
 Docker judge records include `score_metadata.source_sha256` of the exact UTF-8
 source passed to ALE, `submission_source`, and `submission_path` for a workspace
@@ -212,9 +223,6 @@ mean that case was executed.
 ## Where results land
 
 Scored results are written by `ResultStore` (`alphadiana/results/store.py`): one redacted JSON record per `(task_id, sample_index)` appended to `{run_id}.jsonl`, plus per-task JSON sample lists (even when `num_samples=1`), artifacts, and logprob sidecars under `{run_id}/`. See [Scoring & Results](../architecture/scoring-and-results.md) and the per-benchmark pages for reading and reporting on a run.
-
-For the fixed mesh-repair and warehouse-routing task packs with raw metric feedback,
-see [Math optimization](math-optimization.md).
 
 ## Companion wheels
 
