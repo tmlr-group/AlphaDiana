@@ -1,18 +1,45 @@
 # GEARS Perturbation Benchmark (`gears_perturb`)
 
-`gears_perturb` evaluates single- and multi-gene transcriptional perturbation prediction on the Norman et al. (2019) K562 Perturb-seq dataset (`split="simulation"`, `seed=42`, `default_pert_graph=False`, $G=5045$ genes, $N=103$ unique test perturbations across `unseen_single`, `combo_seen0`, `combo_seen1`, and `combo_seen2`).
+`gears_perturb` evaluates single- and multi-gene transcriptional perturbation
+prediction on the Norman et al. (2019) K562 Perturb-seq dataset:
+`split="simulation"`, `seed=42`, `default_pert_graph=False`, $G=5045$ genes,
+and $N=103$ unique test perturbations across `unseen_single`, `combo_seen0`,
+`combo_seen1` and `combo_seen2`.
 
-## Architecture, Data Isolation, and Enhanced Semantic Contract
+## Data isolation contract
 
-The benchmark enforces a strict **Enhanced Semantic Contract** between public task inputs, agent outputs, and private ground truth — avoiding full-file SHA-256 hashing on large data or checkpoint files and requiring zero manual hash strings in YAML configurations:
+Public task inputs, agent outputs and private ground truth are bound by a
+semantic contract instead of full-file SHA-256 hashes of large data or
+checkpoint files. No hash strings need to be written in the YAML configs.
 
-1. **Benchmark (`gears_perturb`)**: Reads `public_manifest.json` (`schema: "gears-perturb-public-v1"`), ensures no private ground-truth fields are present, validates `gene_names`, `candidate_perts`, `pert_subtypes`, and the control baseline statistical anchor `ctrl_mean`, computes a deterministic `semantic_contract_id` over `(dataset_name, split, seed, gene_names, candidate_perts)`, and sets `ground_truth=None`.
-2. **Agent (`gears`)**: Supports `predictor_mode` in `("gears", "cell_mean", "train_mean")`. Verifies `task.ground_truth is None`, validates `semantic_contract_id` and split coordinates against `registry.json` (`schema: "gears-perturb-registry-v1"`), checks the embedded `predictor_mode` token inside `predictions.npz` (preventing stale/cross-mode artifact mix-ups), verifies gene/perturbation axis ordering and numerical finiteness, and computes a bounded-I/O `fast_artifact_fingerprint` (`file_size + head/tail 64KB`, $\le 128\text{ KB}$ total read).
-3. **Scorer (`gears_perturb`)**: Verifies `semantic_contract_id`, `fast_artifact_fingerprint`, and the **statistical normalization anchor** (`np.allclose(public_ctrl_mean, private_ctrl_mean)`), then computes:
-   - `p_delta_top20` (primary score): Mean Pearson correlation between predicted perturbation effect $\Delta^{\text{pred}}_p = \mu^{\text{pred}}_p - \mu^{\text{ctrl}}$ and true effect $\Delta^{\text{true}}_p = \mu^{\text{true}}_p - \mu^{\text{ctrl}}$ on top-20 differentially expressed (DE) genes per perturbation (explicitly defined as `0.0` when prediction delta variance is zero, e.g., `cell_mean`).
-   - `all_gene_pearson`: Mean Pearson correlation between $\mu^{\text{pred}}_p$ and $\mu^{\text{true}}_p$ across all 5,045 genes.
-   - `mae`: Mean absolute error across all 5,045 genes.
-   - `mse_top20`: Mean squared error on the top-20 DE genes per perturbation.
+1. **Benchmark (`gears_perturb`)**
+   - Reads `public_manifest.json` (`schema: "gears-perturb-public-v1"`) and
+     ensures no private ground-truth fields are present.
+   - Validates `gene_names`, `candidate_perts`, `pert_subtypes` and the control
+     baseline anchor `ctrl_mean`.
+   - Computes a deterministic `semantic_contract_id` over
+     `(dataset_name, split, seed, gene_names, candidate_perts)` and sets
+     `ground_truth=None`.
+2. **Agent (`gears`)** supports `predictor_mode` in
+   `("gears", "cell_mean", "train_mean")`. It:
+   - verifies `task.ground_truth is None`;
+   - validates `semantic_contract_id` and split coordinates against
+     `registry.json` (`schema: "gears-perturb-registry-v1"`);
+   - checks the `predictor_mode` token embedded in `predictions.npz`, which
+     prevents stale or cross-mode artifact mix-ups;
+   - verifies gene/perturbation axis ordering and numerical finiteness;
+   - computes a bounded-I/O `fast_artifact_fingerprint`
+     (`file_size + head/tail 64KB`, at most 128 KB read).
+3. **Scorer (`gears_perturb`)** verifies `semantic_contract_id`,
+   `fast_artifact_fingerprint` and the statistical normalization anchor
+   (`np.allclose(public_ctrl_mean, private_ctrl_mean)`), then computes:
+
+   | Metric | Definition |
+   | --- | --- |
+   | `p_delta_top20` (primary) | Mean Pearson correlation between the predicted effect $\Delta^{\text{pred}}_p = \mu^{\text{pred}}_p - \mu^{\text{ctrl}}$ and the true effect $\Delta^{\text{true}}_p = \mu^{\text{true}}_p - \mu^{\text{ctrl}}$ on the top-20 differentially expressed (DE) genes per perturbation. Defined as `0.0` when the predicted delta has zero variance (e.g. `cell_mean`). |
+   | `all_gene_pearson` | Mean Pearson correlation between $\mu^{\text{pred}}_p$ and $\mu^{\text{true}}_p$ across all 5,045 genes. |
+   | `mae` | Mean absolute error across all 5,045 genes. |
+   | `mse_top20` | Mean squared error on the top-20 DE genes per perturbation. |
 
 ## Configuration and Execution
 

@@ -1,12 +1,13 @@
 # Robotics episode scoring
 
-[Native episode scorer](native_episode.py) reads retained execution evidence and determines score validity.
+Robotics scorers read retained execution evidence and determine score validity.
 
 ## Contents and responsibilities
 
 | Entry | Responsibility |
 | --- | --- |
 | [`native_episode.py`](native_episode.py) | Score completed native episodes with their benchmark-owned outcome semantics. |
+| [`robotics.py`](robotics.py) | Apollo episode scoring: verify manifest-bound agent, direct-policy and replay outcomes; registers scorers independently of the harness registry. |
 
 ## Domain contract and usage
 
@@ -19,6 +20,3 @@
 Use [the affected capability tests](../../../../../../tests/unit/benchmarks/test_native_episode.py).
 
 Parent guide: [Diana namespace additions](../README.md).
-
-[Apollo episode scoring](robotics.py) verifies manifest-bound agent, direct-policy
-and replay outcomes. It registers scorers independently of the harness registry.

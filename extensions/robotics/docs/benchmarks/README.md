@@ -10,8 +10,8 @@ episodes.
 
 | Entry | Responsibility |
 | --- | --- |
-| [`robotics-general-baselines.md`](robotics-general-baselines.md) | The general baselines answer one question: how far does a general agent get on the same robot tools and infrastructure as our method, without our method? |
-| [`robotics.md`](robotics.md) | The `liberopro` and `robocasa` benchmarks load task catalogs on CPU. |
+| [`robotics-general-baselines.md`](robotics-general-baselines.md) | General RoboDojo baselines (Vanilla model, Pi coding agent) and the low-level direct-control lower bound. |
+| [`robotics.md`](robotics.md) | LIBERO-PRO and RoboCasa Direct VLA: running, runtime provenance, task selection, results. |
 
 ## Verification
 
