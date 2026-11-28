@@ -299,6 +299,15 @@ def model_server(fixture, *, invalid_answer=False):
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append(request)
+            # vLLM rejects the empty list Pi emits after reserving final delivery.
+            if request.get("tools") == []:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(
+                    b'{"error":{"message":"tools must not be an empty array"}}'
+                )
+                return
             results = [m for m in request["messages"] if m.get("role") == "tool"]
             message = {"role": "assistant"}
             if len(results) < len(grants):
