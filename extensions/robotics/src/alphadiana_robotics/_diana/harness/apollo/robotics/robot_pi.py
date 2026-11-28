@@ -78,7 +78,7 @@ SHARED_SETTING = {
 # sampling fields the provider supports are sent.
 ENDPOINTS = ("vllm", "api")
 # A vllm-endpoint prompt that still exceeds the context window with compaction
-# enabled ends the episode as a valid failure (AlphaDiana#332).
+# enabled ends the episode as a valid failure.
 CONTEXT_EXHAUSTED_AFTER_COMPACTION = "context_exhausted_after_compaction"
 _SHARED_KEYS = frozenset(
     {

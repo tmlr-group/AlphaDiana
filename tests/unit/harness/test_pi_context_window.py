@@ -415,7 +415,7 @@ _EXHAUSTED_STDERR = (
 def test_context_exhaustion_after_compaction_is_its_own_stop(
     tmp_path, monkeypatch, enabled, stderr, expected
 ):
-    """AlphaDiana#332: only a counted overflow with compaction enabled is the method's stop."""
+    """Only a counted overflow with compaction enabled is the method's stop."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(
         bridge.subprocess, "run", lambda *a, **k: SimpleNamespace(stderr=stderr, stdout="")

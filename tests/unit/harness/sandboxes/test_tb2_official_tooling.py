@@ -21,7 +21,7 @@ def test_docker_task_forwards_reachable_dependency_proxy(tmp_path, monkeypatch):
     owner = common.TerminalBench2ContainerMixin()
     owner._setup_container_config({'container_engine': 'docker'})
     monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:18891')
-    monkeypatch.setenv('NO_PROXY', 'genai.cluster.edu.hk')
+    monkeypatch.setenv('NO_PROXY', 'provider.example')
     calls = []
     def run(command, **kwargs):
         calls.append(command)
@@ -33,7 +33,7 @@ def test_docker_task_forwards_reachable_dependency_proxy(tmp_path, monkeypatch):
     environment = [command[index + 1] for index, value in enumerate(command[:-1]) if value == '-e']
     assert 'HTTPS_PROXY=http://host.docker.internal:18891' in environment
     bypass = next(value for value in environment if value.startswith('NO_PROXY='))
-    assert 'genai.cluster.edu.hk' in bypass and 'host.docker.internal' in bypass
+    assert 'provider.example' in bypass and 'host.docker.internal' in bypass
 
 
 def test_docker_proxy_forwarding_can_be_disabled(tmp_path, monkeypatch):

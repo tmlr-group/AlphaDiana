@@ -1,5 +1,5 @@
 # Measured GEMM source-completion setting, not a guarantee that every kernel passes.
-# See docs/validation/flashinfer-bench-a100-20261113.md.
+# See docs/benchmarks/flashinfer-bench.md.
 run_id: flashinfer-qwen38-low-smoke10
 agent:
   name: direct_llm

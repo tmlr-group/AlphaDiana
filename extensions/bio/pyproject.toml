@@ -48,6 +48,11 @@ perturbhd-conformance = ["numpy==2.5.1", "pandas==3.0.5", "pyarrow==25.0.1"]
 bio-distance = ["alphadiana[analysis]==0.2.4", "seaborn>=0.13,<0.14"]
 bio-expression-predictions = ["alphadiana-bio[bio-distance]", "fast-array-utils[accel,sparse]>=1.5,<2", "adjustText>=1,<2"]
 
+[project.urls]
+Homepage = "https://github.com/tmlr-group/AlphaDiana"
+Repository = "https://github.com/tmlr-group/AlphaDiana"
+Issues = "https://github.com/tmlr-group/AlphaDiana/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["alphadiana_bio", "alphadiana_bio.*"]
