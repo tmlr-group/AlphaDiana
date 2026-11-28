@@ -1,7 +1,7 @@
 # General RoboDojo baseline "Pi coding agent", GPT arm. It is the GPT default
-# (AlphaApollo robodojo_default_toolset_gpt.yaml: P1 on v1.2.4, gpt-6.1-terra, thinking
+# (AlphaApollo robodojo_default_toolset_gpt.yaml: P1 on the base toolset, gpt-6.1-terra, thinking
 # low, the 2+6 JPEG image window, robot_cli with 32 actions per bash call) with one
-# change: toolset robodojo_general_v1_2_4. Same robot tools, descriptions and execution,
+# change: toolset robodojo_general. Same robot tools, descriptions and execution,
 # same read/bash/edit/write and relay; the prompt leaves out our method's workflow (the
 # "Pick, carry, place" procedure and P1's advice on when and how to split programs) and
 # keeps the workspace mechanics. See
@@ -12,6 +12,6 @@ defaults:
 
 driver:
   options:
-    toolset: robodojo_general_v1_2_4
+    toolset: robodojo_general
 execution:
   run_id: robodojo-general-pi-coding-gpt

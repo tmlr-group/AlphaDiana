@@ -1,5 +1,5 @@
 # General RoboDojo baseline "Vanilla model", GPT arm. It is the GPT default
-# (AlphaApollo robodojo_default_toolset_gpt.yaml) with toolset robodojo_general_v1_2_4
+# (AlphaApollo robodojo_default_toolset_gpt.yaml) with toolset robodojo_general
 # and only the seven robot tools: no read/bash/edit/write, no workspace and no programs,
 # so the model makes one robot call per tool call. The prompt is the robot-only prompt
 # without our method's "Pick, carry, place" procedure. Every other setting is the
@@ -14,7 +14,7 @@ runtimes:
       tools: [observe, locate, move, grasp, release, wait, finish]
 driver:
   options:
-    toolset: robodojo_general_v1_2_4
+    toolset: robodojo_general
     # null drops the inherited workspace (and with it the robot_cli relay).
     workspace: null
 execution:
