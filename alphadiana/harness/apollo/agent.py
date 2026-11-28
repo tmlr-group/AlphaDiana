@@ -117,18 +117,23 @@ class ApolloAgent(Agent):
             "apollo": measure_package(alphaapollo, "alphaapollo"),
             "core": component_identity(),
         }
-        self._settings_identity = self.configuration_identity(config)
+        # Bind the identity to the composed recipe that this agent will run.
+        self._settings_identity = self.configuration_identity(
+            config, run_config=self._config
+        )
 
     @staticmethod
-    def configuration_identity(config):
+    def configuration_identity(config, *, run_config=None):
         """Settings that change Apollo's scored behavior, without credentials.
 
         Binds the solver recipe bytes, Apollo's digest of the composed and
         environment-resolved recipe (Hydra defaults and ``${oc.env:...}`` values
         such as the model; Apollo leaves out credentials and endpoint URLs), the
-        timeout and the operator tool session (credential-bearing bindings
-        redacted as for Pi), so a changed recipe, model or tool service cannot
-        reuse saved scores under the same run ID.
+        model endpoints (normalized base URLs without user info, query or
+        fragment), the timeout and the operator tool session (credential-bearing
+        bindings redacted as for Pi), so a changed recipe, model, endpoint or tool
+        service cannot reuse saved scores under the same run ID. ``run_config``
+        is the already composed recipe; otherwise it is composed here.
         """
         import hashlib
 
@@ -139,11 +144,14 @@ class ApolloAgent(Agent):
 
         path = Path(config["config_path"])
         recipe = path.read_bytes()
+        if run_config is None:
+            run_config = load_run_config(path)
         tool_session = config.get("tool_session")
         return {
-            "schema": "alphadiana.apollo-settings.v2",
+            "schema": "alphadiana.apollo-settings.v3",
             "recipe_sha256": hashlib.sha256(recipe).hexdigest(),
-            "resolved_recipe_digest": config_digest(load_run_config(path)),
+            "resolved_recipe_digest": config_digest(run_config),
+            "model_endpoints": _model_endpoints(run_config),
             "timeout": config.get("timeout", DEFAULT_TOOL_SESSION_TIMEOUT_S),
             "tool_session": None
             if tool_session is None
@@ -370,6 +378,32 @@ DEFAULT_TOOL_SESSION_TIMEOUT_S = 1800
 APOLLO_TOOL_SESSION_IDENTITY = {"provider": "alphadiana.mcp_tool_session", "version": 1}
 # Apollo's largest accepted per-stream observation (2 MiB).
 MAX_OBSERVATION_STREAM_BYTES = 2 * 1024 * 1024
+
+
+def _model_endpoints(run_config):
+    """Normalized backend base URLs per runtime; Apollo's digest omits them."""
+    from collections.abc import Mapping
+    from urllib.parse import urlsplit, urlunsplit
+
+    endpoints = {}
+    for name, runtime in sorted(run_config.runtimes.items()):
+        options = runtime.options if isinstance(runtime.options, Mapping) else {}
+        backend = options.get("backend")
+        backend_options = backend.get("options") if isinstance(backend, Mapping) else None
+        base_url = (
+            backend_options.get("base_url") if isinstance(backend_options, Mapping) else None
+        )
+        if not isinstance(base_url, str) or not base_url.strip():
+            continue
+        parts = urlsplit(base_url.strip())
+        host = (parts.hostname or "").lower()
+        if ":" in host:
+            host = f"[{host}]"
+        netloc = host if parts.port is None else f"{host}:{parts.port}"
+        endpoints[name] = urlunsplit(
+            (parts.scheme.lower(), netloc, parts.path.rstrip("/"), "", "")
+        )
+    return endpoints
 
 
 def _session_tool_specs(catalog):
