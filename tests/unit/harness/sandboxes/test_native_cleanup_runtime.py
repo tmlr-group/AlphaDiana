@@ -21,7 +21,7 @@ def test_terminal_runtime_removes_owned_container_after_bootstrap_failure(
     tmp_path, monkeypatch, cleanup_fails
 ):
     from alphadiana.benchmarks.base import BenchmarkTask
-    from alphadiana.harness.environments.terminal_bench2 import TerminalBench2ContainerMixin
+    from alphadiana.harness.sandboxes.terminal_bench2 import TerminalBench2ContainerMixin
 
     owner = TerminalBench2ContainerMixin()
     owner._setup_container_config({"logs_base_dir": str(tmp_path / "logs")})
@@ -96,7 +96,7 @@ def test_docker_cleanup_confirms_removal_before_deleting_workdir(tmp_path, monke
     import subprocess
     from pathlib import Path
     from types import SimpleNamespace
-    from alphadiana.harness.environments import terminal_bench2 as sandbox
+    from alphadiana.harness.sandboxes import terminal_bench2 as sandbox
 
     calls = []
     def run(command, **kwargs):
@@ -135,7 +135,7 @@ def test_docker_cleanup_confirms_removal_before_deleting_workdir(tmp_path, monke
 def test_docker_cleanup_waits_for_observed_removal_in_progress(monkeypatch, removal_finishes):
     """Replay Docker 29's captured auto-remove response without retrying deletion."""
     from types import SimpleNamespace
-    from alphadiana.harness.environments import terminal_bench2 as sandbox
+    from alphadiana.harness.sandboxes import terminal_bench2 as sandbox
 
     calls = []
     probes = []
@@ -164,7 +164,7 @@ def test_docker_cleanup_waits_for_observed_removal_in_progress(monkeypatch, remo
 
 def test_docker_removal_deadline_prevents_a_late_probe(monkeypatch):
     from types import SimpleNamespace
-    from alphadiana.harness.environments import terminal_bench2 as sandbox
+    from alphadiana.harness.sandboxes import terminal_bench2 as sandbox
 
     clock = [0.0]
     probes = []

@@ -20,7 +20,7 @@ from typing import Any
 
 import yaml
 
-from alphadiana.harness.environments.container_runtime import (
+from alphadiana.harness.sandboxes.container_runtime import (
     HTTPHealthcheck,
     PodmanAgentRuntime,
     PodmanAgentRuntimeResult,

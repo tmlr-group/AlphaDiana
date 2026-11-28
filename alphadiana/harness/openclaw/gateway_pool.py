@@ -21,12 +21,12 @@ import httpx
 from alphadiana.harness.settings import (
     coerce_config_bool as _coerce_config_bool,
 )
-from alphadiana.harness.environments.base import session_failure_reason
-from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.sandboxes.base import session_failure_reason
+from alphadiana.harness.sandboxes.rock_ports import resolve_rock_ports_from_env
 
 if TYPE_CHECKING:
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
-    from alphadiana.harness.environments.base import SandboxSession
+    from alphadiana.harness.sandboxes.base import SandboxSession
     from alphadiana.harness.base import Agent
 
 logger = logging.getLogger(__name__)
@@ -350,7 +350,7 @@ class OpenClawGatewayPool:
             if self._target_size > 1 or self._fresh:
                 deployment_results = []
                 try:
-                    from alphadiana.harness.environments.registry import SandboxRegistry
+                    from alphadiana.harness.sandboxes.registry import SandboxRegistry
 
                     auto_sandbox_config = {
                         "admin_base_url": self.config.agent_config.get(

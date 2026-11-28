@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 
 NODE_RUNTIME_ROOT = "/tmp/openclaw-node"
 NODE_RUNTIME_BIN = f"{NODE_RUNTIME_ROOT}/bin"

@@ -4,8 +4,8 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry as BenchmarkRegistr
 from alphadiana.benchmarks.registry import register_benchmark as register_benchmark
 from alphadiana.harness.registry import AgentRegistry as AgentRegistry
 from alphadiana.harness.registry import register_agent as register_agent
-from alphadiana.harness.environments.registry import SandboxRegistry as SandboxRegistry
-from alphadiana.harness.environments.registry import register_sandbox as register_sandbox
+from alphadiana.harness.sandboxes.registry import SandboxRegistry as SandboxRegistry
+from alphadiana.harness.sandboxes.registry import register_sandbox as register_sandbox
 from alphadiana.scorer.registry import ScorerRegistry as ScorerRegistry
 from alphadiana.scorer.registry import register_scorer as register_scorer
 from alphadiana.scorer.registry import load_builtin_scorers
@@ -71,10 +71,10 @@ def load_builtin_agent_validators() -> None:
 
 
 def load_builtin_sandboxes() -> None:
-    import alphadiana.harness.environments.local  # noqa: F401
-    import alphadiana.harness.environments.podman  # noqa: F401
-    import alphadiana.harness.environments.rock  # noqa: F401
-    import alphadiana.harness.environments.swebench_container  # noqa: F401
+    import alphadiana.harness.sandboxes.local  # noqa: F401
+    import alphadiana.harness.sandboxes.podman  # noqa: F401
+    import alphadiana.harness.sandboxes.rock  # noqa: F401
+    import alphadiana.harness.sandboxes.swebench_container  # noqa: F401
 
 
 

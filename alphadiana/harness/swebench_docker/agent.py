@@ -26,7 +26,7 @@ from alphacore.execution.container_runtime.podman_cli import (
     PodmanCLI,
     normalize_podman_image_ref,
 )
-from alphadiana.harness.environments.rock import PREBUILT_SANDBOX_IMAGE
+from alphadiana.harness.sandboxes.rock import PREBUILT_SANDBOX_IMAGE
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.openclaw.security import resolve_openclaw_gateway_token
 from alphadiana.harness.opencode.agent import (

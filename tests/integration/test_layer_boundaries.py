@@ -39,8 +39,8 @@ def test_benchmark_and_harness_imports_cross_only_the_task_contract():
                         "alphadiana.benchmarks.swe_bench.tasks",
                         # Evaluation replay/verifier contracts, not subject adapters.
                         "alphadiana.harness.native_program",
-                        "alphadiana.harness.environments.terminal_bench2",
-                        "alphadiana.harness.environments.container_runtime.swebench_build",
+                        "alphadiana.harness.sandboxes.terminal_bench2",
+                        "alphadiana.harness.sandboxes.container_runtime.swebench_build",
                     }:
                         continue
                     assert not name.startswith(forbidden), (path, name)

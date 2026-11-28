@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
 from alphadiana.audit.evidence import ExecutionEvidence, RegressionEvidence
-from alphadiana.harness.environments.base import ExecutionResult, SandboxSession
+from alphadiana.harness.sandboxes.base import ExecutionResult, SandboxSession
 
 
 @dataclass(frozen=True)

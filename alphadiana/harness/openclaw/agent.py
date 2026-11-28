@@ -39,7 +39,7 @@ from urllib.parse import urlsplit, urlunsplit
 from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.harness.attachments import build_openai_multimodal_user_content
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.environments.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.sandboxes.rock_ports import resolve_rock_ports_from_env
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.openclaw.responses import (
     build_responses_payload,

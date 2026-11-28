@@ -22,7 +22,7 @@ from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanEr
 from alphacore.execution.container_runtime.proxy_env import podman_proxy_env
 from alphacore.storage import FileLease, LeaseBusyError, atomic_json, read_bytes
 
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 from alphadiana.harness.opencode.installation import (
     DEFAULT_CONTROLLER_IMAGE,
     OpenCodeInstallation,

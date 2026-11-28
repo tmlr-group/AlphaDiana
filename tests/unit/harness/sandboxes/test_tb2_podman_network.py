@@ -7,7 +7,7 @@ import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphacore.execution.container_runtime.podman_cli import PodmanCLI, PodmanError
-from alphadiana.harness.environments import terminal_bench2
+from alphadiana.harness.sandboxes import terminal_bench2
 
 
 def owner(tmp_path, payload, *, config=None, failed=False):

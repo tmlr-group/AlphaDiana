@@ -12,7 +12,7 @@ import pytest
 
 REMOVED = (
     "alphadiana.engine", "alphadiana.dashboard", "alphadiana.cli",
-    "alphadiana.harness._internal",
+    "alphadiana.harness._internal", "alphadiana.harness.environments",
     "alphadiana.workflows.components", "alphadiana.workflows.observations",
     "alphadiana.analysis.scripts", "alphadiana._cli_compat",
 )
@@ -127,7 +127,7 @@ from pathlib import Path
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.startswith(('alphadiana.workflows', 'alphadiana.services', 'alphadiana.evaluation_service',
-                                'alphadiana.harness.direct_llm', 'alphadiana.harness.environments')):
+                                'alphadiana.harness.direct_llm', 'alphadiana.harness.sandboxes')):
             raise AssertionError('Unexpected composition import: ' + fullname)
 sys.meta_path.insert(0, Guard())
 from alphadiana.results.artifacts import Artifacts

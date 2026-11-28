@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.environments.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     LocalCommandResult,
     TerminalBench2ContainerMixin,
     TerminalBench2RuntimeContext,
@@ -24,7 +24,7 @@ from alphacore.execution.container_runtime.podman_cli import (
     PodmanError,
     normalize_podman_image_ref,
 )
-from alphadiana.harness.environments.rock import PREBUILT_SANDBOX_IMAGE
+from alphadiana.harness.sandboxes.rock import PREBUILT_SANDBOX_IMAGE
 
 logger = logging.getLogger(__name__)
 

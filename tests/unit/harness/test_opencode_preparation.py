@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 from alphadiana.harness.opencode.installation import OpenCodeInstallation
 from alphadiana.harness.opencode.preparation import (
     prepare_opencode,

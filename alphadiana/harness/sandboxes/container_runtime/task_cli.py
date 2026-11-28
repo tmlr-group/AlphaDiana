@@ -16,7 +16,7 @@ def _write_streams(stdout: str, stderr: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m alphadiana.harness.environments.container_runtime.task_cli")
+    parser = argparse.ArgumentParser(prog="python -m alphadiana.harness.sandboxes.container_runtime.task_cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     exec_parser = subparsers.add_parser("exec")

@@ -63,12 +63,12 @@ new candidate session.
 
 ## Local verification
 
-Run `python -m pytest tests/unit/harness/environments/test_native_program.py` on macOS with a
+Run `python -m pytest tests/unit/harness/sandboxes/test_native_program.py` on macOS with a
 science-capable Python environment. Linux kernel checks are opt-in:
 
 ```sh
 ALPHADIANA_LINUX_INTEGRATION=1 python -m pytest \
-  tests/unit/harness/environments/test_native_program.py tests/unit/harness/environments/test_linux_sandbox.py
+  tests/unit/harness/sandboxes/test_native_program.py tests/unit/harness/sandboxes/test_linux_sandbox.py
 ```
 
 The Linux Node thread/process canary uses `node` on `PATH`, or

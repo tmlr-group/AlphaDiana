@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from alphadiana.harness.environments.base import ExecutionResult, Sandbox, SandboxSession
-from alphadiana.harness.environments.registry import register_sandbox
+from alphadiana.harness.sandboxes.base import ExecutionResult, Sandbox, SandboxSession
+from alphadiana.harness.sandboxes.registry import register_sandbox
 
 # ROCK image and installation policy.
 DEFAULT_SANDBOX_IMAGE: str = os.environ.get(
@@ -103,7 +103,7 @@ _chdir_lock = threading.Lock()
 OPENCLAW_WORKSPACE_CLEANUP_PATHS = [
     "/root/.openclaw/workspace",
     "/tmp/oc_home/.openclaw/workspace",
-    "/home/release-user/.openclaw/workspace",
+    "/home/node/.openclaw/workspace",
 ]
 
 OPENCLAW_SESSION_CLEANUP_PATHS = [
@@ -113,9 +113,9 @@ OPENCLAW_SESSION_CLEANUP_PATHS = [
     "/tmp/oc_home/.openclaw/agents/main/sessions",
     "/tmp/oc_home/.openclaw/agents/main/sessions.json",
     "/tmp/oc_home/.openclaw/workspace-state.json",
-    "/home/release-user/.openclaw/agents/main/sessions",
-    "/home/release-user/.openclaw/agents/main/sessions.json",
-    "/home/release-user/.openclaw/workspace-state.json",
+    "/home/node/.openclaw/agents/main/sessions",
+    "/home/node/.openclaw/agents/main/sessions.json",
+    "/home/node/.openclaw/workspace-state.json",
 ]
 
 CLEANUP_PATHS = OPENCLAW_WORKSPACE_CLEANUP_PATHS + OPENCLAW_SESSION_CLEANUP_PATHS

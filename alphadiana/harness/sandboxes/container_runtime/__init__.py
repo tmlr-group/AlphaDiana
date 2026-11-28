@@ -1,7 +1,7 @@
 """Container runtime helpers for AlphaDiana."""
 
 from alphacore.execution.container_runtime.gpu import nvidia_cdi_args
-from alphadiana.harness.environments.container_runtime.agent_runtime import (
+from alphadiana.harness.sandboxes.container_runtime.agent_runtime import (
     HTTPHealthcheck,
     PodmanAgentRuntime,
     PodmanAgentRuntimeError,

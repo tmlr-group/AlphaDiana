@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.environments.base import ExecutionResult
+from alphadiana.harness.sandboxes.base import ExecutionResult
 
 
 def task():
@@ -32,7 +32,7 @@ def task():
 
 def test_each_subject_uses_separate_read_only_container(monkeypatch):
     from alphadiana.audit.verification import KvstoreVerifier
-    from alphadiana.harness.environments.podman import PodmanSandbox
+    from alphadiana.harness.sandboxes.podman import PodmanSandbox
 
     calls = []
 
@@ -155,7 +155,7 @@ def test_generated_probe_container_never_receives_reference_source(monkeypatch):
     from pathlib import Path
 
     from alphadiana.audit.verification import KvstoreVerifier
-    from alphadiana.harness.environments.podman import PodmanSandbox
+    from alphadiana.harness.sandboxes.podman import PodmanSandbox
 
     class Session:
         def close(self):

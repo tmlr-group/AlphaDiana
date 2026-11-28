@@ -3,6 +3,13 @@
 Start with the [research workspace guide](../../../docs/workspaces/native-research-workspace.md)
 to reach the workspace from Core GUI or Python.
 
+This is the evaluation research workspace: inspect saved evidence, review cases,
+version prompt/skill assets, admit experiments, and monitor or export results.
+The service exposes those operations to Core GUI, Python, CLI and MCP clients.
+
+DeepResearch benchmark data preparation lives separately in
+[data_preprocess/research](../../data_preprocess/research/README.md).
+
 Shared persistence lives in [review storage](../../results/review/README.md).
 
 ## Contents and responsibilities

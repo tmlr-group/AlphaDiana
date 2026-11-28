@@ -17,7 +17,7 @@ remain unchanged; optional Apollo is never needed merely to import Diana.
 | [`benchmarks/`](benchmarks/README.md) | Benchmark adapters load task sets and define execution and scoring contracts. |
 | [`data_preprocess/`](data_preprocess/README.md) | This package owns reproducible public/private dataset preparation, manifests, and readers. |
 | [`harness/`](harness/README.md) | Direct LLM, Apollo, DeepSeek, OpenClaw, OpenCode, Pi, Studio, SWE-agent, Terminus 2, and ZeroClaw own their runtime adapters. |
-| [`harness/environments/`](harness/environments/README.md) | Evaluation session, sandbox, and subject-container policy. |
+| [`harness/sandboxes/`](harness/sandboxes/README.md) | Evaluation session, sandbox, and subject-container policy. |
 | [`harness/native_program/`](harness/native_program/README.md) | Candidate-only process policy and evidence transport. |
 | [`integrations/`](integrations/README.md) | Stable integration types; the Apollo harness owns agent execution. |
 | [`measurement/`](measurement/README.md) | Execution observations, metric registry, reference-free judgments, calibration, and protected measurement validity. |

@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 
 from alphacore.execution.local import LocalWorkspace
-from alphadiana.harness.environments.base import ExecutionResult, Sandbox, SandboxSession
-from alphadiana.harness.environments.registry import register_sandbox
+from alphadiana.harness.sandboxes.base import ExecutionResult, Sandbox, SandboxSession
+from alphadiana.harness.sandboxes.registry import register_sandbox
 
 
 class LocalSession(SandboxSession):
