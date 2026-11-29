@@ -61,7 +61,29 @@ SESSION_KEYS = frozenset(
 )
 # Pi loads these from its agent directory even without context-file discovery.
 PI_SYSTEM_FILES = ("SYSTEM.md", "APPEND_SYSTEM.md")
-PI_CONFIG_FILES = ("auth.json", "models.json", "settings.json")
+# Hashed and held constant for a run. auth.json is checked separately below
+# because Pi itself creates it ("{}") on first start.
+PI_CONFIG_FILES = (
+    "models.json",
+    "settings.json",
+    "mcp.json",
+    "trust.json",
+    "oauth.json",
+)
+# mcp.json: stdio servers Pi would start without --no-extensions. The label
+# relies on Apollo passing --no-extensions under isolate_discovery for agent-dir
+# extensions; rejecting mcp.json removes this one regardless.
+# oauth.json: Pi migrates it into auth.json at startup, after this check ran.
+PI_FORBIDDEN_FILES = ("mcp.json", "oauth.json")
+API_KEY_ENTRY_KEYS = frozenset({"type", "key", "env"})
+# Excluded from drift: presence changes when Pi first creates the file. Its
+# content is held constant through auth_json_sha256 instead. Of Pi 1.5.0's
+# startup migrations only migrateAuthToAuthJson moves content into auth.json
+# (from oauth.json and settings.json apiKeys, both rejected); none write
+# models.json.
+VOLATILE_HOST_KEYS = ("auth_json_present",)
+_MISSING = object()
+_RUN_SALT = os.urandom(16).hex()
 PI_PACKAGE = "@earendil-works/pi-coding-agent"
 # Pi releases qualified for the FlashInfer agent protocol (docs/domains/software).
 PI_VERSIONS = frozenset({"1.5.0"})
@@ -214,7 +236,102 @@ def _pi_host() -> dict:
             for name in PI_CONFIG_FILES
             if (agent_dir / name).is_file()
         },
+        "auth_json_present": (agent_dir / "auth.json").is_file(),
+        **_auth_projection(agent_dir / "auth.json"),
+        "settings_json_error": _settings_error(agent_dir / "settings.json"),
     }
+
+
+def _canonical_sha256(value) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _is_command(value) -> bool:
+    """Pi runs `!`-prefixed config values as host shell commands."""
+    return isinstance(value, str) and value.lstrip().startswith("!")
+
+
+def _read_json(path: Path, name: str):
+    """Parsed JSON or an error; a missing file is _MISSING."""
+    if not path.exists() and not path.is_symlink():
+        return _MISSING, None
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), None
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        return None, f"{name} is not readable JSON"
+
+
+def _salted_sha256(value) -> str:
+    # Digests are compared only within one run; a per-process salt keeps them
+    # from being matched against guessed secrets.
+    return _canonical_sha256({"salt": _RUN_SALT, "value": value})
+
+
+def _auth_projection(path: Path) -> dict:
+    """A drift-stable, secret-free view of auth.json; anything Pi could execute
+    or rewrite on its own is an error.
+
+    A missing file equals the `{}` Pi creates on first start. Only `api_key`
+    entries are admitted: Pi runs a `!`-prefixed `key` or `env` value as a host
+    command, and an OAuth refresh replaces the whole entry with
+    provider-specific, server-derived fields (endpoints, model lists, scopes),
+    so no projection can be both refresh-tolerant and endpoint-safe without
+    mirroring each provider's refresh code. Use a dedicated agent directory.
+    """
+    data, error = _read_json(path, "auth.json")
+    if error is not None or data is _MISSING:
+        data = {}
+    elif not isinstance(data, dict):
+        data, error = {}, "auth.json must be an object of provider entries"
+    projection = {}
+    for provider, entry in sorted(data.items()):
+        kind = entry.get("type") if isinstance(entry, dict) else None
+        if kind != "api_key":
+            error = (
+                f"auth.json entry {provider!r} must be an api_key entry "
+                "(OAuth and other types are not allowed for the label)"
+            )
+            projection[provider] = {"type": "unsupported"}
+            continue
+        key, env = entry.get("key"), entry.get("env", {})
+        values = [key] if key is not None else []
+        if (
+            set(entry) - API_KEY_ENTRY_KEYS
+            or (key is not None and not isinstance(key, str))
+            or not isinstance(env, dict)
+            or not all(isinstance(v, str) for v in env.values())
+            or (key is None and not env)
+        ):
+            error = f"auth.json entry {provider!r} is malformed"
+            projection[provider] = {"type": "malformed"}
+            continue
+        if any(_is_command(v) for v in values + list(env.values())):
+            error = f"auth.json entry {provider!r} runs a host command"
+        projection[provider] = {
+            "type": kind,
+            "key_sha256": _salted_sha256(key) if isinstance(key, str) else None,
+            "env_sha256": _salted_sha256(env),
+        }
+    return {
+        "auth_json_error": error,
+        "auth_json_providers": {
+            name: item["type"] for name, item in projection.items()
+        },
+        "auth_json_sha256": _salted_sha256(projection),
+    }
+
+
+def _settings_error(path: Path) -> str | None:
+    """Pi migrates settings.json `apiKeys` into a new auth.json on start."""
+    data, error = _read_json(path, "settings.json")
+    if error:
+        return error
+    if data is _MISSING:
+        return None
+    if isinstance(data, dict) and "apiKeys" in data:
+        return "settings.json must not hold apiKeys (Pi migrates them into auth.json)"
+    return None
 
 
 def _skill_path_error(value: str) -> str | None:
@@ -427,6 +544,39 @@ def workspace_only_errors(boundary: dict, *, candidate_file: str) -> list[str]:
         errors.append(f"Pi environment overrides are not allowed: {host['pi_env']}")
     if host.get("agent_dir_error"):
         errors.append(host["agent_dir_error"])
+    auth_err = host.get("auth_json_error")
+    auth_sha = host.get("auth_json_sha256")
+    if (
+        "auth_json_error" not in host
+        or auth_err is not None
+        or not isinstance(auth_sha, str)
+        or not auth_sha
+    ):
+        errors.append(
+            auth_err
+            if isinstance(auth_err, str) and auth_err
+            else "auth.json was not checked"
+        )
+    providers = host.get("auth_json_providers")
+    if not isinstance(providers, dict) or any(
+        kind != "api_key" for kind in providers.values()
+    ):
+        errors.append(
+            "auth.json must hold only api_key entries "
+            "(OAuth and other types are not allowed for the label)"
+        )
+    settings_err = host.get("settings_json_error")
+    if "settings_json_error" not in host or settings_err is not None:
+        errors.append(
+            settings_err
+            if isinstance(settings_err, str) and settings_err
+            else "settings.json was not checked"
+        )
+    forbidden = sorted(
+        set(host.get("agent_config_sha256") or {}) & set(PI_FORBIDDEN_FILES)
+    )
+    if forbidden:
+        errors.append(f"Pi agent directory must not hold {forbidden}")
     if host.get("agent_system_files") != []:
         errors.append(
             "Pi agent directory must not hold SYSTEM.md/APPEND_SYSTEM.md: "
@@ -457,9 +607,18 @@ def claims_workspace_only(boundary: dict) -> bool:
     )
 
 
+def _stable(boundary: dict) -> dict:
+    host = {
+        key: value
+        for key, value in (boundary.get("pi_host") or {}).items()
+        if key not in VOLATILE_HOST_KEYS
+    }
+    return {**boundary, "pi_host": host}
+
+
 def boundary_drift(recorded: dict, recipe) -> list[str]:
     """Top-level boundary keys that differ from the recorded description."""
-    current = describe(recipe)
+    current, recorded = _stable(describe(recipe)), _stable(recorded)
     return sorted(
         key
         for key in set(current) | set(recorded)

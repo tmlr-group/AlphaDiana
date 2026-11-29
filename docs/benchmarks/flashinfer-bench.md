@@ -32,7 +32,9 @@ documentation:
   tools (host-side tools such as `sage_execute` are rejected);
 - Pi `tool_mode: no_builtin` (no host built-in tools), `isolate_discovery: true`,
   and only allow-listed runtime and session options: no `session.cli`,
-  `session.env`, `mcp_servers` or launcher;
+  `session.env`, `mcp_servers` or launcher; the adapter's `tool_session`
+  (Diana's task-owned MCP tools run on the host) is rejected at validation, and
+  the scorer refuses any response that carries an `mcp_tool_session` receipt;
 - `extra_args` only `--skill PATH`, each a plain, absolute, existing path (no
   `~`, `file:` or surrounding whitespace, which Pi would resolve differently);
 - `reuse_workspace`, `reuse_session` and `keep_workspaces` false or absent, so
@@ -43,15 +45,20 @@ documentation:
   `dist/bundle/`; `pi --version` must be an allow-listed release (currently
   1.5.0) and equal the hashed `package.json` version; no `NODE_OPTIONS` and no
   `PI_*` variable other than `PI_CODING_AGENT_DIR`, which must be an existing
-  absolute directory without `SYSTEM.md`/`APPEND_SYSTEM.md`. Like Pi, Diana
+  absolute directory without `SYSTEM.md`/`APPEND_SYSTEM.md`, `mcp.json`,
+  `oauth.json` or a `settings.json` holding `apiKeys` (Pi's startup migration
+  moves both into a new `auth.json` after this check), and whose `auth.json`, if
+  present, holds only `api_key` entries (a `key`, an `env` map, or both) with no
+  `!`-prefixed value (Pi runs those as host shell commands). Like Pi, Diana
   expands only `~` and `~/`; `~user` (relative for Pi, so inside the workspace)
   and `file:` values are rejected.
 
 The adapter records the loaded recipe file's SHA-256, the composed recipe's
 SHA-256, this boundary description (including digests of the Pi package's
-`package.json` + `dist/bundle/`, the agent directory's `auth.json`,
-`models.json` and `settings.json`, and each `--skill` tree; `NODE_OPTIONS` is
-recorded as present or absent and invalid `extra_args` values are redacted), the solver model and the SHA-256 of the frozen `main.py`, and refuses an
+`package.json` + `dist/bundle/`, the agent directory's `models.json`,
+`settings.json` and `trust.json`, each `--skill` tree, and a secret-free
+projection of `auth.json`; `NODE_OPTIONS` as present or absent; invalid `extra_args` values
+redacted), the solver model and the SHA-256 of the frozen `main.py`, and refuses an
 answer that differs from the frozen file. For a run that qualifies for the
 workspace-only label it re-derives the boundary before and after every task and
 fails if anything changed since setup. Before any GPU work the scorer re-checks
@@ -60,15 +67,36 @@ the recorded boundary and digest; an unverified Apollo response is recorded as
 `subject.boundary: apollo_pi_podman_workspace_only`. Profiling tools (NCU) need
 the GPU and are therefore not available on this route.
 
+`auth.json` is held constant through that projection rather than its bytes,
+because Pi itself creates the file: a missing file equals the `{}` Pi writes on
+its first start. Per provider the projection keeps the entry type and
+run-salted digests of its `key` and `env`, so any key, environment or provider
+change fails the run. OAuth entries are not admitted: a refresh replaces the
+whole entry with provider-specific, server-derived fields (model lists,
+normalized endpoints, scopes), which cannot be held constant without mirroring
+each provider's refresh code. Use a dedicated agent directory with API keys.
+
 What remains trusted: digests are compared within one run, not against a
 published known-good value; the `node` on `PATH` and its version are recorded,
 not verified; Pi files outside `dist/bundle/` (other packages it loads lazily)
-are not hashed; `auth.json`/`models.json`/`settings.json` are hashed, not
-validated, and other agent-directory files (`models-store.json`, `sessions/`)
-are not hashed; the host
-is re-checked between tasks, not continuously while Pi runs; and the scorer
-re-validates the recorded boundary, not the live host. The Pi process itself
-runs on the host; only its tool surface is confined.
+are not hashed; `models.json`/`settings.json`/`trust.json` are hashed, not
+schema-validated (beyond rejecting unreadable JSON and `apiKeys` in
+`settings.json`), other agent-directory files (`models-store.json`, `sessions/`,
+`bin/`, which Pi prepends to `PATH` for `!command` shells) are not hashed, and
+`models.json` may itself use `!command` keys (it is operator-owned and held
+constant, not validated); `auth.json` `env` values may point at credentials
+resolved elsewhere (for example `AWS_PROFILE` with a `credential_process`, or
+`GOOGLE_APPLICATION_CREDENTIALS`), which are accepted as operator trust; other
+Pi startup migrations (sessions, `tools/` to `bin/`, keybindings, `commands/` to
+`prompts/`) do not write `auth.json` or `models.json`; workspace-level Pi files
+(`.pi/settings.json`, `.pi/mcp.json`) the model writes are read only by a later
+Pi start, which the no-reuse rule prevents; Pi extensions (and therefore
+`mcp.json` servers, which are also rejected outright) stay disabled because
+Apollo passes `--no-extensions` when `isolate_discovery` is true, which the label
+requires; the host is re-checked
+between tasks, not continuously while Pi runs; and the scorer re-validates the
+recorded boundary, not the live host. The Pi process itself runs on the host;
+only its tool surface is confined.
 
 Scoring is unchanged for both subjects: the same official evaluator, all
 workloads, the serial scorer lock, `allow_execution` opt-in and no retries or
