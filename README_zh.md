@@ -67,9 +67,26 @@ AlphaDiana 在各类基准测试上运行智能体，依据显式契约对答案
 
 ### 1. 安装
 
-当前候选版本为 **0.2.4**。请参阅[安装指南](docs/getting-started/installation.md#install-the-package)以获取兼容依赖与候选 wheel 安装路径。由于第一方分发包尚未公开发布，当前无法直接通过公共源完成安装；公共索引中无关的 `alphacore` 包无法提供此依赖。
+AlphaDiana **0.2.4** 构建于 [**AlphaCore**](https://github.com/tmlr-group/AlphaCore)（`>=0.1.4,<0.2`）及其评测 CLI（`alphacore-cli[evaluation]>=0.2.0,<0.3`）之上。由于第一方包通过 GitHub 仓库而非公共 PyPI 分发（PyPI 上同名的 `alphacore` 为无关项目，无法满足此依赖），请在干净的 Python 3.12 Conda 环境中先从 GitHub 安装 `alphacore` 与 `alphacore-cli[evaluation]`，再安装 AlphaDiana：
 
-获取所需候选 wheel 包后，请按指南选择 OpenCode 演练配置（`analysis,benchmarks,agents`），并添加 `cli` 以使用下方命令。该配置已包含导出图表所需的依赖。
+```bash
+conda create -n alphadiana python=3.12 -y
+conda activate alphadiana
+python -m pip install --upgrade pip
+
+# 先从 GitHub 安装 AlphaCore 及其评测 CLI
+python -m pip install \
+  "alphacore @ git+https://github.com/tmlr-group/AlphaCore.git" \
+  "alphacore-cli[evaluation] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/cli"
+
+# 再安装 AlphaDiana（包含 CLI、分析与图表导出、基准测试及智能体依赖）
+git clone https://github.com/tmlr-group/AlphaDiana.git
+cd AlphaDiana
+python -m pip install -e ".[cli,analysis,benchmarks,agents]"
+python -m pip check
+```
+
+更多可选功能组合（`dashboard`、`workspace`、`bio`、`robotics`、`apollo`）以及可选的离线/发布 wheelhouse 安装路径，请参阅[安装指南](docs/getting-started/installation.md#install-the-package)。
 
 > 想先做一次零凭证验证？请运行[离线快速开始](docs/getting-started/offline-quick-start.md)（`python -I examples/evaluate_local.py`）。
 

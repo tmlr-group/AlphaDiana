@@ -1,5 +1,7 @@
 """Task IDs and remote workspace labels belong to the result namespace."""
 
+import sys
+
 import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
@@ -47,7 +49,7 @@ def test_hierarchical_task_and_remote_absolute_label_are_preserved(tmp_path):
     (row,) = store.load()
     assert row["task_id"] == "group/sample"
     ref = row["artifact_manifest"]["files"]["workspace_files"]["/remote/log.txt"]
-    assert (store.artifacts_dir / ref).read_text() == "fixture"
+    assert (store.artifacts_dir / ref).read_text(encoding="utf-8") == "fixture"
     assert (tmp_path / "run" / "tasks" / "group" / "sample.json").is_file()
 
 
@@ -114,6 +116,13 @@ def test_direct_sidecar_rejects_preexisting_link(tmp_path, sidecar):
     ("first", "second"), [("Remote", "remote"), ("a\u0345\u0301", "a\u0301\u0345")]
 )
 def test_workspace_uses_the_destination_volumes_alias_rules(tmp_path, first, second):
+    if (
+        not first.isascii() or not second.isascii()
+    ) and sys.getfilesystemencoding().lower() not in {"utf-8", "utf8"}:
+        pytest.skip(
+            "Non-ASCII filename alias test requires a UTF-8 filesystem encoding "
+            f"(got {sys.getfilesystemencoding()!r})"
+        )
     (tmp_path / first).mkdir()
     aliases = (tmp_path / second).exists()
     output = tmp_path / "results"

@@ -778,6 +778,7 @@ export default function(pi) {{
                     input=request["problem"],
                     env=environment,
                     text=True,
+                    encoding="utf-8",
                     stdout=events,
                     stderr=subprocess.PIPE,
                     cwd=request.get("work_dir"),
@@ -791,15 +792,16 @@ export default function(pi) {{
                 input=request["problem"],
                 env=environment,
                 text=True,
+                encoding="utf-8",
                 capture_output=True,
                 cwd=request.get("work_dir"),
                 check=True,
                 timeout=timeout,
             )
         if budget_file.exists():
-            budget = json.loads(budget_file.read_text())
+            budget = json.loads(budget_file.read_text(encoding="utf-8"))
         if tool_budget_file.exists():
-            tool_budget = json.loads(tool_budget_file.read_text())
+            tool_budget = json.loads(tool_budget_file.read_text(encoding="utf-8"))
         if "max_tool_calls" in config and (
             not isinstance(tool_budget, dict)
             or tool_budget.get("max_tool_calls") != config["max_tool_calls"]
@@ -810,10 +812,10 @@ export default function(pi) {{
         ):
             raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
         if delivery_file.exists():
-            delivery = json.loads(delivery_file.read_text())
+            delivery = json.loads(delivery_file.read_text(encoding="utf-8"))
         if max_model_calls is not None:
             if call_file.exists():
-                call_budget = json.loads(call_file.read_text())
+                call_budget = json.loads(call_file.read_text(encoding="utf-8"))
             validate_pi_model_call_receipt(call_budget, max_model_calls)
             if call_budget["exhausted"]:
                 budget = budget or {"termination_reason": "max_model_calls"}

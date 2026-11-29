@@ -27,7 +27,7 @@ from alphadiana.workflows.config.validator import ConfigValidator
 
 def _write(path: Path, value: str = "x") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(value)
+    path.write_text(value, encoding="utf-8")
     return path
 
 
