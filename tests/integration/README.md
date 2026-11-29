@@ -25,7 +25,7 @@ together. Fixture directories contain saved inputs for reproducible cases.
 | [`test_direct_vla_runner.py`](test_direct_vla_runner.py) | Synthetic-worker Direct VLA process plumbing, episode evidence, stream failures, invalid configuration, and descendant cleanup. |
 | [`test_domain_ownership.py`](test_domain_ownership.py) | Shared settings, temporary SWE context, optional math behavior, OpenClaw capture, and runtime-skill path resolution. |
 | [`test_skydiscover_runner.py`](test_skydiscover_runner.py) | Constructed EvoX verifiers with real local isolation, public projections, runtime admission, score attribution, and cleanup. |
-| [`test_installation_entrypoints.py`](test_installation_entrypoints.py) | Source installer selection and offline dispatch using verified synthetic wheel bundles, including registry and manifest failures. |
+| `test_installation_entrypoints.py` | Development-repository source installer selection and offline dispatch contract (excluded from public release cuts). |
 | [`test_issue139_frozen_results.py`](test_issue139_frozen_results.py) | Checks historical result views match frozen main without rewriting evidence. |
 | [`test_layer_boundaries.py`](test_layer_boundaries.py) | Independent benchmark, scorer, and agent discovery across the shared task-contract boundary. |
 | [`test_layout_compatibility.py`](test_layout_compatibility.py) | Canonical analysis/resource owners, cold optional imports, dashboard job persistence, latest-attempt validation, and recovered result statistics. |

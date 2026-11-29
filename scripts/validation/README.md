@@ -23,7 +23,6 @@
 | [`auditor_cases/`](auditor_cases/README.md) | prepare_auditor_acceptance.py uses these independent store implementations and controlled variants to prepare candidate sources and an evaluator manifest. |
 | [`fixtures/`](fixtures/README.md) | The C++ DFS baseline provides a local submission for the ALE-Bench validation path. |
 | [`serving_workload/`](serving_workload/README.md) | The driver submits a declared workload, observes server behavior and writes timing, throughput and test results. |
-| [`analyze_smoke.py`](analyze_smoke.py) | Export persisted smoke evidence, optionally including real LLM annotations. |
 | [`audit_podman_mmmu_pro_readiness.py`](audit_podman_mmmu_pro_readiness.py) | Audit MMMU-Pro Podman multimodal-readiness pilot artifacts. |
 | [`audit_podman_scale_readiness.py`](audit_podman_scale_readiness.py) | Audit Podman scale-readiness pilot result artifacts. |
 | [`audit_podman_terminal_bench2_readiness.py`](audit_podman_terminal_bench2_readiness.py) | Audit Terminal-Bench 2 Podman task-container readiness artifacts. |
@@ -36,7 +35,6 @@
 | [`podman_vlm_image_preflight.py`](podman_vlm_image_preflight.py) | Preflight an OpenAI-compatible VLM from the Podman runtime context. |
 | [`preflight_podman_terminal_bench2_readiness.py`](preflight_podman_terminal_bench2_readiness.py) | Preflight the Terminal-Bench 2 Podman readiness pilot. |
 | [`prepare_auditor_acceptance.py`](prepare_auditor_acceptance.py) | Prepare evaluator-owned acceptance candidates, never probe answers. |
-| [`prepare_smoke_matrix.py`](prepare_smoke_matrix.py) | Prepare three pinned tasks per reasoning benchmark for either provider. |
 | [`run_podman_mmmu_pro_readiness.sh`](run_podman_mmmu_pro_readiness.sh) | Run the MMMU-Pro Podman multimodal-readiness matrix; see [MMMU-Pro](../../docs/benchmarks/mmmu-pro.md#podman-multimodal-readiness-helper). |
 | [`run_podman_scale_readiness.sh`](run_podman_scale_readiness.sh) | Run the Podman scale-readiness matrix; see [Podman runtime readiness](../../docs/harnesses/podman-runtime-readiness.md). |
 | [`run_podman_terminal_bench2_readiness.sh`](run_podman_terminal_bench2_readiness.sh) | Run the Terminal-Bench 2 Podman readiness stages; see [terminal-bench-2](../../docs/benchmarks/terminal-bench-2.md#podman-task-container-readiness). |
