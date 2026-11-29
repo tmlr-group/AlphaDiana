@@ -41,7 +41,7 @@ Follow setup, execution, measurement, and extension in the table below; links le
 
 | Layer | Dimension | Coverage |
 |---|---|---|
-| **CONFIGURE** | [Harnesses](docs/harnesses/README.md) | DirectLLM, OpenCode, OpenClaw, ZeroClaw, Pi, DeepSeek, SWE-Agent, Terminus2, Apollo, Bio & Robotics |
+| **CONFIGURE** | [Harnesses](docs/harnesses/README.md) | DirectLLM, OpenCode, OpenClaw, ZeroClaw, Pi, DeepSeek, SWE-Agent, Terminus2, AlphaApollo, Bio & Robotics |
 | | [Components](docs/concepts/evaluation-axes.md) | **Tools** (full / filtered) · **Skills** (math / general) · **Memory** (intra / cross-sample / cross-task) |
 | | [Environments](docs/architecture/sandboxes.md) | Local, rootless Podman, Docker, ROCK, Harbor · any OpenAI-compatible model endpoint |
 | **RUN** | [Benchmarks](docs/benchmarks/README.md) | **Task suites and adapters:** Math & QA (AIME, GPQA, HLE, IMO, MMMU-Pro) · SWE & Systems (SWE-bench, TB2, Harbor adapter, KVStore)<br>Algorithms & Kernels (ALE-Bench, Frontier-CS, FlashInfer, SkyDiscover adapters, Math Opt) · [Bio](extensions/bio/README.md) & [Robotics](extensions/robotics/README.md) |
@@ -184,7 +184,7 @@ alphadiana/
   api.py, command_api.py   # Python factories and CLI provider operations
   workflows/               # Config, explicit registration (setup/components.py), runner, campaigns
   services/                # Evaluation job orchestration, recovery, and research workspaces
-  harness/, integrations/  # Harnesses, Podman/ROCK sandboxes, proxies, capture, Apollo adapters
+  harness/, integrations/  # Harnesses, Podman/ROCK sandboxes, proxies, capture, AlphaApollo adapters
   benchmarks/              # Built-in task contracts and official verifier adapters
   data_preprocess/         # Prepared dataset builders and schemas
   scorer/, results/        # Scoring, canonical JSONL store, score_status, review workspace
