@@ -1,0 +1,4 @@
+# The canonical PerturbHD dataloader consumes a Ready freeze root, not one
+# candidate-row JSONL file. A runnable composition must override this path.
+type: perturbhd
+freeze_root: ???

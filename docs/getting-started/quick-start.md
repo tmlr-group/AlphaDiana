@@ -1,5 +1,12 @@
 # Quick Start
 
+Use the [CLI installation profile](installation.md#create-a-clean-environment)
+with an existing model endpoint and access to the selected AIME dataset.
+To reproduce AIME 2026 from a fixed data revision, use the
+[prepared AIME example](../benchmarks/aime.md#run-from-a-prepared-dataset-manifest).
+For a first run without an endpoint or dataset download, use the
+[offline Quickstart](offline-quick-start.md).
+
 This page runs your first benchmark end to end with the `direct_llm` baseline:
 write (or point to) a config, validate it, run it, and read the report. The
 `direct_llm` agent is the simplest path because it needs no sandbox, no gateway,
@@ -19,8 +26,8 @@ expanded into `(task, sample_index)` work items, and each item runs
 
 ```
 config.yaml
-  → ExperimentConfig.from_yaml      (alphadiana/engine/config/experiment_config.py)
-  → ConfigValidator                 (alphadiana/engine/config/validator.py)
+  → ExperimentConfig.from_yaml      (alphadiana/workflows/config/experiment_config.py)
+  → ConfigValidator                 (alphadiana/workflows/config/validator.py)
   → Runner.setup()  resolves benchmark / agent / scorer from registries
   → Runner.run()    load_tasks → per (task, sample): agent.solve → scorer.score → ResultStore.append
   → ReportGenerator.generate → RunSummary
@@ -28,8 +35,8 @@ config.yaml
   → results/<run_id>.jsonl  (+ results/<run_id>/...)
 ```
 
-The CLI entry point is the Click group `main` in `alphadiana/cli/commands.py`; the
-orchestrator is `Runner` in `alphadiana/engine/runner.py`; results are written by
+The CLI entry point is the Click group `main` in `alphacore_cli/evaluation/commands.py`; the
+orchestrator is `Runner` in `alphadiana/workflows/runner.py`; results are written by
 `ResultStore` in `alphadiana/results/store.py`.
 
 ## 1. Point the agent at a model
@@ -39,15 +46,16 @@ key from config first, then from environment variables. For a local vLLM server
 set:
 
 ```bash
-# These names match configs/macro_runs/aime2026_directllm_qwen35_27b.yaml and the loader fallbacks.
+# These names match configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml and the loader fallbacks.
 export OPENAI_MODEL_NAME="Qwen/Qwen3.5-27B"
 export OPENAI_BASE_URL="http://127.0.0.1:8011/v1"
 export OPENAI_API_KEY="sk-EMPTY"
 ```
 
 Use `sk-EMPTY` (any non-`EMPTY` string) for a keyless local server. The literal
-string `EMPTY` is treated as blank by both the validator and the agent. For a
-hosted provider, use its OpenAI-compatible base URL and API key. The endpoint
+string `EMPTY` is an environment-fallback sentinel in agent settings; validation
+rejects it only where that field is required. For a hosted provider, use its
+OpenAI-compatible base URL and API key. The endpoint
 must support the preset's streaming, logprobs, and
 `extra_body.chat_template_kwargs.enable_thinking` fields. For another model or
 endpoint, select or adapt a [configuration](../configuration/).
@@ -55,7 +63,7 @@ endpoint, select or adapt a [configuration](../configuration/).
 ## 2. Write (or point to) a config
 
 A ready-made example ships at
-`configs/macro_runs/aime2026_directllm_qwen35_27b.yaml`. Its essential fields
+`configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml`. Its essential fields
 are shown below; use the checked-in file as the source of truth:
 
 ```yaml
@@ -115,6 +123,11 @@ An unresolved placeholder becomes a blank string, and for `direct_llm` a blank
 | `output_dir` | Where `<run_id>.jsonl` and `<run_id>/` are written | `./results` |
 | `metadata` | Free-form notes embedded into each record | `{}` |
 
+An installed CLI resolves relative output directories from the working directory.
+A source checkout keeps paths relative to the checkout root. To resume a run
+created by an older installed CLI under its Python `site-packages/results`
+directory, pass that directory's absolute path with `-o output_dir=…`.
+
 ### Useful `direct_llm` agent.config keys
 
 | Key | Meaning | Default |
@@ -139,7 +152,7 @@ anything. It blocks on hard errors (missing `agent.name`, an `agent.version`
 with no digit, `max_concurrent` out of range, a scorer mismatch, and so on):
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1
 ```
 
@@ -153,14 +166,14 @@ You can layer overrides on either `validate` or `run`. Each `-o a.b.c=value` is
 parsed into a nested dict and auto-cast to bool/int/float:
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=20
 ```
 
 ## 4. Run
 
 ```bash
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=quickstart_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 \
   -o num_samples=1
@@ -168,20 +181,10 @@ alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
 
 The runner loads the tasks, expands them into `(task, sample_index)` work items,
 and for each one calls `agent.solve` then `scorer.score` then appends a record.
-Runs are checkpoint-resumable: rerunning this command with the same explicit
-`run_id` skips any task that already has a scorer-matching `valid_scored`
-record. Provider/runtime errors
-and no-answer records remain retryable. Timeout-classified outcomes from the
-current harnesses are scored zero with `finish_reason: timeout`, so they are
-checkpoint-complete rather than retried. To ignore the checkpoint and
-recompute everything:
-
-```bash
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml --redo-all \
-  -o run_id=quickstart_aime_directllm_t1_k1 \
-  -o benchmark.config.max_tasks=1 \
-  -o num_samples=1
-```
+Resume can reuse scorer-matching completed records under the same run ID.
+Check the recorded terminal state before resuming. An uncertain admitted
+attempt can require recovery before the runner accepts a resume. Use a fresh
+run ID or output directory for an independent attempt.
 
 When the run finishes, the CLI prints the headline metrics:
 
@@ -193,6 +196,14 @@ Run completed: quickstart_aime_directllm_t1_k1
   Avg@1:      <model-dependent value>
   Tasks:      1/1 completed
 ```
+
+A successful live execution produces one eligible scored record with a
+model answer. Check `score_status`, `predicted` and `finish_reason` in
+`results/quickstart_aime_directllm_t1_k1.jsonl`. A wrong answer can be a valid
+score. A timeout can also be stored as scored zero, so check that it actually
+returned an answer before claiming a working inference smoke. If validation
+passes but no answer arrives, inspect endpoint reachability, the served model
+ID and the provider's streaming/logprob support. See [Troubleshooting](troubleshooting.md).
 
 ## 5. Read the report
 

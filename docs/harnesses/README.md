@@ -11,7 +11,7 @@ AlphaDiana provides generic reasoning harnesses, dedicated native executors, and
 | [`openclaw`](./openclaw.md) | OpenClaw gateway or local-agent memory path | OpenClaw tools | Optional solve/store path with LanceDB memory |
 | [`zeroclaw`](./zeroclaw.md) | Native ZeroClaw CLI in a live sandbox or Podman runtime | ZeroClaw tools | Optional shared HOME, vector recall, and post-solve store turn |
 
-These memory paths are opt-in and now exist in the current source. They are not implied by ordinary fresh-per-task runs, and their transfer-experiment controls must be configured explicitly.
+These memory paths are opt-in. They are not implied by ordinary fresh-per-task runs, and their transfer-experiment controls must be configured explicitly.
 
 ## Additional native executors
 
@@ -20,6 +20,7 @@ These memory paths are opt-in and now exist in the current source. They are not 
 | `pi`, `deepseek_harness` | [Rootless Podman native agents](native-podman.md) |
 | `sweagent` | [Native SWE-Agent on SWE-bench Verified Mini](../benchmarks/swebench-verified-mini.md) |
 | `terminus2` | [Native Terminus2 with Harbor on Terminal-Bench 2](../benchmarks/terminal-bench-2.md) |
+| `direct_vla` | [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md), [execution through Apollo](direct-vla-native-harness.md), [resident policy execution](resident-direct-vla.md) |
 
 These executors retain their native agent loops. Their guides define runtime
 identities, task environments, and verification prerequisites.
@@ -34,11 +35,30 @@ The agent registry also contains:
 
 These keys are selectable agents but are not additional generic harness families. Their benchmark runbooks define image, verifier, and artifact contracts.
 
+## Cross-system and workspace adapters
+
+| Key | Scope | Guide |
+| --- | --- | --- |
+| `apollo` | Evaluates an AlphaApollo workflow as a subject via `EXECUTION_API_VERSION == 1` | [AlphaApollo subject adapter](apollo.md) |
+| `studio_llm` | Frozen Studio asset consumer over Core generation (`num_samples=1`, no retries/redo) | [`alphadiana/harness/studio/agent.py`](../../alphadiana/harness/studio/agent.py) |
+
+## Companion extension agents
+
+| Key | Extension | Scope |
+| --- | --- | --- |
+| `direct_bio` | `alphadiana[bio]` | Direct/offline Bio candidate-score methods (`train_mean`, `gears`, `artifact`, `apollo_run`, `celloracle`, `gwas_prior`). |
+| `gears` | `alphadiana[bio]` | Verified-replay GEARS adapter (`gears`, `cell_mean`, `train_mean`) for `gears_perturb`. |
+| `direct_vla` | `alphadiana[robotics]` | Planner-free OpenPI VLA policy worker for `liberopro` and `robocasa`. |
+| `apollo_robotics` | `alphadiana[robotics]` | Manifest-bound Apollo robot planner execution for `liberopro`, `robocasa`, and `robodojo`. |
+| `apollo_robot_pi` | `alphadiana[robotics]` | General robot baselines (`llm-tools`, `pi-coding`) where Pi drives a served Apollo robot episode via MCP tools. |
+| `apollo_direct_vla` | `alphadiana[robotics]` | Planner-free RoboDojo execution through Apollo's Direct workflow. |
+| `apollo_robotics_replay` | `alphadiana[robotics]` | Diagnostic model-free trace replay for RoboDojo path-equivalence verification. |
+
 ## Agent contract
 
 `Agent` in `alphadiana/harness/base.py` defines:
 
-- `setup(config)` once per runner instance;
+- `setup(config)` once per agent instance; cross-sample state reset creates a new instance at task boundaries;
 - `solve(task, sandbox)` once per work item;
 - optional `validate_experiment_config(config)` for adapter-owned validation;
 - optional `teardown()`.
@@ -49,13 +69,13 @@ An adapter that owns its complete task runtime declares `owns_task_runtime` and 
 
 ## Registration
 
-Agent registration is import-triggered. `engine/components.py` imports all built-in harness and adapter modules before the runner resolves the configured key. The config validator loads only lightweight adapter-local validation hooks. The current complete inventory is maintained in [Registries](../architecture/registries.md).
+Agent registration is import-triggered. `workflows/setup/components.py` imports all built-in harness and adapter modules before the runner resolves the configured key. The config validator loads only lightweight adapter-local validation hooks. The current complete inventory is maintained in [Registries](../architecture/registries.md).
 
 To add an agent:
 
 1. implement `Agent`;
 2. register a stable key;
-3. import its module from `alphadiana.engine.components`;
+3. import its module from `alphadiana.workflows.setup.components`;
 4. add adapter-local config validation and focused tests;
 5. run a real task in the intended container runtime before claiming support;
 6. preserve intermediate artifacts needed to review the integration.
@@ -91,5 +111,15 @@ Do not infer capture from config inspection alone. Verify task metadata and side
 
 Harness tool controls, prompt filtering, and container execution are separate mechanisms. None alone is a formal security guarantee. Review mounts, network access, secrets, controller mode, task artifacts, and sandbox provenance for the exact run.
 
+- [Podman runtime readiness](podman-runtime-readiness.md)
 - [Pi and DeepSeek Harness (rootless Podman)](native-podman.md)
 - [Pi native-token SFT and GRPO capture](pi-training.md)
+- [Pi runtime settings](pi-runtime-settings.md) and [live progress](pi-live-progress.md)
+- [Native response delivery](native-response-delivery.md)
+
+## Reading and maintaining this section
+
+- Select the adapter and prepare its runtime before execution. Each guide names the actual provider, process/container, and credentials it requires.
+- Keep candidate execution and trusted verification separate, and preserve cleanup and retained evidence on interruption.
+
+Parent guide: [AlphaDiana documentation](../README.md).

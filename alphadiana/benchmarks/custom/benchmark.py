@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.engine.components import BenchmarkRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
 
 
 class CustomBenchmark(Benchmark):

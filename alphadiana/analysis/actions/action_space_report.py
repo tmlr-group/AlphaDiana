@@ -199,4 +199,20 @@ def render_markdown_report(
     for name in sorted(output_files):
         lines.append(f"| {name} | `{output_files[name]}` |")
     lines.append("")
+    if reliability.get("score_contract", {}).get("kind") == "continuous":
+        start = lines.index("## Reliability Metrics (latest samples)")
+        end = lines.index("## Cluster Views (all attempts)", start)
+        metrics = [
+            "## Benchmark Metrics (latest samples)",
+            "",
+            "| Metric | Count | Mean |",
+            "| --- | ---: | ---: |",
+        ]
+        for name, value in reliability["benchmark_metrics"].items():
+            metrics.append(
+                f"| {name} | {value['count']} | {_fmt_ratio(value['mean'])} |"
+            )
+        if not reliability["benchmark_metrics"]:
+            metrics.append("| No measured scores | 0 | n/a |")
+        lines[start:end] = metrics + [""]
     return "\n".join(lines)

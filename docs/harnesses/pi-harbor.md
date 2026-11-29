@@ -6,6 +6,11 @@ for task selection, the disposable Docker task environment, timeouts, and the
 official verifier reward. AlphaDiana owns orchestration, persistence, reporting,
 and optional post-run observations.
 
+The [Pi harness](../../alphadiana/harness/pi/harbor.py) owns the live trial
+configuration, Pi launch entry point, and collection of completed evidence.
+The [Pi evidence reader](../../alphadiana/harness/pi/harbor_evidence.py) opens saved Pi trials for reporting.
+[Terminus2 evidence](../../alphadiana/harness/terminus2/evidence.py) has its own reader.
+
 ## Execution boundary
 
 This is an evaluation adapter, not an optimizer. An external workflow may
@@ -47,7 +52,7 @@ of the trusted computing base.
 
 ## Configuration
 
-Start from `configs/macro_runs/terminal_bench2_pi_harbor.yaml`:
+Start from `configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml`:
 
 ```yaml
 agent:
@@ -87,16 +92,16 @@ Required setup:
 # The command shape is validated against Harbor 0.13.1.
 uv tool install 'harbor==0.13.1'
 
-export TERMINAL_BENCH2_DIR=/path/to/local/terminal-bench/tasks
+export TERMINAL_BENCH2_DIR="${TERMINAL_BENCH2_DIR:?prepare the Terminal-Bench 2 task root}"
 export META_HARNESS_PI_INSTALL=/path/to/exact/pi-install
 export META_HARNESS_NODE_BIN=/path/to/exact/node
 export PI_MODELS_PATH=/path/to/models.json
 export PI_EXTENSION_PATH=/path/to/candidate.ts
 export ALPHADIANA_PI_HARBOR_JOBS_DIR=/path/to/harbor-jobs
-export OPENAI_API_KEY=<model-endpoint-key>
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the model endpoint key}"
 
-alphadiana validate configs/macro_runs/terminal_bench2_pi_harbor.yaml
-alphadiana run configs/macro_runs/terminal_bench2_pi_harbor.yaml
+alphadiana validate configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml
+alphadiana run configs/experiments/macro_runs/terminal_bench2_pi_harbor.yaml
 ```
 
 If `candidate_path` is omitted or an environment placeholder resolves to an

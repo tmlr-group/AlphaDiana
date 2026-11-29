@@ -1,0 +1,19 @@
+schema_version: 1
+model_spec:
+  id: state-zeroshot-jurkat
+  state_revision: cc22e694f9d16b2a817fc91d115d58650b69c745
+  arc_state_version: 0.11.1
+  mode: zero-shot
+  cell_context: jurkat
+  checkpoint_sha256: 6fa4fe9a1c8a267d88d519d335e367b80594db64d2005abf1407260afccbfa6b
+  configuration_digest: aa20b36b93987fd9da9d3895c2f33f816b4fb2e854126734e8f8c8232077ec27
+  public_mapping_digest: f8817032d32882852098003c5092acde405d29b85975fd388b4050994923b572
+  seed: 42
+  perturbation_axis_digest: efd4dcb638ac58d5000ba3c786f370acc31ca684b2666839204fb524ba51d500
+  gene_axis_digest: bb46733cdd1fc9b536d3ae9b5abfcb46442eb408866ca849b1fa19dd81630fd1
+  license_disposition: non-commercial-research-only
+runtime_binding:
+  model_spec_digest: 960be8c88e08dc8ced8efac67e6baf6484cffb849c5ebcc07563149aefb4ff7e
+  image_reference: localhost/alphaapollo-bio-vc-zeroshot-jurkat@sha256:608188a2c734b7b8690c5d208f78e48fb9d7dc9851e639487fc7969e32464261
+  tool_contract_version: '1'
+  gpu_count: 1

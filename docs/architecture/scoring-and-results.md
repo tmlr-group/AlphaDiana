@@ -11,6 +11,7 @@ Generic scorer keys are `exact_match`, `numeric`, `math_verify`, and `llm_judge`
 | `imo_verify` | IMO AnswerBench verifier; `math_verify` is rejected for this benchmark |
 | `swe_bench` | Official SWE-bench evaluation adapter |
 | `terminal_bench2` | Binary score from an actually observed verifier reward |
+| `native_episode` | Native simulator success for `liberopro` and `robocasa` episodes; an episode that did not complete stays unscored |
 
 Scorers do not share one universal no-answer rationale. Benchmark adapters may interpret missing patches, rewards, verifier output, or official artifacts differently. The universal status is the top-level `score_status`, not benchmark-specific supporting fields.
 
@@ -18,12 +19,18 @@ Scorers do not share one universal no-answer rationale. Benchmark adapters may i
 
 For a run ID, the store maintains a run manifest, JSONL records, task JSON files, reports, and optional artifact directories. Exact optional files depend on the harness, but the stable reading rules are:
 
-- one JSONL record represents one `(task_id, sample_index)`;
+- each JSONL outcome names a `(task_id, sample_index)` and tracked outcomes also carry attempt attribution; multiple attempts can remain in the append-only history;
 - `tasks/<task>.json` is a sample list even when `num_samples=1`, so read `data[0]` for the first sample;
 - large or structured observations are referenced through artifact paths rather than forced into one record;
 - the manifest records expected task/sample counts and task metadata for strict reporting.
 
 Task records include response content, `score`, `correct`, rationale, `score_status`, trajectories, timings, token usage, harness metadata, scorer metadata, and any error record. Benchmark-only fields such as verifier reward or patch data are supporting evidence.
+
+JSONL is the canonical completed-outcome source; task JSON and summaries are
+derived views. If a derived task view fails after the canonical append, the
+workflow reports that persistence failure without redispatching the subject.
+Unknown admitted attempts refuse resume rather than guessing a terminal result.
+See the [runner guide](engine-and-runner.md) for resume and retry rules.
 
 ## Logprob sidecars
 
@@ -36,9 +43,7 @@ The stable artifact references are `logprobs_float` and `logprobs_int16`, when t
 
 DirectLLM preserves raw float observations in `logprob_records` for both
 `logprobs_format` settings. ResultStore owns compact conversion, so captured
-records can produce raw and Int16 sidecars without double quantization. See
-[Main review corrections](../validation/main-review-fixes.md) for the repair and
-regression scope. Existing damaged historical sidecars remain unchanged.
+records can produce raw and Int16 sidecars without double quantization.
 
 ## Redaction and sharing
 
@@ -89,6 +94,11 @@ distinguishable at this boundary.
 ### Timeout completion
 
 Supported harness timeouts can be valid scored-zero samples. DirectLLM, OpenCode, OpenClaw, and ZeroClaw attach harness-specific timeout metadata and return `finish_reason: timeout`; the score is zero and the checkpoint treats the sample as complete.
+
+For new rows, `score_status_source: recorded` means the result store classified
+the current outcome. Diagnostic retry logs never turn a recorded failure into a
+score. A native harness protocol or infrastructure exception remains unscored
+even if earlier provider requests timed out.
 
 Old error rows with explicit timeout evidence are normalized on load to `score=0`, `correct=false`, `finish_reason=timeout`, and `valid_scored`. The normalizer deliberately excludes provider/control-plane failures, context overflow, heartbeat/session taint, and other non-timeout evidence.
 

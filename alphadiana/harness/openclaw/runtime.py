@@ -20,7 +20,7 @@ from typing import Any
 
 import yaml
 
-from alphadiana.engine.container_runtime import (
+from alphadiana.harness.sandboxes.container_runtime import (
     HTTPHealthcheck,
     PodmanAgentRuntime,
     PodmanAgentRuntimeResult,
@@ -28,6 +28,7 @@ from alphadiana.engine.container_runtime import (
     RuntimeFile,
     podman_proxy_env,
 )
+from alphadiana.harness.openclaw.gateway import probe_gateway
 from alphadiana.harness.openclaw.security import resolve_openclaw_gateway_token
 from alphadiana.harness.proxies.logprob_proxy import (
     resolve_logprob_proxy_advertise_host,
@@ -59,16 +60,6 @@ def _resolve_gateway_token(value: Any) -> str:
     return resolve_openclaw_gateway_token(
         None if not token or _is_unresolved_placeholder(token) else token
     )
-
-
-def _is_ready_probe_status(status_code: int) -> bool:
-    """Return whether the gateway probe reached a live HTTP route.
-
-    OpenClaw configs may expose only a subset of OpenAI-compatible endpoints.
-    In that case probing ``/v1/models`` can legitimately return 405 even though
-    the gateway is already running behind the ROCK proxy.
-    """
-    return status_code in (200, 404, 405)
 
 
 def _extract_text_from_gateway_payload(payload: Any) -> str:
@@ -590,12 +581,8 @@ class OpenClawRuntimeManager:
     def _probe_gateway_alive(self, sandbox: Any) -> bool:
         """Quick liveness check — GET /v1/models with a short timeout."""
         try:
-            import httpx
             info = self.runtime_info(sandbox)
-            url = f"{info['api_base']}/models"
-            headers = {"Authorization": f"bearer {self._gateway_token}"}
-            resp = httpx.get(url, headers=headers, timeout=5, trust_env=False)
-            return _is_ready_probe_status(resp.status_code)
+            return probe_gateway(info["api_base"], self._gateway_token, timeout=5)
         except Exception as exc:
             _logger.warning("Gateway liveness probe failed for sandbox %s: %s",
                             getattr(sandbox, "sandbox_id", "?"), exc)
@@ -977,11 +964,8 @@ class OpenClawRuntimeManager:
 
     def _wait_for_gateway(self, sandbox: Any) -> None:
         """Poll /v1/models until the gateway responds."""
-        import httpx
-
         info = self.runtime_info(sandbox)
         url = f"{info['api_base']}/models"
-        headers = {"Authorization": f"bearer {self._gateway_token}"}
         deadline = time.monotonic() + self._gateway_startup_timeout
         last_error: Exception | None = None
         attempt = 0
@@ -989,11 +973,10 @@ class OpenClawRuntimeManager:
             attempt += 1
             try:
                 _progress(f"gateway probe attempt={attempt} url={url}")
-                response = httpx.get(url, headers=headers, timeout=10, trust_env=False)
-                if _is_ready_probe_status(response.status_code):
-                    _progress(f"gateway probe succeeded with status={response.status_code}")
+                if probe_gateway(info["api_base"], self._gateway_token, timeout=10):
+                    _progress("gateway probe succeeded")
                     return
-                _progress(f"gateway probe returned status={response.status_code}")
+                _progress("gateway probe is not ready")
             except Exception as exc:
                 last_error = exc
                 _progress(f"gateway probe failed: {exc}")

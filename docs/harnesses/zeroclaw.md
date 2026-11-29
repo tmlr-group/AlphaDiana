@@ -67,7 +67,7 @@ The store turn is best-effort. Memory being configured or a store prompt being i
 `runtime_backend: podman` uses the Podman runtime manager, starts or reuses its bridge, sends the task through the bridge, and collects container artifacts and provider-proxy observations. Result metadata records Podman/container provenance and distinguishes this transport from the ordinary sandbox CLI path.
 
 Use the current checked-in Podman readiness config and
-[Podman runtime runbook](../benchmarks/podman.md) for image, socket, networking,
+[Podman runtime runbook](podman-runtime-readiness.md) for image, socket, networking,
 and model settings. Do not translate an older ROCK or host example
 mechanically.
 
@@ -133,8 +133,8 @@ Verifier behavior for `terminal_bench2_zeroclaw` has additional reward requireme
 Use a validated ROCK- or Podman-backed config for the intended benchmark:
 
 ```bash
-python -m alphadiana.cli validate path/to/zeroclaw-config.yaml
-python -m alphadiana.cli run path/to/zeroclaw-config.yaml
+python -m alphacore_cli.evaluation.commands validate path/to/zeroclaw-config.yaml
+python -m alphacore_cli.evaluation.commands run path/to/zeroclaw-config.yaml
 ```
 
 For long local-Qwen thinking runs, use a named `tmux` supervisor, preserve the raw log with `tee`, and size timeouts from measured token throughput. Checkpoint resume will skip completed scored rows and retry only incomplete work.

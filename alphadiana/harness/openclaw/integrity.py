@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from alphadiana.engine.sandbox.base import response_evidence_text
+from alphadiana.harness.sandboxes.base import response_evidence_text
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 def _normalize_openclaw_request_text(value: object) -> str:

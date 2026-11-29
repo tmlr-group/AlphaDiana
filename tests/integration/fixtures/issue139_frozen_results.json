@@ -1,0 +1,439 @@
+{
+  "source_revision": "5f3ff1f55ece2e3dbe7d0118d8781bf63a129f8b",
+  "source_files": {
+    "alphadiana/results/status.py": "1e4c566a374ea5454e3b4e6c2eb40e5b32da1a9446cb37540493626336a40efc",
+    "alphadiana/results/statistics.py": "c3e3bd96b80b6ae53e14e02caac5cea8b9812ad367134637a4c4cc94d891cd3b"
+  },
+  "cases": [
+    {
+      "name": "named",
+      "records": [
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        },
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "error": {
+            "error_type": "RuntimeError",
+            "message": "failed retry"
+          }
+        },
+        {
+          "task_id": "a",
+          "sample_index": 1,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        },
+        {
+          "task_id": "b",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "finish_reason": "timeout",
+          "metadata": {
+            "timeout": true
+          }
+        },
+        {
+          "task_id": "b",
+          "sample_index": 1,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "metadata": {
+            "metric_contribution": 0
+          },
+          "score_status": "agent_empty_output"
+        },
+        {
+          "task_id": "c",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_metadata": {
+            "error": "constructed verifier failure"
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "outside",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        }
+      ],
+      "manifest": {
+        "expected_task_count": 4,
+        "num_samples": 2,
+        "expected_sample_count": 8,
+        "expected_task_ids": [
+          "a",
+          "b",
+          "c",
+          "missing"
+        ]
+      },
+      "expected_latest": [
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "error": {
+            "error_type": "RuntimeError",
+            "message": "failed retry"
+          },
+          "score_status": "runtime_error"
+        },
+        {
+          "task_id": "a",
+          "sample_index": 1,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "b",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "finish_reason": "timeout",
+          "metadata": {
+            "timeout": true
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "b",
+          "sample_index": 1,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "metadata": {
+            "metric_contribution": 0
+          },
+          "score_status": "agent_empty_output"
+        },
+        {
+          "task_id": "c",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_metadata": {
+            "error": "constructed verifier failure"
+          },
+          "score_status": "scorer_error"
+        },
+        {
+          "task_id": "outside",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_status": "valid_scored"
+        }
+      ],
+      "expected_reliability": {
+        "data_view": "latest_samples",
+        "selection": "last_persisted_attempt_per_task_sample",
+        "denominators": {
+          "observed_valid_accuracy": 3,
+          "expected_sample_accuracy": 8,
+          "coverage": 8,
+          "pass_at_k": 4,
+          "avg_at_k": 4,
+          "pass_power_k": 4
+        },
+        "num_samples": 2,
+        "expected_sample_count": 8,
+        "written_records": 6,
+        "valid_scored": 3,
+        "observed_valid_accuracy": 0.6666666666666666,
+        "expected_sample_accuracy": 0.25,
+        "coverage": 0.75,
+        "missing_samples": 3,
+        "error_records": 2,
+        "pass_at_k": 0.25,
+        "avg_at_k": 0.125,
+        "pass_power_k_available": false,
+        "pass_power_k": null
+      },
+      "expected_statuses": [
+        "valid_scored",
+        "runtime_error",
+        "valid_scored",
+        "valid_scored",
+        "agent_empty_output",
+        "scorer_error",
+        "valid_scored"
+      ]
+    },
+    {
+      "name": "count-only",
+      "records": [
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        },
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "error": {
+            "error_type": "RuntimeError",
+            "message": "failed retry"
+          }
+        },
+        {
+          "task_id": "a",
+          "sample_index": 1,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        },
+        {
+          "task_id": "b",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "finish_reason": "timeout",
+          "metadata": {
+            "timeout": true
+          }
+        },
+        {
+          "task_id": "b",
+          "sample_index": 1,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "metadata": {
+            "metric_contribution": 0
+          },
+          "score_status": "agent_empty_output"
+        },
+        {
+          "task_id": "c",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_metadata": {
+            "error": "constructed verifier failure"
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "outside",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          }
+        }
+      ],
+      "manifest": {
+        "expected_task_count": 4,
+        "num_samples": 2,
+        "expected_sample_count": 8
+      },
+      "expected_latest": [
+        {
+          "task_id": "a",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "error": {
+            "error_type": "RuntimeError",
+            "message": "failed retry"
+          },
+          "score_status": "runtime_error"
+        },
+        {
+          "task_id": "a",
+          "sample_index": 1,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "b",
+          "sample_index": 0,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "finish_reason": "timeout",
+          "metadata": {
+            "timeout": true
+          },
+          "score_status": "valid_scored"
+        },
+        {
+          "task_id": "b",
+          "sample_index": 1,
+          "score": 0,
+          "correct": false,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "metadata": {
+            "metric_contribution": 0
+          },
+          "score_status": "agent_empty_output"
+        },
+        {
+          "task_id": "c",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_metadata": {
+            "error": "constructed verifier failure"
+          },
+          "score_status": "scorer_error"
+        },
+        {
+          "task_id": "outside",
+          "sample_index": 0,
+          "score": 1,
+          "correct": true,
+          "wall_time_sec": 2,
+          "token_usage": {
+            "completion_tokens": 4
+          },
+          "score_status": "valid_scored"
+        }
+      ],
+      "expected_reliability": {
+        "data_view": "latest_samples",
+        "selection": "last_persisted_attempt_per_task_sample",
+        "denominators": {
+          "observed_valid_accuracy": 3,
+          "expected_sample_accuracy": 8,
+          "coverage": 8,
+          "pass_at_k": 4,
+          "avg_at_k": 4,
+          "pass_power_k": 4
+        },
+        "num_samples": 2,
+        "expected_sample_count": 8,
+        "written_records": 6,
+        "valid_scored": 3,
+        "observed_valid_accuracy": 0.6666666666666666,
+        "expected_sample_accuracy": 0.25,
+        "coverage": 0.75,
+        "missing_samples": 2,
+        "error_records": 2,
+        "pass_at_k": 0.5,
+        "avg_at_k": 0.25,
+        "pass_power_k_available": false,
+        "pass_power_k": null
+      },
+      "expected_statuses": [
+        "valid_scored",
+        "runtime_error",
+        "valid_scored",
+        "valid_scored",
+        "agent_empty_output",
+        "scorer_error",
+        "valid_scored"
+      ]
+    }
+  ]
+}

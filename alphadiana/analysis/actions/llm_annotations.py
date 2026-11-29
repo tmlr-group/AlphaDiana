@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from pathlib import Path
 
+from alphacore.hashing import file_sha256
+
 from alphadiana.analysis.actions.protocol import (
     LABELS,
     PROTOCOL,
@@ -529,14 +531,20 @@ class ActionAnnotations(CachedJudge):
                 if path is None:
                     missing += 1
                     continue
+                if self.protocol == TRAJECTORY_PROTOCOL:
+                    trace_bytes = path.read_bytes()
+                    trace_sha = hashlib.sha256(trace_bytes).hexdigest()
+                    trace = json.loads(trace_bytes)
+                    del trace_bytes
+                else:
+                    trace_sha = file_sha256(path)
                 sources.append(
                     {
-                        "path": str(path),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "path": str(source.provenance_path(path)),
+                        "sha256": trace_sha,
                     }
                 )
                 if self.protocol == TRAJECTORY_PROTOCOL:
-                    trace = json.loads(path.read_bytes())
                     raw_response_path = source.file(record, "response_json")
                     from alphadiana.results.trace import is_empty_timeout_trace
                     if raw_response_path is not None and is_empty_timeout_trace(
@@ -555,7 +563,7 @@ class ActionAnnotations(CachedJudge):
                         segmented, windows = annotate_trajectory(
                             self,
                             trace,
-                            sources[-1]["sha256"],
+                            trace_sha,
                             record.get("problem", ""),
                             raw_messages=raw_messages,
                             media_prompt_tokens=record.get("token_usage", {}).get("prompt_tokens"),
@@ -581,7 +589,6 @@ class ActionAnnotations(CachedJudge):
                         )
                     raw_targets = target_path.read_bytes()
                     frozen = json.loads(raw_targets)
-                    trace_sha = sources[-1]["sha256"]
                     if (
                         not isinstance(frozen, dict)
                         or frozen.get("schema_version") != 1
@@ -619,7 +626,7 @@ class ActionAnnotations(CachedJudge):
                         )
                     sources.append(
                         {
-                            "path": str(target_path),
+                            "path": str(source.provenance_path(target_path)),
                             "sha256": hashlib.sha256(raw_targets).hexdigest(),
                         }
                     )

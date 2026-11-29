@@ -1,5 +1,9 @@
 # System prompt conventions and release variants
 
+This page documents prompt conventions and public variants. Runtime values come
+from the selected YAML and its resolved overrides; this page is not loaded as
+a runtime prompt.
+
 The resolved `agent.config.system_prompt` in each YAML config is the executable
 source of truth. The examples below describe prompt conventions; the runtime
 does not load this document. Existing macro and micro configs retain their

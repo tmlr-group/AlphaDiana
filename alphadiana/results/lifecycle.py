@@ -19,6 +19,7 @@ LIFECYCLE_STAGES = (
     "logprobs_seen",
     "usage_seen",
     "agent_done",
+    "ale_feedback_progress",
     "scorer_started",
     "task_json_written",
     "audit_seen",

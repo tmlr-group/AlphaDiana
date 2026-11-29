@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+
 import json
 import logging
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -12,17 +15,17 @@ from alphadiana.benchmarks.swe_bench.tasks import (
     build_swebench_instance,
     infer_instance_id,
 )
-from alphadiana.engine.container_runtime.podman_socket import (
+from alphacore.execution.container_runtime.podman_socket import (
     podman_socket_env,
     resolve_podman_docker_api_version,
 )
-from alphadiana.engine.container_runtime.swebench_build import (
+from alphadiana.harness.sandboxes.container_runtime.swebench_build import (
     ensure_swebench_build_network_mode,
     harden_test_spec_repo_clone,
     qualify_swebench_test_spec_for_podman,
     swebench_runtime_environment,
 )
-from alphadiana.engine.components import register_scorer
+from alphadiana.scorer.registry import register_scorer
 from alphadiana.scorer.base import Scorer, ScoreResult
 
 logger = logging.getLogger(__name__)
@@ -165,7 +168,10 @@ class SWEBenchScorer(Scorer):
             self._git_clone_filter = str(config.get("git_clone_filter", self._git_clone_filter) or "").strip()
         self._podman_socket_path = str(config.get("podman_socket", "") or "").strip()
         self._docker_api_version = str(
-            resolve_podman_docker_api_version(config.get("docker_api_version"))
+            resolve_podman_docker_api_version(
+                str(config.get("docker_api_version") or "").strip()
+                or os.environ.get("ALPHADIANA_PODMAN_DOCKER_API_VERSION")
+            )
             if self._container_engine == "podman"
             else (config.get("docker_api_version") or "")
         ).strip()
@@ -225,24 +231,54 @@ class SWEBenchScorer(Scorer):
             if artifact_path not in response.workspace_snapshot_paths:
                 response.workspace_snapshot_paths.append(artifact_path)
 
-    def _score_from_log(self, runtime: dict[str, Any], log_text: str, *, expected: str) -> ScoreResult | None:
-        markers = {
-            runtime["APPLY_PATCH_FAIL"]: "Patch did not apply in the official SWE-bench harness.",
-            runtime["TESTS_TIMEOUT"]: "Official SWE-bench evaluation timed out.",
-            runtime["TESTS_ERROR"]: "Official SWE-bench evaluation ended with test errors.",
-            runtime["RESET_FAILED"]: "Official SWE-bench evaluation failed while resetting tests.",
-        }
-        for marker, rationale in markers.items():
-            if marker in log_text:
-                return ScoreResult(
-                    correct=False,
-                    score=0.0,
-                    expected=expected,
-                    predicted="unresolved",
-                    rationale=rationale,
-                    metadata={"resolved": False, "status_marker": marker},
-                )
+    def _score_from_log(
+        self,
+        runtime: dict[str, Any],
+        log_text: str,
+        test_output: str,
+        *,
+        expected: str,
+    ) -> ScoreResult | None:
+        patch_failure = runtime["APPLY_PATCH_FAIL"]
+        messages = (line.split(" - INFO - ", 1)[-1] for line in log_text.splitlines())
+        if any(
+            message == patch_failure or message.startswith(f"{patch_failure}:")
+            for message in messages
+        ):
+            return ScoreResult(
+                correct=False,
+                score=0.0,
+                expected=expected,
+                predicted="unresolved",
+                rationale="Patch did not apply in the official SWE-bench harness.",
+                metadata={"resolved": False, "status_marker": patch_failure},
+            )
+        for marker in (
+            runtime["TESTS_TIMEOUT"],
+            runtime["TESTS_ERROR"],
+            runtime["RESET_FAILED"],
+        ):
+            if marker in log_text or marker in test_output:
+                return self._unmeasured(expected, marker)
+        # SWE-bench 4.x appends this footer on its host-side timeout path.
+        timeout = re.search(
+            r"\n\n(Timeout error: [0-9.]+ seconds exceeded\.)\s*\Z", test_output
+        )
+        if timeout:
+            return self._unmeasured(expected, timeout[1])
         return None
+
+    @staticmethod
+    def _unmeasured(expected: str, marker: str) -> ScoreResult:
+        rationale = "Official SWE-bench evaluation did not produce a test verdict."
+        return ScoreResult(
+            correct=None,
+            score=None,
+            expected=expected,
+            predicted=None,
+            rationale=rationale,
+            metadata={"error": rationale, "status_marker": marker},
+        )
 
     def score(self, task, response) -> ScoreResult:
         patch = ""
@@ -340,7 +376,9 @@ class SWEBenchScorer(Scorer):
         report_path = log_dir / runtime["LOG_REPORT"]
         log_path = log_dir / runtime["LOG_INSTANCE"]
         report = _read_json_if_exists(report_path)
-        report_entry = report.get(instance_id, {}) if report else {}
+        report_entry = report.get(instance_id)
+        if not isinstance(report_entry, dict):
+            report_entry = {}
         log_text = _read_text_if_exists(log_path)
 
         self._attach_eval_artifacts(response, instance_id, log_dir)
@@ -352,13 +390,19 @@ class SWEBenchScorer(Scorer):
             "model_name_or_path": model_name,
             "container_engine": self._container_engine,
             "docker_api_version": self._docker_api_version,
-            "podman_socket": podman_socket_env(self._podman_socket_path or None)["DOCKER_HOST"]
+            "podman_socket": podman_socket_env(self._podman_socket_path or None)[
+                "DOCKER_HOST"
+            ]
             if self._container_engine == "podman"
             else "",
         }
 
-        if report_entry:
-            resolved = bool(report_entry.get("resolved", False))
+        # SWE-bench 4.x also writes an unresolved report when its grader could
+        # not read test results. That report does not establish patch failure.
+        resolved = report_entry.get("resolved")
+        if report_entry.get("patch_successfully_applied") is True and isinstance(
+            resolved, bool
+        ):
             return ScoreResult(
                 correct=resolved,
                 score=1.0 if resolved else 0.0,
@@ -378,14 +422,21 @@ class SWEBenchScorer(Scorer):
                 },
             )
 
-        log_result = self._score_from_log(runtime, log_text, expected=expected)
+        test_output = _read_text_if_exists(log_dir / runtime["LOG_TEST_OUTPUT"])
+        log_result = self._score_from_log(
+            runtime, log_text, test_output, expected=expected
+        )
+        if log_result is None and report_entry:
+            log_result = self._unmeasured(expected, "invalid_test_report")
         if log_result is not None:
-            log_result.metadata.update({
-                "instance_id": instance_id,
-                "run_id": run_id,
-                "log_dir": str(log_dir),
-                "completed": bool(run_result.get("completed", False)),
-            })
+            log_result.metadata.update(
+                {
+                    "instance_id": instance_id,
+                    "run_id": run_id,
+                    "log_dir": str(log_dir),
+                    "completed": bool(run_result.get("completed", False)),
+                }
+            )
             return log_result
 
         raise RuntimeError(

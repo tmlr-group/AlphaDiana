@@ -13,7 +13,11 @@ Usage:
     --api-key sk-EMPTY --model Qwen/Qwen3.5-27B \\
     --allow "" --strip-prompt-tokens "bash,Bash,shell,python,Python"
 """
-import argparse, json, re, sys, time
+import argparse
+import json
+import re
+import sys
+import time
 from aiohttp import web, ClientSession, ClientTimeout
 
 
@@ -94,10 +98,13 @@ class Proxy:
                 from alphadiana.harness.proxies.harness_strip import strip_for_harness
             except ImportError:
                 # proxy may run from /tmp without package; load sibling file
-                import importlib.util, os as _os
+                import importlib.util
+                import os as _os
+
                 _hs = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "harness_strip.py")
                 spec = importlib.util.spec_from_file_location("harness_strip", _hs)
-                mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
                 strip_for_harness = mod.strip_for_harness
             msgs = body.get("messages", [])
             for m in msgs or []:
@@ -265,7 +272,8 @@ class Proxy:
                             buf += chunk
                             while True:
                                 idx = buf.find(b"\n")
-                                if idx < 0: break
+                                if idx < 0:
+                                    break
                                 line = buf[:idx]
                                 buf = buf[idx+1:]
                                 line_str = line.decode("utf-8", errors="replace")
@@ -283,7 +291,8 @@ class Proxy:
                                                 st = think_state.get(ci, "pre")
                                                 for fld in ("delta", "message"):
                                                     m = ch.get(fld)
-                                                    if not isinstance(m, dict): continue
+                                                    if not isinstance(m, dict):
+                                                        continue
                                                     r_chunk = m.pop("reasoning", None) or m.pop("reasoning_content", None)
                                                     m.pop("reasoning_details", None)
                                                     content = m.get("content") or ""
@@ -338,7 +347,7 @@ class Proxy:
                                                     # Mutate current chunk: change finish_reason to tool_calls
                                                     ch["finish_reason"] = "tool_calls"
                                             line = (b"data: " + json.dumps(d, ensure_ascii=False).encode("utf-8"))
-                                        except Exception as e:
+                                        except Exception:
                                             pass
                                 await resp.write(line + b"\n")
                             if saw_done:
@@ -383,7 +392,8 @@ class Proxy:
                     for ch in d.get("choices", []) or []:
                         for fld in ("delta", "message"):
                             m = ch.get(fld)
-                            if not isinstance(m, dict): continue
+                            if not isinstance(m, dict):
+                                continue
                             r_full = m.pop("reasoning", None) or m.pop("reasoning_content", None)
                             m.pop("reasoning_details", None)
                             if r_full:
@@ -482,9 +492,12 @@ def main(proxy_cls=None):
     proxy.inject_final_tool_call = args.inject_final_tool_call
     if args.reasoning_exclude or args.reasoning_effort or args.reasoning_max_tokens:
         ro = {}
-        if args.reasoning_exclude: ro["exclude"] = True
-        if args.reasoning_effort: ro["effort"] = args.reasoning_effort
-        if args.reasoning_max_tokens: ro["max_tokens"] = args.reasoning_max_tokens
+        if args.reasoning_exclude:
+            ro["exclude"] = True
+        if args.reasoning_effort:
+            ro["effort"] = args.reasoning_effort
+        if args.reasoning_max_tokens:
+            ro["max_tokens"] = args.reasoning_max_tokens
         proxy.reasoning_override = ro
     app = web.Application()
     app.router.add_post("/v1/chat/completions", proxy.handle_chat)

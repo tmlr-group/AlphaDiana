@@ -18,10 +18,16 @@ Each registry exposes the same classmethod API:
 - `get(name)` — look up by name; raises `KeyError` with the available names embedded in the message when missing.
 - `list()` — sorted list of registered names.
 
-The key thing to understand is that **registration is not auto-discovery**. A class is only registered when its module is imported and the module-level `register(...)` call (or `@register_*` decorator) actually runs. Deferred load functions in `alphadiana/engine/components.py` import built-in modules for this side effect. `Runner.setup()` calls `register_builtin_components()` before resolving config keys:
+A component registers when its module is imported and its `register(...)`
+call or `@register_*` decorator runs. `Runner.setup()` calls
+`register_builtin_components()` before resolving the configured keys. The
+benchmark and harness loaders are in
+[`workflows/setup/components.py`](../../alphadiana/workflows/setup/components.py).
+The workflow calls the scorer loader from
+[`scorer/registry.py`](../../alphadiana/scorer/registry.py).
 
 ```python
-# alphadiana/engine/components.py: each family has its own load function
+# alphadiana/workflows/setup/components.py
 # benchmarks: load_builtin_benchmarks()
 import alphadiana.benchmarks.aime.benchmark   # noqa: F401
 import alphadiana.benchmarks.gpqa.benchmark   # noqa: F401
@@ -33,14 +39,17 @@ import alphadiana.harness.openclaw.agent      # noqa: F401
 import alphadiana.harness.opencode.agent      # noqa: F401
 import alphadiana.harness.zeroclaw.agent      # noqa: F401
 
-# scorers: load_builtin_scorers()
+# alphadiana/scorer/registry.py: load_builtin_scorers()
 import alphadiana.scorer.exact_match          # noqa: F401
 import alphadiana.scorer.numeric              # noqa: F401
 import alphadiana.scorer.llm_judge            # noqa: F401
 import alphadiana.scorer.math_verify_scorer   # noqa: F401
 ```
 
-So adding any new component is always **two edits**: the `register(...)` call in your module, plus an import line in the matching `load_builtin_*()` function in `engine/components.py` so it fires. The runner then resolves your config keys against the registries during `setup()`: `BenchmarkRegistry.get(self.config.benchmark_name)`, `AgentRegistry.get(self.config.agent_name)`, and `ScorerRegistry.get(self.config.scorer_name)`.
+For a built-in component, register the class in its module and add the module
+import to the corresponding loader above. The runner then resolves the
+configured name through `BenchmarkRegistry.get(...)`, `AgentRegistry.get(...)`,
+or `ScorerRegistry.get(...)`.
 
 ## Add a benchmark
 
@@ -66,7 +75,7 @@ class MyBenchmark(Benchmark):
 BenchmarkRegistry.register("my_bench", MyBenchmark)
 ```
 
-The built-in benchmarks call `BenchmarkRegistry.register(...)` directly at the bottom of each implementation module; a `register_benchmark(name)` decorator also exists in `alphadiana/engine/components.py`. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
+Built-in benchmarks use either `BenchmarkRegistry.register(...)` or the `register_benchmark(name)` decorator from `alphadiana.benchmarks.registry`. Both register when their owner module is imported; `workflows/setup/components.py` owns deferred built-in loading. For network datasets, prefer `load_dataset_with_retry(...)` from `benchmarks/base.py`, which handles HF hub rate limits and read-only cache errors. See [Adding a Benchmark](./new-benchmark.md) for the full walkthrough, and the existing [Benchmarks](../benchmarks/) for per-dataset examples.
 
 ## Add a harness
 
@@ -88,7 +97,7 @@ class MyAgent(Agent):
 AgentRegistry.register("my_agent", MyAgent)
 ```
 
-The runner drives one instance per run: it sets `agent.version`, calls `setup(config)` once, then `solve(task, sandbox)` per task in `Runner.run()`. A `sandbox` is passed only for harnesses that need one.
+Runner sets `agent.version`, calls `setup(config)` once per agent instance, and calls `solve(task, sandbox)` per work item. It normally reuses the instance; cross-sample memory replaces it at task boundaries to reset state. A `sandbox` is passed only when the harness needs one.
 
 For the full `AgentResponse` field reference, the `direct_llm` baseline, logprob-capture proxies, and the per-harness internals, start at the [Harnesses overview](../harnesses/) and the individual pages: [direct_llm](../harnesses/direct-llm.md), [opencode](../harnesses/opencode.md), [openclaw](../harnesses/openclaw.md), [zeroclaw](../harnesses/zeroclaw.md). File bundles a harness can mount into its sandbox are covered in [Adding a Harness](./new-harness.md).
 
@@ -130,4 +139,14 @@ The runner reads `scorer.name` into `scorer_name` and resolves it with `ScorerRe
 
 ## Don't forget the import line
 
-Whichever component you add, register the class **and** add its `# noqa: F401` import to the matching load function in `alphadiana/engine/components.py`. Without that import line the module never loads, the `register(...)` call never runs, and `get(name)` raises `KeyError` listing only the components that were imported.
+Add the `# noqa: F401` import in `load_builtin_benchmarks()` or
+`load_builtin_agents()` in `alphadiana/workflows/setup/components.py`, or in
+`load_builtin_scorers()` in `alphadiana/scorer/registry.py`. The registry can
+resolve the name after the import runs the registration code.
+
+## Reading and maintaining this section
+
+- Use the contribution process for scope, review, and validation evidence.
+- Implementation ownership remains in package READMEs; runtime-readiness procedures remain in the harness guides.
+
+Parent guide: [AlphaDiana documentation](../README.md).

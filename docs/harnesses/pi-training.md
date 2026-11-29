@@ -160,18 +160,18 @@ Install the agent extra and build an immutable runtime image as described in
 identity values before running:
 
 ```bash
-export HARNESS_IMAGE=sha256:<immutable-image-id>
+export HARNESS_IMAGE="${HARNESS_IMAGE:?set the immutable image ID from the build}"
 export OPENAI_MODEL_NAME=served-model
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1
-export OPENAI_API_KEY=<evaluation-key>
+export OPENAI_API_KEY="${OPENAI_API_KEY:?set the evaluation key}"
 export POLICY_PUBLICATION=policy-step-001
-export POLICY_WEIGHTS_DIGEST=<sha256>
-export POLICY_TOKENIZER_DIGEST=<sha256>
-export POLICY_TEMPLATE_DIGEST=<sha256>
+export POLICY_WEIGHTS_DIGEST="${POLICY_WEIGHTS_DIGEST:?set the policy weights digest}"
+export POLICY_TOKENIZER_DIGEST="${POLICY_TOKENIZER_DIGEST:?set the policy tokenizer digest}"
+export POLICY_TEMPLATE_DIGEST="${POLICY_TEMPLATE_DIGEST:?set the policy template digest}"
 export MODEL_REVISION=revision-1
 
-python -m alphadiana.cli run configs/examples/pi_training_sft.yaml
-python -m alphadiana.cli run configs/examples/pi_training_grpo.yaml
+python -m alphacore_cli.evaluation.commands run configs/examples/pi_training_sft.yaml
+python -m alphacore_cli.evaluation.commands run configs/examples/pi_training_grpo.yaml
 ```
 
 The GRPO config uses `num_samples: 2`; Runner binds each sample index to a
@@ -183,6 +183,7 @@ python scripts/pi_training_capture.py \
   --config configs/examples/pi_training_grpo.yaml \
   --tasks /path/to/public-tasks.json \
   --plan /path/to/sampling-plan.json \
+  --scores /path/to/task-scores.json \
   --output /path/to/native-batch.json
 ```
 
@@ -203,18 +204,23 @@ controller, and the Pi container never receives ground truth through its input.
   attestation.
 * Tool calls are supported only when the next Pi request preserves the complete
   previous context and matching tool/result IDs. Post-generation tool-call
-  filtering and context compaction are rejected.
+  filtering and context compaction are rejected. The Pi bridge disables automatic
+  compaction for enabled training capture, including when `enabled` is omitted.
+  This prevents summary calls after the terminal answer from exhausting the
+  capture budget or poisoning the completed trajectory. Context, token, turn,
+  and model-call limits remain unchanged. Ordinary Pi evaluation and explicitly
+  disabled training retain their existing compaction settings.
 * Apollo, optimizer state, checkpoint mutation, and evaluator gold data stay in
   AlphaHebe or the private evaluator boundary.
 
 
 ## Shared native capture and DeepSeek
 
-Native capture now lives in `alphadiana.harness._internal.training` and the
-collector is `NativeTrainingCollector`. The unreleased Pi-specific module and
-package re-exports were removed; callers must update their imports. Request,
-capture and reference schemas use `alphadiana.native-training*.v1`; old Pi
-request/capture records are not silently reused for new executions.
+Read captures through the [versioned API](native-capture-api.md) in
+`alphadiana.harness.capture`. The internal `NativeTrainingCollector` lives
+under `alphadiana.harness.capture.legacy_batches`. Request, capture and
+reference schemas use `alphadiana.native-training*.v1`. Reproduce old Pi
+request/capture records with their original provider combination.
 
 Both Pi and DeepSeek run their real pinned Podman runtimes. DeepSeek training
 explicitly selects reasoning effort `off`, matching the frozen non-thinking
@@ -231,3 +237,21 @@ existing reasoning behavior. No token reconstruction or generic single-turn
 fallback is used. Reasoning-enabled, multimodal and compacted training episodes
 remain unsupported. SFT/GRPO model updates and final held-out scoring are separate
 from container capture tests.
+
+### Token-ID-labelled standard logprobs
+
+The default `training.logprob_format: native` preserves the existing
+`native_log_probs` response extension. A compatible serving backend can instead
+use the explicit `training.logprob_format: token-id-content` setting. Diana then
+requests `return_tokens_as_token_ids: true` alongside native token IDs and
+logprobs. Every `choices[0].logprobs.content` entry must contain the exact
+`token_id:<integer>` label matching the same-position native completion token ID.
+Decoded text, missing entries, nonfinite/positive values and the vLLM `-9999`
+sentinel/clamping floor are rejected. Conflicting native-extension values are
+also rejected. Diana retains the original response and derives the turn's
+logprob tuple from those observed entries; it never retokenizes generated text.
+
+This format setting does not provide model, tokenizer, template or policy
+attestation. Required identity checks remain active. It does not certify a
+serving runtime or authorize training; actual native-producer acceptance still
+requires an admitted harness and independently established serving identity.

@@ -7,9 +7,9 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from alphadiana.cli import main
-from alphadiana.engine.runner import Runner
-from alphadiana.engine.sandbox import rock_ports
+from alphacore_cli.evaluation.commands import main
+from alphadiana.workflows.runner import Runner
+from alphadiana.harness.sandboxes import rock_ports
 
 
 @pytest.mark.parametrize("command", ["compute", "run"])

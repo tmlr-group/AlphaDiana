@@ -1,0 +1,13 @@
+# Public source exports use: git archive <candidate>.
+# Keep development tooling and unselected historical evidence in the dev repository.
+/.agents export-ignore
+/.claude export-ignore
+/.github export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/SKILLS.md export-ignore
+/docs/validation export-ignore
+/scripts/release export-ignore
+
+# Local development aliases are not part of release source archives.
+.claude/skills export-ignore

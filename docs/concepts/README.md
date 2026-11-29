@@ -22,7 +22,7 @@ class Agent(ABC):
     def teardown(self) -> None: ...  # no-op by default
 ```
 
-The engine instantiates the agent, sets `agent.version`, calls `setup()` once, then calls `solve()` per task (`alphadiana/engine/runner.py`). Every harness, from the no-framework baseline to the CLI agents, returns the same `AgentResponse` dataclass (`alphadiana/harness/base.py`), so the scorer, result store, and report generator never need to know which harness produced a record.
+Runner sets `agent.version` and calls `setup()` once per agent instance before `solve()`. It normally reuses that instance across tasks; cross-sample memory explicitly creates and sets up a replacement at each task boundary before closing the preceding instance (`alphadiana/workflows/runner.py`). Every harness, from the no-framework baseline to the CLI agents, returns the same `AgentResponse` dataclass (`alphadiana/harness/base.py`), so the scorer, result store, and report generator never need to know which harness produced a record.
 
 Core `AgentResponse` fields:
 
@@ -48,7 +48,7 @@ Harnesses are selected by name in YAML (`agent.name`). The `AgentRegistry` (`alp
 | `AgentRegistry.get(name)` | return the class, or raise `KeyError` listing available names |
 | `AgentRegistry.list()` | sorted list of registered names |
 
-Registration is **import-triggered, not auto-discovered**. `load_builtin_agents()` in `alphadiana/engine/components.py` explicitly imports each built-in harness module so its registration executes. The same import-for-side-effect pattern registers benchmarks, sandboxes, and scorers. Adding a new harness therefore means *both* a `register()` call in the module *and* an import line in `load_builtin_agents()`.
+Registration is **import-triggered, not auto-discovered**. `load_builtin_agents()` in `alphadiana/workflows/setup/components.py` explicitly imports each built-in harness module so its registration executes. The same import-for-side-effect pattern registers benchmarks, sandboxes, and scorers. Adding a new harness therefore means *both* a `register()` call in the module *and* an import line in `load_builtin_agents()`.
 
 The core reasoning harness keys are shown below. [Registries](../architecture/registries.md) lists additional native executors and benchmark-specific adapters:
 
@@ -113,4 +113,11 @@ Runner.teardown
 results/<run_id>.jsonl  ->  report generation / dashboard
 ```
 
-The orchestration code lives in `alphadiana/engine/`, the result store in `alphadiana/results/store.py`. Continue with [Harness-Aware Evaluation](./harness-aware-evaluation.md) for the rationale, or jump to a specific harness under [Harnesses](../harnesses/openclaw.md).
+The orchestration code lives in `alphadiana/workflows/`, the result store in `alphadiana/results/store.py`. Continue with [Harness-Aware Evaluation](./harness-aware-evaluation.md) for the rationale, or jump to a specific harness under [Harnesses](../harnesses/openclaw.md).
+
+## Reading and maintaining this section
+
+- Use these pages for shared terms and evidence semantics before changing a workflow.
+- Concrete commands and component-specific prerequisites belong in their task guides and owner READMEs.
+
+Parent guide: [AlphaDiana documentation](../README.md).

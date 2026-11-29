@@ -127,7 +127,7 @@ def test_explicit_opencode_model_wins_over_environment(monkeypatch):
         scorer=ad.scorer.create("numeric"),
     )
     native = OpenCodeAgent()
-    native.setup({**config.agent_config, "execution_mode": "local"})
+    native.setup({**config.agent_config, "controller_mode": "host"})
     assert native._api_model == "explicit-model"
 
 
@@ -241,7 +241,7 @@ def test_verifier_replay_does_not_hide_solver_failures(
 def test_explicit_provider_model_has_same_precedence_in_yaml(
     tmp_path, monkeypatch, name
 ):
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
     monkeypatch.setenv("OPENAI_MODEL_NAME", "environment-model")
     source = tmp_path / "run.yaml"

@@ -7,19 +7,21 @@ import re
 import textwrap
 from collections import defaultdict
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from alphadiana.results.score_contract import aggregate_continuous
 from alphadiana.results.statistics import ERROR_STATUSES, RunStatistics
 from alphadiana.results.status import (
     INVALID_SCORE_STATUSES,
 )
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
     from alphadiana.results.store import ResultStore
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
 
 @dataclass
@@ -33,16 +35,16 @@ class RunSummary:
     total_tasks: int
     completed: int
     failed: int
-    accuracy: float
-    accuracy_total: float
-    mean_score: float
+    accuracy: float | None
+    accuracy_total: float | None
+    mean_score: float | None
     mean_wall_time_sec: float
     total_tokens: dict
     per_category: dict[str, dict[str, float | int]]
     error_distribution: dict[str, int] = field(default_factory=dict)
     num_samples: int = 1
-    pass_at_k: float = 0.0
-    avg_at_k: float = 0.0
+    pass_at_k: float | None = 0.0
+    avg_at_k: float | None = 0.0
     per_category_pass_at_k: dict[str, float] = field(default_factory=dict)
     per_category_avg_at_k: dict[str, float] = field(default_factory=dict)
     samples_independent: bool = True
@@ -57,6 +59,8 @@ class RunSummary:
     strict_report_failed: bool = False
     strict_report_issues: list[str] = field(default_factory=list)
     evaluation_metrics: dict[str, dict] = field(default_factory=dict)
+    score_contract: dict = field(default_factory=dict)
+    benchmark_metrics: dict[str, dict] = field(default_factory=dict)
     timestamp: str = ""
 
 
@@ -301,6 +305,26 @@ class ReportGenerator:
         if error_records > 0:
             strict_report_issues.append(f"error_records={error_records}")
 
+        contract = base.score_contract
+        benchmark_metrics = {}
+        if contract["kind"] == "continuous":
+            benchmark_metrics = aggregate_continuous(base.valid)
+            accuracy = accuracy_total = None
+            mean_score = benchmark_metrics.get(contract["primary_metric"], {}).get(
+                "mean"
+            )
+            per_category = {
+                cat: {
+                    "total_samples": sum(_get_category(r) == cat for r in results),
+                    "metrics": aggregate_continuous(
+                        [r for r in base.valid if _get_category(r) == cat]
+                    ),
+                }
+                for cat in sorted({_get_category(r) for r in results})
+            }
+            per_category_pass_at_k = {}
+            per_category_avg_at_k = {}
+
         return RunSummary(
             run_id=run_id,
             agent=agent_name,
@@ -333,6 +357,8 @@ class ReportGenerator:
             strict_report_failed=bool(strict_report_issues),
             strict_report_issues=strict_report_issues,
             evaluation_metrics=evaluation_metrics,
+            score_contract=contract,
+            benchmark_metrics=benchmark_metrics,
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
 
@@ -351,6 +377,22 @@ class ReportGenerator:
             f"Avg@{summary.num_samples}"
             if summary.samples_independent
             else f"Sequential Mean@{summary.num_samples}"
+        )
+        continuous = summary.score_contract.get("kind") == "continuous"
+        binary_rows = (
+            []
+            if continuous
+            else [
+                f"| Accuracy (completed) | {summary.accuracy:.4f} |",
+                f"| Accuracy (total) | {summary.accuracy_total:.4f} |",
+                f"| {pass_label} | {summary.pass_at_k:.4f} |",
+                f"| {avg_label} | {summary.avg_at_k:.4f} |",
+            ]
+        )
+        mean_score_text = (
+            "Not measured"
+            if summary.mean_score is None
+            else f"{summary.mean_score:.4f}"
         )
         lines = [
             f"# Evaluation Report: {summary.run_id}",
@@ -376,18 +418,29 @@ class ReportGenerator:
             f"| Missing Tasks | {summary.missing_tasks} |",
             f"| Missing Samples | {summary.missing_samples} |",
             f"| Num Samples (k) | {summary.num_samples} |",
-            f"| Accuracy (completed) | {summary.accuracy:.4f} |",
-            f"| Accuracy (total) | {summary.accuracy_total:.4f} |",
-            f"| {pass_label} | {summary.pass_at_k:.4f} |",
-            f"| {avg_label} | {summary.avg_at_k:.4f} |",
-            f"| Mean Score | {summary.mean_score:.4f} |",
+            *binary_rows,
+            f"| Mean Score | {mean_score_text} |",
             f"| Mean Wall Time (s) | {summary.mean_wall_time_sec:.2f} |",
             f"| Prompt Tokens | {summary.total_tokens.get('prompt_tokens', 0)} |",
             f"| Completion Tokens | {summary.total_tokens.get('completion_tokens', 0)} |",
             "",
         ]
 
-        if summary.per_category:
+        if continuous:
+            lines.extend(
+                [
+                    "## Benchmark Metrics",
+                    "",
+                    "| Metric | Count | Mean |",
+                    "|---|---:|---:|",
+                ]
+            )
+            for name, metric in summary.benchmark_metrics.items():
+                lines.append(f"| {name} | {metric['count']} | {metric['mean']:.4f} |")
+            if not summary.benchmark_metrics:
+                lines.append("| No measured scores | 0 | Not measured |")
+            lines.append("")
+        if summary.per_category and not continuous:
             lines.extend(
                 [
                     "## Per-Category Accuracy",
@@ -463,10 +516,12 @@ def export_report(
     if output.exists() and any(output.iterdir()):
         raise FileExistsError(f"Use a new or empty export directory: {output}")
     # Matplotlib stays optional for users needing only execution/structured data.
-    import matplotlib
+    plt = None
+    if any(analysis["figures"] for analysis in report["analyses"].values()):
+        import matplotlib
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
 
     output.mkdir(parents=True, exist_ok=True)
     (output / "report.json").write_text(
@@ -497,7 +552,7 @@ def export_report(
         "axes.spines.right": False,
         "savefig.dpi": 300,
     }
-    with plt.rc_context(style):
+    with plt.rc_context(style) if plt is not None else nullcontext():
         for name, analysis in report["analyses"].items():
             _safe_name(name)
             for spec in analysis["figures"]:

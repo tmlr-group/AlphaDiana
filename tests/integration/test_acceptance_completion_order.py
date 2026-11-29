@@ -29,7 +29,7 @@ def test_matrix_rejects_extra_persisted_attempts(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from alphadiana.results.artifacts import Artifacts
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 
     cell = {'id': 'cell', 'config': 'config.yaml', 'task_ids': ['a', 'b', 'c']}
     manifest = tmp_path / 'manifest.json'

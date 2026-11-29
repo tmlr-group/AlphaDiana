@@ -1,0 +1,61 @@
+# Tool axis — paper Table 2
+
+These configs reproduce the Tool experiment reported in Table 2 of the [AlphaDiana paper](https://openreview.net/forum?id=4vARlk9o95). The paper fixes two harnesses, two models, and two benchmarks, then compares two conditions:
+
+- **Full Harness**: the harness exposes its native tool registry.
+- **Minimal Harness**: `T_filter` strips the tool registry and applies the matching harness-specific prompt transformation.
+
+OpenClaw is not part of Table 2 and therefore has no Tool config here.
+
+## Paper matrix
+
+| Harness | Model | GPQA-Diamond | AIME 2026 |
+|---|---|---:|---:|
+| ZeroClaw | Qwen3.5-27B | Full + Minimal | Full + Minimal |
+| OpenCode | Qwen3.5-27B | Full + Minimal | Full + Minimal |
+| ZeroClaw | Kimi-K2.6 | Full + Minimal | Full + Minimal |
+| OpenCode | Kimi-K2.6 | Full + Minimal | Full + Minimal |
+
+That is 8 reference cells and 16 runnable YAML files. Filenames end in `_tool_full.yaml` or `_tool_minimal.yaml`.
+
+## Minimal-harness proxy
+
+Minimal configs use `TOOL_FILTER_BASE_URL`, not `OPENAI_BASE_URL`. Start one proxy for the harness being evaluated; the upstream remains the model endpoint:
+
+```bash
+python -m alphadiana.harness.proxies.tool_filter_proxy \
+  --upstream "$OPENAI_BASE_URL" --api-key "$OPENAI_API_KEY" --port 9050 \
+  --block '.*' --harness-strip zeroclaw
+export TOOL_FILTER_BASE_URL=http://HOST_REACHABLE_FROM_SANDBOX:9050/v1
+```
+
+Use `--harness-strip opencode` for OpenCode. Keep `--block '.*'`: prompt stripping alone does not remove advertised tools. For ZeroClaw + Kimi, also pass `--rename-reasoning`. The proxy is part of the intervention: pointing a Minimal config directly at the provider would silently run the Full condition.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`aime2026_opencode_kimi_k26_tool_full.yaml`](aime2026_opencode_kimi_k26_tool_full.yaml) | `aime` tasks with `opencode`; scorer `numeric`. |
+| [`aime2026_opencode_kimi_k26_tool_minimal.yaml`](aime2026_opencode_kimi_k26_tool_minimal.yaml) | `aime` tasks with `opencode`; scorer `numeric`; requires the tool-filter proxy. |
+| [`aime2026_opencode_qwen35_27b_tool_full.yaml`](aime2026_opencode_qwen35_27b_tool_full.yaml) | `aime` tasks with `opencode`; scorer `numeric`. |
+| [`aime2026_opencode_qwen35_27b_tool_minimal.yaml`](aime2026_opencode_qwen35_27b_tool_minimal.yaml) | `aime` tasks with `opencode`; scorer `numeric`; requires the tool-filter proxy. |
+| [`aime2026_zeroclaw_kimi_k26_tool_full.yaml`](aime2026_zeroclaw_kimi_k26_tool_full.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`. |
+| [`aime2026_zeroclaw_kimi_k26_tool_minimal.yaml`](aime2026_zeroclaw_kimi_k26_tool_minimal.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; requires the tool-filter proxy. |
+| [`aime2026_zeroclaw_qwen35_27b_tool_full.yaml`](aime2026_zeroclaw_qwen35_27b_tool_full.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`. |
+| [`aime2026_zeroclaw_qwen35_27b_tool_minimal.yaml`](aime2026_zeroclaw_qwen35_27b_tool_minimal.yaml) | `aime` tasks with `zeroclaw`; scorer `numeric`; requires the tool-filter proxy. |
+| [`gpqa_opencode_kimi_k26_tool_full.yaml`](gpqa_opencode_kimi_k26_tool_full.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`. |
+| [`gpqa_opencode_kimi_k26_tool_minimal.yaml`](gpqa_opencode_kimi_k26_tool_minimal.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; requires the tool-filter proxy. |
+| [`gpqa_opencode_qwen35_27b_tool_full.yaml`](gpqa_opencode_qwen35_27b_tool_full.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`. |
+| [`gpqa_opencode_qwen35_27b_tool_minimal.yaml`](gpqa_opencode_qwen35_27b_tool_minimal.yaml) | `gpqa_diamond` tasks with `opencode`; scorer `exact_match`; requires the tool-filter proxy. |
+| [`gpqa_zeroclaw_kimi_k26_tool_full.yaml`](gpqa_zeroclaw_kimi_k26_tool_full.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`. |
+| [`gpqa_zeroclaw_kimi_k26_tool_minimal.yaml`](gpqa_zeroclaw_kimi_k26_tool_minimal.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; requires the tool-filter proxy. |
+| [`gpqa_zeroclaw_qwen35_27b_tool_full.yaml`](gpqa_zeroclaw_qwen35_27b_tool_full.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`. |
+| [`gpqa_zeroclaw_qwen35_27b_tool_minimal.yaml`](gpqa_zeroclaw_qwen35_27b_tool_minimal.yaml) | `gpqa_diamond` tasks with `zeroclaw`; scorer `exact_match`; requires the tool-filter proxy. |
+
+## Matched baseline ownership
+
+- Sixteen recipes encode eight Full/Minimal pairs. The eight Full conditions also supply the Skill baseline.
+- Start the declared tool-filter proxy before Minimal runs. Retain the documented Kimi normalization and provider settings.
+- Change a comparison through its canonical pair, then synchronize any listed legacy copies.
+
+Parent guide: [Micro runs](../README.md).

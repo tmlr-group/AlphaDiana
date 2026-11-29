@@ -10,18 +10,21 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphadiana.analysis.measurements import ExecutionMetrics
-from alphadiana.dashboard.backend.data_loader import _build_summary
-from alphadiana.results.store import ResultStore
-from alphadiana.results.statistics import compute_reliability_summary
 from alphadiana.analysis.export import ReportGenerator
-from alphadiana.results.statistics import RunStatistics, latest_samples
+from alphadiana.analysis.measurements import ExecutionMetrics
 from alphadiana.results.artifacts import Artifacts
+from alphadiana.results.statistics import (
+    RunStatistics,
+    compute_reliability_summary,
+    latest_samples,
+)
+from alphadiana.results.store import ResultStore
+from alphadiana.services.evaluation.data_loader import _build_summary
 
 FAMILIES = [
     ("benchmarks", "Benchmark", "benchmark"),
     ("harness", "Agent", "agent"),
-    ("engine.sandbox", "Sandbox", "sandbox"),
+    ("harness.sandboxes", "Sandbox", "sandbox"),
     ("scorer", "Scorer", "scorer"),
     ("engine.components", "Metric", "metric"),
 ]
@@ -29,7 +32,7 @@ FAMILIES = [
 
 @pytest.mark.parametrize("path,family,arg", FAMILIES)
 def test_registry_identity_keywords_and_replacement(path, family, arg):
-    canonical = importlib.import_module("alphadiana.engine.components")
+    canonical = importlib.import_module("alphadiana.workflows.setup.components")
     legacy = (canonical if path == "engine.components" else
               importlib.import_module(f"alphadiana.{path}.registry"))
     registry = getattr(canonical, family + "Registry")
@@ -51,22 +54,22 @@ def test_registry_identity_keywords_and_replacement(path, family, arg):
 
 
 @pytest.mark.parametrize(
-    "first", ["alphadiana.engine.components", "alphadiana.harness.registry"]
+    "first", ["alphadiana.workflows.setup.components", "alphadiana.harness.registry"]
 )
 def test_fresh_process_discovery_isolated_families_and_optional_imports(first):
     code = f"""
 import importlib, sys
 importlib.import_module({first!r})
-from alphadiana.engine import components as r
+from alphadiana.workflows.setup import components as r
 assert not any(name in sys.modules for name in (
     'alphadiana.harness.direct_llm.agent', 'alphadiana.harness.pi.agent',
-    'alphadiana.engine.sandbox.podman', 'docker', 'harbor', 'swebench'))
+    'alphadiana.harness.sandboxes.podman', 'docker', 'harbor', 'swebench'))
 families = [r.BenchmarkRegistry, r.AgentRegistry, r.SandboxRegistry, r.ScorerRegistry, r.MetricRegistry]
 assert len({{id(f._registry) for f in families}}) == 5
 for i, family in enumerate(families):
     family.register('__shared_key', type('Impl' + str(i), (), {{}}))
 assert len({{f.get('__shared_key') for f in families}}) == 5
-from alphadiana.engine.components import register_builtin_components, load_builtin_benchmarks
+from alphadiana.workflows.setup.components import register_builtin_components, load_builtin_benchmarks
 load_builtin_benchmarks()
 assert '__shared_key' in r.BenchmarkRegistry.list()
 register_builtin_components()
@@ -77,7 +80,7 @@ register_builtin_components()
 assert r.AgentRegistry.get('direct_llm') is replacement
 assert before[0] == r.BenchmarkRegistry._registry
 from click.testing import CliRunner
-from alphadiana.cli import main
+from alphacore_cli.evaluation.commands import main
 result = CliRunner().invoke(main, ['list-benchmarks'])
 assert result.exit_code == 0, result.output
 assert 'aime' in result.output and '__shared_key' in result.output

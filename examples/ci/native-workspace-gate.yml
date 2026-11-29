@@ -1,0 +1,22 @@
+# Example only: place in an authorized CI consumer after configuring its server.
+# Consumes saved results; it launches no model, experiment or PR notification.
+name: Saved native regression gate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'alphacore-cli[workspace]==0.2.1'
+      - name: Evaluate the approved saved baseline
+        env:
+          DIANA_WORKSPACE_TOKEN: ${{ secrets.DIANA_WORKSPACE_TOKEN }}
+        run: >-
+          alpha-workspace --url "${{ vars.DIANA_WORKSPACE_URL }}"
+          --workspace "${{ vars.DIANA_WORKSPACE_ID }}"
+          --credential-env DIANA_WORKSPACE_TOKEN gate --input gate.json

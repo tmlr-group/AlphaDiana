@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "releases": [
+    {
+      "model_id": "state-fewshot-k562",
+      "checkpoint_sha256": "c2958735362cbef308ba1de407ba02c1e771c729a96e106cbde75ed3ddde4f41",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "fewshot/k562",
+      "adata_pred_sha256": "572779bd21d8ae2d1c19f11d0c96b62103f415000603f205f57d635921764237",
+      "adata_real_sha256": "3d079939c1da1b5addde17d9d8dd816aabe5d287da5b281b26deec3af6bb90f4"
+    },
+    {
+      "model_id": "state-fewshot-rpe1",
+      "checkpoint_sha256": "1ee7162de3449ad133b23cb2b72f664529c37acc367929e2d3473fb5033f1aa4",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "fewshot/rpe1",
+      "adata_pred_sha256": "e1935bde9b0f91bdad7b93a70c18687601f2b61e0f5a6800cdfa2ac3060d7c1d",
+      "adata_real_sha256": "1e8a0d3aaab6d35a863784ccc91b001ee1922179e9cd7db20ee71219be3fe571"
+    },
+    {
+      "model_id": "state-fewshot-hepg2",
+      "checkpoint_sha256": "865ef2b03757414801f769227335ce793c02d9ec526d7f7692dae8a8f76ba873",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "fewshot/hepg2",
+      "adata_pred_sha256": "b2079326709661b683d0e8cf2d70c6e473b39aaf6fbebf5fea7f936c43820a64",
+      "adata_real_sha256": "8a1259cc15331448f01ed64aa8b346dbb7aa4892c6f3aca5c6a4ade728604d81"
+    },
+    {
+      "model_id": "state-fewshot-jurkat",
+      "checkpoint_sha256": "fbfaec4a4cb550599efc416274b3b7d5af3e763f4cb65ca9ab421a9a4cced9f5",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "fewshot/jurkat",
+      "adata_pred_sha256": "dc00d422af60ba2b33470972a3a031a665045585f4651f0d3673625be04ad764",
+      "adata_real_sha256": "3d40fd818d280921e33fc6222dcaeed593ca8ce698be04d38c9d3f7612437d5e"
+    },
+    {
+      "model_id": "state-zeroshot-k562",
+      "checkpoint_sha256": "ca790099b46a87999bd030af24805cd48f8601b3d5eb17724ea4335dad3d7d60",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "zeroshot/k562",
+      "adata_pred_sha256": "630ee6a1bf53c218706725efc822583d7262b88b31944df9b516f59421d61f94",
+      "adata_real_sha256": "d150cdd890c8c9434bed169697fd6a31059bedfc4bdd714b11f1c6a4ab3a7adf"
+    },
+    {
+      "model_id": "state-zeroshot-rpe1",
+      "checkpoint_sha256": "ead21aa8c508364d876e86a31d1ea1ab1a9402466edb5403e4f45481aa22b251",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "zeroshot/rpe1",
+      "adata_pred_sha256": "35c487974f6483dd9e0dc7dda836b5ed63188adbbd6067d92cf7f33098aa3021",
+      "adata_real_sha256": "720ce58faabbed153a5a2ae00abeb08dfee944cf066bedca8bae8bb0372874dc"
+    },
+    {
+      "model_id": "state-zeroshot-hepg2",
+      "checkpoint_sha256": "fe6d7fc71948509117cf6ed2207a9c4136023b54ad05803dda507b87d7468c42",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "zeroshot/hepg2",
+      "adata_pred_sha256": "3c03d841b7cc5c0b79bd024b56249c943bddc9348d8c9fcd1f8f08d78b834e97",
+      "adata_real_sha256": "04c67d73099117e3934a36e9703f60b857cba55da66c43790a679f5e8c174903"
+    },
+    {
+      "model_id": "state-zeroshot-jurkat",
+      "checkpoint_sha256": "6fa4fe9a1c8a267d88d519d335e367b80594db64d2005abf1407260afccbfa6b",
+      "repository": "arcinstitute/ST-HVG-Replogle",
+      "revision": "bb6a9562cbbf1fd152df14cc53b4cc7517c77175",
+      "path": "zeroshot/jurkat",
+      "adata_pred_sha256": "7dc6478b2888c275877d338bd950d630680391b1123130ac53c14953ed095d09",
+      "adata_real_sha256": "34011c2e155ccb899ca2f9d262071be5c95c9b9d5a402b661789a4688838b33e"
+    }
+  ]
+}

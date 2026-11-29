@@ -40,7 +40,9 @@ ENV/
 *.sublime-project
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/README.md
+!.claude/skills
 
 # Redis dump
 dump.rdb
@@ -52,19 +54,37 @@ dump.rdb
 !/configs/README.md
 !/configs/PROMPTS.md
 !/configs/schema.yaml
+!/configs/legacy_experiment_paths.txt
+!/configs/macro_runs
 !/configs/macro_runs/
 !/configs/macro_runs/**
+!/configs/micro_runs
 !/configs/micro_runs/
 !/configs/micro_runs/**
+!/configs/experiments/
+!/configs/experiments/**
 !/configs/acceptance/
 !/configs/acceptance/**
+!/configs/gears
+!/configs/gears/
+!/configs/gears/**
 # Keep launcher documentation while ignoring generated example configs.
 !/configs/examples/
 /configs/examples/*
+!/configs/examples/README.md
+!/configs/examples/aime2026_prepared.yaml
 !/configs/examples/single_rollout/
 /configs/examples/single_rollout/*
 !/configs/examples/single_rollout/README.md
-/artifacts/
+!/configs/validation/
+/configs/validation/*
+!/configs/validation/README.md
+!/configs/examples/auditor/
+!/configs/examples/auditor/**
+/artifacts/*
+!/artifacts/README.md
+!/artifacts/combination.json
+!/artifacts/registry.json
 /.podman-storage/
 /.podman-run/
 

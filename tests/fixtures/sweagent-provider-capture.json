@@ -1,0 +1,2109 @@
+{
+  "source": "Captured A800 SWE-agent provider summaries; no request/response message bodies",
+  "metadata": {
+    "token_usage_provenance": {
+      "source": "provider_response_usage",
+      "requests": 17,
+      "responses": 17,
+      "complete": true
+    }
+  },
+  "requests": [
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 2,
+      "message_roles_before": [
+        "system",
+        "user"
+      ],
+      "message_roles_after": [
+        "system",
+        "user"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1726
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 0,
+      "call_id": "3a035f2df630434e89506ab1e5d497bc",
+      "follows_tool_result": false
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 4,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1726,
+        0,
+        854
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 1,
+      "call_id": "f0ef4874d91546c68f4fc3c5e2897854",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 6,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 2,
+      "call_id": "adb8e8cc83c4453dbd924daf31441cf9",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 8,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 3,
+      "call_id": "8004b9cd79c648c49a51c0d5755c6e3e",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 10,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 4,
+      "call_id": "cd9fdb66c09e44d6a585d71bbbc4e6ab",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 12,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 5,
+      "call_id": "d423441433374dea8ed2a3ca240f5bd9",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 14,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 6,
+      "call_id": "a95e70e00a714f78ae9e2cf97f468187",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 16,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 7,
+      "call_id": "82471efc190e4a80b5f9b8405c872ba7",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 18,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 8,
+      "call_id": "6e289596deff4228957ca40e0f540925",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 20,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 9,
+      "call_id": "cfc3415a11844e33aa09fd3413d8f60f",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 22,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 10,
+      "call_id": "733a61c65334469d9b86cb6a5b6480a0",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 24,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 11,
+      "call_id": "350b9bcc8c7140e7acd4ae971980cbd6",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 26,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145,
+        76,
+        581
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 12,
+      "call_id": "b30b5f5be8df4013a08a5aa38c80e98a",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 28,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145,
+        76,
+        581,
+        0,
+        2448
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 13,
+      "call_id": "a41e2221381049f6a76adbb2bae4276e",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 30,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145,
+        76,
+        581,
+        0,
+        2448,
+        209,
+        684
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 14,
+      "call_id": "cc026958d63a4005a8ace9fddfe44733",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 32,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145,
+        76,
+        581,
+        0,
+        2448,
+        209,
+        684,
+        0,
+        4330
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 15,
+      "call_id": "2948db8bfc0949b28621b987114d319e",
+      "follows_tool_result": true
+    },
+    {
+      "last_message_content_sha256": null,
+      "path": "/v1/chat/completions",
+      "model": "Qwen/Qwen3.5-27B",
+      "stream": false,
+      "message_count": 34,
+      "message_roles_before": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "message_roles_after": [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool"
+      ],
+      "system_indices_before": [
+        0
+      ],
+      "system_indices_after": [
+        0
+      ],
+      "normalized_system_messages": false,
+      "inserted_user_message": false,
+      "message_content_lengths_after": [
+        77,
+        1686,
+        0,
+        854,
+        0,
+        465,
+        0,
+        6040,
+        0,
+        19821,
+        145,
+        1749,
+        0,
+        160,
+        0,
+        689,
+        0,
+        204,
+        0,
+        236,
+        0,
+        4192,
+        77,
+        20145,
+        76,
+        581,
+        0,
+        2448,
+        209,
+        684,
+        0,
+        4330,
+        347,
+        752
+      ],
+      "max_tokens": null,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "presence_penalty": null,
+      "frequency_penalty": null,
+      "logprobs": true,
+      "top_logprobs": 20,
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      },
+      "reasoning": null,
+      "stream_options": null,
+      "has_tools": true,
+      "tool_count": 3,
+      "call_index": 16,
+      "call_id": "daa8bd8909ab443e905cb9419c275c0f",
+      "follows_tool_result": true
+    }
+  ],
+  "responses": [
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        133
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 1388,
+      "completion_tokens": 68,
+      "total_tokens": 1456,
+      "call_index": 0,
+      "call_id": "3a035f2df630434e89506ab1e5d497bc",
+      "follows_tool_result": false
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 1659,
+      "completion_tokens": 54,
+      "total_tokens": 1713,
+      "call_index": 1,
+      "call_id": "f0ef4874d91546c68f4fc3c5e2897854",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 1829,
+      "completion_tokens": 46,
+      "total_tokens": 1875,
+      "call_index": 2,
+      "call_id": "adb8e8cc83c4453dbd924daf31441cf9",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 3493,
+      "completion_tokens": 48,
+      "total_tokens": 3541,
+      "call_index": 3,
+      "call_id": "8004b9cd79c648c49a51c0d5755c6e3e",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        145
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 9103,
+      "completion_tokens": 100,
+      "total_tokens": 9203,
+      "call_index": 4,
+      "call_id": "cd9fdb66c09e44d6a585d71bbbc4e6ab",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 9795,
+      "completion_tokens": 61,
+      "total_tokens": 9856,
+      "call_index": 5,
+      "call_id": "d423441433374dea8ed2a3ca240f5bd9",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 9909,
+      "completion_tokens": 45,
+      "total_tokens": 9954,
+      "call_index": 6,
+      "call_id": "a95e70e00a714f78ae9e2cf97f468187",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 10176,
+      "completion_tokens": 43,
+      "total_tokens": 10219,
+      "call_index": 7,
+      "call_id": "82471efc190e4a80b5f9b8405c872ba7",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 10282,
+      "completion_tokens": 50,
+      "total_tokens": 10332,
+      "call_index": 8,
+      "call_id": "6e289596deff4228957ca40e0f540925",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 10402,
+      "completion_tokens": 44,
+      "total_tokens": 10446,
+      "call_index": 9,
+      "call_id": "cfc3415a11844e33aa09fd3413d8f60f",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        77
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 11853,
+      "completion_tokens": 63,
+      "total_tokens": 11916,
+      "call_index": 10,
+      "call_id": "733a61c65334469d9b86cb6a5b6480a0",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        76
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 17602,
+      "completion_tokens": 60,
+      "total_tokens": 17662,
+      "call_index": 11,
+      "call_id": "350b9bcc8c7140e7acd4ae971980cbd6",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 17831,
+      "completion_tokens": 68,
+      "total_tokens": 17899,
+      "call_index": 12,
+      "call_id": "b30b5f5be8df4013a08a5aa38c80e98a",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        209
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 18612,
+      "completion_tokens": 97,
+      "total_tokens": 18709,
+      "call_index": 13,
+      "call_id": "a41e2221381049f6a76adbb2bae4276e",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        0
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 1,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_indices": [
+        0
+      ],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 18912,
+      "completion_tokens": 68,
+      "total_tokens": 18980,
+      "call_index": 14,
+      "call_id": "cc026958d63a4005a8ace9fddfe44733",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        347
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 20239,
+      "completion_tokens": 147,
+      "total_tokens": 20386,
+      "call_index": 15,
+      "call_id": "2948db8bfc0949b28621b987114d319e",
+      "follows_tool_result": true
+    },
+    {
+      "path": "/v1/chat/completions",
+      "status_code": 200,
+      "model": "Qwen/Qwen3.5-27B",
+      "choice_count": 1,
+      "finish_reasons": [
+        "tool_calls"
+      ],
+      "content_lengths": [
+        185
+      ],
+      "reasoning_lengths": [
+        0
+      ],
+      "tool_call_counts": [
+        1
+      ],
+      "empty_content_choice_count": 0,
+      "empty_reasoning_choice_count": 1,
+      "empty_content_and_reasoning_choice_count": 0,
+      "empty_content_and_reasoning_choice_indices": [],
+      "empty_content_reasoning_and_tool_choice_count": 0,
+      "empty_content_reasoning_and_tool_choice_indices": [],
+      "prompt_tokens": 20609,
+      "completion_tokens": 110,
+      "total_tokens": 20719,
+      "call_index": 16,
+      "call_id": "daa8bd8909ab443e905cb9419c275c0f",
+      "follows_tool_result": true
+    }
+  ]
+}

@@ -3,12 +3,12 @@
 SWE-bench Verified Mini uses the `swe_bench` loader with
 `MariusHobbhahn/swe-bench-verified-mini`. Choose the native Runner/API executor
 for ordinary AlphaDiana records, or the standalone campaign for the full Qwen
-reproduction. Both paths retain upstream SWE-Agent execution and official scoring.
+run. Both paths retain upstream SWE-Agent execution and official scoring.
 
 ## Native executor through Runner and the Python API
 
 The README's native SWE-Agent route uses `agent.name: sweagent`, implemented
-in `alphadiana/harness/sweagent.py`. Runner supplies each selected SWE task;
+in `alphadiana/harness/sweagent/agent.py`. Runner supplies each selected SWE task;
 the installed upstream SWE-Agent executable owns its agent loop and environment.
 The configured `swe_bench` scorer evaluates the predicted patch through the
 official SWE-bench verifier. Omit an external `sandbox` for this executor.
@@ -25,23 +25,23 @@ CLI and typed API calls both use this ordinary Runner configuration. See
 [Python API and analysis](../getting-started/python-api.md#explicit-composition)
 for composition and saved-patch rescoring.
 
-## Standalone campaign reproduction
+## Standalone campaign
 
 Run Qwen3.5-27B on `MariusHobbhahn/swe-bench-verified-mini` (50 tasks) via the
-standalone SWE-agent CLI, orchestrated by `alphadiana.cli.campaign`
+standalone SWE-agent CLI, orchestrated by `alphacore_cli.evaluation.campaign`
 with backend `official_swebench_verified`.
 
 Wall time estimate: 8–15 h at `max_concurrent=10`.
 
-Reference run for parity: `T-MARS/alphadiana-benchmark-results/full_run/YYYYMMDD-swe-bench-verified-mini-sweagent-qwen35-27b-local-v1`
-(23 / 50 = 46 % resolved).
+The checked-in manifest uses SWE-agent's `config/default.yaml` with
+`function_calling`. The historical run resolved 23 of 50 tasks (46%) using
+`config/benchmarks/250522_anthropic_filemap_simple_review.yaml` and the
+`xml_thought_action` parser. Those settings belong to that historical result.
 
-The remaining sections describe the full Qwen reproduction using
-`alphadiana.cli.campaign` and a campaign manifest. That manifest uses a
-different schema from `ExperimentConfig`; run it with the campaign commands
-shown below.
+The manifest uses the campaign schema. Run it with
+`alphacore_cli.evaluation.campaign` from the AlphaDiana checkout root.
 
-## 1. Parameter alignment
+## 1. Campaign parameters
 
 | Knob                 | Value                                           | Where it lives                                                                 |
 | -------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -79,7 +79,7 @@ the container-agent path (`openclaw` / `opencode` / `zeroclaw` via
 ```bash
 python -m vllm.entrypoints.openai.api_server \
   --model Qwen/Qwen3.5-27B \
-  --host 0.0.0.0 --port <port> \
+  --host 0.0.0.0 --port "${QWEN_VLLM_PORT:-8011}" \
   --trust-remote-code \
   --enable-auto-tool-choice \
   --tool-call-parser qwen3_coder \
@@ -96,12 +96,12 @@ Why each flag matters:
 - `--override-generation-config '{"presence_penalty": 1.5}'`: per-request default that suppresses Qwen3.5's repetition loops. Setting it serverside means every client request inherits it automatically.
 - `--generation-config vllm`: ignores the model's shipped `generation_config.json` (which sets `temperature=0.6`, `top_k=20`, `top_p=0.95`). Without this, clients that omit sampling params silently get non-greedy defaults.
 - No `--reasoning-parser`: keep thinking tokens inside `message.content` (SWE-agent reads content, not a separate reasoning field).
-- `--enable-auto-tool-choice --tool-call-parser qwen3_coder`: harmless here (SWE-agent sends XML-parsed text, not OpenAI tools), required if any other agent on the same endpoint wants function calling.
+- `--enable-auto-tool-choice --tool-call-parser qwen3_coder`: enables function calling for the checked-in SWE-agent config.
 
 **Sanity check from the client side:**
 
 ```bash
-export QWEN_VLLM_API_BASE=http://127.0.0.1:<port>/v1
+export QWEN_VLLM_API_BASE="http://127.0.0.1:${QWEN_VLLM_PORT:-8011}/v1"
 export QWEN_VLLM_API_KEY=EMPTY
 
 curl -s "$QWEN_VLLM_API_BASE/models" | jq '.data[].id'
@@ -112,19 +112,17 @@ curl -s "$QWEN_VLLM_API_BASE/models" | jq '.data[].id'
 ### 2.2 SWE-agent checkout + venv
 
 ```bash
-export DIRECTLLM_SWE_VERIFIED_ROOT=/path/to/swe-bench-root
+export DIRECTLLM_SWE_VERIFIED_ROOT="${DIRECTLLM_SWE_VERIFIED_ROOT:-$PWD/.local/swe-bench-root}"
 mkdir -p "$DIRECTLLM_SWE_VERIFIED_ROOT"
-cd "$DIRECTLLM_SWE_VERIFIED_ROOT"
-
-git clone https://github.com/SWE-agent/SWE-agent
-python3.11 -m venv .venv
-./.venv/bin/pip install -U pip
-./.venv/bin/pip install -e SWE-agent
-./.venv/bin/pip install swebench          # official harness
-
-# sanity
-./.venv/bin/sweagent --version
-./.venv/bin/python -c "import swebench; print(swebench.__version__)"
+(
+  set -e
+  cd "$DIRECTLLM_SWE_VERIFIED_ROOT"
+  git clone https://github.com/SWE-agent/SWE-agent
+  python3.11 -m venv .venv
+  ./.venv/bin/python -m pip install -e SWE-agent swebench
+  ./.venv/bin/sweagent --version
+  ./.venv/bin/python -c "from importlib.metadata import version; print(version('swebench'))"
+)
 ```
 
 The renderer expects exactly this layout:
@@ -136,17 +134,17 @@ $DIRECTLLM_SWE_VERIFIED_ROOT/
     └── config/default.yaml    # or whichever config the manifest references
 ```
 
-### 2.3 Docker + HF
+### 2.3 Docker and benchmark data
 
 - `docker ps` returns cleanly (per-instance containers live here).
-- `huggingface-cli login` with read access to `MariusHobbhahn/swe-bench-verified-mini`
-  and write access to `T-MARS/alphadiana-benchmark-results` (private).
+- The [Verified Mini dataset](https://huggingface.co/datasets/MariusHobbhahn/swe-bench-verified-mini)
+  is publicly readable.
 
 ---
 
 ## 3. Campaign manifest
 
-Already checked in at `configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`:
+Already checked in at `configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml`:
 
 ```yaml
 campaign_id: "swe_verified_mini"
@@ -185,24 +183,31 @@ path_templates:
 ## 4. Run
 
 ```bash
-# Sanity (prints the expanded run list)
-python -m alphadiana.cli.campaign summary \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+manifest=configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+
+# Print the expanded run list.
+python -m alphacore_cli.evaluation.campaign summary \
+  --manifest "$manifest"
 
 # Env + docker preflight (non-zero exit on error)
-python -m alphadiana.cli.campaign preflight \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
+python -m alphacore_cli.evaluation.campaign preflight \
+  --manifest "$manifest" \
   --probe-vllm --check-docker
+```
 
-# Materialize the run script
-python -m alphadiana.cli.campaign materialize \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml \
-  --output-dir generated/swe_verified_mini
+Materialize the single run and launch the generated script after preflight succeeds.
 
-# Execute in tmux (50 tasks @ max_concurrent=10 → ~8-15h wall)
-tmux new -s swe-verified-mini -d \
-  "bash generated/swe_verified_mini/*.run.sh"
-tmux attach -t swe-verified-mini     # Ctrl+B D to detach
+```bash
+(
+  set -e
+  mkdir -p generated
+  output_dir=$(mktemp -d "$PWD/generated/swe_verified_mini.XXXXXX")
+  run_script=$(python -m alphacore_cli.evaluation.campaign materialize \
+    --manifest "$manifest" --output-dir "$output_dir")
+  test -f "$run_script"
+  tmux new-session -d -s swe-verified-mini bash "$run_script"
+  tmux attach -t swe-verified-mini
+)
 ```
 
 The generated shell does:
@@ -220,43 +225,31 @@ Outputs:
 
 ---
 
-## 5. HF upload
+## 5. Optional results upload
 
-Folder name: `YYYYMMDD-<dataset>-<agent>-<model>-v<NN>`,
-e.g. `<YYYYMMDD>-swe-bench-verified-mini-sweagent-qwen35-27b-v<NN>`.
+Choose a dataset repository you can write to. Set `RESULTS_DATASET_REPO` to its
+repository ID, `LOCAL_RESULTS_DIR` to the local run directory, and
+`RESULTS_PATH_IN_REPO` to the destination folder within the dataset.
 
 ```bash
-LOCAL_DIR="$DIRECTLLM_SWE_VERIFIED_ROOT/sweagent_results/<run_id>"
-TARGET="full_run/<YYYYMMDD>-swe-bench-verified-mini-sweagent-qwen35-27b-v<NN>"
-
-huggingface-cli upload-large-folder \
-  T-MARS/alphadiana-benchmark-results \
-  "$LOCAL_DIR" \
-  --repo-type dataset \
-  --path-in-repo "$TARGET"
+hf auth login
+hf upload "${RESULTS_DATASET_REPO:?set the destination dataset repository}" \
+  "${LOCAL_RESULTS_DIR:?set the local run directory}" \
+  "${RESULTS_PATH_IN_REPO:?set the destination folder}" --repo-type dataset
 ```
-
-Use `upload-large-folder`, not plain `upload` — sweagent produces 5k+ small files
-which time out the single-shot uploader.
 
 ---
 
 ## 6. Known gotchas
 
-- **`config/default.yaml` vs known-working Qwen config.** The default manifest
-  uses `config/default.yaml`, which is upstream SWE-agent's generic config with
-  `function_calling` parsing. Qwen3.5 served via vLLM is not a perfect
-  function-calling client; the reference 46 %-resolved run used
-  `config/benchmarks/250522_anthropic_filemap_simple_review.yaml` (anthropic
-  filemap tool bundle) combined with an XML parse override. If you want the
-  closest match to that reference run, override:
+- **Historical parser settings.** To select the historical tool bundle, set
+  the path template's `sweagent_config` override:
   ```yaml
   overrides:
     sweagent_config: "config/benchmarks/250522_anthropic_filemap_simple_review.yaml"
   ```
-  and pass `--agent.tools.parse_function.type xml_thought_action` as an extra
-  flag (manual edit of the materialized shell today; renderer-level override
-  tracked as a follow-up).
+  Add `--agent.tools.parse_function.type xml_thought_action` to the
+  `sweagent run-batch` command in the generated script.
 - **preds.json aggregation.** Some SWE-agent versions don't emit a single
   `preds.json`. If the harness step fails to open it, use SWE-agent's gather
   helper (`python helper_code/gather_patches.py` if present in your checkout) or
@@ -271,9 +264,8 @@ which time out the single-shot uploader.
 
 ## 7. References
 
-- Reference HF run summary: `T-MARS/alphadiana-benchmark-results/full_run/YYYYMMDD-swe-bench-verified-mini-sweagent-qwen35-27b-local-v1/`
-- Renderer: `alphadiana/engine/rollout_campaign.py::_render_official_swebench_verified_command`
-- Dispatch: `alphadiana/engine/rollout_campaign.py::render_run_command`
-- CLI: `alphadiana/cli/campaign.py`
+- Renderer: `alphadiana/workflows/rollout_campaign.py::_render_official_swebench_verified_command`
+- Dispatch: `alphadiana/workflows/rollout_campaign.py::render_run_command`
+- CLI: `alphacore_cli/evaluation/campaign.py`
 - SWE-agent upstream: https://github.com/SWE-agent/SWE-agent
 - SWE-bench harness: https://github.com/SWE-bench/SWE-bench

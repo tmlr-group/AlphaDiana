@@ -1,0 +1,30 @@
+# Start the official Frontier-CS Docker judge from FRONTIER_CS_PATH first.
+# The supplied Git revisions must be exact 40-character commits.
+# Serve the full selected problem assets from that Frontier-CS revision.
+# The example uses problem 0; add explicit numeric IDs when running a task set.
+# python -m alphacore_cli.evaluation.single_rollout \
+#   configs/examples/single_rollout/pi_frontier_cs.yaml --output result.json
+run_id: pi-frontier-cs
+output_dir: ./results/single_rollout
+agent:
+  name: pi
+  version: model-deployment-v1
+  config:
+    image: ${PI_HARNESS_IMAGE}
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    timeout: 3600
+    max_tokens: 32768
+benchmark:
+  name: frontier_cs
+  config:
+    repository_path: ${SKYDISCOVER_PATH}
+    revision: ${SKYDISCOVER_REVISION}
+    frontier_repository_path: ${FRONTIER_CS_PATH}
+    frontier_revision: ${FRONTIER_CS_REVISION}
+    problem_ids: [0]
+scorer:
+  name: frontier_cs
+  config:
+    judge_url: ${FRONTIER_CS_JUDGE_URL}

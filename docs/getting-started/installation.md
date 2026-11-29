@@ -1,8 +1,8 @@
 # Installation
 
 This page covers installing AlphaDiana, optionally bringing up the ROCK
-services that the sandboxed harnesses depend on, and setting the model-provider
-environment variables that every run reads.
+services required by selected sandboxed harnesses, and configuring the model
+provider for live evaluations. The offline fixture needs no provider credentials.
 
 For the first end-to-end evaluation, continue to [Quickstart](./quick-start.md).
 For per-harness configuration, see the harness pages such as
@@ -11,29 +11,102 @@ For per-harness configuration, see the harness pages such as
 
 ## Install the package
 
-Use Python 3.10 or later and an existing OpenAI-compatible model endpoint.
-Run from a checkout of this repository:
+Use Python 3.10+ and a fresh virtual environment. The candidate declares
+AlphaDiana **0.2.4**, AlphaCore **>=0.1.4,<0.2**, and optional Core CLI
+**>=0.2.0,<0.3**. The CLI is a separate distribution; base Diana does not
+install it. [Authoritative dependencies](../../pyproject.toml)
+
+**Public installation is blocked as of 2026-11-27.** Diana and the Core CLI/GUI
+are not available from public PyPI. The public AlphaCore repository is empty.
+The public-index package named `alphacore` (0.0.x) is a different project and
+does not satisfy this dependency. There is currently no complete, publicly
+obtainable installation profile. Release maintainers must provide compatible
+first-party wheels or publish the matching sources before announcing one.
+
+### Create a clean environment
+
+When the release provider supplies a candidate wheelhouse, use the matching
+Diana source export for examples and configs. `ALPHA_WHEELHOUSE` must be an
+absolute directory containing actual compatible wheels, not an empty directory
+or an unverified directory. The checked-in manifest identifies a particular
+approved build, not every wheel with the same version number.
 
 ```bash
-git clone https://github.com/tmlr-group/AlphaDiana.git
-cd AlphaDiana
+export ALPHA_WHEELHOUSE=/absolute/path/to/candidate-wheels
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[analysis,benchmarks,agents]'
+python -m pip install --upgrade pip
+python -m pip install --find-links "$ALPHA_WHEELHOUSE" 'alphadiana[cli]==0.2.4'
+python -m pip check
 ```
 
-The DirectLLM quick start needs neither a GPU nor container services on the
-client host. A GPU is needed when you serve the model yourself. OpenCode's
-README example additionally needs Podman and its locally built controller image;
-see [OpenCode](../harnesses/opencode.md#build-the-podman-controller-image).
-Other native runtimes have their own [harness prerequisites](../harnesses/).
+Ordinary third-party dependencies resolve from the configured index. For a
+fully offline install, the wheelhouse must contain those dependencies too;
+add `--no-index` only after preparing them. This conditional wheel route is a
+maintainer validation path until the inputs are publicly distributed.
 
-Set the provider variables as shown in [Quick Start](quick-start.md).
-The checked-in Qwen preset requires streaming, logprobs, and thinking-template
-support. Select or adapt a config for another endpoint through
-[Configuration](../configuration/).
+| Goal | Requirement | Additional prerequisites |
+| --- | --- | --- |
+| Python fixture | `alphadiana==0.2.4` | Core >=0.1.4,<0.2; matching source export for the example. |
+| CLI and saved JSON analysis | `alphadiana[cli]==0.2.4` | Core CLI >=0.2.0,<0.3 with its evaluation extra. |
+| Plot exports | `alphadiana[cli,analysis]==0.2.4` | Plot/statistics dependencies and saved evidence. |
+| Dashboard | `alphadiana[dashboard,analysis]==0.2.4` | Core GUI >=0.2.0,<0.3; not qualified by the CLI fixture. |
+| Research workspace | `alphadiana[workspace]==0.2.4` | Core GUI >=0.2.4,<0.3 and CLI >=0.2.1,<0.3; separate workspace qualification. |
+| Bio / robotics | `alphadiana[bio]==0.2.4` / `alphadiana[robotics]==0.2.4` | Same-version companion wheels and their workload dependencies. |
+| OpenCode AIME walkthrough | `alphadiana[analysis,benchmarks,agents]==0.2.4` | Podman controller image, AIME data and provider; add `cli` for command examples. |
+| Apollo | `alphadiana[apollo]==0.2.4` | Apollo >=0.3.0,<5.0.0.dev0 with execution API version 1. |
+
+The current source accepts Apollo 0.3.0 and historical 4.x development builds.
+The adapter still checks execution API version 1. The frozen bundle below
+retains its original wheel metadata; this source change does not replace it.
+
+Additional harness extras, executables, containers and model services are
+specified in the [harness catalog](../harnesses/README.md). Installing a profile
+does not qualify its external runtime. Continue with the
+[offline fixture](offline-quick-start.md) before a live model evaluation.
+
+### Run the current source checkout
+
+For development, first obtain matching Core and optional CLI wheels. Install
+their ordinary dependencies along with Diana from this checkout:
+
+```bash
+python -m pip install --find-links "$ALPHA_WHEELHOUSE" -e '.[cli,analysis]'
+python -m pip check
+```
+
+This replaces Diana with editable source while resolving the checkout's actual
+requirements. Do not select an unrelated Core package or weaken dependency pins.
+The existing approved-bundle installers are documented under
+[installer entry points](../../install/README.md); they require separately
+obtained approved inputs and are not the public default. The immutable
+`artifacts/combination.json` selects `mac-arm64-core-layout-20261127`: Core
+0.1.4, CLI 0.2.2, GUI 0.2.4 and Diana 0.2.4, with exact source revisions and
+wheel hashes. Its Diana wheel predates this documentation cleanup; version
+equality does not approve a rebuilt candidate. Keep the supplied bundle, manifest
+and registry descriptor together. The descriptor reserves OCI names; it does
+not establish that a carrier is published. Public availability remains blocked.
+
+### Installer contract checks
+
+The bounded source-installer tests use synthetic wheels and temporary environments.
+They exercise approved input selection, editable-install constraints, and failures
+before installation:
+
+```bash
+python -m pytest -q tests/integration/test_installation_entrypoints.py
+```
 
 ### Optional ROCK service installation
+
+The setup helpers install the current Diana source alongside the providers you
+select. Supply the approved bundle with `ALPHADIANA_ARTIFACT_BUNDLE`; it must
+contain `manifest.json` and `wheels/`. For OCI retrieval, set
+`ALPHADIANA_ARTIFACT_MANIFEST` and `ALPHADIANA_ARTIFACT_REGISTRY` to the matched
+approval and transport files. Select a combination compatible with the source
+requirements in [pyproject.toml](../../pyproject.toml). The
+setup scripts check whether the selected wheels satisfy the source and its
+requested extras before replacing any installed providers.
 
 ROCK-backed runs require Linux, Docker, Conda, and checkout-owned ROCK services.
 Use Python 3.10–3.12 for this stack; its dependencies do not support Python 3.13.
@@ -43,7 +116,7 @@ checkouts can coexist:
 ```bash
 # Required by quickstart's security preflight before token generation.
 export OPENCLAW_GATEWAY_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-bash scripts/setup/quickstart.sh
+bash install/setup/quickstart.sh
 source scripts/activate.sh
 ```
 
@@ -51,10 +124,14 @@ The preflight rejects public Redis/ROCK bindings and HIGH/CRITICAL findings.
 Fix reported issues before rerunning. The activation script selects the
 checkout-derived environment, loads ROCK ports, and sources `.env`.
 
-The alternative `bash installation.sh` creates a Conda environment named by
+The alternative `bash install/develop.sh` creates a Conda environment named by
 `ALPHADIANA_ENV` (default `alphadiana`) with Python selected by
 `ALPHADIANA_PYTHON` (default `3.12`), without starting ROCK services. Activate
-that environment directly:
+that environment directly. It uses the same approved bundle or registry selection,
+installs the CLI, analysis, benchmarks and agents extras by default. Select
+`ALPHADIANA_EXTRAS=workspace` for the workspace with CLI and GUI, or set
+`ALPHADIANA_EXTRAS=` for the library only. The script prepares only the Python
+environment:
 
 ```bash
 source "$(conda info --base)/etc/profile.d/conda.sh"
@@ -90,10 +167,10 @@ See [openclaw](../harnesses/openclaw.md) for details.
 `direct_llm` and host/Docker-controller OpenCode paths do **not** need ROCK.
 Generic ZeroClaw still requires a live sandbox/container session. The ROCK preflight only fires
 for ROCK-backed runs (`sandbox.name == 'rock'` or a gateway-autodeploy agent),
-checking admin/proxy/Redis reachability and port ownership in
-`alphadiana/cli/commands.py`; non-ROCK runs skip it.
+checking admin/proxy/Redis reachability and port ownership through
+`alphadiana.command_api`; Core CLI owns presentation. Non-ROCK runs skip it.
 
-`scripts/setup/quickstart.sh` brings these services up for you. For an already
+`install/setup/quickstart.sh` brings these services up for you. For an already
 installed checkout, the supported harness launchers are safer than assembling
 the stack by hand: they allocate checkout-specific ports, bind Redis and ROCK
 to loopback, start or reuse the intended Ray cluster, and inject that cluster's
@@ -103,14 +180,14 @@ GCS address into a runtime ROCK config.
 source scripts/activate.sh
 export OPENCLAW_GATEWAY_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export OPENAI_BASE_URL=https://provider.example/v1
-export OPENAI_API_KEY=<provider-key>
-export OPENAI_MODEL_NAME=<provider-model>
+export OPENAI_API_KEY="your-provider-key"
+export OPENAI_MODEL_NAME="your-provider-model"
 
 # OpenClaw ROCK control plane. The runner creates gateway sandboxes.
-bash scripts/setup/start_openclaw.sh
+bash install/setup/start_openclaw.sh
 
 # Or, for a ZeroClaw ROCK stack:
-# bash scripts/setup/start_zeroclaw.sh
+# bash install/setup/start_zeroclaw.sh
 ```
 
 Both launchers read provider settings from the environment and accept no model
@@ -129,7 +206,7 @@ For debugging the low-level sequence, first generate and load the same
 checkout-local names and ports used by the launchers:
 
 ```bash
-python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env
+python install/setup/find_rock_ports.py --write-env scripts/.rock_ports.env
 source scripts/rock_env.sh
 
 docker start "$ROCK_REDIS_CONTAINER" 2>/dev/null || \
@@ -147,7 +224,7 @@ and path hash.
 Ray must be started on `$ROCK_RAY_PORT` before admin/proxy. More importantly,
 the config passed to admin and proxy must contain
 `ray.address: "$ROCK_BIND_HOST:$ROCK_RAY_PORT"`. The checked-in launchers create
-that runtime config before invoking `scripts/setup/run_rock_admin_local.py`; the base
+that runtime config before invoking `install/setup/run_rock_admin_local.py`; the base
 file generated by `find_rock_ports.py` is not sufficient by itself. Use those
 launchers unless you are debugging the service bootstrap itself.
 
@@ -172,7 +249,7 @@ this checkout. If a foreign worktree owns them, regenerate ports with
 the current user:
 
 ```bash
-bash scripts/setup/cleanup_rock_ports.sh
+bash install/setup/cleanup_rock_ports.sh
 ```
 
 ## Provider endpoints and agent gateways
@@ -211,10 +288,10 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 >
 > ```bash
 > export OPENAI_BASE_URL=https://openrouter.ai/api/v1
-> export OPENAI_API_KEY=<provider-key>
-> export OPENAI_MODEL_NAME=<provider-model>
+> export OPENAI_API_KEY="your-provider-key"
+> export OPENAI_MODEL_NAME="your-provider-model"
 >
-> python -m alphadiana.cli run configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
+> python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
 >   -o run_id=endpoint_demo_openclaw_aime_t1_k1 \
 >   -o benchmark.config.max_tasks=1 -o num_samples=1
 > ```
@@ -225,11 +302,13 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 
 
 > [!NOTE] **Use `sk-EMPTY`, not literal `EMPTY`, for local vLLM**
-> The config validator (`alphadiana/engine/config/validator.py`,
+> The config validator (`alphadiana/workflows/config/validator.py`,
 > `ConfigValidator`) treats `None`, the empty string, the case-insensitive literal
 > `EMPTY`, and a string that is wholly an unresolved `${VAR}` placeholder as
-> **missing**. A local vLLM server ignores the key value, so use any non-`EMPTY`
-> string such as `sk-EMPTY` or `EMPTY-key`. Literal `EMPTY` fails validation.
+> **missing** where a field is required. Base DirectLLM validation requires an
+> endpoint and model, not an API key. Agent settings treat `EMPTY` as an
+> environment-fallback sentinel. Use `sk-EMPTY` as an explicit placeholder for a
+> keyless local endpoint; hosted providers require their own valid credentials.
 
 
 Config values may also reference these variables directly, for example
@@ -242,8 +321,8 @@ leaking the literal `${VAR}` text.
 Run a config validation and a quick evaluation:
 
 ```bash
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+alphadiana validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
+alphadiana run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=install_check_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 \
   -o num_samples=1
@@ -263,9 +342,10 @@ alphadiana report results/
 
 | Component | Path |
 |---|---|
-| CLI entry point | `alphadiana/cli/commands.py` (console script `alphadiana`; module form `python -m alphadiana.cli`) |
-| Config dataclass + loader | `alphadiana/engine/config/experiment_config.py` (`ExperimentConfig`) |
-| Config validator | `alphadiana/engine/config/validator.py` (`ConfigValidator`) |
+| CLI entry point | Core `alphacore_cli.evaluation`; Diana compatibility console `alphadiana` and module `python -m alphacore_cli.evaluation.commands` |
+| Public command operations | `alphadiana.command_api` (version 1) |
+| Config dataclass + loader | `alphadiana/workflows/config/experiment_config.py` (`ExperimentConfig`) |
+| Config validator | `alphadiana/workflows/config/validator.py` (`ConfigValidator`) |
 | Annotated core config shape | `configs/schema.yaml` |
 | Harness implementations | `alphadiana/harness/` (`direct_llm/agent.py`, `openclaw/`, `opencode/`, `zeroclaw/`) |
 | Result store | `alphadiana/results/store.py` |
@@ -277,3 +357,20 @@ alphadiana report results/
 - [openclaw](../harnesses/openclaw.md) — gateway, ROCK, and Podman runtime paths.
 - [zeroclaw](../harnesses/zeroclaw.md) — sandbox/container execution and ROCK auto-deploy modes.
 - [opencode](../harnesses/opencode.md) — host, Docker, Podman, and SWE task-container modes.
+
+## Bio and robotics extensions
+
+Install the same release of Diana and its companion wheels to use their
+existing imports and benchmark keys. When the matching wheels are in your
+index or wheelhouse, the historical extras `alphadiana[bio]` and
+`alphadiana[robotics]` select the companions.
+
+To build the three wheels from a clean checkout or source export, run:
+
+```sh
+python -m pip wheel --no-deps --wheel-dir dist . ./extensions/bio ./extensions/robotics
+```
+
+Install Diana and any needed companions from that wheelhouse with the approved
+Core dependency set. See [extension owners](../../extensions/README.md) for
+their registry entry points and workload documentation.

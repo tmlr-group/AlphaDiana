@@ -6,14 +6,15 @@ harness internals or recompute statistics; every figure has its plotted data.
 
 from __future__ import annotations
 
-import hashlib
 import os
+import tempfile
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from alphadiana.analysis.evidence import EvidenceSnapshot
 from alphadiana.analysis.measurements import (
     AnalysisPlugin,
     ExecutionMetrics,
@@ -113,7 +114,9 @@ class Analyzer:
         if plugins is None:
             from alphadiana.analysis.measurements import EntropyAnalysis, RequestEntropy
 
-            self.plugins = [ExecutionMetrics(), RequestEntropy(), EntropyAnalysis()]
+            from alphadiana.analysis.workflow import WorkflowMetrics
+
+            self.plugins = [ExecutionMetrics(), RequestEntropy(), EntropyAnalysis(), WorkflowMetrics()]
         else:
             self.plugins = list(plugins)
         if len({p.name for p in self.plugins}) != len(self.plugins):
@@ -122,6 +125,15 @@ class Analyzer:
     def compute(self) -> dict[str, Any]:
         results = {}
         with ExitStack() as stack:
+            snapshot_root = Path(
+                stack.enter_context(
+                    tempfile.TemporaryDirectory(prefix="diana-analysis-")
+                )
+            )
+            snapshots = [
+                EvidenceSnapshot(source, snapshot_root / f"source-{index}")
+                for index, source in enumerate(self.artifacts)
+            ]
             plugins = list(self.plugins)
             if self._judge_options is not None:
                 from alphadiana.analysis.actions.llm_annotations import (
@@ -137,8 +149,15 @@ class Analyzer:
                         cache_dir=self._judge_cache / directory, **self._judge_options
                     )
                     plugins.append(stack.enter_context(plugin))
-            for plugin in plugins:
-                result = plugin.measure(self.artifacts)
+            for index, plugin in enumerate(plugins):
+                with tempfile.TemporaryDirectory(
+                    prefix=f"plugin-{index}-", dir=snapshot_root
+                ) as projection:
+                    artifacts = [
+                        snapshot.project(Path(projection) / str(i))
+                        for i, snapshot in enumerate(snapshots)
+                    ]
+                    result = plugin.measure(artifacts)
                 for figure in result.figures:
                     if figure.table not in result.tables:
                         raise ValueError(
@@ -147,13 +166,7 @@ class Analyzer:
                 results[plugin.name] = asdict(result)
         return {
             "schema_version": 2,
-            "sources": [
-                {
-                    "path": str(a.path),
-                    "sha256": hashlib.sha256(a.path.read_bytes()).hexdigest(),
-                }
-                for a in self.artifacts
-            ],
+            "sources": [snapshot.provenance for snapshot in snapshots],
             "analyses": results,
         }
 

@@ -19,7 +19,7 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 For ROCK-backed configurations only, check service health:
 
 ```bash
-python -m alphadiana.cli env
+python -m alphacore_cli.evaluation.commands env
 ```
 
 `HF_TOKEN` is optional for this dataset, but setting it avoids anonymous Hub
@@ -29,10 +29,10 @@ rate limits.
 
 | Mode | Status | Smoke / Debug Config |
 |---|---|---|
-| `direct_llm` | smoke/debug supported | `configs/macro_runs/gpqa_directllm_qwen35_27b.yaml` |
-| `openclaw` | smoke/debug supported | `configs/macro_runs/gpqa_openclaw_qwen35_27b.yaml` |
-| `opencode` | smoke/debug supported | `configs/macro_runs/gpqa_opencode_qwen35_27b.yaml` |
-| `zeroclaw` | smoke/debug supported | `configs/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml` |
+| `direct_llm` | smoke/debug supported | `configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml` |
+| `openclaw` | smoke/debug supported | `configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml` |
+| `opencode` | smoke/debug supported | `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml` |
+| `zeroclaw` | smoke/debug supported | `configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml` |
 
 ## Full Run
 
@@ -42,17 +42,17 @@ after reviewing the model contract, output location, and concurrency.
 
 ## DirectLLM
 
-Config: `configs/macro_runs/gpqa_directllm_qwen35_27b.yaml`
+Config: `configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml`
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 ## OpenClaw
 
-Config: `configs/macro_runs/gpqa_openclaw_qwen35_27b.yaml`
+Config: `configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml`
 
 Sequential `openclaw` benchmark runs now force a fresh ROCK sandbox session per
 task so gateway/session state cannot leak across questions. Current main also
@@ -60,29 +60,32 @@ skips the OpenClaw chat-completions warmup by default on benchmark runs because
 that warmup could contaminate the first question's default session.
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_openclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_openclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_openclaw_qwen35_27b.yaml \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 ## OpenCode
 
-Config: `configs/macro_runs/gpqa_opencode_qwen35_27b.yaml`
+Config: `configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml`. It no
+longer declares `presence_penalty`. The OpenCode adapter never forwarded that
+field to model requests, so removing it in PR #406 did not change effective
+behavior. Earlier recorded runs keep their original requested inputs; do not read
+them as having enforced a presence penalty.
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_opencode_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_opencode_qwen35_27b.yaml \
-  -o benchmark.config.max_tasks=1 -o num_samples=1
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_opencode_qwen35_27b.yaml \
+  -o run_id=gpqa_opencode_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
-The checked-in OpenCode benchmark config now uses Docker controller isolation by
-default. Build `alphadiana/tb2-opencode-controller:latest` first if it is not
-already present. If you need the old host-process path for debugging, override
-`-o agent.config.controller_mode=host`.
+The OpenCode benchmark config uses Docker controller isolation. Build
+`alphadiana/tb2-opencode-controller:latest` first if it is not already present.
+For debugging only, override `-o agent.config.controller_mode=host`.
 
 ## ZeroClaw
 
-Config: `configs/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml`
+Config: `configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml`
 
 ZeroClaw benchmark smoke is documented only for sandboxed execution:
 
@@ -93,21 +96,21 @@ ZeroClaw benchmark smoke is documented only for sandboxed execution:
 Start ROCK first:
 
 ```bash
-bash scripts/setup/start_zeroclaw.sh
+bash install/setup/start_zeroclaw.sh
 source scripts/rock_env.sh
 ```
 
 Then validate and run:
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml \
-  -o run_id=gpqa_zeroclaw_smoke
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_zeroclaw_qwen35_27b.yaml \
+  -o run_id=gpqa_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 ## Result Locations
 
-- `direct_llm`: `./results/`
-- `openclaw`: `./results/openclaw_gpqa_diamond/`
-- `opencode`: `./results/opencode_gpqa_diamond/`
-- `zeroclaw`: `./results/zeroclaw_gpqa_diamond_smoke/`
+The referenced configs use `output_dir: ./results`. Canonical records are
+`./results/<run_id>.jsonl`; task views are
+`./results/<run_id>/tasks/<task_id>.json`, and artifacts are
+`./results/<run_id>/artifacts/`. Choose an unused run ID for each fresh smoke.

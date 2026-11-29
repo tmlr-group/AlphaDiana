@@ -17,7 +17,7 @@ from pathlib import Path
 project_root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(project_root))
 
-from alphadiana.engine.sandbox.rock_ports import default_rock_instance_name
+from alphadiana.harness.sandboxes.rock_ports import default_rock_instance_name
 
 print(default_rock_instance_name(project_root))
 PYEOF
@@ -33,7 +33,7 @@ from pathlib import Path
 project_root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(project_root))
 
-from alphadiana.engine.sandbox.rock_ports import default_rock_redis_container
+from alphadiana.harness.sandboxes.rock_ports import default_rock_redis_container
 
 print(default_rock_redis_container(project_root))
 PYEOF
@@ -49,7 +49,7 @@ from pathlib import Path
 project_root = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(project_root))
 
-from alphadiana.engine.sandbox.rock_ports import default_rock_ray_tmpdir
+from alphadiana.harness.sandboxes.rock_ports import default_rock_ray_tmpdir
 
 print(default_rock_ray_tmpdir(project_root))
 PYEOF
@@ -66,7 +66,7 @@ fi
 
 if [ ! -d "${_rock_env_rock_root}" ]; then
   echo "ROCK repository not found at ${_rock_env_rock_root}" >&2
-  echo "Set ALPHADIANA_ROCK_ROOT=/abs/path/to/ROCK or run bash scripts/setup/quickstart.sh" >&2
+  echo "Set ALPHADIANA_ROCK_ROOT=/abs/path/to/ROCK or run bash install/setup/quickstart.sh" >&2
   return 1 2>/dev/null || exit 1
 fi
 
@@ -111,5 +111,4 @@ else
 fi
 export ROCK_WORKER_ENV_TYPE="local"
 export ROCK_PROJECT_ROOT="${_rock_env_rock_root}"
-export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy

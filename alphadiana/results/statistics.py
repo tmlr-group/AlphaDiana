@@ -11,9 +11,13 @@ from alphadiana.results.status import (
     VALID_SCORE_STATUS,
     infer_score_status,
 )
+from alphadiana.results.score_contract import (
+    aggregate_continuous,
+    resolve_score_contract,
+)
 
 if TYPE_CHECKING:
-    from alphadiana.engine.config.experiment_config import ExperimentConfig
+    from alphadiana.workflows.config.experiment_config import ExperimentConfig
 ERROR_STATUSES = {"agent_error", "provider_error", "runtime_error", "scorer_error"}
 
 
@@ -65,7 +69,11 @@ class RunStatistics:
         config: "ExperimentConfig | None" = None,
     ) -> "RunStatistics":
         manifest = manifest or {}
-        results = latest_samples(records)
+        declared = manifest.get("score_contract")
+        selected = records
+        if isinstance(declared, dict) and declared.get("kind") == "continuous":
+            selected = [{"score_contract": declared, **r} for r in records]
+        results = latest_samples(selected)
         by_task = defaultdict(list)
         for record in results:
             by_task[record["task_id"]].append(record)
@@ -155,8 +163,14 @@ class RunStatistics:
         return sum(self.correct_by_task.values())
 
     @property
-    def metric_accuracy(self) -> float:
+    def score_contract(self) -> dict:
+        return resolve_score_contract(self.results, self.manifest)
+
+    @property
+    def metric_accuracy(self) -> float | None:
         """Core score accuracy, including explicitly zero-contributing answers."""
+        if self.score_contract["kind"] == "continuous":
+            return None
         correct = sum(1 for r in self.metric_results if r.get("correct", False))
         return correct / len(self.metric_results) if self.metric_results else 0.0
 
@@ -176,7 +190,9 @@ class RunStatistics:
         ]
 
     @property
-    def pass_at_k(self) -> float:
+    def pass_at_k(self) -> float | None:
+        if self.score_contract["kind"] == "continuous":
+            return None
         return (
             sum(self.correct_by_task.get(t, 0) > 0 for t in self.task_ids)
             / self.expected_task_count
@@ -185,7 +201,9 @@ class RunStatistics:
         )
 
     @property
-    def avg_at_k(self) -> float:
+    def avg_at_k(self) -> float | None:
+        if self.score_contract["kind"] == "continuous":
+            return None
         # A count-only manifest can declare tasks without IDs. Those missing
         # tasks contribute zero, just like explicitly listed missing tasks.
         return (
@@ -201,6 +219,34 @@ def compute_reliability_summary(
     """Keep observed-valid and planned-sample accuracy as distinct views."""
     base = RunStatistics.from_records(records, manifest)
     n, expected, k = len(base.results), base.expected_sample_count, base.num_samples
+    if base.score_contract["kind"] == "continuous":
+        return {
+            "data_view": "latest_samples",
+            "selection": "last_persisted_attempt_per_task_sample",
+            "score_contract": base.score_contract,
+            "benchmark_metrics": aggregate_continuous(base.valid),
+            "num_samples": k,
+            "expected_sample_count": expected,
+            "written_records": n,
+            "valid_scored": len(base.valid),
+            "coverage": n / expected if expected else 0.0,
+            "missing_samples": base.missing_samples,
+            "error_records": base.errors,
+            "pass_at_k": None,
+            "avg_at_k": None,
+            "pass_power_k": None,
+            "pass_power_k_available": False,
+            "observed_valid_accuracy": None,
+            "expected_sample_accuracy": None,
+            "denominators": {
+                "coverage": expected,
+                "observed_valid_accuracy": None,
+                "expected_sample_accuracy": None,
+                "pass_at_k": None,
+                "avg_at_k": None,
+                "pass_power_k": None,
+            },
+        }
     power_available = (
         k > 1
         and base.missing_samples == 0

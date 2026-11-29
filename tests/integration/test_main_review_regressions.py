@@ -6,23 +6,23 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from alphadiana.dashboard.backend.data_loader import DataLoader
-from alphadiana.dashboard.backend.job_manager import (
+from alphadiana.analysis.export import ReportGenerator
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness.direct_llm.agent import DirectLLMAgent
+from alphadiana.results.store import ResultStore
+from alphadiana.scorer.numeric import NumericScorer
+from alphadiana.services.evaluation.data_loader import DataLoader
+from alphadiana.services.evaluation.job_manager import (
     _current_job_id,
     _JobLogCapture,
 )
-from alphadiana.results.store import ResultStore
-from alphadiana.analysis.export import ReportGenerator
-from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.task_dispatcher import TaskDispatcher
-from alphadiana.harness.direct_llm.agent import DirectLLMAgent
-from alphadiana.scorer.numeric import NumericScorer
-from tests.api.test_api_pipeline_demo import ScriptedProvider
+from alphadiana.workflows.task_dispatcher import TaskDispatcher
+from tests.unit.api.test_api_pipeline_demo import ScriptedProvider
 
 
 @pytest.fixture
@@ -239,3 +239,18 @@ def test_concurrent_jobs_capture_only_their_own_worker_logs():
     finally:
         for handler in handlers:
             log.removeHandler(handler)
+
+
+@pytest.mark.parametrize("mode", ["headers", "dribble"])
+def test_disabled_deadlines_allow_delayed_stream(provider, mode):
+    provider.mode = mode
+    config = agent_config(provider, stream=True)
+    config.update(request_timeout=None, stream_total_timeout=None)
+    agent = DirectLLMAgent()
+    agent.setup(config)
+    try:
+        response = agent.solve(BenchmarkTask("no-deadline", "1+1", "2"))
+        assert response.finish_reason == "stop"
+        assert response.raw_output == "2"
+    finally:
+        agent.teardown()

@@ -1,0 +1,32 @@
+# One public ALE task through Apollo; model/runtime settings belong to the solver recipe.
+# Set APOLLO_SOLVER_CONFIG, APOLLO_SOLVER_OUTPUT_ROOT and DIANA_ALE_OUTPUT_DIR.
+# Apollo's examples/math/ale_bench/run.py --route diana writes a solver-only recipe
+# (and an equivalent experiment); see docs/harnesses/apollo.md.
+run_id: ale_apollo_public_smoke
+output_dir: ${DIANA_ALE_OUTPUT_DIR}
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+strict_isolation: false
+agent:
+  name: apollo
+  version: execution-api.v1
+  config:
+    config_path: ${APOLLO_SOLVER_CONFIG}
+    output_root: ${APOLLO_SOLVER_OUTPUT_ROOT}
+benchmark:
+  name: ale_bench
+  config:
+    problem_ids: [ahc001]
+    lite_version: false
+    code_language: cpp20
+    judge_version: '202301'
+scorer:
+  name: ale_bench
+  config:
+    evaluation_mode: public
+    submission_source: response
+    record_case_results: true
+    num_workers: 1
+    reuse_containers: true
+    session_duration_seconds: 600

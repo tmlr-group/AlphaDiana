@@ -1,0 +1,50 @@
+model_spec:
+  compute:
+    device: cpu
+    val_budget_max: 16
+    val_calls_used: 16
+    wall_seconds: 67.555
+  dataset_id: nadig_hepg2
+  evaluator_contract_digest: sha256:94c030a4156d74dc8ce6d80023ab92560136ad9b7a88d1a75ba86462f2a13486
+  family: linear_additive
+  gene_axis_digest: sha256:bb46733cdd1fc9b536d3ae9b5abfcb46442eb408866ca849b1fa19dd81630fd1
+  gene_embedding_digest: sha256:0c4430001d5f047b6ce5daa265400d38e95662a8b9265d1d90f1a9ae09013088
+  hyperparameters:
+    default_ridge_lambda: 0.1
+    embedding_data_digest: sha256:53ac62e21ef85d7229349a2e48ec29a3024709b1ee8c94972de337c5b15b8050
+    embedding_gene_axis_digest: sha256:dc96c5223ed95a293e12cf14e7bd7a62f3da392be3248808705029a6214f1e35
+    embedding_gene_axis_n_genes: 9623
+    formula: Y_hat = train_mean + G W P^T (Ahlmann-Eltze et al. 2025 bilateral ridge)
+    include_control_in_pca: true
+    missing_gene_fallback: train_mean
+    pca_dim: 10
+    ridge_lambda_grid:
+    - 0.1
+    - 0.001
+    - 0.01
+    - 0.03
+    - 0.3
+    - 1.0
+    - 3.0
+    - 10.0
+    - 30.0
+    - 100.0
+    - 300.0
+    - 1000.0
+    - 3000.0
+    - 10000.0
+    - 100000.0
+    - 1000000.0
+    selected_ridge_lambda: 0.001
+    val_selection_metric: p_delta_top20
+  id: linear-additive-nadig_hepg2
+  license_disposition: apache-2.0
+  schema_version: 1
+  split_manifest_digest: sha256:1930865c49cef22238154981e72c53433527e5cb809858be6e3d8b7186e51a19
+  train_data_digest: sha256:2838afd8d47f1656917117b3dead5b186ba0f7f24c78cff37a71ae3cc81388da
+  training_seed: 0
+  upstream_commit: 4307ea05
+  upstream_package: alphadiana.data_preprocess.bio.profile.linear_baseline
+  upstream_version: 0.2.3
+model_spec_digest: sha256:5a8c0af922175ffb7884ea2e7b41874c06eb5172d0995d0a0616b7f1691c306c
+schema_version: 1

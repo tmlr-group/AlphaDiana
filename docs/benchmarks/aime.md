@@ -1,8 +1,10 @@
 # AIME
 
-AIME runs use `benchmark.name: aime`. The selected dataset and scorer are part
-of each config. The README quick start selects AIME 2026 with `numeric` scoring. The loader's suggested default scorer is
-`numeric`, but the runner requires an explicit `scorer.name`.
+Use the [prepared dataset manifest](#run-from-a-prepared-dataset-manifest) to
+reproduce AIME 2026 task content and IDs with `integer_answer` scoring. The
+[DirectLLM quick start](../getting-started/quick-start.md) and the macro configs
+use `benchmark.name: aime` with `numeric` scoring. The runner requires an
+explicit `scorer.name` for either protocol.
 
 ## Prerequisites
 
@@ -27,21 +29,28 @@ evaluation contract.
 
 | Mode | Status | Config |
 |---|---|---|
-| `direct_llm` | AIME 2026 macro config | `configs/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
-| `openclaw` | AIME 2026 macro config | `configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
-| `opencode` | AIME 2026 macro config | `configs/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
-| `zeroclaw` | AIME 2026 macro config | `configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
+| `direct_llm` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml` |
+| `openclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_openclaw_qwen35_27b.yaml` |
+| `opencode` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_opencode_qwen35_27b.yaml` |
+| `zeroclaw` | AIME 2026 macro config | `configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml` |
 
-The opt-in [Podman runtime runbook](./podman.md) covers the separate
+The opt-in [Podman runtime runbook](../harnesses/podman-runtime-readiness.md) covers the separate
 scale-readiness configs for ZeroClaw, OpenCode, and OpenClaw.
+
+The OpenCode macro config no longer declares `presence_penalty`. The OpenCode
+adapter never forwarded that field to model requests, so removing it in PR #406
+did not change effective behavior. It now passes current validation directly.
+Earlier recorded runs keep their original requested inputs; do not read them as
+having enforced a presence penalty.
 
 ## Run a checked-in smoke
 
 Validate the selected year/config pair, then run it:
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml --redo-all
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml \
+  -o run_id=aime2026_zeroclaw_smoke -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
 
 Start ROCK and export its URLs first as described in the
@@ -51,6 +60,30 @@ requires a live sandbox/container session.
 The macro YAMLs select the full AIME 2026 split. Use
 `-o benchmark.config.max_tasks=1` for a first smoke, then remove the override
 only after reviewing the model, sample count, output directory, and concurrency.
+
+## Run from a prepared dataset manifest
+
+Use this recipe to reproduce the dataset content and task IDs. It uses the
+prepared AIME protocol with `integer_answer` scoring. Use the macro configurations
+above when comparing against runs that used the legacy numeric scoring protocol.
+
+```bash
+prepared_root="${ALPHAAPOLLO_DATA_DIR:-$HOME/.alphaapollo/data_preprocess}"
+python -m alphacore_cli.evaluation.data_prepare_aime \
+  --data-source MathArena/aime_2026 \
+  --revision d61f486805306e6e6b5913504c07763a99e1b112 \
+  --dataset-name aime2026_frozen --dataset-version v1 \
+  --splits train --format jsonl --output-root "$prepared_root"
+
+alphadiana validate configs/examples/aime2026_prepared.yaml \
+  -o "benchmark.config.root=$prepared_root"
+alphadiana run configs/examples/aime2026_prepared.yaml \
+  -o "benchmark.config.root=$prepared_root"
+```
+
+Keep the manifest and its dataset files together. The reader checks the
+manifest-defined files before constructing the tasks. Keep the evaluator's
+answer-bearing files within the evaluation environment.
 
 ## Evidence
 

@@ -1,0 +1,5 @@
+AlphaDiana robotics extension
+Copyright 2026 AlphaDiana contributors
+
+Dataset and catalog provenance is bundled in
+alphadiana_robotics/_diana/data_preprocess/robotics/UPSTREAM.md.

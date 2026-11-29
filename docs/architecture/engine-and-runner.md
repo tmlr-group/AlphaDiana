@@ -1,17 +1,25 @@
 # Engine & Runner
 
-`Runner` in `alphadiana/engine/runner.py` is the orchestration boundary. It owns component setup, work-item expansion, checkpoint filtering, dispatch, scoring, persistence, reporting, and teardown.
+`Runner` in `alphadiana/workflows/runner.py` is the orchestration boundary. It owns component setup, work-item expansion, checkpoint filtering, dispatch, scoring, persistence, reporting, and teardown.
 
 ## Lifecycle
 
 1. `ExperimentConfig.from_yaml()` loads YAML, expands environment references, applies `-o` overrides, and constructs typed component blocks.
 2. `ConfigValidator.validate()` checks component compatibility and numeric constraints.
-3. `Runner.setup()` calls `register_builtin_components()` from `engine/components.py` for registration side effects, resolves the configured components, calls their `setup()` methods, and creates the result store and report generator.
+3. `Runner.setup()` acquires the physical result-directory lease before mutation, checks tracked attempts for uncertain outcomes, then calls `register_builtin_components()` from `workflows/setup/components.py`, resolves components and creates the result store and report generator.
 4. `Runner.run()` loads benchmark tasks, expands them by `num_samples`, removes checkpoint-complete samples, dispatches the remaining work, scores responses, and persists each outcome.
 5. The report generator reads persisted records and the run manifest to produce `RunSummary` and Markdown output.
-6. `Runner.teardown()` releases agent and sandbox resources.
+6. After owned work drains, `Runner.teardown()` releases agent and sandbox resources and the run lease. A torn-down Runner is terminal; create a new Runner for later supported work.
 
-Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `engine/components.py` so its registration call executes. See [Registries](./registries.md).
+Evaluation-specific environment policy lives under `harness/sandboxes`.
+Core supplies generic container and workspace mechanisms. Candidate-only Python evaluation uses
+`harness/native_program`. Official verifier/replay consumers use these explicit
+evaluation contracts without importing concrete agent adapters.
+The [evaluation service](../../alphadiana/services/evaluation/) owns admission
+and directory lifetime. Cancellation records a request and drains active work
+before releasing ownership. It does not infer remote-effect termination.
+
+Registration is explicit: adding a backend normally does not change dispatch logic, but it does require importing the module in the matching `load_builtin_*()` function in `workflows/setup/components.py` so its registration call executes. See [Registries](./registries.md).
 
 ## Core config
 
@@ -20,6 +28,7 @@ run_id: example-run
 
 agent:
   name: direct_llm
+  version: "1.0"
   config: {}
 
 benchmark:
@@ -38,7 +47,11 @@ redo_all: false
 output_dir: results
 ```
 
-`num_samples` controls work-item expansion for every benchmark. It defaults to one; use a larger value only when the experiment explicitly requires multiple samples and Pass@k/Avg@k reporting.
+`num_samples` controls work-item expansion for every benchmark and defaults to
+one. For binary-scored tasks, independent runs report empirical Pass@k / Avg@k;
+cross-sample/task memory reports Sequential Any@k / Mean@k because samples share
+native state. Continuous contracts retain their benchmark metrics. Stateful
+dispatch, retry and recovery restrictions appear below.
 
 ## Work items and dispatcher
 
@@ -58,12 +71,16 @@ before Runner invokes the scorer.
 
 SWE task projection lives in `benchmarks/swe_bench/tasks.py`. Both the sandbox and
 the scorer use that schema. Container build hooks live in
-`engine/container_runtime/swebench_build.py`; official SWE-bench runtime imports
+`harness/sandboxes/container_runtime/swebench_build.py`; official SWE-bench runtime imports
 remain deferred until a build is requested. `utils/swebench.py` and
 `utils/rollout_campaign.py` are replaced by these owners and
-`engine/rollout_campaign.py` respectively.
+`workflows/rollout_campaign.py` respectively.
 
 Recoverable task failures may be retried on fresh infrastructure according to `task_retries` and `task_retry_on_recoverable_only`. This retry layer is distinct from checkpoint resume across separate CLI invocations.
+
+A cancellation request wakes the retry wait and stops queued callbacks before
+they begin. Active callbacks retain ownership until they finish and release their
+resources.
 
 ## Checkpoint resume
 
@@ -82,27 +99,39 @@ The completion split is:
 | Missing/unobserved verifier reward | No |
 | Record produced by another scorer | No |
 
-`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping.
+`redo_all: true` or CLI `--redo-all` bypasses checkpoint skipping for a new or legacy untracked run. Existing tracked attempt histories refuse in-place redo; use a distinct `run_id`. An admitted attempt without an attributable terminal row also refuses resume before setup, regardless of whether its previous lease is free.
+
+### Stateful memory restrictions
+
+For `memory_scope: cross_sample` or `cross_task`, Runner requires
+`task_retries: 0` and lowers effective dispatch concurrency to one. These scopes
+share native state across work items; their samples are dependent.
+
+A partial `cross_task` run cannot resume because its prior native state cannot
+be reconstructed. A `cross_sample` run can resume after fully completed task
+groups, but refuses a task with only some samples completed. Preserve the
+earlier evidence and use a new run ID for an independent execution. Tracked
+admissions still obey the uncertainty and in-place redo rules above.
 
 ## Lifecycle events and live status
 
-The runner emits bounded, redacted lifecycle events for task start, progress, retries, completion, and failure. The terminal renderer and `status/dashboard.txt` consume those events. This live status file is separate from the React Dashboard UI and from the final Markdown report.
+The runner emits bounded, redacted lifecycle events for task start, progress, retries, completion, and failure. The terminal renderer and `status/dashboard.txt` consume those events. This live status file is separate from the Core GUI application and from the final Markdown report.
 
 ## CLI entry points
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/gpqa_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_seq \
   -o benchmark.config.max_tasks=1 -o num_samples=1
-python -m alphadiana.cli run configs/macro_runs/gpqa_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml \
   -o run_id=engine_gpqa_directllm_t1_concurrent \
   -o benchmark.config.max_tasks=1 -o num_samples=1 -o max_concurrent=2
-python -m alphadiana.cli report results
-python -m alphadiana.cli list-benchmarks
+python -m alphacore_cli.evaluation.commands report results
+python -m alphacore_cli.evaluation.commands list-benchmarks
 ```
 
-Use the exact command syntax shown by `python -m alphadiana.cli --help` in the current checkout if a subcommand changes. Environment and runtime setup are covered by the Getting Started and benchmark runbooks.
+Use the exact command syntax shown by `python -m alphacore_cli.evaluation.commands --help` in the current checkout if a subcommand changes. Environment and runtime setup are covered by the Getting Started and benchmark runbooks.
 
 ## See also
 
@@ -112,14 +141,16 @@ Use the exact command syntax shown by `python -m alphadiana.cli --help` in the c
 
 ## Shared runtime and evidence owners
 
-- `engine/config/experiment_config.py` resolves provider fields for DirectLLM, OpenCode and ZeroClaw. Their explicit value, EMPTY and environment precedence remains unchanged.
-- `engine/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
-- `engine/sandbox/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
+- `workflows/config/experiment_config.py` resolves provider fields for DirectLLM, OpenCode and ZeroClaw. Their explicit value, EMPTY and environment precedence remains unchanged.
+- `harness/sandboxes/container_runtime/swebench_build.py` owns the scoped Podman environment used by both the sandbox and official scorer. Class `_docker_client` hooks remain for their verifier test consumers.
+- `harness/sandboxes/rock.py` owns ROCK image/install policy; `rock_ports.py` resolves service ports and ownership.
 - `harness/base.py` resolves runtime skill folders against the packaged `harness/skills/` bundle.
 - `harness/openclaw/trace.py` parses saved sessions and recovers partial response/reasoning/error evidence.
 - `harness/openclaw/security.py` owns gateway token creation and validation; `integrity.py` checks response completeness and request identity.
 - `harness/proxies/openclaw.py` owns the gateway-specific SSE/logprob wire protocol. Generic capture remains in `logprob_proxy.py`; their downstream contracts differ.
-- `scorer/answers.py` owns answer text parsing; `harness/attachments.py` owns binary input conversion. These primitives are shared by execution and scoring.
+- `scorer/answer_candidates.py` owns runner answer candidate extraction.
+  `harness/attachments.py` owns binary input conversion. These primitives are
+  shared by execution and scoring.
 - `results/lifecycle.py` appends redacted task lifecycle evidence.
 
 Former internal `utils.*` imports migrate to these owners. No forwarding package remains.
@@ -129,16 +160,16 @@ Former internal `utils.*` imports migrate to these owners. No forwarding package
 `benchmarks/` owns dataset loading, task projection, and benchmark-specific
 scoring/replay. `harness/` owns agent execution and response projection. Both use
 `BenchmarkTask` from `benchmarks/base.py`; that contract does not discover any
-concrete dataset. `engine/components.py` explicitly loads each registry family.
-The `benchmarks` package no longer registers GPQA/MMMU merely on import.
+concrete dataset. `workflows/setup/components.py` explicitly loads each registry family.
+Importing the `benchmarks` package does not register GPQA/MMMU.
 
 Execution adapters live under the executor that runs them: `harness/openclaw/`,
 `harness/opencode/`, `harness/zeroclaw/`, `harness/pi/`, `harness/direct_llm/`,
-`harness/terminus2/`, and `harness/sweagent.py`. The shared Docker patch controller
-and its resources live in `harness/container_patch/`. Native agent image preparation and in-container execution
-are shared in `harness/_internal/container_agent_runtime.py`. TB2 task-container startup,
+`harness/terminus2/`, and `harness/sweagent/agent.py`. The SWE-bench Docker agent
+and its launch resources live in `harness/swebench_docker/`. Native agent image preparation and in-container execution
+are shared in `harness/_native/container_runtime.py`. TB2 task-container startup,
 workspace commands, verifier execution, snapshots, and cleanup share one owner:
-`engine/sandbox/terminal_bench2.py`. Official replay uses that owner directly and
+`harness/sandboxes/terminal_bench2.py`. Official replay uses that owner directly and
 never imports solver adapters. Controller Dockerfiles live in each agent's
 `deploy/` directory because those images also serve reasoning and SWE tasks.
 
@@ -146,16 +177,16 @@ never imports solver adapters. Controller Dockerfiles live in each agent's
 flowchart LR
     B["benchmarks: dataset → BenchmarkTask"] --> R["Runner"]
     R --> H["harness: task → AgentResponse"]
-    H --> E["engine/sandbox: task container"]
+    H --> E["harness/sandboxes: task container"]
     S["benchmark scorer / official replay"] --> E
     H --> R
     R --> S
-    S --> O["engine/observations: per-task observations"]
+    S --> O["measurement/observations: per-task observations"]
     O --> D["results: saved evidence"]
     D --> M["analysis/measurements: batch tables and figures"]
 ```
 
-`engine/observations.py` holds `EvaluationMetric`, `MetricResult`, the built-in
+`alphadiana.measurement.observations` holds `EvaluationMetric`, `MetricResult`, the built-in
 `AnswerLengthMetric`, and isolated observation execution. Plugins receive copies
 of the task, response, and score after scoring. Unserializable observations and
 plugin failures are recorded separately, so the primary result remains saveable.
@@ -166,36 +197,18 @@ The configuration key `metrics` and saved `evaluation_metrics` /
 usage, and token/request entropy. It produces measurement tables and figure
 specifications for `analysis/export.py`; it does not run per-task plugins.
 
-### Import migration
+### Extend per-task measurements
 
-Old internal entrypoints were removed; update callers as follows:
-
-| Previous path | Current path |
-| --- | --- |
-| `alphadiana.benchmarks.swe_bench.harness` | `alphadiana.harness.container_patch.agent` |
-| `alphadiana.benchmarks.swe_bench.sweagent` | `alphadiana.harness.sweagent` |
-| `alphadiana.benchmarks.terminal_bench2.harness.<adapter>` | `alphadiana.harness.<executor>.terminal` (OpenClaw/OpenCode/ZeroClaw), `direct_llm.terminal`, `terminus2.agent`, or `pi.harbor` |
-| TB2 `harness.common` and `snapshot` | `alphadiana.engine.sandbox.terminal_bench2` |
-| Snapshot functions imported from TB2 `replay` | `alphadiana.engine.sandbox.terminal_bench2` |
-| `alphadiana.metrics.base` / `answer_length` | `alphadiana.engine.observations` |
-| `alphadiana.metrics.registry` | `alphadiana.engine.components` |
-
-For example:
+Implement custom metrics with the observation interface and register them under
+the name used in the experiment's `metrics` configuration:
 
 ```python
-from alphadiana.engine.observations import EvaluationMetric, MetricResult
-from alphadiana.engine.components import register_metric
+from alphadiana.measurement.observations import EvaluationMetric, MetricResult
+from alphadiana.measurement.registry import register_metric
 ```
 
-Custom plugins keep their registry names and configuration. External deep-import
-callers must update their paths; their usage is not discoverable from this repo.
-
-### Executor import migration
-
-Internal benchmark-named harness packages are removed. Configuration registry keys
-remain unchanged. Import DirectLLMAgent from `alphadiana.harness.direct_llm.agent`;
-SWEAgent from `alphadiana.harness.sweagent`; SWEBenchDockerAgent from
-`alphadiana.harness.container_patch.agent`. Terminus2 execution and its child job
-now live in `alphadiana.harness.terminus2.agent` and `.job`. Pi Harbor execution,
-optional installed adapter and result projection live beside Pi in `.pi.harbor`,
-`.pi.harbor_adapter` and `.pi.harbor_results`. No forwarding entry points remain.
+See the [harness package map](../../alphadiana/harness/README.md) for executor
+entry points. Pi's `harness.pi.harbor_evidence` and Terminus2's
+`harness.terminus2.evidence` read native archives through
+`Artifacts.information_flow`. Shared graph projections live in
+`results.inspection`; native readers remain usable without their runtimes.

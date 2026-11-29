@@ -1,0 +1,125 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "accepted_unit_count": {
+      "maximum": 12,
+      "minimum": 0,
+      "title": "Accepted Unit Count",
+      "type": "integer"
+    },
+    "conformance_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conformance Report Digest"
+    },
+    "freeze_manifest_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Freeze Manifest Digest"
+    },
+    "next_owner": {
+      "anyOf": [
+        {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Owner"
+    },
+    "reason_codes": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "reconstruction_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reconstruction Report Digest"
+    },
+    "scale_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scale Report Digest"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "split_build_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split Build Report Digest"
+    },
+    "status": {
+      "enum": [
+        "Ready",
+        "Not ready",
+        "Inconclusive"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "source_registry_digest",
+    "accepted_unit_count"
+  ],
+  "title": "PerturbHDFreezeDecision",
+  "type": "object"
+}

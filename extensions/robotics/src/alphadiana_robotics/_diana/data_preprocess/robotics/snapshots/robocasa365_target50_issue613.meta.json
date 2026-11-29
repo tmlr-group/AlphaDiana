@@ -1,0 +1,14 @@
+{
+  "protocol": {
+    "version": 3,
+    "name": "openpi_task_catalog"
+  },
+  "upstream_pins": {
+    "robocasa": "921c9a5736a8d0ea5589657898aadcfa55a6a195",
+    "robosuite": "5ce6643f3092639d08f7b0f90ed1c6a84f50552c"
+  },
+  "source_registry": "robocasa/utils/dataset_registry.py",
+  "source_registry_sha256": "23e8e31bb56bae80de86c34eafadfe32dd1e1eba6608376152ba9fdda5532a4b",
+  "sha256": "99a1d9e26144edde4a0cfc08d3b0a426d2ba8a4a856c5af9830d7cf93c5eefc4",
+  "row_count": 50
+}

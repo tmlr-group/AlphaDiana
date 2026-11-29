@@ -15,7 +15,6 @@ agent:
     tool_call: true
     temperature: 0.0
     top_p: 0.95
-    presence_penalty: 1.5
     max_tokens: 8192
     enable_thinking: false
     capture_logprobs: true
@@ -32,7 +31,6 @@ agent:
       '
     api_model: Qwen/Qwen3.5-27B
     context_limit: 32768
-    input_limit: 24576
     output_limit: 8192
 benchmark:
   name: gpqa_diamond

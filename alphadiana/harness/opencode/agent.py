@@ -8,48 +8,63 @@ import logging
 import os
 import re
 import shutil
+import shlex
 import signal
 import sqlite3
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate, extract_boxed
+from alphadiana.scorer.answer_candidates import extract_answer_candidate, extract_boxed
 from alphadiana.harness.attachments import iter_binary_attachments, write_attachments
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
-from alphadiana.engine.container_runtime import (
+from alphadiana.harness.settings import resolve_agent_setting
+from alphadiana.harness.sandboxes.container_runtime import (
     PodmanAgentRuntime,
     PodmanAgentSpec,
     PodmanCLI,
     PodmanError,
     podman_proxy_env,
 )
-from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
+from alphadiana.harness.base import (
+    Agent,
+    AgentResponse,
+    copy_runtime_skill_folder,
+    resolve_runtime_skill_folder,
+)
 from alphadiana.harness.proxies.logprob_capture import (
-    apply_openai_logprob_request,
     extract_openai_logprob_records,
     finalize_logprob_capture,
     raw_token_logprob_dict_to_record,
     resolve_logprob_capture_config,
 )
+from alphadiana.harness.opencode.request_config import model_request_options
+from alphadiana.harness.opencode.usage import extract_usage
 from alphadiana.harness.proxies.logprob_proxy import LogprobCaptureProxy
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_event_trajectories,
     build_runtime_trace_summary,
 )
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
+
+from alphadiana.harness.opencode.installation import (
+    DEFAULT_CONTROLLER_IMAGE as _DEFAULT_PODMAN_CONTROLLER_IMAGE,
+    OpenCodeInstallation,
+    with_node_path,
+)
 
 logger = logging.getLogger(__name__)
 
 
 _SUPPORTED_CONTROLLER_MODES = {"host", "docker", "podman"}
+
 _DEFAULT_DOCKER_CONTROLLER_IMAGE = "alphadiana/tb2-opencode-controller:latest"
-_DEFAULT_PODMAN_CONTROLLER_IMAGE = "alphadiana-opencode-podman:latest"
+
 
 _EXPLICIT_ANSWER_RE = re.compile(
     r"(?:\*{0,2})(?:the\s+)?(?:final\s+)?answer(?:\*{0,2})\s*(?:[:：]|is|=)\s*(.+)",
@@ -214,18 +229,48 @@ def _opencode_trajectory_records(events: list[dict[str, Any]]) -> list[dict[str,
         part = event.get("part")
         if isinstance(part, dict) and part.get("type") == "tool":
             state = part.get("state") or {}
-            records.append({"type": "tool_use", "message": {
-                "role": "assistant", "content": json.dumps({
-                    "tool": part.get("tool"), "input": state.get("input"),
-                    "call_id": part.get("callID")}, ensure_ascii=False)}})
-            if "output" in state or "error" in state:
-                records.append({"type": "tool_result", "message": {
-                    "role": "tool", "content": json.dumps({
-                        "output": state.get("output"), "error": state.get("error"),
-                        "call_id": part.get("callID")}, ensure_ascii=False)}})
+            tool = part.get("tool")
+            call_id = part.get("callID")
+            records.append(
+                {
+                    "type": "tool_use",
+                    "message": {"role": "assistant"},
+                    "tool_calls": [
+                        {"id": call_id, "tool": tool, "input": state.get("input", {})}
+                    ],
+                }
+            )
+            error = state.get("error")
+            is_error = state.get("status") == "error" or error is not None
+            if "output" in state or is_error:
+                content = error if error is not None else state.get("output", "")
+                records.append(
+                    {
+                        "type": "tool_result",
+                        "message": {"role": "tool", "content": content},
+                        "tool_results": [
+                            {
+                                "tool_use_id": call_id,
+                                "content": content,
+                                "is_error": is_error,
+                            }
+                        ],
+                    }
+                )
         else:
             records.append(event)
     return records
+
+
+def _build_opencode_trajectories(
+    request_messages: list[dict[str, Any]],
+    records: list[dict[str, Any]],
+    *,
+    final_output: str = "",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    return build_event_trajectories(
+        request_messages, _opencode_trajectory_records(records), final_output=final_output
+    )
 
 
 def _opencode_event_types(events: list[dict[str, Any]]) -> list[str]:
@@ -284,11 +329,26 @@ def _has_image_attachments(attachments: dict[str, Any]) -> bool:
     return False
 
 
-def _parse_opencode_output(raw_output: str) -> tuple[str, list[dict[str, Any]], str]:
-    """Parse JSON-lines OpenCode output into text, events, and session id."""
+@dataclass(frozen=True)
+class _OpenCodeOutput:
+    assistant_text: str
+    events: list[dict[str, Any]]
+    session_id: str
+    trajectory_records: list[dict[str, Any]]
+
+
+def _parse_opencode_output(raw_output: str) -> _OpenCodeOutput:
+    """Parse native objects and keep intervening plain text in trajectory order."""
     content_parts: list[str] = []
     events: list[dict[str, Any]] = []
+    trajectory_records: list[dict[str, Any]] = []
+    plain_text: list[str] = []
     session_id = ""
+
+    def flush_plain_text() -> None:
+        if plain_text:
+            trajectory_records.append({"type": "text", "text": "\n".join(plain_text)})
+            plain_text.clear()
 
     for line in raw_output.splitlines():
         line = line.strip()
@@ -296,17 +356,24 @@ def _parse_opencode_output(raw_output: str) -> tuple[str, list[dict[str, Any]], 
             continue
         try:
             obj = json.loads(line)
-            events.append(obj)
-            if not session_id:
-                session_id = str(obj.get("sessionID", ""))
-                if not session_id and isinstance(obj.get("part"), dict):
-                    session_id = str(obj["part"].get("sessionID", ""))
-            content_parts.extend(_extract_event_texts(obj))
-        except (json.JSONDecodeError, ValueError):
+        except ValueError:
+            obj = None
+        if not isinstance(obj, dict):
             content_parts.append(line)
+            plain_text.append(line)
+            continue
+        flush_plain_text()
+        events.append(obj)
+        trajectory_records.append(obj)
+        if not session_id:
+            session_id = str(obj.get("sessionID", ""))
+            if not session_id and isinstance(obj.get("part"), dict):
+                session_id = str(obj["part"].get("sessionID", ""))
+        content_parts.extend(_extract_event_texts(obj))
 
+    flush_plain_text()
     assistant_text = "\n".join(part for part in content_parts if part).strip()
-    return assistant_text, events, session_id
+    return _OpenCodeOutput(assistant_text, events, session_id, trajectory_records)
 
 
 def _text_from_logprob_records(records: list[dict]) -> str:
@@ -634,10 +701,21 @@ def _summarize_local_sqlite_db(db_path: Path) -> str:
     return json.dumps(summary, indent=2, ensure_ascii=False)
 
 
-def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict[str, Any]:
+def _collect_local_opencode_artifacts(
+    config_dir: Path, session_id: str, *, data_dir: Path | None = None,
+) -> dict[str, Any]:
     """Collect stable OpenCode artifacts before the temp workdir is deleted."""
     artifact_root = config_dir
     artifact_paths = sorted(path for path in artifact_root.rglob("*") if path.is_file())
+    if data_dir is not None:
+        # Host OpenCode stores SQLite state under XDG_DATA_HOME, not config.
+        # Preserve inventories and summaries without copying auth/cache files.
+        artifact_paths.extend(sorted(path for path in data_dir.glob("opencode.db*") if path.is_file()))
+
+    def relative(path):
+        if data_dir is not None and path.is_relative_to(data_dir):
+            return "data/" + path.relative_to(data_dir).as_posix()
+        return path.relative_to(artifact_root).as_posix()
 
     workspace_file_contents: dict[str, str] = {}
     manifest_files: dict[str, str] = {}
@@ -646,7 +724,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
 
     if artifact_paths:
         workspace_file_contents["opencode_workspace_listing.txt"] = "".join(
-            f"{path.relative_to(artifact_root).as_posix()}\t{path.stat().st_size}\n"
+            f"{relative(path)}\t{path.stat().st_size}\n"
             for path in artifact_paths
         )
         manifest_files["workspace_listing"] = "opencode_workspace_listing.txt"
@@ -661,6 +739,8 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
         state_files.append("opencode_config.json")
 
     session_dir = artifact_root / "sessions"
+    if data_dir is not None and (data_dir / "sessions").is_dir():
+        session_dir = data_dir / "sessions"
     session_text, session_name = _read_opencode_session_trace(session_dir, session_id)
     if session_text:
         workspace_file_contents["opencode_session.jsonl"] = session_text
@@ -678,7 +758,7 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             {
                 "files": [
                     {
-                        "path": path.relative_to(artifact_root).as_posix(),
+                        "path": relative(path),
                         "size_bytes": path.stat().st_size,
                     }
                     for path in db_paths
@@ -698,16 +778,16 @@ def _collect_local_opencode_artifacts(config_dir: Path, session_id: str) -> dict
             memory_files.append(summary_alias)
 
     for path in artifact_paths:
-        relative = path.relative_to(artifact_root).as_posix()
+        relative_path = relative(path)
         if path == config_path:
             continue
-        if relative.startswith("sessions/"):
+        if relative_path.startswith("sessions/"):
             continue
         if path.name.startswith("opencode.db"):
             continue
         if path.suffix.lower() not in _PRESERVED_TEXT_ARTIFACT_SUFFIXES:
             continue
-        alias = f"state/{relative}"
+        alias = f"state/{relative_path}"
         if alias in workspace_file_contents:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -751,8 +831,47 @@ class OpenCodeAgent(Agent):
 
     name = "opencode"
 
+    @classmethod
+    def validate_experiment_config(cls, config):
+        try:
+            from alphadiana.harness.opencode import validate_config
+
+            validate_config(config.agent_config)
+        except ValueError as error:
+            return [str(error)]
+        return []
+
+    @staticmethod
+    def _validate_software_config(config):
+        from alphadiana.harness.opencode.configuration import validate_software_config
+
+        validate_software_config(config)
+
+    def execution_identity(self):
+        if not self._installation.version:
+            return None
+        return {
+            "harness": self.name,
+            "opencode_version": self._installation.version,
+            "runtime": self._runtime or self._controller_mode,
+            "image": self._controller_image if not self._runtime else None,
+            "recipe_id": self._prepared_runtime.get("recipe_id"),
+            "requested_installer_digest": self._installation.digest,
+        }
+
+    def validate_resume(self, manifest, *, has_results):
+        previous = manifest.get("agent_identity")
+        current = self.execution_identity()
+        if has_results and (previous is not None or current is not None) and previous != current:
+            raise ValueError("OpenCode runtime identity changed or is absent; use a new run_id")
+
     def setup(self, config: dict) -> None:
-        self._runtime = str(config.get("runtime", "")).strip()
+        from alphadiana.harness.opencode import validate_config
+
+        validate_config(config)
+        self._installation = OpenCodeInstallation.from_config(config)
+        self._prepared_runtime = dict(config.get("prepared_runtime") or {})
+        self._runtime = str(config.get("runtime", "") or "").strip()
         controller_mode = str(config.get("controller_mode", "host") or "host").strip().lower()
         if controller_mode not in _SUPPORTED_CONTROLLER_MODES:
             supported = ", ".join(sorted(_SUPPORTED_CONTROLLER_MODES))
@@ -803,6 +922,11 @@ class OpenCodeAgent(Agent):
         self._agent_name = str(config.get("agent", "")).strip()
         self._agent_md_path = str(config.get("agent_md_path", "")).strip()
         self._agent_md_content = str(config.get("agent_md_content", "")).strip()
+        if self._agent_md_path:
+            from alphadiana.harness.opencode.configuration import validate_agent_markdown
+
+            self._agent_md_content = Path(self._agent_md_path).expanduser().read_text()
+            validate_agent_markdown(self._agent_md_content)
         self._print_logs = bool(config.get("print_logs", False))
         self._log_level = str(config.get("log_level", "")).strip()
         self._system_prompt = config.get("system_prompt", _DEFAULT_SYSTEM_PROMPT)
@@ -849,6 +973,18 @@ class OpenCodeAgent(Agent):
         self._config = dict(config)
         self._runtime_manager = None
         self._podman_runtime = config.get("_podman_runtime") or PodmanCLI()
+        if self._prepared_runtime:
+            self._controller_image = self._prepared_runtime["image"]
+        if self._installation.version and not self._runtime and self._controller_mode == "podman":
+            from alphadiana.harness.opencode.preparation import image_identity
+
+            actual_image = image_identity(self._podman_runtime, self._controller_image)
+            self._controller_image = actual_image["image"]
+            if self._prepared_runtime and (
+                actual_image["platform"] != self._prepared_runtime["platform"]
+                or actual_image["user"] != self._prepared_runtime["user"]
+            ):
+                raise ValueError("prepared_runtime platform or user differs from its image")
         self._last_controller_metadata: dict[str, Any] = {}
 
         if not self._agent_name:
@@ -916,12 +1052,12 @@ class OpenCodeAgent(Agent):
         patch_from_git = str(result.get("patch", "") or "")
         request_messages = [{"role": "user", "content": problem}]
 
-        assistant_text, events, session_id = _parse_opencode_output(raw_stdout)
-        full_content = assistant_text or raw_stdout
-        trajectory, reasoning_trajectory = build_event_trajectories(
+        output = _parse_opencode_output(raw_stdout)
+        events, session_id = output.events, output.session_id
+        full_content = output.assistant_text or raw_stdout
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            _opencode_trajectory_records(events),
-            final_output=full_content,
+            output.trajectory_records,
         )
 
         if patch_from_git:
@@ -979,6 +1115,7 @@ class OpenCodeAgent(Agent):
         error_info = _extract_opencode_error(events, returncode=exit_code)
         response_metadata = {
             "runtime": "swebench_container",
+            "opencode_installation": dict(result.get("opencode_installation") or {}),
             "returncode": exit_code,
             "exit_code": exit_code,
             "stderr": stderr[:2000] if stderr else "",
@@ -1033,12 +1170,15 @@ class OpenCodeAgent(Agent):
                 "opencode_error_message": error_info["message"],
             }
 
+        token_usage, usage_metadata = extract_usage(events)
+        response_metadata.update(usage_metadata)
         response = AgentResponse(
             answer=None if error_info else answer,
             trajectory=trajectory,
             reasoning_trajectory=reasoning_trajectory,
             raw_output=full_content,
             wall_time_sec=wall_time,
+            token_usage=token_usage,
             token_entropy_stats=token_entropy_stats,
             metadata=response_metadata,
             system_prompt=system_prompt,
@@ -1059,7 +1199,7 @@ class OpenCodeAgent(Agent):
             self._memory_bank.append({
                 "task_id": task.task_id,
                 "answer": str(response.answer),
-                "summary": assistant_text[:300] if assistant_text else "",
+                "summary": output.assistant_text[:300],
             })
             logger.info("Programmatic memory_store: task=%s answer=%s (bank=%d)",
                         task.task_id, response.answer, len(self._memory_bank))
@@ -1091,7 +1231,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,
@@ -1279,7 +1419,7 @@ class OpenCodeAgent(Agent):
             _dst = f"{workdir}/skills/{_skill_name}"
             os.makedirs(f"{workdir}/skills", exist_ok=True)
             if not os.path.exists(_dst):
-                shutil.copytree(self._skill_folder, _dst)
+                copy_runtime_skill_folder(self._skill_folder, _dst)
             logger.info(
                 "Copied skill folder %s -> %s (real files so opencode read tool indexes them)",
                 self._skill_folder, _dst,
@@ -1304,10 +1444,10 @@ class OpenCodeAgent(Agent):
                     "--label", f"alphadiana.workdir={workdir}",
                     "-v", f"{workdir}:{workdir}",
                 ],
-                install_commands=(
+                install_commands=(() if self._installation.version else (
                     "command -v node >/dev/null 2>&1 && node --version",
                     "test -r /usr/lib/node_modules/opencode-ai/bin/opencode",
-                ),
+                )),
                 metadata={
                     "controller_mode": "podman",
                     "controller_image": self._controller_image,
@@ -1321,13 +1461,30 @@ class OpenCodeAgent(Agent):
                 "controller_container_id": container_id,
                 "container_id": container_id,
             })
+            if self._installation.version:
+                from alphadiana.harness.sandboxes.base import ExecutionResult
+
+                def execute_installation_probe(command):
+                    value = agent_runtime.exec(["/bin/sh", "-c", command], timeout=self._timeout, check=False)
+                    return ExecutionResult(value.returncode, value.stdout, value.stderr, 0.0)
+
+                self._last_controller_metadata["opencode_installation"] = self._installation.ensure(
+                    execute_installation_probe, allow_install=False,
+                )
+                if self._prepared_runtime:
+                    self._last_controller_metadata["prepared_runtime"] = self._prepared_runtime
             exec_env = {"HOME": str(container_home)}
             for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "XDG_CONFIG_HOME"):
                 if key in env:
                     exec_env[key] = env[key]
             exec_env.update(proxy_env)
+            launch = (
+                ["/bin/sh", "-c", with_node_path(shlex.join(["opencode", *cmd[1:]]))]
+                if self._installation.version
+                else ["node", "/usr/lib/node_modules/opencode-ai/bin/opencode", *cmd[1:]]
+            )
             exec_result = agent_runtime.exec(
-                ["node", "/usr/lib/node_modules/opencode-ai/bin/opencode", *cmd[1:]],
+                launch,
                 env=exec_env,
                 workdir=workdir,
                 timeout=self._timeout,
@@ -1423,7 +1580,7 @@ class OpenCodeAgent(Agent):
                     timeout=min(600, self._timeout),
                 )
                 raw_output = proc.stdout or ""
-            _, _, fb_session_id = _parse_opencode_output(raw_output)
+            fb_session_id = _parse_opencode_output(raw_output).session_id
             logger.info(
                 "opencode oracle-feedback turn task=%s base_session=%s fb_session=%s",
                 task.task_id, session_id, fb_session_id,
@@ -1467,6 +1624,7 @@ class OpenCodeAgent(Agent):
             model_spec: dict[str, Any] = {
                 "name": provider_model_name,
                 "tool_call": self._tool_call,
+                "options": model_request_options(self._config, self._logprob_capture),
             }
             if self._context_limit:
                 # Enables opencode's native proactive autocompact. Keep output at
@@ -1474,10 +1632,8 @@ class OpenCodeAgent(Agent):
                 # set context below the true 65536 window for a compaction-safe margin.
                 model_spec["limit"] = {
                     "context": int(self._context_limit),
-                    "output": int(self._output_limit) if self._output_limit else 32000,
+                    "output": int(self._output_limit or self._max_tokens or 32000),
                 }
-            if self._config.get("input_limit") is not None:
-                model_spec.setdefault("limit", {})["input"] = int(self._config["input_limit"])
             if _has_image_attachments(task.attachments):
                 model_spec["attachment"] = True
                 model_spec["modalities"] = {
@@ -1491,37 +1647,12 @@ class OpenCodeAgent(Agent):
                 "$schema": "https://opencode.ai/config.json",
                 "provider": {
                     "custom": {
-                        "api": "openai",
+                        "npm": "@ai-sdk/openai-compatible",
                         "name": "Custom Provider",
                         "options": {
                             "apiKey": self._api_key,
                             "baseURL": self._api_base,
                             "timeout": self._timeout * 1000,
-                            **(
-                                {"temperature": self._temperature}
-                                if self._temperature is not None
-                                else {}
-                            ),
-                            **(
-                                {"top_p": self._top_p}
-                                if self._top_p is not None
-                                else {}
-                            ),
-                            **(
-                                {"max_tokens": self._max_tokens}
-                                if self._max_tokens is not None
-                                else {}
-                            ),
-                            **(
-                                {"streaming": bool(self._streaming)}
-                                if self._streaming is not None
-                                else {}
-                            ),
-                            **(
-                                {"chat_template_kwargs": chat_template_kwargs}
-                                if chat_template_kwargs
-                                else {}
-                            ),
                         },
                         "models": {provider_model_name: model_spec},
                     }
@@ -1529,12 +1660,7 @@ class OpenCodeAgent(Agent):
                 "model": cli_model,
                 "small_model": cli_model,
             }
-            apply_openai_logprob_request(
-                provider_config["provider"]["custom"]["options"],
-                self._logprob_capture,
-            )
-            # Streaming stays as configured — the proxy intercepts SSE chunks to extract
-            # logprobs in real time, so we don't need to disable streaming.
+            # OpenCode's CLI always streams; its proxy can capture SSE logprobs.
             proxy: LogprobCaptureProxy | None = None
             effective_api_base = self._api_base
             request_overrides = {}
@@ -1571,13 +1697,7 @@ class OpenCodeAgent(Agent):
             if self._agent_name and (self._agent_md_path or self._agent_md_content):
                 agent_dir = config_dir / "agent"
                 agent_dir.mkdir(parents=True, exist_ok=True)
-                if self._agent_md_path:
-                    agent_path = Path(self._agent_md_path).expanduser()
-                    if not agent_path.is_absolute():
-                        agent_path = (Path.cwd() / agent_path).resolve()
-                    agent_text = agent_path.read_text()
-                else:
-                    agent_text = self._agent_md_content
+                agent_text = self._agent_md_content
                 (agent_dir / f"{self._agent_name}.md").write_text(agent_text)
 
             attachment_paths = write_attachments(workdir_path / "attachments", task.attachments)
@@ -1614,6 +1734,22 @@ class OpenCodeAgent(Agent):
             env["OPENAI_API_KEY"] = self._api_key
             env["OPENAI_BASE_URL"] = effective_api_base
             env["XDG_CONFIG_HOME"] = str(config_root)
+            if self._controller_mode == "host":
+                # OpenCode stores auth, sessions and caches outside XDG_CONFIG_HOME.
+                # Keep them in the owned task (or explicitly persistent) workspace.
+                for key in tuple(env):
+                    if key.startswith("OPENCODE_"):
+                        env.pop(key)
+                for kind in ("DATA", "CACHE", "STATE"):
+                    env[f"XDG_{kind}_HOME"] = str(workdir_path / f"xdg-{kind.lower()}")
+                env.update(
+                    OPENCODE_DISABLE_MODELS_FETCH="1",
+                    OPENCODE_DISABLE_AUTOUPDATE="1",
+                    OPENCODE_DISABLE_DEFAULT_PLUGINS="1",
+                    OPENCODE_DISABLE_PROJECT_CONFIG="1",
+                    OPENCODE_DISABLE_CLAUDE_CODE="1",
+                    OPENCODE_DISABLE_EXTERNAL_SKILLS="1",
+                )
             # Newer opencode builds suffix the sqlite filename by build channel;
             # pin to plain opencode.db so every container opens the same file.
             env["OPENCODE_DISABLE_CHANNEL_DB"] = "1"
@@ -1717,13 +1853,14 @@ class OpenCodeAgent(Agent):
                 proxy_logprob_records = proxy.captured_records()
                 proxy.stop()
 
-            _, _, session_id = _parse_opencode_output(raw_output)
+            session_id = _parse_opencode_output(raw_output).session_id
             if self._strict_memory and self._memory_enabled and not session_id:
                 raise RuntimeError(
                     "strict_memory=true: OpenCode did not return a session id, so "
                     "native memory execution cannot be verified"
                 )
-            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id)
+            data_dir = workdir_path / "xdg-data" / "opencode" if self._controller_mode == "host" else None
+            preserved_local_artifacts = _collect_local_opencode_artifacts(config_dir, session_id, data_dir=data_dir)
             session_trace = preserved_local_artifacts.get("workspace_file_contents", {}).get("opencode_session.jsonl", "")
             if self._persistent_memory and session_id:
                 frozen = self._memory_freeze and task_memory_mode == "frozen"
@@ -1767,7 +1904,8 @@ class OpenCodeAgent(Agent):
             raise
 
         wall_time = time.time() - start
-        assistant_text, events, session_id = _parse_opencode_output(raw_output)
+        output = _parse_opencode_output(raw_output)
+        assistant_text, events, session_id = output.assistant_text, output.events, output.session_id
         transport = (
             "opencode_cli_container"
             if self._controller_mode == "docker"
@@ -1848,10 +1986,10 @@ class OpenCodeAgent(Agent):
 
         full_content = answer_source_text
 
-        trajectory, reasoning_trajectory = build_event_trajectories(
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
             request_messages,
-            _opencode_trajectory_records(events),
-            final_output=full_content,
+            output.trajectory_records,
+            final_output=full_content if answer_source == "model_text" else "",
         )
 
         if returncode != 0 and not full_content.strip():
@@ -1901,6 +2039,10 @@ class OpenCodeAgent(Agent):
             answer = None
         elif _is_swe_bench_task(task):
             answer = _extract_patch_from_text(full_content)
+        elif re.search(r"(?m)^\s*(?:`{3,}|~{3,})", full_content):
+            # A program/text block is a task answer, not a competition-math
+            # final line. Its evaluator owns source extraction and validation.
+            answer = full_content.strip()
         else:
             answer = extract_answer_candidate(full_content, source=answer_source)
 
@@ -2018,12 +2160,15 @@ class OpenCodeAgent(Agent):
                 "opencode_empty_assistant_output": True,
             }
 
+        token_usage, usage_metadata = extract_usage(events)
+        response_metadata.update(usage_metadata)
         response = AgentResponse(
             answer=None if failure_info else answer,
             trajectory=trajectory,
             reasoning_trajectory=reasoning_trajectory,
             raw_output=full_content,
             wall_time_sec=wall_time,
+            token_usage=token_usage,
             token_entropy_stats=token_entropy_stats,
             metadata=response_metadata,
             request_messages=request_messages,

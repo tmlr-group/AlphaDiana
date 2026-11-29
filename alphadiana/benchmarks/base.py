@@ -35,6 +35,21 @@ class BenchmarkTask:
     attachments: dict[str, bytes] = field(default_factory=dict)
 
 
+def public_text_task(task: BenchmarkTask) -> BenchmarkTask:
+    """Expose a text/image task without evaluator bindings or private metadata."""
+    return BenchmarkTask(
+        task_id=task.task_id,
+        problem=task.problem,
+        ground_truth=None,
+        metadata={
+            key: task.metadata[key]
+            for key in ("sample_index", "execution_id")
+            if key in task.metadata
+        },
+        attachments=dict(task.attachments),
+    )
+
+
 def load_dataset_with_retry(
     dataset_path: str,
     config_name: str | None = None,
@@ -49,12 +64,10 @@ def load_dataset_with_retry(
 
     Handles transient network errors and HF hub rate limits gracefully.
     """
-    last_exc: Exception | None = None
     for attempt in range(max_retries + 1):
         try:
             return load_dataset(dataset_path, config_name, split=split, **kwargs)
         except (ConnectionError, TimeoutError) as exc:
-            last_exc = exc
             if attempt < max_retries:
                 delay = min(base_delay * (2 ** attempt), max_delay)
                 jitter = random.uniform(0, delay * 0.3)
@@ -75,7 +88,6 @@ def load_dataset_with_retry(
         except NON_RETRYABLE_DATASET_ERRORS:
             raise
         except Exception as exc:
-            last_exc = exc
             if attempt < max_retries:
                 delay = min(base_delay * (2 ** attempt), max_delay)
                 jitter = random.uniform(0, delay * 0.3)
@@ -92,6 +104,14 @@ class Benchmark(ABC):
     """Abstract base class for benchmarks."""
 
     name: str = ""
+    requires_serial_execution: bool = False
+
+    @classmethod
+    def validate_experiment_config(cls, config) -> list[str]:
+        """Validate task-owned execution constraints before starting an agent."""
+        if cls.requires_serial_execution and config.max_concurrent != 1:
+            return [f"benchmark '{cls.name}' requires max_concurrent=1"]
+        return []
 
     @abstractmethod
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
@@ -101,3 +121,20 @@ class Benchmark(ABC):
     def default_scorer(self) -> str:
         """Suggest a default scorer name (can be overridden by config)."""
         return "exact_match"
+
+    def campaign_task_identity(self, tasks: list[BenchmarkTask]) -> object:
+        """Identify consumed inputs stored outside serialized task objects.
+
+        File-backed benchmark adapters contribute their verifier/runtime inputs
+        before campaign checkpoint reuse. Inline task content is bound by Runner.
+        """
+        return None
+
+    def public_task(self, task: BenchmarkTask) -> BenchmarkTask:
+        """Project agent inputs when a benchmark keeps private scorer bindings.
+
+        Existing benchmarks retain their current contract. Benchmarks with
+        evaluator-private metadata override this method; the scorer and stored
+        evidence continue to receive the original task, not this projection.
+        """
+        return task

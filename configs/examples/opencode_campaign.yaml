@@ -1,0 +1,37 @@
+schema_version: 1
+campaign_id: opencode-comparison
+max_concurrent_attempts: 2
+defaults:
+  agent:
+    name: opencode
+    version: comparison-v1
+    config:
+      controller_mode: podman
+      model: custom/my-model
+      api_base: ${OPENAI_BASE_URL}
+      api_key: ${OPENAI_API_KEY}
+      capture_logprobs: false
+  data:
+    name: custom
+    config:
+      problems:
+        - id: addition
+          problem: What is 1+1?
+          answer: '2'
+  scorer:
+    name: numeric
+  num_samples: 3
+  max_concurrent: 4
+  strict_report: true
+  output_dir: ./results
+variants:
+  - id: opencode-132
+    agent:
+      config:
+        opencode_version: 1.3.2
+        controller_image: ${OPENCODE_132_IMAGE}
+  - id: opencode-133
+    agent:
+      config:
+        opencode_version: 1.3.3
+        controller_image: ${OPENCODE_133_IMAGE}

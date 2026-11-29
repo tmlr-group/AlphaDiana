@@ -1,0 +1,20 @@
+include INSTALL.md NOTICE.txt
+recursive-include docs *.md *.json *.png
+recursive-include alphadiana README.md
+recursive-include alphadiana/harness/skills .gitignore
+recursive-include configs *.md *.yaml *.json
+include configs/legacy_experiment_paths.txt
+include configs/experiments/ale_bench/Containerfile.pi
+recursive-include examples *.md *.py *.yml
+recursive-include install *.md *.py *.sh
+recursive-include scripts *.md *.py *.sh *.cpp
+include extensions/README.md
+include extensions/bio/LICENSE extensions/bio/NOTICE.txt
+include extensions/robotics/LICENSE extensions/robotics/NOTICE.txt
+include extensions/bio/README.md extensions/bio/pyproject.toml
+include extensions/robotics/README.md extensions/robotics/pyproject.toml
+recursive-include extensions/bio/docs *.md *.png
+recursive-include extensions/robotics/docs *.md *.png
+recursive-include extensions/bio/src *.md *.py *.txt *.json *.yaml
+recursive-include extensions/robotics/src *.md *.py *.txt *.json *.jsonl *.yaml
+include tests/README.md tests/fixtures/topics-contract.json

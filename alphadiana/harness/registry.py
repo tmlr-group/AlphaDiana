@@ -1,4 +1,25 @@
-"""Supported compatibility imports; implementation lives in alphadiana.engine.components."""
-from alphadiana.engine.components import AgentRegistry, register_agent
+"""Agent registrations owned by this capability; no workflow imports."""
 
-__all__ = ["AgentRegistry", "register_agent"]
+from __future__ import annotations
+from typing import TYPE_CHECKING
+from alphadiana._registry import _Registry
+
+if TYPE_CHECKING:
+    from alphadiana.harness.base import Agent
+
+
+class AgentRegistry(_Registry["Agent"]):
+    """Independent agent namespace; replacement registration is supported."""
+
+    _registry: dict[str, type[Agent]] = {}
+    _label = "Agent"
+
+    @classmethod
+    def register(cls, name: str, agent_cls: type[Agent]) -> None:
+        # Preserve the public keyword argument while sharing the mechanics.
+        super().register(name, agent_cls)
+
+
+def register_agent(name: str):
+    """Register a agent implementation under its stable configuration key."""
+    return AgentRegistry.decorator(name)

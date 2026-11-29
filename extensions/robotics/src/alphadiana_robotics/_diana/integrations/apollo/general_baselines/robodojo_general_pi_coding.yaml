@@ -1,0 +1,17 @@
+# General RoboDojo baseline "Pi coding agent", Qwen arm. It is the Qwen default
+# (AlphaApollo robodojo_default_toolset.yaml: P1 on the base toolset, the pool Qwen, thinking
+# medium with a 1536-token budget, the 2+6 JPEG image window, robot_cli with 32 actions
+# per bash call) with one change: toolset robodojo_general. Same robot tools,
+# descriptions and execution, same read/bash/edit/write and relay; the prompt leaves out
+# our method's workflow (the "Pick, carry, place" procedure and P1's advice on when and
+# how to split programs) and keeps the workspace mechanics. See
+# extensions/robotics/docs/benchmarks/robotics-general-baselines.md.
+defaults:
+  - robodojo_default_toolset
+  - _self_
+
+driver:
+  options:
+    toolset: robodojo_general
+execution:
+  run_id: robodojo-general-pi-coding

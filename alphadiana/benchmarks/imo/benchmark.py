@@ -5,7 +5,7 @@ import logging
 import os
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask, load_dataset_with_retry
-from alphadiana.engine.components import BenchmarkRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,8 @@ class ImoAnswerBenchBenchmark(Benchmark):
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         try:
             from datasets import load_dataset
+
+            del load_dataset  # Probe the API before validating or loading inputs.
         except ImportError:
             raise RuntimeError(
                 "The 'datasets' library is required for IMO-AnswerBench benchmark. "
@@ -62,8 +64,7 @@ class ImoAnswerBenchBenchmark(Benchmark):
             hf_endpoint = os.environ.get("HF_ENDPOINT", "").strip()
             raise RuntimeError(
                 "Failed to load IMO-AnswerBench dataset from Hugging Face. "
-                "If direct access is unavailable, set "
-                "`HF_ENDPOINT=https://hf-mirror.com` and retry. "
+                "Check connectivity to the official Hub. "
                 f"Current HF_ENDPOINT={hf_endpoint or '<unset>'}. "
                 f"Original error: {exc}"
             ) from exc

@@ -13,13 +13,16 @@ The configs under `configs/` carry inline comments, block scalars (multi-line
 `yaml.safe_dump` (or `ruamel` reserialization) drops the comments and reflows
 everything, turning a one-line change into a 700-line diff.
 
-When you need to flip a value, patch the line in place:
+Patch the intended line without reserializing the document. For example, the
+SWE-Agent campaign's temperature field has six-space indentation:
 
-```bash
-# Good: surgical, comment-preserving
-sed -i '' 's/^  temperature: 0.7/  temperature: 0.6/' \
-  configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+```diff
+-      temperature: 0.0
++      temperature: 0.6
 ```
+
+This changes the experimental protocol. Preserve the original configuration and
+give an intentional variant its own configuration and run identity.
 
 ```python
 # Avoid: rewrites the whole file, loses comments and block scalars
@@ -58,22 +61,24 @@ to tracked ones. A wildcard add sweeps them in by accident:
 
 ```bash
 # Avoid: tracks whatever happens to be untracked in configs/
-git add configs/macro_runs/*.yaml
+git add configs/experiments/macro_runs/*.yaml
 ```
 
 ```bash
 # Good: explicit named paths, or stage only already-tracked changes
-git add configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
+git add configs/experiments/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
 git add -u configs/
 ```
 
-## Use `sk-EMPTY` for local vLLM, never literal `EMPTY`
+## Use an explicit placeholder for keyless local endpoints
 
 The validator's `_has_nonempty_value` in
-`alphadiana/engine/config/validator.py` treats `None`, the empty string,
+`alphadiana/workflows/config/validator.py` treats `None`, the empty string,
 the literal `EMPTY` (case-insensitive), and a string that is wholly an
-unresolved `$VAR` / `${VAR}` placeholder as **not populated**. Most agents
-require a non-empty `api_key`, so a literal `EMPTY` fails validation.
+unresolved `$VAR` / `${VAR}` placeholder as **not populated** where a field
+is required. Base DirectLLM validation requires an endpoint and model; it does
+not universally require an API key. Agent settings use `EMPTY` as an
+environment-fallback sentinel.
 
 Use any other non-empty string for local vLLM:
 
@@ -81,21 +86,22 @@ Use any other non-empty string for local vLLM:
 agent:
   config:
     api_base: http://127.0.0.1:8000/v1
-    api_key: sk-EMPTY      # any non-"EMPTY" string passes; "EMPTY" fails
+    api_key: sk-EMPTY      # explicit placeholder for a keyless local endpoint
 ```
 
 The same `$VAR`-placeholder rule means `${OPENAI_API_KEY}` resolves from the
-shell, and if the env var is missing it degrades to `''` (caught as missing)
-rather than leaking the literal placeholder into the request.
+shell. An unresolved whole placeholder becomes an empty string; whether
+validation rejects it depends on the selected adapter's required fields.
+A hosted provider still requires a credential accepted by that provider.
 
 ## Run `security_guard` before launching services
 
-`scripts/setup/security_guard.py --check` is a hard pre-flight gate (it is wired into
+`install/setup/security_guard.py --check` is a hard pre-flight gate (it is wired into
 `start_openclaw.sh`). A non-zero exit blocks the launch; clear the finding
 before bringing services up.
 
 ```bash
-python3 scripts/setup/security_guard.py --check     # exits non-zero on failure
+python3 install/setup/security_guard.py --check     # exits non-zero on failure
 ```
 
 Use `--daemon` for a continuous 10s watch loop, and `SECURITY_GUARD_BYPASS=1`
@@ -128,7 +134,9 @@ Logprob sidecars are stored as `logprobs/<task_id>/sample_0.jsonl`,
 mismatch against the existing records is warned, so resuming with a different
 scorer does not silently mix results.
 
-`--redo-all` bypasses the checkpoint and recomputes everything. It is exact
+`--redo-all` bypasses the checkpoint in a new or legacy untracked run. Existing
+tracked histories refuse in-place redo because current readers do not establish
+a separate authoritative generation. Select a distinct new `run_id`. It is exact
 sugar for `-o redo_all=true`, which sets the
 [`ExperimentConfig.redo_all`](../configuration/config-schema.md) flag.
 
@@ -136,14 +144,16 @@ sugar for `-o redo_all=true`, which sets the
 # Resume: only fills in missing tasks/samples
 alphadiana run config.yaml
 
-# Force a clean rerun
-alphadiana run config.yaml --redo-all
+# Recompute under an explicitly distinct run identity
+alphadiana run config.yaml --redo-all -o run_id=new_evaluation
 ```
 
 Because resume is the default, the conventional way to extend a run is to
 re-launch the same config (optionally lowering `-o max_concurrent` for
 truncation-heavy cells). To start fresh data, give the run a new `run_id` rather
-than deleting files and reusing the old id.
+than deleting files and reusing the old id. An admitted subject attempt without
+an attributable terminal row refuses resume; preserve that history and inspect
+the [runner resume behavior](../architecture/engine-and-runner.md).
 
 ## `run_id` hygiene
 

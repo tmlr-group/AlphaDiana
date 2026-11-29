@@ -15,21 +15,16 @@ from urllib.parse import urlparse, urlunparse
 
 import yaml
 
-from alphadiana.engine.container_runtime.podman_cli import normalize_podman_image_ref
+from alphacore.execution.container_runtime.podman_cli import normalize_podman_image_ref
 
 try:
     import tomllib
 except ModuleNotFoundError:
     import tomli as tomllib
 
-# Reuse the setup workflow's keyring check so the
-# standard preflight surfaces the low-quota WARN (release-gate finding #12)
-# instead of letting a run fail mid-sweep with a misleading "disk quota" error.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "setup"))
-try:
-    from security_guard import check_kernel_keyring_capacity
-except Exception:  # pragma: no cover - defensive: never break preflight on this
-    check_kernel_keyring_capacity = None
+# This script also runs by path from an unpacked source distribution.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "install" / "setup"))
+from security_guard import check_kernel_keyring_capacity
 
 
 REQUIRED_ENV = (
@@ -329,18 +324,15 @@ def preflight(
     # Non-fatal host/infra warnings. Kept out of `failures` so they never flip
     # `ok` or the exit code — a low keyring quota should be surfaced loudly but
     # not block the run (release-gate finding #12: WARN, do not hard-block).
-    warnings: list[dict[str, str]] = []
-    if check_kernel_keyring_capacity is not None:
-        try:
-            for issue in check_kernel_keyring_capacity():
-                warnings.append({
-                    "severity": issue.severity,
-                    "title": issue.title,
-                    "detail": issue.detail,
-                    "fix": issue.fix,
-                })
-        except Exception:  # pragma: no cover - defensive
-            pass
+    warnings = [
+        {
+            "severity": issue.severity,
+            "title": issue.title,
+            "detail": issue.detail,
+            "fix": issue.fix,
+        }
+        for issue in check_kernel_keyring_capacity()
+    ]
 
     unique_failures = sorted(set(failures))
     result = {

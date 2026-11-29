@@ -240,7 +240,7 @@ run_config() {
   (
     cd "$ROOT_DIR" || exit 1
     timeout --foreground "$COMMAND_TIMEOUT_SECONDS" \
-      python -m alphadiana.cli run "$config" \
+      python -m alphacore_cli.evaluation.commands run "$config" \
         --redo-all \
         -o "run_id=$run_id" \
         -o "output_dir=$output_dir" \
@@ -263,7 +263,7 @@ validate_matrix() {
     for benchmark in aime gpqa hle imo; do
       config="$(cell_config "$agent" "$benchmark")"
       printf 'Validate: %s\n' "${config#$ROOT_DIR/}"
-      if python -m alphadiana.cli validate "$config"; then
+      if python -m alphacore_cli.evaluation.commands validate "$config"; then
         rc=0
       else
         rc=$?

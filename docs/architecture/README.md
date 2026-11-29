@@ -25,11 +25,11 @@ Runner.run()
 task JSON + JSONL + artifacts -> RunSummary + report.md
 ```
 
-Source references in these pages use file paths and symbols rather than mutable source line numbers. The central implementation is `alphadiana/engine/runner.py` (`Runner.setup` and `Runner.run`).
+Source references in these pages use file paths and symbols rather than mutable source line numbers. The central implementation is `alphadiana/workflows/runner.py` (`Runner.setup` and `Runner.run`).
 
 ## Configuration boundary
 
-`ExperimentConfig` lives in `alphadiana/engine/config/experiment_config.py`. Its top-level fields include:
+`ExperimentConfig` lives in `alphadiana/workflows/config/experiment_config.py`. Its top-level fields include:
 
 - component blocks: `agent`, `benchmark`, `scorer`, and optional `sandbox`;
 - execution controls: `max_concurrent`, `num_samples`, retries, `redo_all`, and isolation settings;
@@ -45,30 +45,39 @@ See [Sandboxes & Isolation](./sandboxes.md) for backend-specific boundaries.
 
 ## Checkpoint semantics
 
-Resume is scorer-aware. Without `--redo-all`, only records for the current scorer whose inferred status is `valid_scored` count as complete. Other records are rerunnable.
+Resume is scorer-aware. Without `--redo-all`, only records for the current scorer whose inferred status is `valid_scored` count as complete. A recorded failure may be rerunnable; an admitted attempt without a committed terminal row is uncertain and refuses resume before setup. Existing tracked histories also refuse in-place redo. Use a distinct run ID for new work. See [resume behavior](engine-and-runner.md) for retry and redo rules.
 
 Supported harness timeouts are a deliberate exception to the intuition that every timeout is incomplete. DirectLLM, OpenCode, OpenClaw, and ZeroClaw can return `finish_reason: timeout` with `score=0`, `correct=false`, timeout metadata, and `score_status: valid_scored`; these rows are checkpoint-complete. Loading also normalizes legacy rows that contain explicit timeout evidence to this scored-zero form.
 
-Provider failures, context overflow, control-plane failures, verifier anomalies, heartbeat/session taint, and other non-timeout errors remain incomplete and rerunnable. TerminalBench-2 additionally requires actual verifier reward evidence; `skipped_duplicate` is valid only with `verifier_reward_observed=true` and normal score fields.
+Provider failures, context overflow, control-plane failures, verifier anomalies, heartbeat/session taint, and other non-timeout errors remain incomplete; their recorded terminal outcomes follow the explicit retry/resume policy. TerminalBench-2 additionally requires actual verifier reward evidence; `skipped_duplicate` is valid only with `verifier_reward_observed=true` and normal score fields.
 
 ## Results and reporting
 
-`ResultStore` persists one sample per task JSON file entry and one JSONL record per `(task_id, sample_index)`. Result records include the response, score, status, trajectories, metadata, and references to larger artifacts. Reports compute accuracy, mean score, Pass@k, Avg@k, completion/error counts, and per-category variants.
+`ResultStore` appends canonical JSONL outcomes attributed to task/sample/attempt and maintains derived task JSON views. Multiple attempts remain in history; statistics select the latest persisted outcome for each `(task_id, sample_index)`, never the best score. Result records include the response, score, status, trajectories, metadata, and references to larger artifacts. Reports compute accuracy, mean score, Pass@k, Avg@k, completion/error counts, and per-category variants.
 
-Shared registry mechanics and deferred built-in imports live in `alphadiana/engine/components.py`. Low-level logprob conversion and entropy math live in `alphadiana/results/logprobs.py`. `results/statistics.py` owns latest-sample selection, reliability, and common run statistics; `analysis/export.py` projects those statistics into run reports and exports figures. Action-space reports live in `analysis/actions/action_space_report.py`. Public `ad.*` entry points remain; old internal module paths migrate according to the [import map](../../alphadiana/analysis/README.md).
+Registry state belongs to each capability, with shared mechanics in `alphadiana/_registry.py`; deferred built-in composition lives in `alphadiana/workflows/setup/components.py`. Low-level logprob conversion and entropy math live in `alphadiana/results/logprobs.py`. `results/statistics.py` owns latest-sample selection, reliability, and common run statistics; `analysis/export.py` projects those statistics into run reports and exports figures. Action-space reports live in `analysis/actions/action_space_report.py`. Public `ad.*` entry points remain; old internal module paths migrate according to the [import map](../../alphadiana/analysis/README.md).
 
-For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Dashboard code lives under `alphadiana/dashboard/`.
+For module ownership, see the [analysis map](../../alphadiana/analysis/README.md). The [operator workflow map](../../scripts/README.md) covers setup and validation. Diana owns application services under [`alphadiana/services/`](../../alphadiana/services/). Core GUI owns presentation and transport. The [dashboard guide](../workspaces/dashboard.md) describes the supported provider and application.
 
 ## Terminology
 
-- **Dashboard UI**: the React analysis application.
+- **Dashboard UI**: the independently installed Core GUI application.
 - **live status file**: `status/dashboard.txt` written during a run.
 - **Observability & Proxies**: this documentation area, not a dashboard.
 
 ## Next steps
 
+- [Integration interfaces](../public-interfaces.md) — versioned Core, Apollo, and Hebe contracts.
+- [Command provider API](command-api.md) — entry points used by the Core CLI.
 - [Engine & Runner](./engine-and-runner.md) — lifecycle, concurrency, and checkpointing.
 - [Registries](./registries.md) — the complete live component inventory.
 - [Sandboxes & Isolation](./sandboxes.md) — session contracts and backend boundaries.
 - [Scoring & Results](./scoring-and-results.md) — validity, storage, metrics, and sharing precautions.
 - [Observability & Proxies](./observability.md) — proxy capture and trajectory preservation.
+
+## Reading and maintaining this section
+
+- Use the ownership and dependency descriptions when locating a change. Keep application policy with Diana and reusable mechanisms with Core.
+- Update affected module READMEs and public-interface references when an ownership boundary changes.
+
+Parent guide: [AlphaDiana documentation](../README.md).

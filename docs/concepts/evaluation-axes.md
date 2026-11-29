@@ -59,7 +59,7 @@ correct baseline for measuring memory's contribution. Conversely **Tool-on**
 names for table self-containment.
 
 For the paper-aligned runnable matrix, see
-[`configs/micro_runs/`](../../configs/micro_runs/README.md). For Skill mechanics
+[`configs/experiments/micro_runs/`](../../configs/experiments/micro_runs/README.md). For Skill mechanics
 (bundles mounted via `agent.config.skill_folder`), see the
 [Harnesses overview](../harnesses/). The rest of this page documents the
 non-paper Memory extension, which adds a scope dimension on top of on/off.
@@ -139,8 +139,8 @@ The separate transfer protocol is data-driven: each task carries `metadata.memor
 ### Running a memory experiment
 
 ```bash
-python -m alphadiana.cli run \
-  configs/micro_runs/Memory/cross_task/aime2026_zeroclaw_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands run \
+  configs/experiments/micro_runs/Memory/cross_task/aime2026_zeroclaw_qwen35_27b.yaml \
   --redo-all
 ```
 
@@ -155,7 +155,7 @@ The config also pins `rock_image: zeroclaw-reasoning:0.6.9`, which makes the
 runner auto-create a ROCK sandbox, so the ROCK mode prerequisites on the
 [ZeroClaw](../harnesses/zeroclaw.md) page apply first: build that image locally (it
 is not published on Docker Hub), then start the host ROCK services with
-`bash scripts/setup/start_zeroclaw.sh` and export their URLs with
+`bash install/setup/start_zeroclaw.sh` and export their URLs with
 `source scripts/rock_env.sh`. Both scripts need the `ref/ROCK` checkout that the
 one-time setup in [Installation](../getting-started/installation.md) creates, and
 abort without it, which is what leaves the two `ROCK_*` variables unset.
@@ -175,7 +175,7 @@ pass@k estimates.
 
 Memory results land through the result store at
 `alphadiana/results/store.py`; the run loop lives under
-`alphadiana/engine/` (`alphadiana/engine/runner.py`). The plots and the scope
+`alphadiana/workflows/` (`alphadiana/workflows/runner.py`). The plots and the scope
 ladder are regenerated from the recorded results.
 
 Report the configured sample count, run IDs, and uncertainty with every result.

@@ -1,0 +1,8 @@
+# Software-only input for `alphadiana prepare-agent`; no dataset or model runs.
+agent:
+  name: opencode
+  version: study-v1
+  config:
+    controller_mode: podman
+    controller_image: localhost/alphadiana-opencode-podman:latest
+    opencode_version: "1.3.3"

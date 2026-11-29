@@ -12,10 +12,10 @@ from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
-from alphadiana.harness._internal.native_process import run_native
+from alphadiana.harness._native.process import run_native
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.proxies.native_capture import NativeProviderCapture
-from alphadiana.engine.components import register_agent
+from alphadiana.harness.registry import register_agent
 
 
 class Terminus2RuntimeError(RuntimeError):

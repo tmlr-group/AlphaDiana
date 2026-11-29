@@ -1,7 +1,7 @@
 # Run Config Schema
 
 Every AlphaDiana run is defined by a single YAML file. The CLI parses it into the
-`ExperimentConfig` dataclass (`alphadiana/engine/config/experiment_config.py`), validates
+`ExperimentConfig` dataclass (`alphadiana/workflows/config/experiment_config.py`), validates
 it, and hands the four blocks (agent / data / env / scorer) to the runner. The
 annotated core-shape reference lives at `configs/schema.yaml` and this page
 summarizes it. Harness and benchmark `config` blocks are open pass-throughs;
@@ -39,7 +39,7 @@ self-manage their runtime. ZeroClaw requires a live sandbox or its configured Po
 ## Top-level fields
 
 These map one-to-one onto `ExperimentConfig` in
-`alphadiana/engine/config/experiment_config.py`.
+`alphadiana/workflows/config/experiment_config.py`.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -53,9 +53,9 @@ These map one-to-one onto `ExperimentConfig` in
 | `scorer.name` | string | required | Registered values are listed in the scorer table below. |
 | `scorer.config` | dict | `{}` | Scorer-specific params. |
 | `max_concurrent` | int | `1` | Parallel task executions; validator requires `1 <= n <= 64`. |
-| `num_samples` | int | `1` | Independent samples per task; `> 1` reports pass@k / avg@k. |
+| `num_samples` | int | `1` | Samples per task. Binary contracts report empirical Pass@k / Avg@k, or Sequential Any@k / Mean@k for shared-memory samples. Continuous contracts retain benchmark metrics. |
 | `output_dir` | string | `./results` | Result-store root. |
-| `redo_all` | bool | `false` | Ignore checkpoint and rerun everything (CLI sugar: `--redo-all`). |
+| `redo_all` | bool | `false` | Bypass checkpoints for a new or legacy untracked run (CLI: `--redo-all`). Existing tracked histories require a distinct new `run_id`. |
 | `task_retries` | int | `0` | Retry attempts per task; validator requires `>= 0`. |
 | `task_retry_on_recoverable_only` | bool | `false` | Retry only on recoverable errors. |
 | `sandbox_retries` | int | `1` | Sandbox startup retries. |
@@ -155,7 +155,7 @@ agent:
 ### Agent env defaults
 
 When an agent field is left blank, `_apply_agent_env_defaults()` in
-`alphadiana/engine/config/experiment_config.py` fills it from the environment.
+`alphadiana/workflows/config/experiment_config.py` fills it from the environment.
 This is why release configs may leave `model` / `api_base` /
 `api_key` empty and rely on `.env` loaded via `source scripts/activate.sh`.
 
@@ -181,14 +181,17 @@ export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
 > [!NOTE] **The `EMPTY` sentinel**
 > `ConfigValidator._has_nonempty_value()` treats `None`, `""`, `EMPTY` (case-insensitive),
 > and a lone `$VAR` / `${VAR}` placeholder as **not populated**. For local vLLM,
-> use `api_key: "sk-EMPTY"` or another non-empty placeholder.
+> use `api_key: "sk-EMPTY"` or another non-empty placeholder. Missing-value
+> rejection applies only where the selected adapter requires that field.
+> Base DirectLLM validation does not require a key; provider authentication is
+> checked by the provider.
 
 
 ## CLI overrides
 
 `alphadiana run` accepts repeatable `-o key.path=value` (long form `--override`). Each
 override is parsed by `parse_override()` in
-`alphadiana/engine/config/experiment_config.py`: it splits on the first
+`alphadiana/workflows/config/experiment_config.py`: it splits on the first
 `=`, builds a nested dict from the dotted key path, and deep-merges it after env expansion.
 
 Value coercion is automatic and order-sensitive — `true`/`false` to bool, then int, then
@@ -228,17 +231,34 @@ alphadiana env                       # ROCK service + port-ownership health
 From a local checkout the equivalent module form works too:
 
 ```bash
-python -m alphadiana.cli run config.yaml -o run_id=my_test -o output_dir=/tmp/runs/my_test -o max_concurrent=5
+python -m alphacore_cli.evaluation.commands run config.yaml -o run_id=my_test -o output_dir=/tmp/runs/my_test -o max_concurrent=5
 ```
 
-Re-invoking the same config **resumes**: `run` loads the existing `<run_id>` records and
-skips already-completed tasks (or samples, when `num_samples > 1`) unless `--redo-all` is
-given. The checkpoint source of truth is `output_dir/<run_id>.jsonl`; the
-manifest, task JSON, lifecycle events, and artifacts live under
-`output_dir/<run_id>/` (see `alphadiana/results/store.py`).
+For a resumable run, `run` skips work items with `valid_scored` records, including
+timeouts explicitly represented as scored zero. Continuous-score and native
+failures retain their benchmark-specific validity rules. Non-timeout failures may be retried only when their
+admission has an attributable terminal record. An admission without that record
+refuses resume before setup. Stateful runs also refuse partial histories when
+their native state cannot be reconstructed. Use a distinct new `run_id` for a
+fresh measurement; existing tracked histories refuse in-place `--redo-all`.
+See [recovery rules](../architecture/engine-and-runner.md).
+
+The checkpoint source is `output_dir/<run_id>.jsonl`; manifests, task JSON,
+lifecycle events, admissions and artifacts live under `output_dir/<run_id>/`.
 
 ## Editing configs
 
 Edit YAML with `sed`, not a `yaml.safe_dump` round-trip — PyYAML drops comments and block
 scalars and produces huge spurious diffs. When committing under `configs/`, list named files
 in `git add` (or use `git add -u`); never use wildcards.
+
+### Optional Auditor stage
+
+`audit.enabled: true` adds independent audit sessions after the original score.
+Configure `agent_config`, `max_model_calls`, `calls_per_session`,
+`probe_timeout_sec`, `total_time_sec`, `max_probe_repairs`, `max_compile_fixes`,
+`probe_sessions`, `reaudit_reserve_calls` and `max_repair_rounds`.
+The supported initial adapter is Pi Podman with the `skysynth_kvstore` benchmark
+and scorer; `task_retries` must be zero. Auditor outcomes remain separate from
+original scores. See [Auditor integration](../benchmarks/kv-auditor.md) for the
+complete example, execution boundaries and evidence contract.

@@ -20,9 +20,10 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.config.experiment_config import ExperimentConfig
+from alphadiana.workflows.config.experiment_config import ExperimentConfig
 from alphadiana.harness.pi.agent import PiAgent
-from alphadiana.harness._internal.training import NativeTrainingCollector, SamplingPlan
+from alphadiana.harness.capture.records import SamplingPlan
+from alphadiana.harness.capture.legacy_batches import NativeTrainingCollector
 
 
 def _parser() -> argparse.ArgumentParser:

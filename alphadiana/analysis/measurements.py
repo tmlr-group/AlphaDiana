@@ -12,8 +12,9 @@ import math
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Protocol
+
+from alphacore.hashing import file_sha256
 
 from alphadiana.results.artifacts import Artifacts
 from alphadiana.results.logprobs import _compute_entropy, _compute_entropy_stats
@@ -41,9 +42,18 @@ def _count(value):
 def openclaw_session_usage(source: Artifacts, record: dict) -> MeasuredUsage | None:
     """Use only the retained selected task session, never every runtime session."""
     files = (record.get("artifact_manifest") or {}).get("files", {})
-    if not files.get("openclaw_session"):
+    key = (
+        "session_trace"
+        if record.get("agent_name") == "terminal_bench2_openclaw"
+        else "openclaw_session"
+    )
+    if not files.get(key):
         return None
-    path = source.file(record, "openclaw_session")
+    if key == "session_trace":
+        from alphadiana.harness.openclaw.archived_task_evidence import read_session
+
+        read_session(source, record)  # Require task/attempt/session binding.
+    path = source.file(record, key)
     raw = path.read_bytes()
     rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
     evidence = {
@@ -117,38 +127,24 @@ def openclaw_session_usage(source: Artifacts, record: dict) -> MeasuredUsage | N
     )
 
 
+
 def opencode_event_usage(source: Artifacts, record: dict) -> MeasuredUsage | None:
     """Aggregate completed native steps from one retained, task-bound session."""
-    files = (record.get("artifact_manifest") or {}).get("files", {})
-    key = "opencode_output"
-    if not files.get(key):
-        reference = files.get("response_stream")
-        if (
-            not isinstance(reference, str)
-            or Path(reference).name != "opencode_output.jsonl"
-        ):
-            return None
-        key = "response_stream"
-    path = source.file(record, key)
-    raw = path.read_bytes()
-    rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
-    evidence = {
-        "source": "opencode_output",
-        "artifact_key": key,
-        "path": str(path),
-        "sha256": hashlib.sha256(raw).hexdigest(),
-    }
-    prompt = source.file(record, "prompt_text")
-    problem = str(record.get("problem") or "").strip()
-    if prompt is None or not problem or problem not in prompt.read_text():
-        return MeasuredUsage(None, dict(evidence, missing="task_identity_unverified"))
-    evidence["prompt_sha256"] = hashlib.sha256(prompt.read_bytes()).hexdigest()
-    sessions = {row.get("sessionID") for row in rows}
-    expected = (record.get("metadata") or {}).get("session_id")
-    if len(sessions) != 1 or None in sessions or (expected and sessions != {expected}):
-        return MeasuredUsage(
-            None, dict(evidence, missing="session_identity_unverified")
-        )
+    from alphadiana.harness.opencode.event_evidence import read_session
+
+    session = read_session(source, record)
+    if session is None:
+        return None
+    rows, evidence = session
+    if evidence.get("missing"):
+        return MeasuredUsage(None, evidence)
+    path = evidence["path"]
+    delegated = any(
+        isinstance(row.get("part"), dict) and row["part"].get("tool") == "task"
+        for row in rows
+    )
+    if delegated:
+        evidence.update(workflow_usage_incomplete=True, usage_scope="native parent steps only")
     pending, seen_parts, outputs, native = {}, set(), [], []
     for row in rows:
         if row.get("type") not in {"step_start", "step_finish"}:
@@ -176,18 +172,143 @@ def opencode_event_usage(source: Artifacts, record: dict) -> MeasuredUsage | Non
         native.append({"message_id": message, "part_id": part_id, "tokens": tokens})
     if not outputs or any(pending.values()):
         return MeasuredUsage(None, dict(evidence, missing="incomplete_native_steps"))
+    provenance = dict(evidence, completed_steps=len(outputs), native_usage=native,
+                      task_identity_verified=True)
+    if delegated:
+        inputs = []
+        for step in native:
+            tokens = step["tokens"]
+            cache = tokens.get("cache") or {}
+            inputs.extend(_count(value) for value in
+                          (tokens.get("input"), cache.get("read"), cache.get("write")))
+        provenance.update(
+            complete=False, missing="delegated_child_usage_not_captured",
+            observed_output_tokens=sum(outputs),
+            observed_input_tokens=sum(inputs) if inputs and all(v is not None for v in inputs) else None,
+        )
+        return MeasuredUsage(None, provenance)
+    return MeasuredUsage(sum(outputs), provenance)
+
+
+
+def exclusive_service_usage(source: Artifacts, record: dict) -> MeasuredUsage | None:
+    """Read an explicitly exported single-attempt service ledger, never infer scope.
+
+    The observer must own the model service exclusively throughout this attempt.
+    Binding to the complete original result prevents reuse across runs/retries.
+    This is external measurement evidence, not native per-request attribution.
+    """
+    if record.get("rescoring"):
+        # Sidecars belong to the original execution, not the new score file.
+        # execution_history verifies every source digest before exposing origins.
+        execution = (record.get("metadata") or {}).get("execution_id")
+        if not execution:
+            return None  # Legacy executions cannot bind an exclusive-service ledger.
+        matches = [row for row in source.execution_history()
+                   if execution and (row.get("metadata") or {}).get("execution_id") == execution
+                   and row["task_id"] == record["task_id"]
+                   and row.get("sample_index", 0) == record.get("sample_index", 0)]
+        if len(matches) != 1:
+            raise ValueError("Rescored service ledger has no unique original execution")
+        while (parent := source.rescore_source()) is not None:
+            source = parent
+    path = source.sidecar(".workflow-usage.json")
+    if path is None:
+        return None
+    ledger_bytes = path.read_bytes()
+    ledger = json.loads(ledger_bytes.decode("utf-8"))
+    execution = (record.get("metadata") or {}).get("execution_id")
+    if (
+        ledger.get("schema_version") != 1
+        or ledger.get("scope") != "exclusive_service_single_attempt"
+        or ledger.get("result_sha256")
+        != source.result_digest()
+        or not execution
+        or ledger.get("execution_id") != execution
+        or ledger.get("task_id") != record["task_id"]
+        or len(source.records(latest=False)) != 1
+        or ledger.get("complete") is not True
+    ):
+        raise ValueError("External service ledger is not bound to one complete attempt")
+    counts = {
+        key: _count(ledger.get(key))
+        for key in ("input_tokens", "output_tokens", "requests")
+    }
+    if any(value is None for value in counts.values()):
+        raise ValueError("External service ledger has incomplete counts")
     return MeasuredUsage(
-        sum(outputs),
-        dict(
-            evidence,
-            completed_steps=len(outputs),
-            native_usage=native,
-            task_identity_verified=True,
-        ),
+        counts["output_tokens"],
+        {
+            **counts,
+            "source": "exclusive_service_counters",
+            "path": str(path),
+            "sha256": hashlib.sha256(ledger_bytes).hexdigest(),
+            "complete": True,
+            "attribution": "attempt only; individual request usage unavailable",
+        },
     )
 
 
-DEFAULT_USAGE_EXTRACTORS = (openclaw_session_usage, opencode_event_usage)
+def conflicting_zero_usage(record: dict, output_tokens: int | None = None) -> bool:
+    """Reject reported zero totals contradicted by captured output tokens."""
+    usage = record.get("token_usage") or {}
+    output = (
+        output_tokens
+        if output_tokens is not None
+        else _count(usage.get("completion_tokens", usage.get("output_tokens")))
+    )
+    captured = _count((record.get("metadata") or {}).get("logprob_records"))
+    return output == 0 and captured is not None and captured > 0
+
+
+def _recover_conflicting_usage(source, record, extractors) -> MeasuredUsage:
+    # Captured logprobs prove generation happened, but not complete usage.
+    # Only an independently bound ledger can recover full attempt totals.
+    external = (
+        exclusive_service_usage(source, record)
+        if exclusive_service_usage in extractors
+        else None
+    )
+    rejection = {
+        "persisted_usage_rejected": "zero_usage_conflicts_with_captured_output"
+    }
+    if external is not None:
+        return MeasuredUsage(
+            external.output_tokens, {**external.provenance, **rejection}
+        )
+    return MeasuredUsage(
+        None,
+        {
+            "source": "unavailable",
+            "missing": "zero_usage_conflicts_with_captured_output",
+            **rejection,
+        },
+    )
+
+
+def captured_provider_usage(source, record):
+    """Measure actual workflow requests, including children, with strict scope."""
+    from alphadiana.results.inspection.provider_capture import read_capture, valid_request_usage
+
+    capture = read_capture(source, record)
+    if capture is None:
+        return None
+    complete = capture.get("complete") is True and all(
+        valid_request_usage(row) for row in capture["requests"]
+    )
+    measured = [row["usage"] for row in capture["requests"] if valid_request_usage(row)]
+    provenance = {**capture["provenance"], "complete": complete,
+                  "requests": len(capture["requests"]), "requests_with_usage": len(measured),
+                  "observed_input_tokens": sum(row["prompt_tokens"] for row in measured) if measured else None,
+                  "observed_output_tokens": sum(row["completion_tokens"] for row in measured) if measured else None}
+    if not complete:
+        return MeasuredUsage(None, dict(provenance, missing="incomplete_provider_usage"))
+    provenance["input_tokens"] = sum(row["usage"]["prompt_tokens"] for row in capture["requests"])
+    provenance["output_tokens"] = sum(row["usage"]["completion_tokens"] for row in capture["requests"])
+    return MeasuredUsage(provenance["output_tokens"], provenance)
+
+
+DEFAULT_USAGE_EXTRACTORS = (openclaw_session_usage, opencode_event_usage, exclusive_service_usage)
 
 
 def measured_usage(
@@ -195,8 +316,25 @@ def measured_usage(
     record: dict,
     extractors: Sequence[UsageExtractor] = DEFAULT_USAGE_EXTRACTORS,
 ) -> MeasuredUsage:
+    captured = captured_provider_usage(source, record)
+    if captured is not None:
+        return captured
+    # Native-format scope follows the retained artifact, including wrappers that
+    # invoke OpenCode under another harness name.
+    native_checked = opencode_event_usage in extractors
+    native_usage = opencode_event_usage(source, record) if native_checked else None
+    if native_usage is not None and native_usage.provenance.get("workflow_usage_incomplete"):
+        external = exclusive_service_usage(source, record) if exclusive_service_usage in extractors else None
+        if external is not None:
+            return MeasuredUsage(external.output_tokens, {
+                **external.provenance,
+                "persisted_usage_rejected": "parent_only_usage_for_delegated_workflow",
+            })
+        return native_usage
     usage = record.get("token_usage") or {}
     output = _count(usage.get("completion_tokens", usage.get("output_tokens")))
+    if conflicting_zero_usage(record):
+        return _recover_conflicting_usage(source, record, extractors)
     if output is not None:
         return MeasuredUsage(
             output,
@@ -206,12 +344,15 @@ def measured_usage(
             },
         )
     for extractor in extractors:
-        result = extractor(source, record)
+        result = native_usage if native_checked and extractor is opencode_event_usage else extractor(source, record)
         if result is not None:
+            if conflicting_zero_usage(record, result.output_tokens):
+                return _recover_conflicting_usage(source, record, extractors)
             return result
     return MeasuredUsage(
         None, {"source": "unavailable", "missing": "no_measured_output_usage"}
     )
+
 
 
 @dataclass(frozen=True)
@@ -313,7 +454,21 @@ class ExecutionMetrics:
                     }
                 )
             rates = compute_reliability_summary(records, manifest)
-            for key, title in (("pass_at_k", "Pass"), ("avg_at_k", "Avg")):
+            continuous = rates.get("score_contract", {}).get("kind") == "continuous"
+            if continuous:
+                for name, metric in rates["benchmark_metrics"].items():
+                    reliability.append(
+                        {
+                            "run": label,
+                            "metric": name,
+                            "value": metric["mean"],
+                            "requested": expected,
+                            "observed": metric["count"],
+                        }
+                    )
+            for key, title in (
+                () if continuous else (("pass_at_k", "Pass"), ("avg_at_k", "Avg"))
+            ):
                 reliability.append(
                     {
                         "run": label,
@@ -337,8 +492,12 @@ class ExecutionMetrics:
                     "requested": expected,
                     "observed": len(records),
                     "scored": scored,
-                    "correct": correct,
-                    "accuracy": correct / expected if expected else None,
+                    "correct": None if continuous else correct,
+                    "accuracy": None
+                    if continuous
+                    else correct / expected
+                    if expected
+                    else None,
                     "num_samples": rates["num_samples"],
                     "pass_at_k": rates["pass_at_k"] if expected else None,
                     "avg_at_k": rates["avg_at_k"] if expected else None,
@@ -435,6 +594,12 @@ class ExecutionMetrics:
                 "run",
             ),
         ]
+        if summary and all(row["accuracy"] is None for row in summary):
+            figures = [
+                figure
+                for figure in figures
+                if figure.name not in {"accuracy", "efficiency", "time_efficiency"}
+            ]
         return Measurement(
             {
                 "performance": summary,
@@ -509,8 +674,8 @@ class EntropyAnalysis:
                     continue
                 counts["sources"].append(
                     {
-                        "path": str(path),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "path": str(source.provenance_path(path)),
+                        "sha256": file_sha256(path),
                     }
                 )
                 observed_count, observed_sum = 0, 0.0
@@ -676,8 +841,8 @@ class RequestEntropy:
                     continue
                 counts["sources"].append(
                     {
-                        "path": str(path),
-                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                        "path": str(source.provenance_path(path)),
+                        "sha256": file_sha256(path),
                     }
                 )
                 with path.open() as stream:

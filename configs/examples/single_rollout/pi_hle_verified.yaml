@@ -1,6 +1,6 @@
 # One Pi rollout on one HLE-Verified multiple-choice task.
-# python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
-#   --import alphahebe.integrations.diana.benchmarks.hle_verified --output result.json
+# python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
+#   --output result.json
 run_id: pi-hle-verified
 output_dir: ./results/single_rollout
 agent:

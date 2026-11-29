@@ -1,0 +1,393 @@
+{
+  "$defs": {
+    "ContentReference": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "default": "json",
+          "enum": [
+            "json",
+            "npz"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_path": {
+          "minLength": 1,
+          "title": "Reference Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reference_path"
+      ],
+      "title": "ContentReference",
+      "type": "object"
+    },
+    "StateReadoutBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "cell_context": {
+          "minLength": 1,
+          "title": "Cell Context",
+          "type": "string"
+        },
+        "checkpoint_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Checkpoint Sha256",
+          "type": "string"
+        },
+        "control_cells": {
+          "exclusiveMinimum": 0,
+          "title": "Control Cells",
+          "type": "integer"
+        },
+        "control_label": {
+          "minLength": 1,
+          "title": "Control Label",
+          "type": "string"
+        },
+        "control_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Control Sha256",
+          "type": "string"
+        },
+        "feature_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Feature Ids",
+          "type": "array"
+        },
+        "model_spec_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Model Spec Digest",
+          "type": "string"
+        },
+        "predicted_cells_per_candidate": {
+          "exclusiveMinimum": 0,
+          "title": "Predicted Cells Per Candidate",
+          "type": "integer"
+        },
+        "readout_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Readout Sha256",
+          "type": "string"
+        },
+        "split_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Split Digest",
+          "type": "string"
+        },
+        "task_id": {
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_package_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Task Package Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "task_package_digest",
+        "split_digest",
+        "model_spec_digest",
+        "checkpoint_sha256",
+        "readout_sha256",
+        "feature_ids",
+        "cell_context",
+        "control_label",
+        "control_sha256",
+        "predicted_cells_per_candidate",
+        "control_cells"
+      ],
+      "title": "StateReadoutBinding",
+      "type": "object"
+    },
+    "StateReadoutPrecheckSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/StateReadoutBinding"
+        },
+        "fit_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Fit Ids",
+          "type": "array"
+        },
+        "mapper": {
+          "$ref": "#/$defs/ContentReference"
+        },
+        "metric": {
+          "default": "macro_spearman",
+          "enum": [
+            "macro_spearman",
+            "macro_pearson"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "minimum_metric": {
+          "default": 0.0,
+          "title": "Minimum Metric",
+          "type": "number"
+        },
+        "parity_atol": {
+          "default": 1e-06,
+          "minimum": 0,
+          "title": "Parity Atol",
+          "type": "number"
+        },
+        "partition_seed": {
+          "minimum": 0,
+          "title": "Partition Seed",
+          "type": "integer"
+        },
+        "predictions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContentReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "default": "custom",
+          "enum": [
+            "custom",
+            "k562-state64-ridge100-v1"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "profile_reference": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Reference"
+        },
+        "schema_version": {
+          "const": 2,
+          "default": 2,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "score_direction": {
+          "const": "larger_is_more_positive",
+          "title": "Score Direction",
+          "type": "string"
+        },
+        "selection_lock": {
+          "$ref": "#/$defs/ContentReference"
+        },
+        "selection_locked_before_validation": {
+          "const": true,
+          "title": "Selection Locked Before Validation",
+          "type": "boolean"
+        },
+        "target_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Target Ids",
+          "type": "array"
+        },
+        "target_meaning": {
+          "minLength": 1,
+          "title": "Target Meaning",
+          "type": "string"
+        },
+        "target_units": {
+          "minLength": 1,
+          "title": "Target Units",
+          "type": "string"
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContentReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "train_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Train Ids",
+          "type": "array"
+        },
+        "tune_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Tune Ids",
+          "type": "array"
+        },
+        "validation_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Validation Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "binding",
+        "train_ids",
+        "fit_ids",
+        "tune_ids",
+        "validation_ids",
+        "target_ids",
+        "target_meaning",
+        "target_units",
+        "score_direction",
+        "selection_locked_before_validation",
+        "partition_seed",
+        "selection_lock",
+        "mapper",
+        "predictions",
+        "targets"
+      ],
+      "title": "StateReadoutPrecheckSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "correlations": {
+      "additionalProperties": {
+        "maximum": 1,
+        "minimum": -1,
+        "type": "number"
+      },
+      "title": "Correlations",
+      "type": "object"
+    },
+    "disposition": {
+      "enum": [
+        "Ready",
+        "Not ready",
+        "Inconclusive"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evaluation_id": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Evaluation Id",
+      "type": "string"
+    },
+    "evidence_archive": {
+      "additionalProperties": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Evidence Archive",
+      "type": "object"
+    },
+    "evidence_files": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ContentReference"
+      },
+      "title": "Evidence Files",
+      "type": "object"
+    },
+    "macro_metric": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Macro Metric"
+    },
+    "maximum_absolute_error": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maximum Absolute Error"
+    },
+    "publication_status": {
+      "default": "evaluated",
+      "enum": [
+        "evaluated",
+        "published"
+      ],
+      "title": "Publication Status",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "spec": {
+      "$ref": "#/$defs/StateReadoutPrecheckSpec"
+    }
+  },
+  "required": [
+    "evaluation_id",
+    "spec",
+    "disposition",
+    "reasons",
+    "evidence_files"
+  ],
+  "title": "StateReadoutPrecheckDecision",
+  "type": "object"
+}

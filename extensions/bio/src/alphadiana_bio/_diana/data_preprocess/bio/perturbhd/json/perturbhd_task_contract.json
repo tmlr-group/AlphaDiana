@@ -1,0 +1,169 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "budget_fraction": {
+      "const": 0.05,
+      "default": 0.05,
+      "title": "Budget Fraction",
+      "type": "number"
+    },
+    "candidate_index_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Candidate Index Digest",
+      "type": "string"
+    },
+    "candidate_index_rows": {
+      "exclusiveMinimum": 0,
+      "title": "Candidate Index Rows",
+      "type": "integer"
+    },
+    "candidate_order": {
+      "const": "position",
+      "default": "position",
+      "title": "Candidate Order",
+      "type": "string"
+    },
+    "cell_line": {
+      "enum": [
+        "K562",
+        "RPE1",
+        "HepG2",
+        "Jurkat"
+      ],
+      "title": "Cell Line",
+      "type": "string"
+    },
+    "dataset_id": {
+      "enum": [
+        "replogle_k562_essential_full",
+        "replogle_rpe1_essential_full",
+        "nadig_hepg2_essential_full",
+        "nadig_jurkat_essential_full"
+      ],
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "evaluator_contract_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evaluator Contract Digest",
+      "type": "string"
+    },
+    "fdr_target": {
+      "const": 0.2,
+      "default": 0.2,
+      "title": "Fdr Target",
+      "type": "number"
+    },
+    "perturbation_id_normalization": {
+      "const": "gene-symbol-exact",
+      "default": "gene-symbol-exact",
+      "title": "Perturbation Id Normalization",
+      "type": "string"
+    },
+    "phenotype_collection": {
+      "const": "MSigDB-2023.1.Hs-h.all",
+      "title": "Phenotype Collection",
+      "type": "string"
+    },
+    "phenotype_ids": {
+      "items": {
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Phenotype Ids",
+      "type": "array"
+    },
+    "protected_field_list": {
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Protected Field List",
+      "type": "array"
+    },
+    "public_field_allowlist": {
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Public Field Allowlist",
+      "type": "array"
+    },
+    "replicate_mode": {
+      "enum": [
+        "biological",
+        "technical"
+      ],
+      "title": "Replicate Mode",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "split_manifest_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Split Manifest Digest",
+      "type": "string"
+    },
+    "split_seed": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Split Seed",
+      "type": "integer"
+    },
+    "task_package_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Task Package Digest",
+      "type": "string"
+    },
+    "test_perturbation_ids": {
+      "items": {
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Test Perturbation Ids",
+      "type": "array"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    },
+    "upstream_revision": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Upstream Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "unit_id",
+    "dataset_id",
+    "cell_line",
+    "split_seed",
+    "replicate_mode",
+    "upstream_revision",
+    "source_registry_digest",
+    "phenotype_collection",
+    "split_manifest_digest",
+    "candidate_index_digest",
+    "candidate_index_rows",
+    "evaluator_contract_digest",
+    "task_package_digest",
+    "public_field_allowlist",
+    "protected_field_list",
+    "test_perturbation_ids",
+    "phenotype_ids"
+  ],
+  "title": "PerturbHDTaskContract",
+  "type": "object"
+}

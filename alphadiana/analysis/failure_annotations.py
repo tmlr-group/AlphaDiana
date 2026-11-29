@@ -148,7 +148,7 @@ class FailureAnnotations(CachedJudge):
                 )
                 sources.append(
                     {
-                        "path": str(path),
+                        "path": str(source.provenance_path(path)),
                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                     }
                 )

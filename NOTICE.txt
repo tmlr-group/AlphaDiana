@@ -1,0 +1,18 @@
+AlphaDiana
+Copyright 2026 AlphaDiana contributors
+
+Source attributions
+
+- The EvoX verifier adapter, data-only RPC codec, catalog provenance and
+  preparation logic, and candidate-only runtime derive from AlphaHebe at
+  af51334e63cbc09cca8f70ca6516509b0976c89d under Apache-2.0. See
+  alphadiana/benchmarks/skydiscover/NOTICE.md.
+- The math optimization mesh and warehouse generators and mesh angle
+  calculation derive from AlphaApollo at
+  9d9fc055be2ea02c7867e56c8726e5b9c96dc0ac under Apache-2.0. See
+  alphadiana/benchmarks/math_optimization/NOTICE.md.
+
+Third-party notices
+
+- The bundled Anthropic skills carry component-specific notices and license
+  terms. See alphadiana/harness/skills/anthropic-bundle/THIRD_PARTY_NOTICES.md.

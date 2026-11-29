@@ -1,59 +1,16 @@
-# Macro runs
+# Historical macro_runs configuration paths
 
-This directory contains the release matrix for end-to-end benchmark runs. All ordinary configs target Qwen3.5-27B, default to one sample and one worker, and follow `<benchmark>_<harness>_qwen35_27b.yaml`.
+This directory retains published YAML paths for compatibility. The
+[canonical experiment guide](../experiments/macro_runs/README.md)
+owns the method, prerequisites, comparison matrix, and runnable examples.
 
-| Benchmark | DirectLLM | OpenClaw | OpenCode | ZeroClaw |
-| --- | :---: | :---: | :---: | :---: |
-| AIME 2026 | ✓ | ✓ | ✓ | ✓ |
-| GPQA-Diamond | ✓ | ✓ | ✓ | ✓ |
-| HLE | ✓ | ✓ | ✓ | ✓ |
-| IMO AnswerBench | ✓ | ✓ | ✓ | ✓ |
-| MMMU-Pro | ✓ | ✓ | ✓ | ✓ |
-| SWE-bench Verified | — | ✓ | ✓ | ✓ |
-| Terminal-Bench 2 | — | ✓ | ✓ | ✓ |
-
-DirectLLM is omitted for SWE-bench and Terminal-Bench because those benchmarks require an interactive coding/terminal harness.
-
-## Quick smoke
-
-From the repository root:
+Edit recipes under `configs/experiments/macro_runs/`. Then run these commands from the repository root:
 
 ```bash
-source scripts/activate.sh
-export OPENAI_MODEL_NAME=Qwen/Qwen3.5-27B
-export OPENAI_BASE_URL=http://127.0.0.1:8011/v1
-export OPENAI_API_KEY=sk-EMPTY
-
-alphadiana validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
-  -o benchmark.config.max_tasks=1
-alphadiana run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
-  -o run_id=smoke_macro_aime_directllm \
-  -o benchmark.config.max_tasks=1 --redo-all
+python scripts/validation/sync_experiment_configs.py --write
+python scripts/validation/sync_experiment_configs.py --check
 ```
 
-For OpenClaw, also export a strong `OPENCLAW_GATEWAY_TOKEN`. For OpenCode, ensure its controller image is present on the execution host. OpenClaw and ZeroClaw require their runtime images and a reachable ROCK service.
-
-MMMU-Pro requires a vision-capable model endpoint. Terminal-Bench 2 additionally requires `TERMINAL_BENCH2_DIR` and the `TB2_*_RUNTIME_IMAGE` variables. SWE-bench Verified requires its task images and a working Docker/Podman-compatible container runtime. Validate these configs on the actual execution machine.
-
-## Batch launch
-
-After the one-task cells pass, list the desired configs explicitly:
-
-```bash
-alphadiana batch \
-  configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
-  configs/macro_runs/aime2026_openclaw_qwen35_27b.yaml \
-  configs/macro_runs/aime2026_opencode_qwen35_27b.yaml \
-  configs/macro_runs/aime2026_zeroclaw_qwen35_27b.yaml
-```
-
-## Campaign manifest exception
-
-`swe_bench_verified_sweagent_qwen35_27b_campaign.yaml` is a campaign manifest, not an `ExperimentConfig`. Use it only with:
-
-```bash
-python -m alphadiana.cli.campaign summary \
-  --manifest configs/macro_runs/swe_bench_verified_sweagent_qwen35_27b_campaign.yaml
-```
-
-Do not include that `_campaign.yaml` file in an `alphadiana validate` loop.
+Only paths in `configs/legacy_experiment_paths.txt` are mirrored. New recipes
+belong in the canonical directory. The sync check compares YAML bytes; it does
+not execute a benchmark.

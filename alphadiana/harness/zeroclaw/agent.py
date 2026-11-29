@@ -17,10 +17,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
-from alphadiana.harness.base import Agent, AgentResponse, resolve_runtime_skill_folder
+from alphadiana.harness.settings import resolve_agent_setting
+from alphadiana.harness.base import (
+    Agent,
+    AgentResponse,
+    is_runtime_skill_file,
+    resolve_runtime_skill_folder,
+)
 from alphadiana.harness.proxies.logprob_capture import (
     extract_openai_logprob_records,
     finalize_logprob_capture,
@@ -30,15 +35,15 @@ from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_runtime_trace_summary,
     build_text_step_trajectories,
     parse_jsonl_records,
 )
 from alphadiana.harness.zeroclaw.runtime import _resolve_zeroclaw_provider
 from alphadiana.harness.zeroclaw.trace import normalize_trace
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -1339,7 +1344,7 @@ class ZeroClawAgent(Agent):
         target_root = f"{paths['workspace_dir']}/skills/{skill_name}"
         files_to_upload = []
         for fp in sorted(skill_root.rglob("*")):
-            if fp.is_file():
+            if fp.is_file() and is_runtime_skill_file(fp):
                 rel = fp.relative_to(skill_root)
                 files_to_upload.append((fp, f"{target_root}/{rel.as_posix()}"))
         if not files_to_upload:

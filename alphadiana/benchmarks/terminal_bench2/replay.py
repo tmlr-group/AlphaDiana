@@ -13,10 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
-from alphadiana.engine.sandbox.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     TerminalBench2ContainerMixin,
 )
-from alphadiana.engine.sandbox.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     _snapshot_image_id,
     verifier_digest,
 )

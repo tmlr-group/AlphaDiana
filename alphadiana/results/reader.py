@@ -27,7 +27,7 @@ def load_jsonl_records(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return records
 
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         line = line.strip()
         if not line:
             continue
@@ -58,10 +58,7 @@ def _load_task_record_list(path: Path) -> list[dict[str, Any]]:
     if isinstance(parsed, dict):
         return [parsed]
     if isinstance(parsed, list):
-        for record in parsed:
-            if isinstance(record, dict):
-                return [record]
-        return []
+        return [record for record in parsed if isinstance(record, dict)]
     return []
 
 

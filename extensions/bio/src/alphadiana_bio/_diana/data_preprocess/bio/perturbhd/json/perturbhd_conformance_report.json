@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "PerturbHDConformanceCell": {
+      "additionalProperties": false,
+      "properties": {
+        "absolute_error": {
+          "minimum": 0,
+          "title": "Absolute Error",
+          "type": "number"
+        },
+        "actual": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Actual",
+          "type": "number"
+        },
+        "dataset_id": {
+          "enum": [
+            "replogle_k562_essential_full",
+            "replogle_rpe1_essential_full",
+            "nadig_hepg2_essential_full",
+            "nadig_jurkat_essential_full"
+          ],
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "displayed_match": {
+          "title": "Displayed Match",
+          "type": "boolean"
+        },
+        "method": {
+          "enum": [
+            "Mean",
+            "GEARS",
+            "Linear",
+            "PRESAGE",
+            "Claude",
+            "Replicate",
+            "Replicate Direct"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "recall_at_budget",
+            "recall_at_fdr"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "monte_carlo_standard_error": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monte Carlo Standard Error"
+        },
+        "official": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Official",
+          "type": "number"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "tie_path": {
+          "title": "Tie Path",
+          "type": "boolean"
+        },
+        "tolerance": {
+          "exclusiveMinimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "metric",
+        "dataset_id",
+        "method",
+        "actual",
+        "official",
+        "absolute_error",
+        "tolerance",
+        "tie_path",
+        "displayed_match",
+        "passed"
+      ],
+      "title": "PerturbHDConformanceCell",
+      "type": "object"
+    },
+    "PerturbHDConformanceEnvironment": {
+      "additionalProperties": false,
+      "properties": {
+        "monte_carlo_error_repeats": {
+          "const": "10",
+          "title": "Monte Carlo Error Repeats",
+          "type": "string"
+        },
+        "numpy": {
+          "const": "2.5.1",
+          "title": "Numpy",
+          "type": "string"
+        },
+        "pandas": {
+          "const": "3.0.5",
+          "title": "Pandas",
+          "type": "string"
+        },
+        "pyarrow": {
+          "const": "25.0.1",
+          "title": "Pyarrow",
+          "type": "string"
+        },
+        "python": {
+          "const": "3.12.12",
+          "title": "Python",
+          "type": "string"
+        }
+      },
+      "required": [
+        "python",
+        "numpy",
+        "pandas",
+        "pyarrow",
+        "monte_carlo_error_repeats"
+      ],
+      "title": "PerturbHDConformanceEnvironment",
+      "type": "object"
+    },
+    "PerturbHDConformanceUnit": {
+      "additionalProperties": false,
+      "properties": {
+        "official_aligned_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Official Aligned Rows",
+          "type": "integer"
+        },
+        "official_evaluated_streams": {
+          "items": {
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Official Evaluated Streams",
+          "type": "array"
+        },
+        "perturbations": {
+          "exclusiveMinimum": 0,
+          "title": "Perturbations",
+          "type": "integer"
+        },
+        "phenotypes": {
+          "exclusiveMinimum": 0,
+          "title": "Phenotypes",
+          "type": "integer"
+        },
+        "unit_id": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "official_aligned_rows",
+        "perturbations",
+        "phenotypes",
+        "official_evaluated_streams"
+      ],
+      "title": "PerturbHDConformanceUnit",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "adapter_revision": {
+      "const": "alphaapollo-perturbhd-conformance-v1",
+      "title": "Adapter Revision",
+      "type": "string"
+    },
+    "analysis_archive_digest": {
+      "const": "sha256:0942c05115461f21d1bf2ced4eafa977c5ad43f8ac371c0345cdbfab7d882954",
+      "title": "Analysis Archive Digest",
+      "type": "string"
+    },
+    "cells": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PerturbHDConformanceCell"
+      },
+      "title": "Cells",
+      "type": "array"
+    },
+    "environment": {
+      "$ref": "#/$defs/PerturbHDConformanceEnvironment"
+    },
+    "errors": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "metric_implementation_digest": {
+      "const": "sha256:543e0a971bf68627be22013d3e1686e65136133455a88ab277ae5b75dd7332c0",
+      "title": "Metric Implementation Digest",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "strategy": {
+      "const": "tabpfn_100pcs",
+      "default": "tabpfn_100pcs",
+      "title": "Strategy",
+      "type": "string"
+    },
+    "units": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PerturbHDConformanceUnit"
+      },
+      "title": "Units",
+      "type": "array"
+    },
+    "upstream_revision": {
+      "const": "36620ca45f18fb088dd894cea5336744524dff0a",
+      "title": "Upstream Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "upstream_revision",
+    "analysis_archive_digest",
+    "adapter_revision",
+    "metric_implementation_digest",
+    "environment"
+  ],
+  "title": "PerturbHDConformanceReport",
+  "type": "object"
+}

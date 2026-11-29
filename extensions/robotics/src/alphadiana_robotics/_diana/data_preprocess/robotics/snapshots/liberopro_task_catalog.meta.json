@@ -1,0 +1,14 @@
+{
+  "protocol": {
+    "benchmark": "liberopro",
+    "name": "harness_task_catalog",
+    "version": 1
+  },
+  "row_count": 160,
+  "sha256": "c48ea4a57729a530cd75efad7691a37c3d0ca8b6168ed12ea976680f43d96e14",
+  "upstream_pins": {
+    "liberopro": "13613f0cc90e3869b157d34f7a88e7d6041cd423",
+    "liberopro-assets": "c86fc3b8293185a6f373677018ff3e37f8391602",
+    "vla-evaluation-harness": "5cf77e86884d3efa2a398c55343338dd6701c748"
+  }
+}

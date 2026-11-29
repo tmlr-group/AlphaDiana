@@ -1,17 +1,15 @@
 # Harness-Aware Evaluation
 
-Reasoning performance in agent systems depends on more than the base model
-alone. It is also shaped by the **agent framework, tool interface, execution
-environment, and evaluation protocol**. Run the *same* model through two
-different agent scaffolds and you will routinely see very different accuracy.
-The scaffold is a measurement instrument, and a leaderboard number that does not
-name its harness is under-specified.
+Reasoning performance in agent systems depends on more than the base model. It
+is also shaped by the **agent framework, tool interface, execution environment and
+evaluation protocol**: the same model run through two agent scaffolds routinely
+scores very differently. The scaffold is a measurement instrument, so a
+leaderboard number that does not name its harness is under-specified.
 
-AlphaDiana treats the **harness as a first-class, swappable variable**. The
-benchmark, the model endpoint, and the scaffold are decoupled, so you can hold
-any two fixed and vary the third. This page explains that decoupling, the
-`direct_llm` reference baseline, the "agent scaffold tax," and the macro/micro
-study split.
+AlphaDiana treats the **harness as a first-class, swappable variable**. Benchmark,
+model endpoint and scaffold are decoupled, so you can hold any two fixed and vary
+the third. This page covers that decoupling, the `direct_llm` reference baseline,
+the agent scaffold tax, and the macro/micro study split.
 
 ## Decoupling model from harness
 
@@ -21,41 +19,49 @@ A run is the product of three independent choices:
 - the **model endpoint** (an OpenAI-compatible base URL + model name),
 - the **harness** (an `Agent`) selected by `agent.name`.
 
-The endpoint is a logical evaluation input, but its config key is not uniform
-across transports. `direct_llm`, OpenCode, and ZeroClaw use `api_base` as the
-provider endpoint. OpenClaw uses lowercase `api_base` for an already-running
-**agent gateway**; its runtime provider endpoint is configured separately as
-`OPENAI_BASE_URL` / `openai_base_url` inside `agent.config`. See
-[Provider endpoints and agent gateways](../getting-started/installation.md#provider-endpoints-and-agent-gateways).
+The endpoint is a logical evaluation input, but its config key differs across
+transports:
 
-Every harness implements the same contract: the `Agent` abstract base class in
-[`alphadiana/harness/base.py`](../architecture/). It defines
-`setup(config: dict)`, `solve(task: BenchmarkTask, sandbox=None) -> AgentResponse`,
-and a no-op `teardown()`, plus class attributes `name` and `version`. The engine
-sets `agent.version`, then calls `setup()` once and `solve()` per task
-(`alphadiana/engine/runner.py`). The uniform response contract makes comparison
-possible, but swapping harnesses is not generally a one-line edit: endpoint
-keys, controller/sandbox runtime, prompts, retries, and timeout controls can
-differ. Report and match those fields before associating an accuracy gap with a
-harness condition.
+- `direct_llm`, OpenCode and ZeroClaw use `api_base` as the provider endpoint.
+- OpenClaw uses `api_base` for an already-running **agent gateway**; its runtime
+  provider endpoint is `OPENAI_BASE_URL` / `openai_base_url` inside `agent.config`.
 
-Every harness returns the same shape, the `AgentResponse` dataclass
-(`AgentResponse` in `alphadiana/harness/base.py`). Beyond the core fields (`answer`, `trajectory`, `raw_output`,
-`token_usage`, `token_entropy_stats`, `wall_time_sec`, `metadata`) it carries
-extended observability fields such as `reasoning_trajectory`, `request_messages`,
-`response_json`, `system_prompt`, `finish_reason`, and `artifact_manifest`, so
-two harnesses are compared on an identical record schema. Raw harness runtime
-artifacts are normalized into these fields by
-`alphadiana/harness/proxies/preservation.py`, and the result store at
-[`alphadiana/results/store.py`](../architecture/) writes them
-to disk.
+See [Provider endpoints and agent gateways](../getting-started/installation.md#provider-endpoints-and-agent-gateways).
+
+### One contract, one record schema
+
+Every harness implements the `Agent` abstract base class in
+[`alphadiana/harness/base.py`](../../alphadiana/harness/base.py):
+
+- `setup(config: dict)`, `solve(task: BenchmarkTask, sandbox=None) -> AgentResponse`
+  and a no-op `teardown()`, plus class attributes `name` and `version`.
+- The runner sets `agent.version`, calls `setup()` once per agent instance, then
+  `solve()` for each dispatched work item. Cross-sample memory scope replaces the
+  instance at task boundaries; see [Runner lifecycle](../architecture/engine-and-runner.md).
+
+Every harness returns the same `AgentResponse` dataclass, so two harnesses are
+compared on an identical record schema:
+
+- Core fields: `answer`, `trajectory`, `raw_output`, `token_usage`,
+  `token_entropy_stats`, `wall_time_sec`, `metadata`.
+- Extended observability fields, such as `reasoning_trajectory`,
+  `request_messages`, `response_json`, `system_prompt`, `finish_reason` and
+  `artifact_manifest`.
+- Raw harness runtime artifacts are normalized into these fields by
+  [`alphadiana/harness/response_evidence.py`](../../alphadiana/harness/response_evidence.py);
+  [`alphadiana/results/store.py`](../../alphadiana/results/store.py) writes them to disk.
+
+The uniform contract makes comparison possible, but swapping harnesses is not
+generally a one-line edit: endpoint keys, controller/sandbox runtime, prompts,
+retries and timeout controls can differ. Report and match those fields before
+attributing an accuracy gap to a harness condition.
 
 ### The registry
 
-Harnesses are looked up by string key through `AgentRegistry`
-(`alphadiana/harness/registry.py`), a classmethod-only singleton over a
-class-level `_registry: dict[str, Type[Agent]]`. The keys are the values you put
-in `agent.name`:
+Harnesses are looked up by string key (the value of `agent.name`) through
+`AgentRegistry` (`alphadiana/harness/registry.py`), a classmethod-only singleton
+over a class-level `_registry: dict[str, Type[Agent]]`. The generic harness
+families compared on this page are:
 
 | `agent.name` | Harness | Scaffold |
 | --- | --- | --- |
@@ -64,29 +70,35 @@ in `agent.name`:
 | `openclaw` | [OpenClaw](../harnesses/openclaw.md) | OpenClaw gateway + ROCK sandbox |
 | `zeroclaw` | [ZeroClaw](../harnesses/zeroclaw.md) | ZeroClaw agent loop |
 
-`AgentRegistry.list()` returns the sorted available names; `AgentRegistry.get(name)`
-raises `KeyError` (with the available names embedded in the message) on a miss.
-Registration is **import-triggered, not auto-discovered**: `runner.py` explicitly
-imports each agent module so the module-level `AgentRegistry.register(...)` call
-at the bottom of the file fires. Adding a new harness therefore means both adding
-the `register()` call *and* an import line in the runner.
+Native executors (`pi`, `deepseek_harness`, `apollo`, `sweagent`, `terminus2`,
+`direct_vla`) and benchmark-specific adapters are listed in the
+[harness overview](../harnesses/README.md).
+
+- `AgentRegistry.list()` returns the sorted available names;
+  `AgentRegistry.get(name)` raises `KeyError` (listing the available names) on a miss.
+- Registration is import-triggered; the registry itself does not import built-ins.
+  [`workflows/setup/components.py`](../../alphadiana/workflows/setup/components.py)
+  owns deferred built-in imports, and companion entry points load through
+  [`_extensions.py`](../../alphadiana/_extensions.py).
+- To add a built-in, register it with its capability and add its import to
+  `load_builtin_agents` (not to `runner.py`). Follow
+  [the harness extension guide](../contribution/new-harness.md).
 
 ## The direct_llm baseline
 
-`DirectLLMAgent` (`alphadiana/harness/direct_llm/agent.py`, `name = "direct_llm"`) is
-the **no-harness reference**: a single-turn system+user chat to an
-OpenAI-compatible endpoint with **no tools, no multi-turn loop, and no code
-execution**. It is the floor every scaffold is measured against, useful for
-establishing a clean baseline before measuring the effect of an agent framework.
+`DirectLLMAgent` (`alphadiana/harness/direct_llm/agent.py`, `name = "direct_llm"`)
+is the **no-harness reference**: a single-turn system+user chat to an
+OpenAI-compatible endpoint with **no tools, no multi-turn loop and no code
+execution**. It is the floor every scaffold is measured against.
 
-It deliberately builds its own client with `httpx.Client(trust_env=False)` so
-inherited SOCKS/HTTP proxy environment variables cannot break it. The default
-system prompt asks the model for a `\boxed{}` answer, and `_extract_answer`
-prefers the boxed value. Reasoning is recovered from `reasoning_content` /
-`reasoning` model-extra fields and from `<think>...</think>` tags.
-
-By default `direct_llm` also captures logprobs (`capture_logprobs=True`) and
-quantizes them to `int16`, so the baseline produces token-entropy data for free.
+- It builds its own client with `httpx.Client(trust_env=False)`, so inherited
+  SOCKS/HTTP proxy environment variables cannot break it.
+- The default system prompt asks for a `\boxed{}` answer, and `_extract_answer`
+  prefers the boxed value.
+- Reasoning is recovered from `reasoning_content` / `reasoning` model-extra fields
+  and from `<think>...</think>` tags.
+- Logprobs are captured by default (`capture_logprobs=True`) and quantized to
+  `int16`, so the baseline produces token-entropy data for free.
 
 ### Config
 
@@ -120,7 +132,7 @@ three connection fields (`OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`,
 
 
 ```yaml
-# configs/macro_runs/gpqa_directllm_qwen35_27b.yaml (excerpt)
+# configs/experiments/macro_runs/gpqa_directllm_qwen35_27b.yaml (excerpt)
 agent:
   name: direct_llm
   config:
@@ -130,8 +142,8 @@ agent:
 ```
 
 ```bash
-python -m alphadiana.cli validate configs/macro_runs/aime2026_directllm_qwen35_27b.yaml
-python -m alphadiana.cli run configs/macro_runs/aime2026_directllm_qwen35_27b.yaml \
+python -m alphacore_cli.evaluation.commands validate configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml
+python -m alphacore_cli.evaluation.commands run configs/experiments/macro_runs/aime2026_directllm_qwen35_27b.yaml \
   -o run_id=concept_aime_directllm_t1_k1 \
   -o benchmark.config.max_tasks=1 -o num_samples=1
 ```
@@ -212,9 +224,11 @@ A related, prompt-level lever is **skills**: file bundles under
 frontmatter with `name` + `description`). Shipped bundles include
 `advanced-maths` (a symbolic/numeric protocol) and `anthropic-bundle`.
 
-Select one with `agent.config.skill_folder`, which accepts three forms: an empty
-value disables it; an absolute path is used as-is; a bare name resolves to
-`alphadiana/harness/skills/<name>/`.
+Select one with `agent.config.skill_folder`: an empty value disables it; an
+absolute path is used as-is; a path containing `/` or an existing relative path
+resolves from the current directory. Other bare names resolve to
+`alphadiana/harness/skills/<name>/`. Diana directory guides and generated bytecode
+are excluded when staging bundled skills; upstream reference READMEs remain inputs.
 
 | Harness | How the bundle is mounted |
 | --- | --- |

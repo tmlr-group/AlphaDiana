@@ -7,6 +7,8 @@ import logging
 import os
 import shlex
 import time
+from bisect import bisect_left
+from collections import Counter
 from pathlib import Path
 from typing import Any, Optional
 
@@ -22,18 +24,18 @@ from alphadiana.harness.proxies.logprob_proxy import (
     resolve_logprob_proxy_advertise_host,
 )
 from alphadiana.harness.opencode.agent import (
+    _build_opencode_trajectories,
     _count_json_objects,
-    _extract_event_texts,
+    _parse_opencode_output,
     extract_opencode_logprob_records,
 )
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
-    build_event_trajectories,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_runtime_trace_summary,
     parse_jsonl_records,
 )
-from alphadiana.engine.components import AgentRegistry
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.harness._native.container_runtime import (
     IN_CONTAINER_AGENT_PROMPT,
     TerminalBench2InContainerMixin,
 )
@@ -54,6 +56,86 @@ def _jsonl_from_stdout(raw_output: str) -> str:
             continue
         lines.append(stripped)
     return "".join(f"{line}\n" for line in lines)
+
+
+def _native_part_key(record: dict[str, Any]) -> str | None:
+    part = record.get("part")
+    if not isinstance(part, dict):
+        return None
+    part_id = part.get("id")
+    if not isinstance(part_id, str) or not part_id:
+        return None
+    part_session = part.get("sessionID")
+    event_session = record.get("sessionID")
+    if part_session and event_session and part_session != event_session:
+        return None
+    # A part can change while retaining its ID. Compare the native payload too,
+    # independently of capture metadata such as the outer emission timestamp.
+    return json.dumps(
+        (part_session or event_session, part), sort_keys=True, separators=(",", ":")
+    )
+
+
+def _merge_session_trajectory_records(
+    stdout: list[dict[str, Any]], session: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep stdout occurrences and use matching session parts as order anchors."""
+    stdout_positions: dict[str, list[int]] = {}
+    for index, record in enumerate(stdout):
+        key = _native_part_key(record)
+        if key is not None:
+            stdout_positions.setdefault(key, []).append(index)
+
+    session_keys = [_native_part_key(record) for record in session]
+    session_counts = Counter(session_keys)
+    unique_anchors = {
+        session_index: matches[0]
+        for session_index, key in enumerate(session_keys)
+        if key is not None
+        and session_counts[key] == 1
+        and len(matches := stdout_positions.get(key, ())) == 1
+    }
+    anchor_order = list(unique_anchors.values())
+    if any(left > right for left, right in zip(anchor_order, anchor_order[1:])):
+        # The captures disagree about order. Keep stdout intact and retain the
+        # session-only evidence in the order recorded by its own source.
+        return [
+            *stdout,
+            *(
+                record
+                for record, key in zip(session, session_keys)
+                if key not in stdout_positions
+            ),
+        ]
+
+    merged = []
+    pending = []
+    start = 0
+    remaining_anchors = iter(anchor_order)
+    upper_bound = next(remaining_anchors, len(stdout))
+    for session_index, (record, key) in enumerate(zip(session, session_keys)):
+        matches = stdout_positions.get(key) if key is not None else None
+        if not matches:
+            pending.append(record)
+            continue
+        if session_index in unique_anchors:
+            index = unique_anchors[session_index]
+            upper_bound = next(remaining_anchors, len(stdout))
+        else:
+            # Match the first unused occurrence between the known anchors. An
+            # exact part already seen in stdout can overlap without anchoring.
+            occurrence = bisect_left(matches, start)
+            if occurrence == len(matches) or matches[occurrence] >= upper_bound:
+                continue
+            index = matches[occurrence]
+        merged.extend(stdout[start:index])
+        merged.extend(pending)
+        pending.clear()
+        merged.append(stdout[index])
+        start = index + 1
+    merged.extend(stdout[start:])
+    merged.extend(pending)
+    return merged
 
 
 class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
@@ -254,8 +336,6 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         stderr = ""
         returncode = 0
         raw_output = ""
-        session_id = ""
-        events: list[dict[str, Any]] = []
         session_trace = ""
         session_trace_source = ""
         test_output = ""
@@ -407,29 +487,18 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             })
             self._cleanup_runtime(runtime)
 
-        content_parts: list[str] = []
-        for line in raw_output.splitlines():
-            stripped = line.strip()
-            if not stripped:
-                continue
-            try:
-                obj = json.loads(stripped)
-                events.append(obj)
-                if not session_id:
-                    session_id = str(obj.get("sessionID", ""))
-                    if not session_id and isinstance(obj.get("part"), dict):
-                        session_id = str(obj["part"].get("sessionID", ""))
-                content_parts.extend(_extract_event_texts(obj))
-            except (json.JSONDecodeError, ValueError):
-                content_parts.append(stripped)
-        full_content = "\n".join(part for part in content_parts if part).strip() or raw_output
+        output = _parse_opencode_output(raw_output)
+        events, session_id = output.events, output.session_id
+        full_content = output.assistant_text or raw_output
         session_records = parse_jsonl_records(session_trace)
         request_messages = [{"role": "user", "content": prompt_text}]
-        trajectory_records = session_records or events
-        trajectory, reasoning_trajectory = build_event_trajectories(
-            request_messages,
-            trajectory_records,
-            final_output=full_content,
+        trajectory_records = output.trajectory_records
+        if session_records and session_trace_source == "opencode_session_files":
+            trajectory_records = _merge_session_trajectory_records(
+                trajectory_records, session_records
+            )
+        trajectory, reasoning_trajectory = _build_opencode_trajectories(
+            request_messages, trajectory_records
         )
         artifact_manifest = add_artifact_file_refs(
             {},
@@ -495,7 +564,7 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             response_json=build_runtime_trace_summary(
                 output_text=full_content,
                 stderr_text=stderr.strip(),
-                records=trajectory_records,
+                records=session_records or events,
                 extra={
                     "returncode": returncode,
                     "session_id": session_id,

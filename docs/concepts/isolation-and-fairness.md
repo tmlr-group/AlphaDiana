@@ -32,7 +32,7 @@ It is accurate to say AlphaDiana uses task-scoped sandbox or container runtimes 
 
 ## How a run picks its isolation mode
 
-The `Runner` records the chosen mode in `run_metadata["isolation_mode"]` and mirrors it into the run manifest in `alphadiana/engine/runner.py`. The mode is derived from an agent-declared runtime capability or from whether a sandbox was configured, auto-created, or predeployed as a pool.
+The `Runner` records the chosen mode in `run_metadata["isolation_mode"]` and mirrors it into the run manifest in `alphadiana/workflows/runner.py`. The mode is derived from an agent-declared runtime capability or from whether a sandbox was configured, auto-created, or predeployed as a pool.
 
 | `isolation_mode` | When it applies |
 |---|---|

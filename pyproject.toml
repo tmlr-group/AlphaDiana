@@ -1,15 +1,18 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "alphadiana"
-version = "0.1.0"
+version = "0.2.4"
 description = "Evaluation system for foundation models on frontier reasoning benchmarks"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE.txt"]
 requires-python = ">=3.10"
 dependencies = [
+    "alphacore>=0.1.4,<0.2",
     "pyyaml>=6.0",
-    "click>=8.0",
     "datasets>=2.0",
     "openai>=1.0",
     "httpx>=0.24",
@@ -17,9 +20,59 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+flashinfer-bench = ["flashinfer-bench @ git+https://github.com/flashinfer-ai/flashinfer-bench.git@15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee", "pydantic>=2,<3"]
+workspace = ["alphacore-gui[evaluation]>=0.2.4,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<3", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
+cli = ["alphacore-cli[evaluation]>=0.2.0,<0.3"]
+apollo = ["alphaapollo>=0.3.0,<5.0.0.dev0"]
+data = ["pydantic>=2,<3"]
+robotics = ["alphadiana-robotics==0.2.4"]
+bio = ["alphadiana-bio==0.2.4"]
+bio-clustering = ["alphadiana-bio[bio-clustering]==0.2.4"]
+bio-biollm-batch = ["alphadiana-bio[bio-biollm-batch]==0.2.4"]
+bio-reference-data = ["alphadiana-bio[bio-reference-data]==0.2.4"]
+bio-statistics = ["alphadiana-bio[bio-statistics]==0.2.4"]
+bio-expression-tests = ["alphadiana-bio[bio-expression-tests]==0.2.4"]
+bio-enrichment-data = ["alphadiana-bio[bio-enrichment-data]==0.2.4"]
+bio-mcfarland-study = ["alphadiana-bio[bio-mcfarland-study]==0.2.4"]
+bio-cell-line-annotations = ["alphadiana-bio[bio-cell-line-annotations]==0.2.4"]
+bio-cytokine-annotations = ["alphadiana-bio[bio-cytokine-annotations]==0.2.4"]
+bio-compound-annotations = ["alphadiana-bio[bio-compound-annotations]==0.2.4"]
+bio-reference-ontologies = ["alphadiana-bio[bio-reference-ontologies]==0.2.4"]
+bio-gsea = ["alphadiana-bio[bio-gsea]==0.2.4"]
+bio-sccoda = ["alphadiana-bio[bio-sccoda]==0.2.4"]
+bio-zhang-study = ["alphadiana-bio[bio-zhang-study]==0.2.4"]
+bio-tasccoda = ["alphadiana-bio[bio-tasccoda]==0.2.4"]
+bio-tasccoda-tree-plots = ["alphadiana-bio[bio-tasccoda-tree-plots]==0.2.4"]
+bio-composition-plots = ["alphadiana-bio[bio-composition-plots]==0.2.4"]
+bio-edger = ["alphadiana-bio[bio-edger]==0.2.4"]
+bio-pydeseq2 = ["alphadiana-bio[bio-pydeseq2]==0.2.4"]
+bio-milo-pydeseq2 = ["alphadiana-bio[bio-milo-pydeseq2]==0.2.4"]
+bio-milo-plots = ["alphadiana-bio[bio-milo-plots]==0.2.4"]
+bio-milo-groups = ["alphadiana-bio[bio-milo-groups]==0.2.4"]
+bio-optimal-transport = ["alphadiana-bio[bio-optimal-transport]==0.2.4"]
+bio-perturbation-efficacy = ["alphadiana-bio[bio-perturbation-efficacy]==0.2.4"]
+bio-cinemaot = ["alphadiana-bio[bio-cinemaot]==0.2.4"]
+bio-pseudobulk = ["alphadiana-bio[bio-pseudobulk]==0.2.4"]
+bio-perturbation-space = ["alphadiana-bio[bio-perturbation-space]==0.2.4"]
+bio-dose-response = ["alphadiana-bio[bio-dose-response]==0.2.4"]
+bio-norman-study = ["alphadiana-bio[bio-norman-study]==0.2.4"]
+bio-mlp-space = ["alphadiana-bio[bio-mlp-space]==0.2.4"]
+bio-augur = ["alphadiana-bio[bio-augur]==0.2.4"]
+perturbhd-conformance = ["alphadiana-bio[perturbhd-conformance]==0.2.4"]
+math = ["sympy>=1.12,<2"]
+math-optimization = ["numpy==2.2.6", "scipy==1.14.1"]
 analysis = ["matplotlib>=3.7,<4", "scipy>=1.10"]
+bio-distance = ["alphadiana-bio[bio-distance]==0.2.4"]
+bio-expression-predictions = ["alphadiana-bio[bio-expression-predictions]==0.2.4"]
 judges = ["openai>=1.0", "requests>=2.28"]
 benchmarks = ["datasets>=2.0", "tomli>=2.0; python_version<'3.11'"]
+native-program = ["psutil>=7,<8"]
+native-process = ["psutil>=7,<8"]
+mcp-tools = ["mcp>=1.27,<2", "jsonschema>=4,<5"]
+evox-native = ["psutil>=7,<8", "packaging>=24,<27", "numpy>=2,<3", "scipy>=1.14,<2"]
+ale-bench = ["ale_bench @ git+https://github.com/SakanaAI/ALE-Bench.git@f7d927906dc1dcd860ee086e4560d576438b1354"]
+evox-problems = ["skydiscover @ git+https://github.com/skydiscover-ai/skydiscover.git@700711ec4c37d0be677456f66d38461310c0bcf8"]
+circle-packing = ["numpy>=2,<3"]
 agents = ["openai>=1.0", "httpx>=0.24"]
 sandbox = ["requests>=2.28"]
 swebench = [
@@ -43,22 +96,42 @@ all = [
     "rl-rock[admin,sandbox-actor]>=1.3.0,<2",
     "nacos-sdk-python==2.0.9",
 ]
-dashboard = ["fastapi>=0.100", "uvicorn[standard]>=0.20", "httpx>=0.24"]
+dashboard = ["alphacore-gui[evaluation]>=0.2.0,<0.3", "pydantic>=2,<3"]
+
+[project.urls]
+Homepage = "https://github.com/tmlr-group/AlphaDiana"
+Repository = "https://github.com/tmlr-group/AlphaDiana"
+Issues = "https://github.com/tmlr-group/AlphaDiana/issues"
 
 [project.scripts]
-alphadiana = "alphadiana.cli:main"
+alphadiana = "alphacore_cli.evaluation.commands:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["alphadiana*"]
 
 [tool.setuptools.package-data]
-"alphadiana.harness" = ["skills/**/*", "skills/**/.claude-plugin/*.json"]
+"alphadiana.services.research" = ["skills/*/SKILL.md"]
+"alphadiana.data_preprocess" = ["README.md"]
+"alphadiana.data_preprocess.deepresearch" = ["README.md"]
+"alphadiana.harness.studio" = ["README.md"]
+"alphadiana.harness.sweagent" = ["README.md"]
+"alphadiana.data_preprocess.math.horizon_math" = ["README.md", "qualification.json"]
+"alphadiana.measurement" = ["pi_extension.ts", "README.md"]
+"alphadiana.harness" = ["skills/**/*", "skills/**/.claude-plugin/*.json", "skills/**/.gitignore"]
+"alphadiana.harness.native_program" = ["_linux_restrict.c", "README.md"]
+"alphadiana.benchmarks.skydiscover" = ["README.md", "NOTICE.md"]
+"alphadiana.benchmarks.evox" = ["README.md"]
+"alphadiana.benchmarks.ale" = ["README.md"]
+"alphadiana.benchmarks.ale.native" = ["README.md"]
+"alphadiana.benchmarks.ale_native" = ["README.md"]
 "alphadiana.analysis.actions" = ["action_prompt.md"]
-"alphadiana.harness.pi" = ["assets/*.ts", "deploy/*.yaml"]
-"alphadiana.harness._internal" = ["deploy/*"]
+"alphadiana.harness.pi" = ["README.md", "assets/*.ts", "deploy/*.yaml", "_legacy/*.py", "_legacy/README.md"]
+"alphadiana.harness._native" = ["deploy/*"]
 
 "alphadiana.harness.openclaw" = ["deploy/*.json", "deploy/*.yaml", "deploy/*.js", "deploy/Dockerfile*"]
 "alphadiana.harness.opencode" = ["deploy/Containerfile*", "deploy/Dockerfile*"]
 "alphadiana.harness.zeroclaw" = ["deploy/Dockerfile*"]
-"alphadiana.harness.container_patch" = ["assets/*.sh", "assets/*.json", "assets/*.template"]
+"alphadiana.harness.swebench_docker" = ["assets/*.sh", "assets/*.json", "assets/*.template"]
+
+"alphadiana.benchmarks.math_optimization" = ["NOTICE.md", "LICENSE"]

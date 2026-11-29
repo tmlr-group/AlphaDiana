@@ -1,0 +1,29 @@
+run_id: robocasa_direct
+agent:
+  name: direct_vla
+  version: "0.1"
+  config:
+    python_executable: "${ROBOCASA_PYTHON}"
+    timeout: 3600
+    environment:
+      MUJOCO_GL: egl
+    policy:
+      host: 127.0.0.1
+      port: 8001
+      checkpoint: pi05_pretrain_human300
+      runtime_version: "${ROBOCASA_POLICY_VERSION}"
+benchmark:
+  name: robocasa
+  config:
+    task_names: [OpenDrawer]
+    split: pretrain
+    seed: 7
+    episodes: 1
+scorer:
+  name: native_episode
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+redo_all: true
+output_dir: results
+strict_report: true

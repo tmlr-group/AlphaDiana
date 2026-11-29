@@ -36,10 +36,10 @@ from collections import deque
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from alphadiana.scorer.answers import extract_answer_candidate
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
 from alphadiana.harness.attachments import build_openai_multimodal_user_content
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.sandbox.rock_ports import resolve_rock_ports_from_env
+from alphadiana.harness.sandboxes.rock_ports import resolve_rock_ports_from_env
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.openclaw.responses import (
     build_responses_payload,
@@ -48,6 +48,7 @@ from alphadiana.harness.openclaw.responses import (
     response_as_chat,
 )
 from alphadiana.harness.openclaw.security import (
+    gateway_request_token,
     is_weak_openclaw_gateway_token,
     resolve_openclaw_gateway_token,
 )
@@ -72,8 +73,8 @@ from alphadiana.harness.proxies.logprob_proxy import (
     normalize_openai_proxy_upstream,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import add_artifact_file_refs
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.registry import AgentRegistry
 from alphadiana.results.lifecycle import append_lifecycle_event
 
 logger = logging.getLogger(__name__)
@@ -85,10 +86,7 @@ def _is_unresolved_placeholder(value: str) -> bool:
 
 
 def _resolve_gateway_token(value: Any) -> str:
-    token = str(value or "").strip()
-    if not token or _is_unresolved_placeholder(token):
-        return "OPENCLAW"
-    return token
+    return gateway_request_token(value)
 
 
 def _record_task_lifecycle(

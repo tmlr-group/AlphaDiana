@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "PerturbHDScaleUnit": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_index_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Candidate Index Digest",
+          "type": "string"
+        },
+        "evaluator_build_manifest_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Evaluator Build Manifest Digest",
+          "type": "string"
+        },
+        "reconstruction_report_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Reconstruction Report Digest",
+          "type": "string"
+        },
+        "task_contract_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Task Contract Digest",
+          "type": "string"
+        },
+        "unit_id": {
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "reconstruction_report_digest",
+        "task_contract_digest",
+        "candidate_index_digest",
+        "evaluator_build_manifest_digest"
+      ],
+      "title": "PerturbHDScaleUnit",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "conformance_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Conformance Report Digest"
+    },
+    "errors": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "missing_evidence": {
+      "default": [],
+      "items": {
+        "pattern": "^\\S(?:.*\\S)?$",
+        "type": "string"
+      },
+      "title": "Missing Evidence",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_registry_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Registry Digest",
+      "type": "string"
+    },
+    "source_verification_report_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Source Verification Report Digest",
+      "type": "string"
+    },
+    "split_build_report_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Split Build Report Digest"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "units": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PerturbHDScaleUnit"
+      },
+      "title": "Units",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status",
+    "source_registry_digest",
+    "source_verification_report_digest"
+  ],
+  "title": "PerturbHDScaleReport",
+  "type": "object"
+}

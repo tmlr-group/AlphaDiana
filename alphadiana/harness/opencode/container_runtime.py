@@ -21,27 +21,23 @@ from pathlib import Path
 from typing import Any
 
 from alphadiana.harness.proxies.logprob_capture import (
-    apply_openai_logprob_request,
     resolve_logprob_capture_config,
 )
+from alphadiana.harness.opencode.request_config import model_request_options
 from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     normalize_openai_proxy_upstream,
     resolve_logprob_proxy_advertise_host,
 )
 
-_logger = logging.getLogger(__name__)
+from alphadiana.harness.opencode.installation import (
+    DEFAULT_INSTALL_OPENCODE_COMMAND as DEFAULT_INSTALL_OPENCODE_COMMAND,
+    NODE_RUNTIME_BIN,
+    OpenCodeInstallation,
+    with_node_path,
+)
 
-# ---------------------------------------------------------------------------
-# Node.js + npm constants (shared path with openclaw to avoid re-downloading)
-# ---------------------------------------------------------------------------
-NODE_RUNTIME_ROOT = "/tmp/openclaw-node"
-NODE_RUNTIME_BIN = f"{NODE_RUNTIME_ROOT}/bin"
-NODE_TARBALL = "node-v22.18.0-linux-x64.tar.xz"
-NODE_DOWNLOAD_URL = f"https://npmmirror.com/mirrors/node/v22.18.0/{NODE_TARBALL}"
-NODE_SHA256 = "c1bfeecf1d7404fa74728f9db72e697decbd8119ccc6f5a294d795756dfcfca7"
-NPM_REGISTRY = "https://registry.npmmirror.com"
-OPENCODE_VERSION = "latest"
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # PATH inside the container
@@ -80,36 +76,6 @@ _PRESERVED_TEXT_ARTIFACT_SUFFIXES = {
     ".yaml",
     ".yml",
 }
-
-# ---------------------------------------------------------------------------
-# Default install script
-# ---------------------------------------------------------------------------
-DEFAULT_INSTALL_OPENCODE_COMMAND = "\n".join([
-    "set -e",
-    # Install wget/xz if missing
-    "if ! command -v wget >/dev/null 2>&1 || ! command -v xz >/dev/null 2>&1; then",
-    "  apt-get update -qq",
-    "  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wget ca-certificates xz-utils",
-    "  rm -rf /var/lib/apt/lists/*",
-    "fi",
-    # Install Node.js v22 if not present
-    f"if [ ! -x {NODE_RUNTIME_BIN}/node ] || "
-    f"! {NODE_RUNTIME_BIN}/node -e \"process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)\"; then",
-    f"  rm -rf {NODE_RUNTIME_ROOT} /tmp/{NODE_TARBALL}",
-    f"  wget -q -O /tmp/{NODE_TARBALL} {NODE_DOWNLOAD_URL}",
-    f"  echo \"{NODE_SHA256}  /tmp/{NODE_TARBALL}\" | sha256sum -c -",
-    f"  tar -xf /tmp/{NODE_TARBALL} -C /tmp",
-    f"  mv /tmp/node-v22.18.0-linux-x64 {NODE_RUNTIME_ROOT}",
-    f"  rm -f /tmp/{NODE_TARBALL}",
-    "fi",
-    f"export PATH=\"{NODE_RUNTIME_BIN}:$PATH\"",
-    f"npm config set registry {NPM_REGISTRY}",
-    # opencode-ai ships the platform binary via optionalDependencies.
-    # `--omit=optional` breaks installation because the wrapper package
-    # cannot find `opencode-linux-x64` (or the matching platform package).
-    f"npm install -g opencode-ai@{OPENCODE_VERSION}",
-    "npm cache clean --force || true",
-])
 
 
 def _progress(message: str) -> None:
@@ -158,6 +124,12 @@ class OpenCodeContainerRuntimeManager:
     """Bootstraps OpenCode inside a SWE-bench task container and runs it."""
 
     def __init__(self, config: dict) -> None:
+        from alphadiana.harness.opencode import validate_config
+
+        settings = {"runtime": "swebench_container", **config}
+        if settings["runtime"] != "swebench_container":
+            raise ValueError("OpenCode task-container manager requires swebench_container")
+        validate_config(settings)
         self._config = dict(config)
         self._timeout = int(config.get("timeout", 1800))
         self._tool_call = bool(config.get("tool_call", True))
@@ -184,18 +156,11 @@ class OpenCodeContainerRuntimeManager:
             config.get("logprob_proxy_advertise_host", config.get("logprob_proxy_host", ""))
             or ""
         ).strip()
-        self._opencode_version = str(config.get("opencode_version", "")).strip()
-        default_install = DEFAULT_INSTALL_OPENCODE_COMMAND
-        if self._opencode_version:
-            default_install = default_install.replace(
-                f"opencode-ai@{OPENCODE_VERSION}",
-                shlex.quote(f"opencode-ai@{self._opencode_version}"),
-            )
-        self._install_opencode_command = config.get(
-            "install_opencode_command", default_install
-        )
-        # Track which sandboxes have opencode installed
-        self._installed_sandboxes: set[str] = set()
+        self._installation = OpenCodeInstallation.from_config(config)
+        self._opencode_version = self._installation.version
+        self._install_opencode_command = self._installation.command
+        # Installation evidence belongs to the verified sandbox lifetime.
+        self._installation_receipts: dict[str, dict] = {}
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -211,10 +176,7 @@ class OpenCodeContainerRuntimeManager:
         return default
 
     def _with_node_path(self, command: str) -> str:
-        return "\n".join([
-            f"if [ -d {NODE_RUNTIME_BIN} ]; then export PATH=\"{NODE_RUNTIME_BIN}:$PATH\"; fi",
-            command,
-        ])
+        return with_node_path(command)
 
     def _sandbox_metadata(self, sandbox: Any) -> dict[str, Any]:
         if hasattr(sandbox, "metadata"):
@@ -323,39 +285,8 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
     # Installation
     # ------------------------------------------------------------------
 
-    def _install_opencode_if_needed(self, sandbox: Any) -> None:
-        check = sandbox.execute(
-            self._with_node_path(
-                "command -v opencode >/dev/null 2>&1 && opencode --version"
-            )
-        )
-        if check.exit_code == 0:
-            actual = check.stdout.strip()
-            if self._opencode_version and actual != self._opencode_version:
-                raise RuntimeError(
-                    f"Expected OpenCode {self._opencode_version}, found {actual}"
-                )
-            _logger.debug("opencode already installed: %s", actual)
-            return
-
-        if not self._install_opencode_command:
-            raise RuntimeError(
-                "opencode not found in container and no install_opencode_command configured"
-            )
-        _progress("Installing opencode inside task container")
-        result = sandbox.execute(
-            self._with_node_path(self._install_opencode_command)
-        )
-        if result.exit_code != 0:
-            raise RuntimeError(
-                "Failed to install opencode inside container.\n"
-                f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-            )
-        if self._opencode_version:
-            check = sandbox.execute(self._with_node_path("opencode --version"))
-            if check.exit_code != 0 or check.stdout.strip() != self._opencode_version:
-                raise RuntimeError("Installed OpenCode does not match opencode_version")
-        _progress("opencode installed successfully")
+    def _install_opencode_if_needed(self, sandbox: Any) -> dict:
+        return self._installation.ensure(sandbox.execute)
 
     # ------------------------------------------------------------------
     # Config
@@ -400,26 +331,19 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             "baseURL": api_base,
             "timeout": self._timeout * 1000,
         }
-        provider_options.update(self._provider_request_overrides())
-        if self._streaming is not None:
-            provider_options["streaming"] = self._streaming
-        if self._enable_thinking is not None:
-            provider_options["chat_template_kwargs"] = {
-                "enable_thinking": self._enable_thinking,
-            }
-        apply_openai_logprob_request(provider_options, self._logprob_capture)
 
         cfg = {
             "$schema": "https://opencode.ai/config.json",
             "provider": {
                 "custom": {
-                    "api": "openai",
+                    "npm": "@ai-sdk/openai-compatible",
                     "name": "Custom Provider",
                     "options": provider_options,
                     "models": {
                         model_name: {
                             "name": model_name,
                             "tool_call": self._tool_call,
+                            "options": model_request_options(self._config, self._logprob_capture),
                         }
                     },
                 }
@@ -433,11 +357,6 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             if not 0 < output < context:
                 raise ValueError("OpenCode requires 0 < output_limit < context_limit")
             limits = {"context": context, "output": output}
-            if self._config.get("input_limit") is not None:
-                incoming = int(self._config["input_limit"])
-                if not 0 < incoming <= context:
-                    raise ValueError("OpenCode input_limit must be within context_limit")
-                limits["input"] = incoming
             cfg["provider"]["custom"]["models"][model_name]["limit"] = limits
         permission_cfg = self._config.get("permission")
         if isinstance(permission_cfg, dict) and permission_cfg:
@@ -468,9 +387,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
         sandbox_id = str(getattr(sandbox, "sandbox_id", ""))
 
         # Install once per sandbox lifetime
-        if sandbox_id not in self._installed_sandboxes:
-            self._install_opencode_if_needed(sandbox)
-            self._installed_sandboxes.add(sandbox_id)
+        if sandbox_id not in self._installation_receipts:
+            self._installation_receipts[sandbox_id] = self._install_opencode_if_needed(sandbox)
+        installation_receipt = self._installation_receipts[sandbox_id]
 
         # Resolve repo working directory from sandbox metadata
         metadata = self._sandbox_metadata(sandbox)
@@ -589,6 +508,7 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             "exit_code": run_result.exit_code,
             "wall_time": wall_time,
             "patch": patch,
+            "opencode_installation": dict(installation_receipt),
             "logprob_records": logprob_proxy_records,
             "logprob_proxy_metadata": logprob_proxy_metadata,
         }

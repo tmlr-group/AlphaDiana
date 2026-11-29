@@ -11,7 +11,7 @@ except ModuleNotFoundError:
     import tomli
 
 from alphadiana.benchmarks.base import Benchmark, BenchmarkTask
-from alphadiana.engine.components import BenchmarkRegistry
+from alphadiana.benchmarks.registry import BenchmarkRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,14 @@ class TerminalBench2Benchmark(Benchmark):
     """
 
     name = "terminal_bench2"
+
+    def campaign_task_identity(self, tasks: list[BenchmarkTask]) -> object:
+        from alphadiana.harness.sandboxes.terminal_bench2 import verifier_digest
+
+        return [
+            {"task_id": task.task_id, "verifier_sha256": verifier_digest(task.metadata["task_dir"])}
+            for task in tasks if task.metadata.get("task_dir")
+        ]
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
         tasks_dir_str = str(config.get("tasks_dir", "") or "").strip()

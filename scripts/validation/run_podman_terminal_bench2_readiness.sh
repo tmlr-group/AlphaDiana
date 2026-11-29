@@ -103,7 +103,7 @@ validate_config() {
   for config_path in "${CONFIG_PATHS[@]}"; do
     run_suffix="$(run_suffix_for_config "$config_path")"
     printf 'Validate: %s\n' "${config_path#$ROOT_DIR/}"
-    if python -m alphadiana.cli validate "$config_path"; then
+    if python -m alphacore_cli.evaluation.commands validate "$config_path"; then
       config_rc=0
     else
       config_rc=$?
@@ -139,7 +139,7 @@ import json
 import sys
 from pathlib import Path
 
-from alphadiana.engine.container_runtime.podman_cli import normalize_podman_image_ref
+from alphacore.execution.container_runtime.podman_cli import normalize_podman_image_ref
 
 preflight_path = Path(sys.argv[1])
 output_path = Path(sys.argv[2])
@@ -207,7 +207,7 @@ run_config() {
   (
     cd "$ROOT_DIR" || exit 1
     timeout --foreground "$COMMAND_TIMEOUT_SECONDS" \
-      python -m alphadiana.cli run "$config_path" \
+      python -m alphacore_cli.evaluation.commands run "$config_path" \
         "${redo_args[@]}" \
         -o "run_id=$run_id" \
         -o "output_dir=$output_dir" \

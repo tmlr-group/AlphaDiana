@@ -4,6 +4,12 @@ Use `ad.analyzer(...)` to compose measurements and export their results.
 
 | Owner | Job |
 | --- | --- |
+| [`campaigns.py`](campaigns.py) | Resolve public campaign identities and populations from canonical results |
+| [`command_api.py`](command_api.py) | Versioned, lazy offline-analysis command boundary |
+| [`delivered.py`](delivered.py) | Export delivered-evidence reports from the same inspection projection |
+| [`evidence.py`](evidence.py) | Own one evidence snapshot and give plugins disposable projections |
+| [`flashinfer.py`](flashinfer.py) | Report offline FlashInfer coverage from persisted results |
+| [`workflow.py`](workflow.py) | Measure all saved attempts and report coverage |
 | `pipeline.py` | Compose Analyzer plugins, validate their output and manage judge lifetimes |
 | `measurements.py` | Define measurement/figure contracts; compute execution resources and token/request entropy |
 | `export.py` | Project canonical sample statistics into run reports; export declared tables and figures |
@@ -17,39 +23,26 @@ Use `ad.analyzer(...)` to compose measurements and export their results.
 | `actions/action_space_report.py` | Export action-space views with their explicit data-view labels |
 | `actions/trajectory_report.py` | Export trajectory discussion and LaTeX |
 | `insights/` | Assemble comparison corpora, claims, case anchors and insight reports |
-| `scripts/` | Published `python -m` analysis entry points |
+| [`commands/`](commands/README.md) | Implement the versioned offline analysis operations exposed by [`command_api.py`](command_api.py) |
 
 Persisted records, traces, score status and latest-sample statistics live in `alphadiana/results/`. Raw/Int16 logprob conversion remains in `alphadiana/results/logprobs.py`, shared by execution and measurement.
 
 Default action annotations use LLM segmentation of the full trajectory. Fixed-target audit and historical custom spans require explicit protocols. Keyword classification never substitutes for an unsuccessful LLM annotation.
 
-## Import migration
-
-Public `ad.runner(...)`, `ad.analyzer(...)` and `Artifacts` behavior remains. Package-level documented analysis functions load their actual owner lazily. The former internal forwarding files are removed; migrate deep imports:
-
-| Previous path | Current owner |
-| --- | --- |
-| `analyzer` | `pipeline` for Analyzer/TableAnalysis; `measurements` for plugins and contracts |
-| `entropy`, `entropy_analysis`, `resource_usage` | `measurements` |
-| `report`, `run_summary`, `figures` | `export` for ReportGenerator/RunSummary/rendering; `results.statistics` for RunStatistics/reliability/selection |
-| `result_reader`, `io/*` | `results.reader`, `results.store`, `results.trace`, `results.status` |
-| `logprobs`, `io/logprob_artifacts` | `alphadiana.results.logprobs` |
-| `action_annotations`, `annotations/actions`, `annotations/segmentation`, `legacy/character_spans` | `actions.llm_annotations` |
-| `annotations/failures`, `annotations/judge` | `failure_annotations`, `judge_client` |
-| `action_events`, `actions/events` | `actions.keyword_baseline` |
-| `action_report`, `reports`, `actions/report` | `actions.action_space_report` |
-| `actions/clustering` | `actions.features` |
-| `actions/metrics`, `actions/cases` | `actions.trajectories` |
-| `actions/trajectory_reports` | `actions.trajectory_report` |
-| `insights/measurements` | `insights.claims` |
-| `action_protocol`, `action_prompt.md` | `actions/protocol`, `actions/action_prompt.md` |
-
-Human audits created after this migration hash the relocated protocol files. Existing audits retain their original source revision and hashes.
-
 ## Report language
 
 Offline report writers generate English reports. Behavior insight exports contain one Markdown report, `behavior_insights.md`. Trajectory exports contain `gpqa_trajectory_appendix.tex` and `gpqa_trajectory_discussion.md`; the latter uses the `discussion` output key and `render_trajectory_discussion` public renderer.
 
-The former `render_behavior_insights_zh` and `render_chinese_discussion` exports are removed. Use `render_behavior_insights_markdown` and `render_trajectory_discussion`, respectively. Consumers of `markdown_zh` or `chinese_discussion` output keys should use `markdown` or `discussion`. New exports do not write `*_zh.md` reports.
+Report and corpus helpers include `write_behavior_insight_outputs`, `write_trajectory_outputs`, and `load_insight_corpus_specs`. The output filename map is `BEHAVIOR_INSIGHT_OUTPUT_FILENAMES`.
 
-Report and corpus helpers use their purpose as the API name: `write_behavior_insight_outputs`, `write_trajectory_outputs`, and `load_insight_corpus_specs`. These replace `write_phase15_outputs`, `write_phase14_outputs`, and `load_phase15_corpus_specs`. The output filename map is `BEHAVIOR_INSIGHT_OUTPUT_FILENAMES`. Historical result directories and environment variable names remain valid.
+## Analysis inputs and outputs
+
+- Open existing run artifacts, then compose measurements with `ad.analyzer(...)`. Saved evidence is the input authority.
+- Pure offline measurements do not call a model. Judge-backed annotations require explicit provider settings and create cached judgment evidence.
+- Keep score validity and latest-attempt selection in `results/`; analysis projects those records into tables, figures, and reports.
+
+## Verification
+
+Use [tests for this capability](../../tests/unit/analysis/README.md) to select affected tests.
+
+Parent guide: [Package ownership](../README.md).

@@ -13,13 +13,9 @@ import logging
 import random
 import re
 import time
+from contextlib import ExitStack
 from typing import Any
 
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
-
-logger = logging.getLogger(__name__)
-
-from alphadiana.scorer.answers import extract_answer_candidate
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.base import Agent, AgentResponse
 from alphadiana.harness.proxies.logprob_capture import (
@@ -28,7 +24,11 @@ from alphadiana.harness.proxies.logprob_capture import (
     finalize_logprob_capture,
     resolve_logprob_capture_config,
 )
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.harness.settings import resolve_agent_setting
+from alphadiana.scorer.answer_candidates import extract_answer_candidate
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful assistant that solves problems step by step. "
@@ -89,6 +89,7 @@ class DirectLLMAgent(Agent):
     _logprobs_format: str = "int16"
 
     def setup(self, config: dict) -> None:
+        self.teardown()
         self._model = resolve_agent_setting(config, "model", "OPENAI_MODEL_NAME")
         self._api_base = resolve_agent_setting(config, "api_base", "OPENAI_BASE_URL")
         self._api_key = resolve_agent_setting(
@@ -98,7 +99,10 @@ class DirectLLMAgent(Agent):
         self._top_p = config.get("top_p", None)
         self._max_tokens = config.get("max_tokens", None)
         self._max_completion_tokens = config.get("max_completion_tokens", None)
-        self._request_timeout = float(config.get("request_timeout", 600))
+        raw_request_timeout = config.get("request_timeout", 600)
+        self._request_timeout = (
+            None if raw_request_timeout is None else float(raw_request_timeout)
+        )
         raw_stream_total_timeout = config.get("stream_total_timeout", self._request_timeout)
         self._stream_total_timeout = (
             None if raw_stream_total_timeout in (None, "", 0)
@@ -136,13 +140,18 @@ class DirectLLMAgent(Agent):
         import httpx
         from openai import OpenAI
 
-        return OpenAI(
-            base_url=self._api_base,
-            api_key=self._api_key,
-            timeout=self._request_timeout,
-            max_retries=0,
-            http_client=httpx.Client(trust_env=False),
-        )
+        with ExitStack() as cleanup:
+            transport = httpx.Client(trust_env=False)
+            cleanup.callback(transport.close)
+            client = OpenAI(
+                base_url=self._api_base,
+                api_key=self._api_key,
+                timeout=self._request_timeout,
+                max_retries=0,
+                http_client=transport,
+            )
+            cleanup.pop_all()
+            return client
 
     def _resolve_max_tokens(self) -> int:
         """Resolve max_tokens by querying the model endpoint or using a fallback."""
@@ -511,7 +520,10 @@ class DirectLLMAgent(Agent):
         return raw_output, finish_reason, token_usage, raw_reasoning, logprob_records
 
     def teardown(self) -> None:
-        pass
+        client = getattr(self, "_client", None)
+        self._client = None
+        if client is not None:
+            client.close()
 
 
 AgentRegistry.register("direct_llm", DirectLLMAgent)

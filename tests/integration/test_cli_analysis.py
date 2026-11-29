@@ -8,7 +8,7 @@ import pytest
 from click.testing import CliRunner
 
 import alphadiana as ad
-from alphadiana.cli import main
+from alphacore_cli.evaluation.commands import main
 
 
 @pytest.fixture

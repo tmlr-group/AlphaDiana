@@ -5,13 +5,16 @@ from pathlib import Path
 
 import pytest
 
+from alphadiana.benchmarks.base import BenchmarkTask
+from alphadiana.harness.terminus2 import agent as terminus
+
 
 @pytest.mark.parametrize("reference", ["sha256:" + "a" * 64, "runtime:v1"])
 def test_tb2_docker_build_uses_local_identity_as_a_valid_from_reference(
     monkeypatch, reference
 ):
     import subprocess
-    from alphadiana.harness._internal import container_agent_runtime as incontainer
+    from alphadiana.harness._native import container_runtime as incontainer
 
     aliases = {}
     commands = []
@@ -39,8 +42,6 @@ def test_tb2_docker_build_uses_local_identity_as_a_valid_from_reference(
     assert arguments == {"RUNTIME_IMAGE": reference}
     assert bool(aliases) == reference.startswith("sha256:")
 
-from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.harness.terminus2 import agent as terminus
 
 
 @pytest.mark.parametrize("reward", [0, 1, 0.5, True, None])
@@ -147,7 +148,7 @@ def test_openclaw_install_version_is_explicit_and_override_is_preserved():
 
 @pytest.mark.parametrize("history_processors", [None, []])
 def test_sweagent_image_override_and_solver_visible_inputs(tmp_path, monkeypatch, history_processors):
-    from alphadiana.harness import sweagent
+    from alphadiana.harness.sweagent import agent as sweagent
 
     config_path = tmp_path / "default.yaml"
     config_path.write_text("agent: {}")
@@ -224,7 +225,7 @@ def test_opencode_context_limits_reach_native_model_config(tmp_path):
 
 
 def test_sweagent_native_exit_error_retains_evidence_and_is_not_scored(tmp_path, monkeypatch):
-    from alphadiana.harness import sweagent
+    from alphadiana.harness.sweagent import agent as sweagent
     from alphadiana.results.status import infer_score_status
 
     # Captured on A100: upstream run-batch exited zero, emitted an empty
@@ -264,7 +265,7 @@ def test_saved_sweagent_native_failure_overrides_legacy_valid_score(status, expe
 @pytest.mark.parametrize("configured", [None, 240])
 def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, monkeypatch, configured):
     import subprocess
-    from alphadiana.engine.sandbox import terminal_bench2 as common
+    from alphadiana.harness.sandboxes import terminal_bench2 as common
 
     def docker(command, **kwargs):
         if command[:2] == ["docker", "run"]:
@@ -282,7 +283,7 @@ def test_tb2_docker_start_accepts_observed_startup_over_sixty_seconds(tmp_path, 
 
 def test_tb2_failed_start_removes_only_the_container_recorded_by_docker(tmp_path, monkeypatch):
     import subprocess
-    from alphadiana.engine.sandbox import terminal_bench2 as common
+    from alphadiana.harness.sandboxes import terminal_bench2 as common
 
     removed = []
     def docker(command, **kwargs):

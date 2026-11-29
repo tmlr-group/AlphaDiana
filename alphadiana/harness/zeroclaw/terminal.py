@@ -15,16 +15,16 @@ from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import (
-    add_artifact_file_refs,
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.response_evidence import (
     build_text_step_trajectories,
     build_runtime_trace_summary,
     parse_jsonl_records,
 )
 from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.zeroclaw.trace import normalize_trace
-from alphadiana.engine.components import AgentRegistry
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness.registry import AgentRegistry
+from alphadiana.harness._native.container_runtime import (
     IN_CONTAINER_AGENT_PROMPT,
     TerminalBench2InContainerMixin,
 )

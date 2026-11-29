@@ -1,0 +1,22 @@
+# SkySynth KVStore benchmark
+
+[benchmark.py](benchmark.py) loads the pinned KVStore tasks and prepares their
+public inputs. [scorer.py](scorer.py) scores the original selected tests.
+
+The [Auditor example profiles](../../../configs/examples/auditor/README.md)
+select this benchmark and its scorer.
+
+## Contents and responsibilities
+
+| Entry | Responsibility |
+| --- | --- |
+| [`benchmark.py`](benchmark.py) | Load frozen SkySynth-format tasks without exposing evaluator-private sources. |
+| [`scorer.py`](scorer.py) | Score only the task's selected original tests, independently of audit findings. |
+
+Preparation, configuration, and runtime prerequisites: [benchmark guide](../../../docs/benchmarks/kv-auditor.md).
+
+## Verification
+
+Use [tests for this capability](../../../tests/unit/benchmarks/README.md) to select affected tests.
+
+Parent guide: [Benchmark task contracts](../README.md).

@@ -4,7 +4,7 @@ Sandboxes provide execution environments to agents. They are runtime boundaries 
 
 ## Base contract
 
-`SandboxSession` in `alphadiana/engine/sandbox/base.py` requires:
+`SandboxSession` in `alphadiana/harness/sandboxes/base.py` requires:
 
 - `session_id`;
 - `execute(command)`;

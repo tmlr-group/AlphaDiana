@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from alphadiana.benchmarks.base import BenchmarkTask
-from alphadiana.engine.sandbox.terminal_bench2 import (
+from alphadiana.harness.sandboxes.terminal_bench2 import (
     _proxy_bypass_hosts_from_urls,
 )
-from alphadiana.harness._internal.container_agent_runtime import (
+from alphadiana.harness._native.container_runtime import (
     IN_CONTAINER_AGENT_PROMPT,
     TerminalBench2InContainerMixin,
 )
@@ -33,8 +33,8 @@ from alphadiana.harness.proxies.logprob_proxy import (
     LogprobCaptureProxy,
     resolve_logprob_proxy_advertise_host,
 )
-from alphadiana.harness.proxies.preservation import add_artifact_file_refs
-from alphadiana.engine.components import AgentRegistry
+from alphadiana.results.artifact_manifest import add_artifact_file_refs
+from alphadiana.harness.registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
 

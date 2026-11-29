@@ -1,14 +1,13 @@
 # Single-Task Rollout
 
-`alphadiana.cli.single_rollout` runs exactly one task with one agent and prints a
-compact JSON result. It is meant for external controllers such as AlphaHebe that
-schedule individual rollouts themselves. It wraps the normal `Runner`, so
-harnesses, benchmarks, scorers, and result files behave exactly as in
+`alphacore_cli.evaluation.single_rollout` runs exactly one task with one agent and
+prints a compact JSON result. It is meant for external controllers, such as
+AlphaHebe, that schedule individual rollouts themselves. It wraps the normal
+`Runner`, so harnesses, benchmarks, scorers and result files behave exactly as in
 `alphadiana run`.
 
 ```bash
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
-  --import alphahebe.integrations.diana.benchmarks.hle_verified \
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
   --output result.json
 ```
 
@@ -29,10 +28,68 @@ python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_v
   and an explicit `--run-id` that already has results is rejected rather than
   resumed, so a repeated call never returns an earlier record.
 - `num_samples` must be `1`.
-- The process exits with `0` whenever the Runner produced a record, including
-  error records such as `runtime_error`; inspect `status`. It exits with `1` and
-  prints `{"status": "error", ...}` when the config, plugin import, task
-  selection, or setup fails.
+- Exit code `0` means the Runner produced a record, including error records such
+  as `runtime_error`; inspect `status`. Exit code `1` with
+  `{"status": "error", ...}` means the config, plugin import, task selection or
+  setup failed. Never treat exit code `0` alone as a valid score.
+
+## Prerequisites
+
+- Install the AlphaDiana CLI profile, plus the `ale-bench` or `evox-problems` extra
+  when selecting that benchmark ([installation](installation.md#install-the-package)).
+- Rootless Podman and built native harness images; see
+  [Native Podman harnesses](../harnesses/native-podman.md). A local model service
+  is reachable from the container at `host.containers.internal`.
+- A model endpoint that accepts tool calls. Pi and the DeepSeek harness send tools
+  with `tool_choice: auto`; a vLLM server must be started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser`, or every request
+  fails with HTTP 400 and the record is a `runtime_error`.
+- Per benchmark:
+  - **HLE-Verified:** the
+    [public HLE-Verified snapshot](https://huggingface.co/datasets/skylenage-ai/HLE-Verified/tree/0bc83643672d4f68a5f89998617a639d85e7318b).
+    For offline use, point `benchmark.config.dataset` at a complete local dataset
+    directory; the run records the local source and the loader's fingerprint when
+    available. For results tied to the Hub revision, use the Hub dataset ID with the
+    pinned revision.
+  - **ALE-Bench:** Docker and the official judge image.
+  - **EvoX problems:** a clean SkyDiscover checkout at the revision in the template.
+
+Set `agent.config.timeout` in each template to the per-task budget.
+
+## Harness x benchmark templates
+
+AlphaDiana registers the benchmark and scorer keys `hle_verified`, `ale_bench` and
+`evox_problems` during setup. `configs/examples/single_rollout/` has one template
+per combination:
+
+| Harness | HLE-Verified | ALE-Bench | EvoX problems |
+|---|---|---|---|
+| Pi | `pi_hle_verified.yaml` | `pi_ale_bench.yaml` | `pi_evox_problems.yaml` |
+| DeepSeek harness | `deepseek_hle_verified.yaml` | `deepseek_ale_bench.yaml` | `deepseek_evox_problems.yaml` |
+
+`pi_frontier_cs.yaml` adds a Frontier-CS path; its header comments list the judge
+and revision prerequisites. For the separate prepared `evox_native` route, use the
+[prepared SkyDiscover catalog guide](../benchmarks/evox-native.md).
+
+The templates read these environment variables:
+
+| Variable | Used for |
+|---|---|
+| `PI_HARNESS_IMAGE`, `DEEPSEEK_HARNESS_IMAGE` | Native harness image IDs (`sha256:<64 hex>`) |
+| `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` | Model endpoint |
+| `SKYDISCOVER_PATH` | Clean SkyDiscover checkout at the pinned revision (EvoX only) |
+
+Run each Pi template as a separate rollout once the prerequisites are set (these
+are examples, not records of a live end-to-end run):
+
+```bash
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
+  --output hle-result.json
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_ale_bench.yaml \
+  --output ale-result.json
+python -m alphacore_cli.evaluation.single_rollout configs/examples/single_rollout/pi_evox_problems.yaml \
+  --output evox-result.json
+```
 
 ## Result
 
@@ -61,138 +118,99 @@ python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_v
 }
 ```
 
-`status` is `complete` only for `valid_scored` records; otherwise it repeats the
-record's canonical `score_status`. `outcome_category` distinguishes a measured
-`candidate_score` from `candidate_failure`, `serving_failure`,
-`infrastructure_failure`, and `evaluation_failure`. Ambiguous runtime or agent
-errors use `execution_failure` until their origin is known. Remaining invalid
-statuses (`unscored`, `preserved_failure`, or an unrecognized status) use
-`unscored_failure`; this is not a candidate reward. For any invalid status,
-top-level `score` and `correct` are `null` even if a scorer wrote a numeric
-fallback; the raw record and its diagnostic fields remain under `evidence`.
-Consumers must require `score_status: valid_scored` before using a value as a
-training reward. A bad candidate, including an ALE compilation failure returned
-by the official judge, can still be a valid measured low score. ALE
-`INTERNAL_ERROR` and scorer/evaluator exceptions are not.
+**`status`** is `complete` only for `valid_scored` records; otherwise it repeats
+the record's canonical `score_status`.
 
-## Harness x benchmark templates
+**`outcome_category`:**
 
-`configs/examples/single_rollout/` has one entry per combination:
+| Value | Meaning |
+| --- | --- |
+| `candidate_score` | A measured score |
+| `candidate_failure`, `serving_failure`, `infrastructure_failure`, `evaluation_failure` | Failure attributed to that origin |
+| `execution_failure` | Ambiguous runtime or agent error whose origin is not yet known |
+| `unscored_failure` | Remaining invalid statuses (`unscored`, `preserved_failure` or an unrecognized status); not a candidate reward |
 
-| Harness | HLE-Verified | ALE-Bench | EvoX problems |
-|---|---|---|---|
-| Pi | `pi_hle_verified.yaml` | `pi_ale_bench.yaml` | `pi_evox_problems.yaml` |
-| DeepSeek harness | `deepseek_hle_verified.yaml` | `deepseek_ale_bench.yaml` | `deepseek_evox_problems.yaml` |
+**Using the score as a reward.** Require `score_status: valid_scored`. For any
+invalid status, top-level `score` and `correct` are `null` even if a scorer wrote a
+numeric fallback; the raw record and its diagnostic fields remain under
+`evidence`. A bad candidate, including an ALE compilation failure returned by the
+official judge, can still be a valid measured low score. ALE `INTERNAL_ERROR` and
+scorer/evaluator exceptions are not.
 
-Each file names its `--import` module in the header comment:
+## Timeouts, cancellation and cleanup
 
-| Benchmark | `--import` |
-|---|---|
-| HLE-Verified | `alphahebe.integrations.diana.benchmarks.hle_verified` |
-| ALE-Bench | `alphahebe.integrations.diana.benchmarks.ale_bench` |
-| EvoX problems | `alphahebe.integrations.diana.benchmarks.evox_problems` |
+- Native Pi timeouts after container creation are completed scored-zero attempts;
+  container setup/cleanup failures and provider errors are invalid.
+- The native agent force-removes its task container in `finally`, and
+  `single_rollout` tears down the runner in `finally`. `KeyboardInterrupt`
+  propagates through the native solve's cleanup.
+- `SIGTERM` has no graceful handler in this CLI, and a hard kill (`SIGKILL`,
+  machine loss) cannot run `finally`. In both cases the outer worker must clean
+  containers with the `alphadiana.execution` label before retrying.
 
-For Pi, run each template as a separate rollout (set the prerequisites below
-first). These commands are examples, not claims of a live end-to-end run:
-
-```bash
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_hle_verified.yaml \
-  --import alphahebe.integrations.diana.benchmarks.hle_verified --output hle-result.json
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_ale_bench.yaml \
-  --import alphahebe.integrations.diana.benchmarks.ale_bench --output ale-result.json
-python -m alphadiana.cli.single_rollout configs/examples/single_rollout/pi_evox_problems.yaml \
-  --import alphahebe.integrations.diana.benchmarks.evox_problems --output evox-result.json
-```
-
-The templates read these environment variables:
-
-| Variable | Used for |
-|---|---|
-| `PI_HARNESS_IMAGE`, `DEEPSEEK_HARNESS_IMAGE` | Native harness image IDs (`sha256:<64 hex>`) |
-| `OPENAI_MODEL_NAME`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` | Model endpoint |
-| `SKYDISCOVER_PATH` | Clean SkyDiscover checkout at the pinned revision (EvoX only) |
-
-## Prerequisites
-
-- AlphaDiana and AlphaHebe installed in the same environment, with the
-  `ale-bench` and `evox-problems` extras when those benchmarks are used (see
-  AlphaHebe `docs/benchmarks.md`).
-- Rootless Podman and built native harness images; see
-  [Native Podman harnesses](../harnesses/native-podman.md). A local model service
-  is reachable from the container at `host.containers.internal`.
-- A model endpoint that accepts tool calls. Pi and the DeepSeek harness send
-  tools with `tool_choice: auto`; a vLLM server must be started with
-  `--enable-auto-tool-choice` and a matching `--tool-call-parser`, or every
-  request fails with HTTP 400 and the record is a `runtime_error`.
-- HLE-Verified: access to the Hugging Face dataset (set `HF_ENDPOINT` for a
-  mirror and `HF_HOME` for the cache location).
-- ALE-Bench: Docker and the official judge image.
-- EvoX problems: a clean SkyDiscover checkout at the revision in the template.
-
-Set the `agent.config.timeout` in each template to the per-task budget. Native
-Pi timeouts after container creation are completed scored-zero attempts;
-container setup/cleanup failures and provider errors are invalid. The native
-agent force-removes its task container in `finally`, and `single_rollout`
-tears down the runner in `finally`. A hard kill (`SIGKILL`/machine loss) cannot
-run these handlers; the outer worker must clean containers with the
-`alphadiana.execution` label before retrying. Do not interpret process exit
-code `0` alone as a valid score.
-
-For cancellation, persist a fresh 32-hex execution ID **before** launching and
-pass it as `--override agent.config._execution_id=<id>`. This is the container
-ownership label, not the Runner's separate task execution ID. After stopping
-the worker (and its process group), the supervisor can call:
+To make that cleanup possible, persist a fresh 32-hex execution ID **before**
+launching and pass it as `--override agent.config._execution_id=<id>`. This is the
+container ownership label, not the Runner's separate task execution ID. After
+stopping the worker (and its process group), the supervisor can call:
 
 ```bash
-python -c 'import sys; from alphadiana.harness._internal.podman_agent import cleanup_execution; cleanup_execution(sys.argv[1])' "$execution_id"
+python -c 'import sys; from alphadiana.harness.native import cleanup_podman_execution; cleanup_podman_execution(sys.argv[1])' "$execution_id"
 ```
 
-Retrying this cleanup is safe. Never clean another live execution's label or
-run global container pruning. `KeyboardInterrupt` propagates through the
-native solve's cleanup; `SIGTERM` has no graceful handler in this CLI, and
-`SIGKILL` cannot run `finally`, so both require the supervisor's cleanup.
-The opt-in test below creates two lightweight real Podman containers and
-verifies that orphan cleanup removes only its execution, including on retry:
+Retrying this cleanup is safe. Never clean another live execution's label or run
+global container pruning.
+
+The opt-in test below creates two lightweight real Podman containers and verifies
+that orphan cleanup removes only its execution, including on retry. It tests the
+real cleanup primitive, not a killed Pi process or a live model:
 
 ```bash
-ALPHADIANA_LIFECYCLE_IMAGE=sha256:<installed-image-with-sleep> \
-  python -m pytest tests/engine/test_native_cleanup_runtime.py -q
+read -r -p 'Local Podman image with sleep: ' local_image
+image_id=$(podman image inspect --format '{{.Id}}' "$local_image") &&
+  ALPHADIANA_LIFECYCLE_IMAGE="$image_id" \
+  python -m pytest tests/unit/harness/sandboxes/test_native_cleanup_runtime.py -q
 ```
-
-This tests the real cleanup primitive, not a killed Pi process or a live model.
 
 ## Known limitations
 
-- The DeepSeek harness requests `reasoning_effort: high`. Endpoints that accept
-  only other effort values, such as Qwen3.8 chat templates, reject the request.
+- The DeepSeek harness requests `reasoning_effort: high`. Endpoints that accept only
+  other effort values, such as Qwen3.8 chat templates, reject the request.
 - The native harness timeout covers queueing at the model endpoint. On a busy
   endpoint a long reasoning request can time out before any answer is produced.
+- The HLE-Verified Pi template is covered by result-contract tests, not by a
+  recorded live HLE/Pi run. Keep final-audit item-level evidence out of optimization.
 
-## Evaluator coverage snapshot for issue #14 (2026-09-17)
+## Replay evaluator checks with Diana
 
-The following checks are narrower than a Pi/Qwen end-to-end benchmark run:
+These scripts check Diana's evaluator adapters against the official evaluators.
+They do not exercise a model and are narrower than an end-to-end benchmark run.
+Machinery failures raise typed verifier errors, with no reward.
 
-| Family | Checked on pinned dependencies | Not yet established |
-|---|---|---|
-| ALE-Bench | Source commit `f7d927906dc1dcd860ee086e4560d576438b1354`; fresh A800 official `ahc027` public judge replay: 5 seeds, `ACCEPTED`, absolute score `49649610`, reward `1.0070571544210363e-07`. | This replays a stored DFS candidate, not fresh Pi/Qwen generation. No private seeds were evaluated. |
-| EvoX | SkyDiscover commit `700711ec4c37d0be677456f66d38461310c0bcf8`: original Python `circle_packing/evaluator.py` seed **0.3642368945** (A100-2); default `third_autocorr_ineq/evaluator` Docker seed **0.5783624315** (A800). The corrected smoke expects deliberately failing sources to retain the official candidate verdict: finite zero, `correct=False`, `valid_scored`. | Only these selected evaluator paths were checked. Both the Python backend and the autocorrelation shell ignore `mode`; neither provides an independent held-out split. Resolver, Harbor, GPU, and multi-file problems are outside this adapter's scope. |
-| HLE-Verified | The Pi template and plugin are present; this change tests the result contract. | No new live HLE/Pi run was made for this change. Keep final-audit item-level evidence out of optimization. |
+### EvoX (SkyDiscover)
 
-The EvoX results above record selected seed evaluations through an AlphaHebe
-adapter. This public release neither supplies that companion adapter nor pins
-a publicly available compatible build. The optional wrapper smoke cannot
-currently be reproduced from these public instructions.
+Use a clean SkyDiscover checkout at commit
+`700711ec4c37d0be677456f66d38461310c0bcf8` (the template revision):
 
-A compatible adapter must preserve the original evaluator's measured
-candidate-failure zero and error message. Machinery failures must raise typed
-verifier errors without a reward. The recorded checks used trusted seed code
-and deliberately failing sources; they did not exercise the Pi model.
-The autocorrelation container evaluator and the Python backend used for
-`circle_packing` ignore `mode`. Their `train`/`test` modes do not provide an
-independent held-out split.
+```bash
+python scripts/validation/validate_skydiscover_evaluator.py /path/to/skydiscover
+python scripts/validation/validate_skydiscover_evaluator.py /path/to/skydiscover --invalid-source
+```
 
-To replay the accepted ALE candidate using the pinned installed ALE checkout,
-cached published data (`ahc027.zip` and `problem_ids_lite.txt`), and Docker:
+| Command | Evaluator | Expected |
+| --- | --- | --- |
+| default | original Python `circle_packing/evaluator.py` on trusted seed code | seed score **0.3642368945** |
+| `--problem third_autocorr_ineq` | default `third_autocorr_ineq` Docker evaluator | seed score **0.5783624315** |
+| `--invalid-source` | deliberately failing source | official candidate verdict kept: finite zero, `correct=False`, `valid_scored`, with the evaluator's error message |
+
+Both the Python backend and the autocorrelation evaluator ignore `mode`, so neither
+`train`/`test` pair is an independent held-out split. Resolver, Harbor, GPU and
+multi-file problems are outside this adapter's scope.
+
+### ALE-Bench
+
+Replay the accepted `ahc027` candidate using the pinned installed ALE checkout
+(source commit `f7d927906dc1dcd860ee086e4560d576438b1354`), cached published data
+(`ahc027.zip` and `problem_ids_lite.txt`) and Docker:
 
 ```bash
 python scripts/validation/validate_ale_evaluator.py /path/to/ALE-Bench /path/to/data \
@@ -200,6 +218,8 @@ python scripts/validation/validate_ale_evaluator.py /path/to/ALE-Bench /path/to/
 ```
 
 The script verifies the clean source commit and dataset digest and reports the
-judge image ID, candidate digest, seed-set digest, and official score. The DFS
-fixture is derived from the earlier model-generated DFS candidate and is not
-a model-quality baseline.
+judge image ID, candidate digest, seed-set digest and official score. On the public
+judge (5 seeds) the expected verdict is `ACCEPTED` with absolute score `49649610`
+and reward `1.0070571544210363e-07`. No private seeds are evaluated. The DFS
+fixture is derived from an earlier model-generated candidate; it replays stored
+code, not fresh generation, and is not a model-quality baseline.

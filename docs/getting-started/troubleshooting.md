@@ -6,9 +6,9 @@ Face dataset access, proxy variables, provider credentials) or from a backing
 service (ROCK, vLLM) not being reachable.
 
 A quick mental model: a run is defined by one YAML, parsed into
-`ExperimentConfig` (`alphadiana/engine/config/experiment_config.py`), validated
-by `ConfigValidator` (`alphadiana/engine/config/validator.py`), and executed by
-the runner (`alphadiana/engine/runner.py`). Results are written through the
+`ExperimentConfig` (`alphadiana/workflows/config/experiment_config.py`), validated
+by `ConfigValidator` (`alphadiana/workflows/config/validator.py`), and executed by
+the runner (`alphadiana/workflows/runner.py`). Results are written through the
 result store (`alphadiana/results/store.py`). When something breaks,
 the symptom usually points to one of those layers.
 
@@ -20,41 +20,30 @@ exits non-zero.
 
 ### Dataset fails to download
 
-Benchmarks that pull from the Hugging Face Hub (AIME, HLE, GPQA, MMMU-Pro, and
-others) raise a `RuntimeError` when the dataset cannot be fetched. The AIME
-loader, for example, wraps the failure with an actionable message that echoes
-the current mirror setting:
+Benchmarks that fetch from Hugging Face raise a `RuntimeError` when the dataset
+cannot be fetched. Check connectivity to the official Hub or use a local
+snapshot. ROCK leaves the Hub endpoint setting to the caller.
 
-```
-Failed to load AIME dataset from Hugging Face. If direct access is
-unavailable, source `scripts/rock_env.sh` first or set
-HF_ENDPOINT=https://hf-mirror.com and retry. Current HF_ENDPOINT=<unset>.
-Original error: ...
-```
-
-On hosts where `huggingface.co` is unreachable, point the client at a mirror
-before running:
-
-```bash
-export HF_ENDPOINT=https://hf-mirror.com
-```
-
-`scripts/rock_env.sh` sets this for you. Sourcing it is the recommended fix
-when direct Hub access times out.
+For a public dataset, an anonymous mirror is optional. Set `HF_ENDPOINT` and
+`HF_HUB_DISABLE_IMPLICIT_TOKEN=1` for that command so the Hub client omits the
+token from its cache or environment. Use the official Hub for authenticated
+dataset access.
 
 ### Gated datasets need a token
 
 Some datasets are gated and require an access token. HLE
 (`cais/hle`) is the canonical example: request access at
-`https://huggingface.co/datasets/cais/hle`, then export your token before the
-run.
+`https://huggingface.co/datasets/cais/hle`, then use the official Hub and
+export your token before the run.
 
 ```bash
+unset HF_ENDPOINT HF_HUB_DISABLE_IMPLICIT_TOKEN
 export HF_TOKEN=your_token
 ```
 
-Without `HF_TOKEN`, a gated dataset fails to load even though the mirror and
-network are fine.
+If the official Hub is unreachable from the evaluation host, prepare an
+authorized local snapshot on a machine with access and configure the loader
+to use it.
 
 ### Caching across runs
 
@@ -64,7 +53,7 @@ variables before running:
 
 | Variable | Purpose |
 | --- | --- |
-| `HF_ENDPOINT` | Hub mirror (e.g. `https://hf-mirror.com`) |
+| `HF_ENDPOINT` | Optional alternate Hub endpoint for public downloads |
 | `HF_TOKEN` | Access token for gated datasets |
 | `HF_HOME` | Root of the Hugging Face cache |
 | `HF_DATASETS_CACHE` | Dataset-specific cache directory |
@@ -88,32 +77,18 @@ If you still need an outbound proxy for the dataset download but not for the
 sandbox, fetch the dataset first, then clear the proxy variables before
 launching the agent run.
 
-## The literal `EMPTY` api_key pitfall
+## API-key placeholders and provider credentials
 
-For a local vLLM endpoint the API key is irrelevant, but the validator treats
-the literal string `"EMPTY"` as a *missing* value. `ConfigValidator`
-considers a field unpopulated when it is `None`, an empty string, the literal
-`EMPTY` (case-insensitive, after stripping), or a string that is wholly an
-unresolved `${VAR}` placeholder.
+Agent settings treat literal `EMPTY` as an environment-fallback sentinel.
+Use `OPENAI_API_KEY=sk-EMPTY` for an explicit placeholder with a keyless local
+endpoint. Hosted providers require a credential they accept.
 
-So this fails validation:
-
-```yaml
-agent:
-  config:
-    api_key: "EMPTY"   # rejected: treated as missing
-```
-
-Use any other non-empty string instead:
-
-```yaml
-agent:
-  config:
-    api_key: "sk-EMPTY"   # passes; value is ignored by vLLM
-```
-
-The same rule applies on the command line and via environment defaults: prefer
-`sk-EMPTY` over `EMPTY` for `OPENAI_API_KEY`.
+Required-field validation treats `None`, empty strings, literal `EMPTY` and
+unresolved whole variable placeholders as missing. This applies only where the
+selected adapter requires that field. Base DirectLLM validation requires an
+endpoint and model, not an API key; the DirectLLM path inside `swebench_docker`
+does require one. A successful config check does not establish provider
+authentication.
 
 ### Where credentials come from
 
@@ -131,7 +106,8 @@ are filled from the environment for the standard agents (`direct_llm`,
 ```bash
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1
 export OPENAI_API_KEY=sk-EMPTY
-export OPENAI_MODEL_NAME=<model>
+read -r -p 'Served model name: ' OPENAI_MODEL_NAME
+export OPENAI_MODEL_NAME
 ```
 
 Note that defaults only apply when the YAML field is blank; a value present in
@@ -155,9 +131,11 @@ lower-case `api_base` empty so the runner can deploy and resolve the gateway.
 Use the normal provider variables:
 
 ```bash
-export OPENAI_BASE_URL=https://provider.example/v1
-export OPENAI_API_KEY=<provider-key>
-export OPENAI_MODEL_NAME=<provider-model>
+read -r -p 'Provider base URL: ' OPENAI_BASE_URL
+read -r -p 'Provider model name: ' OPENAI_MODEL_NAME
+read -r -s -p 'Provider API key: ' OPENAI_API_KEY
+printf '\n'
+export OPENAI_BASE_URL OPENAI_MODEL_NAME OPENAI_API_KEY
 ```
 
 If you intentionally use a predeployed gateway, set `agent.config.api_base` to
@@ -167,11 +145,13 @@ explicitly assign the provider URL to lower-case `agent.config.api_base`.
 
 ## ROCK service not up
 
-The `openclaw` harness and any run with `sandbox.name: rock` need the ROCK
-admin, proxy, and Redis services running. Before such a run, the CLI performs a
+ROCK-backed OpenClaw configurations and runs with `env.name: rock` need
+the ROCK admin, proxy, and Redis services running. Before such a run, the CLI performs a
 pre-flight that checks reachability *and* port ownership of the admin, proxy,
 and Redis ports. Non-ROCK runs (`direct_llm`, and the podman/opencode
-controllers) skip this check entirely.
+controllers) skip this check entirely. OpenClaw's
+[Podman and external-gateway modes](../harnesses/openclaw.md) have their own
+prerequisites; selecting OpenClaw alone does not require ROCK.
 
 A healthy pre-flight prints:
 
@@ -206,7 +186,7 @@ If the pre-flight reports a port-ownership mismatch, resolve the actual ports
 and write them to the environment file the CLI reads:
 
 ```bash
-python scripts/setup/find_rock_ports.py --write-env scripts/.rock_ports.env
+python install/setup/find_rock_ports.py --write-env scripts/.rock_ports.env
 ```
 
 See [../harnesses/openclaw](../harnesses/openclaw.md) for the OpenClaw reliability
@@ -232,23 +212,23 @@ If `ray start --head` aborts with `Session name ... does not match persisted
 value ... Perhaps there was an error connecting to Redis`, this checkout's
 isolated Redis still holds stale Ray session metadata. Recreate that checkout's
 `ROCK_REDIS_CONTAINER` and clear its `RAY_TMPDIR` before retrying the Ray
-startup. The start scripts (`scripts/setup/start_zeroclaw.sh`,
-`scripts/setup/start_openclaw.sh`) also restart an unhealthy local Ray head instead of
+startup. The start scripts (`install/setup/start_zeroclaw.sh`,
+`install/setup/start_openclaw.sh`) also restart an unhealthy local Ray head instead of
 reusing any listener on the GCS port, so re-running them is the simplest fix.
 
 ### `alphadiana env` loses `admin` while the GCS port is still open
 
 A stale Ray head can keep listening on the GCS port (e.g. `6380`) while being
 unhealthy, so `alphadiana env` reports the `admin` endpoint as down. Restart the
-Ray head by re-running `bash scripts/setup/start_zeroclaw.sh` or
-`bash scripts/setup/start_openclaw.sh`.
+Ray head by re-running `bash install/setup/start_zeroclaw.sh` or
+`bash install/setup/start_openclaw.sh`.
 
 ### `start_async` returns `404`
 
 ROCK admin and proxy bind to different ports, and `/start_async` is served by
 the admin. A `404` usually means the request hit the proxy port instead. The
 admin and proxy ports default to `9000` and `9001`
-(`alphadiana/engine/sandbox/rock_ports.py`, overridable via `ROCK_ADMIN_PORT` /
+(`alphadiana/harness/sandboxes/rock_ports.py`, overridable via `ROCK_ADMIN_PORT` /
 `ROCK_PROXY_PORT`). Disambiguate which process owns which port:
 
 ```bash
@@ -264,7 +244,7 @@ Either an old ROCK proxy path still hardcodes a `120s` stream read timeout, or
 this checkout is sharing stale ports/env with another instance. Fix it with a
 dedicated env, dedicated ports, and the current `ref/ROCK` patch active (the
 patched proxy uses a connect-only timeout from `ProxyServiceConfig.timeout`, so
-long model calls are no longer cut off at two minutes).
+long model calls are not cut off at two minutes).
 
 ### `OPENAI_BASE_URL` keeps the old provider silently
 
@@ -275,11 +255,11 @@ existing `.env` or parent-shell `OPENAI_*` value win, so the wrapper silently
 keeps the old provider. For local-model runs, either export `OPENAI_BASE_URL`,
 `OPENAI_API_KEY`, and `OPENAI_MODEL_NAME` explicitly after activation, or unset
 them first before applying local defaults. When in doubt, verify the effective
-provider from the final `alphadiana.cli run ...` argv or `/proc/<pid>/environ`.
+provider from the final `alphacore_cli.evaluation.commands run ...` argv or `/proc/<pid>/environ`.
 
 ### Long-lived services and stale env files
 
-`scripts/setup/quickstart.sh` is a bootstrap helper, not a daemon supervisor. If your
+`install/setup/quickstart.sh` is a bootstrap helper, not a daemon supervisor. If your
 shell runner reaps background children after a command exits, keep
 `ray start --head --block`, ROCK admin, and ROCK proxy in dedicated long-lived
 terminal sessions for the duration of the run. If you start ROCK admin manually,
@@ -291,40 +271,39 @@ exits with `GCS unavailable` even though the intended Ray head is healthy.
 checkout or the wrong ROCK root, regenerate it:
 
 ```bash
-bash scripts/setup/setup_alphadiana_rock.sh   # or: bash scripts/setup/quickstart.sh
+bash install/setup/setup_alphadiana_rock.sh   # or: bash install/setup/quickstart.sh
 ```
 
-## vLLM transient crashes producing `None` records
+## Provider failures and incomplete records
 
-A vLLM endpoint that hiccups mid-run can produce task records with a `null`
-predicted answer and an empty trajectory. This is a transient infrastructure
-failure, not a model failure, and the fix is to re-score the affected samples,
-not to restart the model.
+A null answer and empty trajectory do not identify the failure cause. Inspect
+the attempt's `score_status`, `finish_reason`, error and lifecycle evidence.
+Rescoring existing output does not make a new solver request and cannot recover
+a missing answer.
 
-`alphadiana run` checkpoints automatically: re-invoking the same config loads
-the existing `<run_id>.jsonl` (and per-sample files under
-`results/<run_id>/`), skips completed task or sample ids, and resumes the rest.
-So the normal recovery is:
+1. Check the provider's health and retained request errors. A successful
+   `curl http://<host>:<port>/v1/models` establishes endpoint reachability, not
+   correctness of earlier requests.
+2. Preserve the original records. For a non-timeout failure with an attributable
+   terminal record, a resumable run can retry that work item using the same
+   config and run ID. The append-only JSONL retains both attempts.
+3. If a tracked admission lacks a terminal record, reconcile its outcome before
+   recovery. Releasing a lease does not prove that the earlier request had no
+   effect. Stateful runs additionally refuse partial native state they cannot
+   reconstruct. See [Runner recovery](../architecture/engine-and-runner.md).
 
-1. Confirm vLLM is actually alive: `curl http://<host>:<port>/v1/models`. If
-   that fails, the endpoint is down and must be restarted. If it returns the
-   model list, the model is fine and only the records are bad.
-2. Re-run the same config and run id. A provider/runtime error or other invalid
-   record is not checkpoint-complete, so the runner evaluates that sample again
-   and the latest JSONL record wins during load. You do not need to edit the
-   result file.
-
-Timeout-classified outcomes are different: current harnesses record them as
-`score: 0`, `correct: false`, `finish_reason: timeout`, and
-`score_status: valid_scored`, so they are checkpoint-complete. Use `--redo-all`
-or a new run id when you intentionally want to rerun those samples.
-
-Use `--redo-all` only when you intend to discard the checkpoint and recompute
-every sample:
+Timeout outcomes explicitly represented as scored-zero `valid_scored` records
+count as complete and are skipped on resume. Continuous-score and native-runtime
+failures retain their benchmark-specific validity rules. For a fresh
+measurement, choose an unused run ID:
 
 ```bash
-alphadiana run config.yaml --redo-all   # bypass checkpoint; recompute everything
+alphadiana run config.yaml -o run_id=fresh_measurement_1
 ```
+
+Existing tracked histories refuse in-place `--redo-all`. That option bypasses
+checkpoints only for a new or legacy untracked run; it does not reconcile an
+uncertain admission.
 
 For runs with `num_samples > 1`, checkpointing is per `(task_id, sample_index)`.
 The flat `<run_id>.jsonl` stores every attempt, while
@@ -353,19 +332,19 @@ Fixes:
   sliced split such as `train[16:17]` with a config that already sets
   `max_tasks`, and do not set both `dataset_index` and `max_tasks` at once.
 
-`configs/macro_runs/` contains release configs that may load a full selected
+`configs/experiments/macro_runs/` contains release configs that may load a full selected
 split. Inspect the selectors before launch and add a bounded override for a
 smoke. The `_campaign.yaml` file is a rollout manifest for
-`alphadiana.cli.campaign`, not a generic `alphadiana run` config.
+`alphacore_cli.evaluation.campaign`, not a generic `alphadiana run` config.
 
 ## Quick checklist
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Dataset load `RuntimeError` | `huggingface.co` unreachable | `export HF_ENDPOINT=https://hf-mirror.com` |
-| Dataset load fails on a gated set | No access token | `export HF_TOKEN=...` and request access |
+| Dataset load `RuntimeError` | `huggingface.co` unreachable | Restore Hub access or configure a local snapshot |
+| Dataset load fails on a gated set | Missing access or token | Follow [the gated dataset setup](#gated-datasets-need-a-token) |
 | Agent requests fail oddly | Proxy vars leaking into sandbox | `source scripts/rock_env.sh` |
-| `api_key` rejected at validation | Literal `EMPTY` value | use `sk-EMPTY` |
+| Required `api_key` rejected at validation | Missing value or `EMPTY` sentinel | For a keyless local endpoint use `sk-EMPTY`; otherwise supply the provider credential |
 | OpenClaw provider returns gateway-auth `401` | Runtime config explicitly put the provider URL in lower-case gateway `api_base` | remove that `api_base`; keep the provider in `OPENAI_BASE_URL` / `agent.config.OPENAI_BASE_URL` |
 | Quickstart rejects an empty gateway token | Token generation happens after the current preflight | export a strong random `OPENCLAW_GATEWAY_TOKEN` before quickstart |
 | Pre-flight fails for OpenClaw/ROCK | ROCK services down or wrong ports | `alphadiana env`, then start/repair ROCK |
@@ -375,6 +354,6 @@ smoke. The `_campaign.yaml` file is a rollout manifest for
 | `start_async` returns `404` | Hit proxy port instead of admin | `ss -ltnp \| grep ':9000\|:9001'` (admin 9000, proxy 9001 by default) |
 | `ROCK proxy failed` after ~120s | Old proxy stream timeout or shared stale ports/env | dedicated env + ports, current `ref/ROCK` patch active |
 | Wrong provider despite exported vars | `OPENAI_BASE_URL:-` default kept stale `.env` value | export `OPENAI_*` explicitly or unset first; check argv |
-| Stale `scripts/.alphadiana_env` | Points at missing checkout/wrong ROCK root | `bash scripts/setup/setup_alphadiana_rock.sh` |
-| Records have `predicted: null` | Provider/runtime failure | check `/v1/models`, then rerun the same run id |
+| Stale `scripts/.alphadiana_env` | Points at missing checkout/wrong ROCK root | `bash install/setup/setup_alphadiana_rock.sh` |
+| Records have `predicted: null` | Inspect status/error evidence to identify the cause | Follow [conditional recovery](#provider-failures-and-incomplete-records); preserve uncertain admissions |
 | Run completes with 0 tasks | `max_tasks: 0` | omit `max_tasks` or use a positive count |

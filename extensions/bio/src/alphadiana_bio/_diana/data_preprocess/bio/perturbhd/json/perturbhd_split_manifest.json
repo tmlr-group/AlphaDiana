@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "SplitMember": {
+      "additionalProperties": false,
+      "properties": {
+        "perturbation": {
+          "pattern": "^\\S+$",
+          "title": "Perturbation",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "val",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        }
+      },
+      "required": [
+        "perturbation",
+        "split"
+      ],
+      "title": "SplitMember",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "dataset_id": {
+      "enum": [
+        "replogle_k562_essential_full",
+        "replogle_rpe1_essential_full",
+        "nadig_hepg2_essential_full",
+        "nadig_jurkat_essential_full"
+      ],
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "environment_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Environment Digest",
+      "type": "string"
+    },
+    "evidence_source": {
+      "enum": [
+        "official",
+        "artifact-derived",
+        "imported"
+      ],
+      "title": "Evidence Source",
+      "type": "string"
+    },
+    "generator_revision": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Generator Revision",
+      "type": "string"
+    },
+    "members": {
+      "items": {
+        "$ref": "#/$defs/SplitMember"
+      },
+      "minItems": 1,
+      "title": "Members",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "seed": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "split_type": {
+      "const": "simulation",
+      "default": "simulation",
+      "title": "Split Type",
+      "type": "string"
+    },
+    "train_fraction": {
+      "const": 0.75,
+      "default": 0.75,
+      "title": "Train Fraction",
+      "type": "number"
+    },
+    "unit_id": {
+      "pattern": "^\\S(?:.*\\S)?$",
+      "title": "Unit Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "unit_id",
+    "dataset_id",
+    "seed",
+    "evidence_source",
+    "generator_revision",
+    "environment_digest",
+    "members"
+  ],
+  "title": "PerturbHDSplitManifest",
+  "type": "object"
+}

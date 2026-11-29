@@ -39,7 +39,7 @@ When the total streaming budget is exhausted, DirectLLM returns `answer=None`, `
 
 Raw records are passed to `ResultStore`, which writes the float sidecar and derives a compact Int16 sidecar. Both the default `logprobs_format: int16` and explicit `float` use this persistence boundary.
 
-DirectLLM no longer replaces raw records with Int16 values before persistence. This fixes double quantization in the default mode; historical damaged sidecars cannot recover missing candidate data without their original raw evidence.
+DirectLLM never replaces raw records with Int16 values before persistence, so the default mode is quantized only once. Older sidecars that were quantized twice cannot recover the missing candidate data without their original raw evidence.
 
 `stream_total_timeout` starts before sending a streaming request, includes the response-header wait and all SSE reads, and also bounds the unsupported-`stream_options` fallback. Expiry cancels the request and closes its connection. Partial text, reasoning, usage and logprobs already observed remain saved, while the final answer follows the existing timeout-as-zero contract. Client setup and cleanup are outside the request budget. Non-streaming requests continue to use `request_timeout`.
 
@@ -63,8 +63,8 @@ agent:
 Validate and run through the project CLI:
 
 ```bash
-python -m alphadiana.cli validate path/to/config.yaml
-python -m alphadiana.cli run path/to/config.yaml
+python -m alphacore_cli.evaluation.commands validate path/to/config.yaml
+python -m alphacore_cli.evaluation.commands run path/to/config.yaml
 ```
 
 Use a checked-in benchmark config or the benchmark runbook for a concrete command. A successful config validation proves schema compatibility, not provider reachability or support; inspect the real task record and raw run log.

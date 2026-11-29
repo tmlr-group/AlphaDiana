@@ -100,6 +100,22 @@ agent:
     #   - `agent_type: direct_llm` uses top-level `model/api_base/api_key`
     #   - `agent_type: openclaw|opencode|zeroclaw` uses nested `config.env.OPENAI_*`
 
+# audit: (optional) Independent SkySynth-format KV audit; disabled by default.
+# See configs/examples/auditor/kvstore.yaml and docs/benchmarks/kv-auditor.md.
+audit:
+  enabled: boolean                 # default false; requires Pi Podman + skysynth_kvstore
+  agent_name: string               # currently pi
+  agent_config: object             # independent model/runtime config; stage owns outputs/budgets
+  max_model_calls: integer         # default 48; total provider requests per task/sample attempt
+  calls_per_session: integer       # default 8; a session starts only with this many calls left
+  probe_timeout_sec: integer       # default 30
+  total_time_sec: integer          # default 1800; includes repair re-evaluation
+  max_probe_repairs: integer       # default 2; test-side fixes within one probe direction
+  max_compile_fixes: integer       # default 2; compiler-error fixes per probe direction and per repair
+  probe_sessions: integer          # default 3; model-chosen directions for tasks without contract areas
+  reaudit_reserve_calls: integer   # default 0; calls probing leaves for mutant, repair and re-audit
+  max_repair_rounds: integer       # default 1; repaired candidates always receive new scores
+
 # data: (required) Dataset/benchmark configuration (legacy alias: benchmark).
 data:
   name: string        # e.g. "aime", "gpqa_diamond", "hle", "mmmu_pro", "imo_answerbench", "swe_bench", "terminal_bench2", "custom"
@@ -174,9 +190,10 @@ scorer:
 # max_concurrent: (optional, default=1) Number of parallel task executions.
 max_concurrent: integer
 
-# num_samples: (optional, default=1) Number of independent samples per task for pass@k evaluation.
-# When num_samples > 1, each task is solved k times independently, and pass@k is reported
-# as the fraction of tasks where at least 1 of k samples is correct.
+# num_samples: (optional, default=1) Number of samples per task.
+# For binary-scored tasks, independent runs report empirical Pass@k and Avg@k.
+# Cross-sample/task memory reports Sequential Any@k and Mean@k because samples
+# share native state. Continuous contracts retain their benchmark metrics.
 num_samples: integer
 
 # output_dir: (optional, default="./results") Directory for result output.

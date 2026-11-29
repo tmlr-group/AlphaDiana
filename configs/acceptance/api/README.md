@@ -48,10 +48,10 @@ Run-specific logs, reports and machine configuration belong in external output d
 Run one configured experiment with the existing CLI:
 
 ```bash
-python -m alphadiana.cli run configs/acceptance/api/aime2026_directllm.yaml
+python -m alphacore_cli.evaluation.commands run configs/acceptance/api/aime2026_directllm.yaml
 ```
 
-Or validate one configuration through the public Python API with the test driver:
+Or execute one qualification cell through the public Python API with the matrix driver. This can call models or native runtimes:
 
 ```bash
 python scripts/validation/validate_api_matrix.py configs/acceptance/api/manifest.json \
@@ -61,9 +61,21 @@ python scripts/validation/validate_api_matrix.py configs/acceptance/api/manifest
 Export saved evidence in a separate Python session, without model execution:
 
 ```python
+import os
+from pathlib import Path
+
 import alphadiana as ad
 
-ad.analyzer("results/api_accept_aime2026_directllm.jsonl").export("figures/aime")
+results = Path(os.environ["AD_ACCEPTANCE_RESULTS"])
+ad.analyzer(results / "api_accept_aime2026_directllm.jsonl").export("figures/aime")
 ```
 
 For direct typed composition, see the [Python API guide](../../../docs/getting-started/python-api.md).
+
+## Maintaining the matrix
+
+- `manifest.json` owns cell coverage; `fixtures.json` owns semantic task pins; each YAML owns a resolved evaluation recipe.
+- Keep the documented 28-cell completion requirement and immutable native evidence when changing the matrix.
+- A partial run must report the missing or failed cells. A configuration-validation pass is separate from completed execution.
+
+Parent guide: [Acceptance configurations](../README.md).

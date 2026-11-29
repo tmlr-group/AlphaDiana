@@ -40,24 +40,27 @@ class MyAgent(Agent):
 
 Set the two class attributes `name: str` and `version: str`. The `name` is the
 registry key that a config selects via `agent.name`. The runner instantiates the
-class, assigns `agent.version` from the config, then calls `setup()` once and
-`solve()` per task in `alphadiana/engine/runner.py`.
+class, assigns `agent.version` from the config, then calls `setup()` once per
+instance and `solve()` per work item. Cross-sample memory replaces the instance
+at task boundaries; see [Runner lifecycle](../architecture/engine-and-runner.md).
 
 ### `setup(config)`
 
 `config` is the `agent.config` block from the YAML. Read every key you need here
 and stash it on `self`. By convention, treat the literal API key `EMPTY`
 (case-insensitive) as *unset* and fall back to the environment, and use
-`sk-EMPTY` in configs for keyless local vLLM (the validator rejects literal
-`EMPTY`). The shared logprob helper `resolve_logprob_capture_config(config)`
+`sk-EMPTY` in configs for keyless local vLLM. Required-field validation rejects
+missing values only where the selected adapter requires that field. The shared logprob helper `resolve_logprob_capture_config(config)`
 (`alphadiana/harness/proxies/logprob_capture.py`) gives you a consistent
 `{enabled, top_logprobs}` if you want observability parity with the other
 harnesses.
 
 ### `solve(task, sandbox)`
 
-`task` is a `BenchmarkTask` (`task.problem`, `task.ground_truth`,
-`task.metadata`, etc.). `sandbox` is provided when the config sets a
+`task` is the benchmark's solver-facing `public_task(task)` projection. It may
+omit `ground_truth` and grader-private metadata. Do not depend on private
+scoring bindings; Runner retains the original task for scoring and persistence.
+`sandbox` is provided when the config sets a
 `sandbox.name`; the baseline path leaves it `None`. Do the actual solving and
 return an `AgentResponse`.
 
@@ -112,12 +115,12 @@ AgentRegistry.register("myagent", MyAgent)
 
 Registration is **import-triggered, not auto-discovered**. The module-level
 `register()` call runs when the module is imported.
-`load_builtin_agents()` in `alphadiana/engine/components.py` imports each
+`load_builtin_agents()` in `alphadiana/workflows/setup/components.py` imports each
 built-in agent module. Runner setup calls this loader through
 `register_builtin_components()`. Add your module to that list:
 
 ```python
-# alphadiana/engine/components.py, in load_builtin_agents()
+# alphadiana/workflows/setup/components.py, in load_builtin_agents()
 import alphadiana.harness.direct_llm.agent        # noqa: F401
 import alphadiana.harness.openclaw.agent    # noqa: F401
 import alphadiana.harness.opencode.agent    # noqa: F401
@@ -148,9 +151,14 @@ agent:
 Validate, then run:
 
 ```bash
-python -m alphadiana.cli validate <config.yaml>
-python -m alphadiana.cli run <config.yaml>
+read -r -p 'Harness config path: ' config
+python -m alphacore_cli.evaluation.commands validate "${config:?enter the config path}"
+python -m alphacore_cli.evaluation.commands run "$config"
 ```
+
+Consumers that supervise Diana's existing Pi or DeepSeek runtimes should use
+the versioned [native harness API](../architecture/native-harness-api.md),
+instead of importing their private configuration or cleanup implementations.
 
 ## Optional: skills
 

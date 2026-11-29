@@ -296,10 +296,15 @@ def select_directllm_baseline(
     return best
 
 
-def extract_action_events(bundle: RunBundle, *, harness: str) -> list[ActionEvent]:
-    """Extract canonical action rows from persisted task artifacts only."""
+def extract_action_events(
+    bundle: RunBundle,
+    *,
+    harness: str,
+    records: Sequence[dict[str, Any]] | None = None,
+) -> list[ActionEvent]:
+    """Extract labels from caller-selected records or the historical population."""
     events: list[ActionEvent] = []
-    for record in normalized_records(bundle):
+    for record in normalized_records(bundle) if records is None else records:
         if harness in {"directllm", "direct_llm"}:
             events.extend(_extract_directllm_events(bundle, record, harness=harness))
         else:
@@ -308,10 +313,16 @@ def extract_action_events(bundle: RunBundle, *, harness: str) -> list[ActionEven
 
 
 def extract_action_event_rows(
-    bundle: RunBundle, *, harness: str
+    bundle: RunBundle,
+    *,
+    harness: str,
+    records: Sequence[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Extract action events and return plain row dictionaries."""
-    return [event.to_row() for event in extract_action_events(bundle, harness=harness)]
+    return [
+        event.to_row()
+        for event in extract_action_events(bundle, harness=harness, records=records)
+    ]
 
 
 def _step_text(step: dict[str, Any]) -> str:

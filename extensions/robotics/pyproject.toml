@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphadiana-robotics"
+version = "0.2.4"
+description = "Robotics evaluation extension for AlphaDiana"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE.txt"]
+requires-python = ">=3.10"
+dependencies = ["alphadiana==0.2.4", "alphacore[robotics]>=0.1.0,<0.2", "pydantic>=2,<3"]
+
+[project.urls]
+Homepage = "https://github.com/tmlr-group/AlphaDiana"
+Repository = "https://github.com/tmlr-group/AlphaDiana"
+Issues = "https://github.com/tmlr-group/AlphaDiana/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["alphadiana_robotics", "alphadiana_robotics.*"]
+
+[tool.setuptools.package-data]
+"alphadiana_robotics._diana.data_preprocess.robotics" = ["UPSTREAM.md", "snapshots/*.json", "snapshots/*.jsonl", "snapshots/README.md"]
+"alphadiana_robotics._diana.benchmarks.robotics" = ["*.jsonl", "README.md"]
+"alphadiana_robotics._diana.harness.direct_vla" = ["runtime_reference.json"]
+"alphadiana_robotics._diana.integrations.apollo" = ["general_baselines/*.yaml", "general_baselines/README.md"]

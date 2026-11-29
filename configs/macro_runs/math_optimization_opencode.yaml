@@ -1,0 +1,26 @@
+# First export: python -m alphacore_cli.evaluation.math_pack --output /path/to/tasks
+run_id: math_optimization_opencode
+agent:
+  name: terminal_bench2_opencode
+  version: '1.0'
+  config:
+    container_engine: docker
+    model: ${OPENAI_MODEL_NAME}
+    model_name: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    runtime_source_image: ${AD_OPENCODE_IMAGE}
+    solver_timeout_sec: 1800
+    test_timeout_sec: 900
+    logs_base_dir: ${AD_MATH_LOGS_DIR}
+    retain_verifier_snapshot: true
+benchmark:
+  name: math_optimization
+  config:
+    tasks_dir: ${AD_MATH_TASKS_DIR}
+scorer:
+  name: math_optimization
+max_concurrent: 1
+num_samples: 1
+task_retries: 0
+output_dir: ${AD_MATH_RESULTS_DIR}

@@ -7,8 +7,8 @@ from types import ModuleType
 
 import pytest
 
-from alphadiana.engine.config.experiment_config import resolve_agent_setting
-from alphadiana.engine.container_runtime.swebench_build import (
+from alphadiana.harness.settings import resolve_agent_setting
+from alphadiana.harness.sandboxes.container_runtime.swebench_build import (
     swebench_runtime_environment,
 )
 
@@ -40,7 +40,7 @@ def test_setting_precedence_preserves_empty_placeholder_policy(
 def test_swe_environment_restores_nested_and_exceptional_context(monkeypatch):
     import os
 
-    import alphadiana.engine.container_runtime.swebench_build as build
+    import alphadiana.harness.sandboxes.container_runtime.swebench_build as build
 
     monkeypatch.setattr(build, "podman_socket_env", lambda path: {"DOCKER_HOST": path})
     monkeypatch.setenv("DOCKER_HOST", "original")

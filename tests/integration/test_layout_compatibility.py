@@ -43,16 +43,17 @@ assert RunStatistics.from_records([]).correct == 0
 def test_source_analysis_entry_points_accept_optional_measurement_summary(tmp_path, module_name):
     from importlib import import_module
 
-    cli = import_module(f"alphadiana.analysis.scripts.{module_name}")
+    cli = import_module("alphacore_cli.evaluation." + {"analyze_behavior_insights": "analysis_behavior_insights", "analyze_gpqa_trajectories": "analysis_gpqa_trajectories"}[module_name])
     assert cli._build_parser().parse_args([]).measurement_summary is None
-    assert cli._load_measurement_summary(None) is None
-    assert cli._load_measurement_summary(tmp_path / "missing.json") is None
+    analysis = import_module("alphadiana.analysis.commands." + {"analyze_behavior_insights": "behavior_insights", "analyze_gpqa_trajectories": "gpqa_trajectories"}[module_name])
+    assert analysis._load_measurement_summary(None) is None
+    assert analysis._load_measurement_summary(tmp_path / "missing.json") is None
 
     summary = {"paired_net_gain": [{"harness": "fixture", "paired_net_gain": 2}]}
     path = tmp_path / "measurement_summary.json"
     path.write_text(json.dumps(summary))
     args = cli._build_parser().parse_args(["--measurement-summary", str(path)])
-    assert cli._load_measurement_summary(args.measurement_summary) == summary
+    assert analysis._load_measurement_summary(args.measurement_summary) == summary
 
 
 def test_action_prompt_bytes_match_packaged_source():
@@ -73,17 +74,26 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     import threading
 
     pytest.importorskip("fastapi")
+    from alphacore_gui.evaluation.api import create_router
+    from alphacore_gui.evaluation.app import create_app
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from alphadiana.dashboard.backend import api
-    from alphadiana.dashboard.backend.job_manager import JobManager
-    from alphadiana.dashboard.backend.main import PROJECT_ROOT, app
+    from alphadiana.services.evaluation.api import default_dashboard_paths
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.service import DashboardService
 
-    assert PROJECT_ROOT == Path(__file__).resolve().parents[2]
-    assert "/api/jobs" in app.openapi()["paths"]
+    monkeypatch.setenv("ALPHADIANA_RESULTS_DIR", str(tmp_path / "selected-results"))
+    monkeypatch.setenv("ALPHADIANA_CONFIGS_DIR", str(tmp_path / "selected-configs"))
+    assert default_dashboard_paths() == (
+        tmp_path / "selected-results", tmp_path / "selected-configs"
+    )
+    app = create_app(results_dir=tmp_path / "selected-results", configs_dir=tmp_path / "selected-configs")
+    with TestClient(app):
+        assert "/api/jobs" in app.openapi()["paths"]
     results = tmp_path / "results"
-    manager = JobManager(str(results), str(tmp_path / "configs"))
+    service = DashboardService(results, tmp_path / "configs")
+    manager = service.job_manager
     done = threading.Event()
     observed = []
 
@@ -94,9 +104,8 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
         done.set()
 
     monkeypatch.setattr(manager, "_run_job", finish_job)
-    monkeypatch.setattr(api, "job_manager", manager)
     test_app = FastAPI()
-    test_app.include_router(api.router)
+    test_app.include_router(create_router(service))
     with TestClient(test_app) as client:
         response = client.post(
             "/api/jobs",
@@ -115,8 +124,10 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
         assert client.get("/api/jobs").json()[0]["job_id"] == job_id
 
     assert observed == [("layout-smoke", "direct_llm", "aime")]
+    service.close()
     restored = JobManager(str(results), str(tmp_path / "configs"))
     assert restored.get_job(job_id).status == "completed"
+    restored.close()
     for log in manager._job_logs.values():
         log.close()
 
@@ -136,9 +147,9 @@ def test_relocated_dashboard_creates_reads_and_restores_jobs(tmp_path, monkeypat
     ],
 )
 def test_jobs_and_runs_reject_invalid_latest_sample(tmp_path, history):
-    from alphadiana.dashboard.backend.data_loader import DataLoader
-    from alphadiana.dashboard.backend.job_manager import JobManager
-    from alphadiana.dashboard.backend.models import JobStatus
+    from alphadiana.services.evaluation.data_loader import DataLoader
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     records = [
         dict(task_id="task", sample_index=0, run_id="run", **row) for row in history
@@ -160,8 +171,8 @@ def test_jobs_and_runs_reject_invalid_latest_sample(tmp_path, history):
 
 
 def test_jobs_recover_valid_wrong_answer_as_completed(tmp_path):
-    from alphadiana.dashboard.backend.job_manager import JobManager
-    from alphadiana.dashboard.backend.models import JobStatus
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     (tmp_path / "run.jsonl").write_text(
         json.dumps(dict(task_id="task", sample_index=0, score=0.0, correct=False))
@@ -181,9 +192,9 @@ def test_jobs_preserve_zero_contributing_empty_answers_and_refresh_accuracy(tmp_
     import threading
 
     from alphadiana.analysis.export import ReportGenerator
-    from alphadiana.dashboard.backend.data_loader import DataLoader
-    from alphadiana.dashboard.backend.job_manager import JobManager
-    from alphadiana.dashboard.backend.models import JobStatus
+    from alphadiana.services.evaluation.data_loader import DataLoader
+    from alphadiana.services.evaluation.job_manager import JobManager
+    from alphadiana.services.evaluation.models import JobStatus
 
     records = [
         dict(
