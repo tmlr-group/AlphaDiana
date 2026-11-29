@@ -11,24 +11,57 @@ For per-harness configuration, see the harness pages such as
 
 ## Install the package
 
-Use Python 3.10+ and a fresh virtual environment. The candidate declares
-AlphaDiana **0.2.4**, AlphaCore **>=0.1.4,<0.2**, and optional Core CLI
+Use Python 3.10+ (Python 3.12 recommended) in a fresh environment. AlphaDiana
+**0.2.4** declares AlphaCore **>=0.1.4,<0.2** and optional Core CLI
 **>=0.2.0,<0.3**. The CLI is a separate distribution; base Diana does not
 install it. [Authoritative dependencies](../../pyproject.toml)
 
-**Public installation is blocked as of 2026-11-27.** Diana and the Core CLI/GUI
-are not available from public PyPI. The public AlphaCore repository is empty.
-The public-index package named `alphacore` (0.0.x) is a different project and
-does not satisfy this dependency. There is currently no complete, publicly
-obtainable installation profile. Release maintainers must provide compatible
-first-party wheels or publish the matching sources before announcing one.
+AlphaDiana and [**AlphaCore**](https://github.com/tmlr-group/AlphaCore)
+(`v0.1.5+`, including `alphacore-cli` and `alphacore-gui`) are publicly
+available from GitHub and are not published on public PyPI. The public-index
+package named `alphacore` (`0.0.x`) is a different project and does not satisfy
+this dependency. Always install `alphacore` (and the optional CLI/GUI packages)
+from `https://github.com/tmlr-group/AlphaCore` or a verified wheelhouse before
+installing AlphaDiana.
 
 ### Create a clean environment
 
-When the release provider supplies a candidate wheelhouse, use the matching
+The standard public installation uses a fresh Conda environment (`python=3.12`;
+a plain `python3 -m venv .venv` on Python 3.10+ also works for non-ROCK runs)
+and installs `alphacore` and `alphacore-cli[evaluation]` from the public
+`AlphaCore` repository before installing `AlphaDiana`:
+
+```bash
+conda create -n alphadiana python=3.12 -y
+conda activate alphadiana
+python -m pip install --upgrade pip
+
+python -m pip install \
+  "alphacore @ git+https://github.com/tmlr-group/AlphaCore.git" \
+  "alphacore-cli[evaluation] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/cli"
+
+git clone https://github.com/tmlr-group/AlphaDiana.git
+cd AlphaDiana
+python -m pip install -e ".[cli,analysis,benchmarks,agents]"
+python -m pip check
+```
+
+To use the `dashboard` or `workspace` extras, also install `alphacore-gui`
+(and `alphacore-cli[workspace]` for `workspace`) from `AlphaCore` before
+installing `AlphaDiana`:
+
+```bash
+python -m pip install \
+  "alphacore-gui[evaluation] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/gui" \
+  "alphacore-cli[workspace] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/cli"
+```
+
+#### Optional offline or release-artifact wheelhouse
+
+When installing offline or from a release-artifact wheelhouse, use the matching
 Diana source export for examples and configs. `ALPHA_WHEELHOUSE` must be an
 absolute directory containing actual compatible wheels, not an empty directory
-or an unverified directory. The checked-in manifest identifies a particular
+or an unverified directory. A checked-in manifest identifies a particular
 approved build, not every wheel with the same version number.
 
 ```bash
@@ -42,8 +75,7 @@ python -m pip check
 
 Ordinary third-party dependencies resolve from the configured index. For a
 fully offline install, the wheelhouse must contain those dependencies too;
-add `--no-index` only after preparing them. This conditional wheel route is a
-maintainer validation path until the inputs are publicly distributed.
+add `--no-index` only after preparing them.
 
 | Goal | Requirement | Additional prerequisites |
 | --- | --- | --- |
@@ -67,25 +99,24 @@ does not qualify its external runtime. Continue with the
 
 ### Run the current source checkout
 
-For development, first obtain matching Core and optional CLI wheels. Install
-their ordinary dependencies along with Diana from this checkout:
+From an existing AlphaDiana checkout, install `alphacore` and
+`alphacore-cli[evaluation]` from `https://github.com/tmlr-group/AlphaCore`
+first (or pass `--find-links "$ALPHA_WHEELHOUSE"` when using an offline
+wheelhouse), then install Diana editable with your desired extras:
 
 ```bash
-python -m pip install --find-links "$ALPHA_WHEELHOUSE" -e '.[cli,analysis]'
+python -m pip install \
+  "alphacore @ git+https://github.com/tmlr-group/AlphaCore.git" \
+  "alphacore-cli[evaluation] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/cli"
+python -m pip install -e '.[cli,analysis,benchmarks,agents]'
 python -m pip check
 ```
 
-This replaces Diana with editable source while resolving the checkout's actual
-requirements. Do not select an unrelated Core package or weaken dependency pins.
-The existing approved-bundle installers are documented under
-[installer entry points](../../install/README.md); they require separately
-obtained approved inputs and are not the public default. The immutable
-`artifacts/combination.json` selects `mac-arm64-core-layout-20261127`: Core
-0.1.4, CLI 0.2.2, GUI 0.2.4 and Diana 0.2.4, with exact source revisions and
-wheel hashes. Its Diana wheel predates this documentation cleanup; version
-equality does not approve a rebuilt candidate. Keep the supplied bundle, manifest
-and registry descriptor together. The descriptor reserves OCI names; it does
-not establish that a carrier is published. Public availability remains blocked.
+This installs Diana from editable source while resolving the checkout's actual
+requirements. Do not select the unrelated PyPI `alphacore` package or weaken
+dependency pins. For offline or approved-bundle deployments, the bundle
+installers documented under [installer entry points](../../install/README.md)
+remain available as an optional path alongside `ALPHA_WHEELHOUSE`.
 
 ### Installer contract checks
 

@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 flashinfer-bench = ["flashinfer-bench @ git+https://github.com/flashinfer-ai/flashinfer-bench.git@15618a67e8d7b7f49ca61b5ba3b9f26a876d0bee", "pydantic>=2,<3"]
-workspace = ["alphacore-gui[evaluation]>=0.2.4,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<3", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
+workspace = ["alphacore-gui[evaluation]>=0.2.4,<0.3", "alphacore-cli[workspace]>=0.2.1,<0.3", "openai>=2.54,<4", "jsonschema>=4.26,<5", "pydantic>=2,<3"]
 cli = ["alphacore-cli[evaluation]>=0.2.0,<0.3"]
 apollo = ["alphaapollo>=0.3.0,<5.0.0.dev0"]
 data = ["pydantic>=2,<3"]

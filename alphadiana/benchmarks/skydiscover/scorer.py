@@ -412,10 +412,10 @@ class EvoXNativeScorer(Scorer):
                 bound, self.runtime_identity
             )
             helpers = {
-                name: Path(path).read_text()
+                name: Path(path).read_text(encoding="utf-8")
                 for name, path in bound["helper_files"].items()
             }
-            helpers["evox_codec.py"] = Path(_codec.__file__).read_text()
+            helpers["evox_codec.py"] = Path(_codec.__file__).read_text(encoding="utf-8")
             with self.runner.start(
                 source, helper_sources=helpers, dispatch_module="evox_codec"
             ) as session:

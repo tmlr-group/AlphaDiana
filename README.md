@@ -67,14 +67,26 @@ Follow setup, execution, measurement, and extension in the table below; links le
 
 ### 1. Install
 
-The current candidate is **0.2.4**. Follow the [Installation Guide](docs/getting-started/installation.md#install-the-package)
-for compatible dependencies and the candidate wheel route. Public installation
-is currently blocked by unavailable first-party distributions. The unrelated
-public-index `alphacore` package cannot provide this dependency.
+AlphaDiana **0.2.4** builds on [**AlphaCore**](https://github.com/tmlr-group/AlphaCore) (`>=0.1.4,<0.2`) and its evaluation CLI (`alphacore-cli[evaluation]>=0.2.0,<0.3`). Because first-party packages are installed from GitHub rather than public PyPI (the unrelated PyPI `alphacore` package does not satisfy this dependency), install `alphacore` and `alphacore-cli[evaluation]` from GitHub before installing AlphaDiana in a clean Python 3.12 Conda environment:
 
-After obtaining the required candidate wheels, select the OpenCode walkthrough
-profile (`analysis,benchmarks,agents`) in the guide and add `cli` for the commands
-below. It includes the dependencies for figure exports.
+```bash
+conda create -n alphadiana python=3.12 -y
+conda activate alphadiana
+python -m pip install --upgrade pip
+
+# Install AlphaCore and its evaluation CLI from GitHub first
+python -m pip install \
+  "alphacore @ git+https://github.com/tmlr-group/AlphaCore.git" \
+  "alphacore-cli[evaluation] @ git+https://github.com/tmlr-group/AlphaCore.git#subdirectory=alphacore/interfaces/cli"
+
+# Install AlphaDiana (CLI, analysis/figure exports, benchmarks, and agents)
+git clone https://github.com/tmlr-group/AlphaDiana.git
+cd AlphaDiana
+python -m pip install -e ".[cli,analysis,benchmarks,agents]"
+python -m pip check
+```
+
+See the [Installation Guide](docs/getting-started/installation.md#install-the-package) for additional profiles (`dashboard`, `workspace`, `bio`, `robotics`, `apollo`) and the optional offline or release-artifact wheelhouse route.
 
 > Want a zero-credential check first? Run the [Offline Quickstart](docs/getting-started/offline-quick-start.md) (`python -I examples/evaluate_local.py`).
 

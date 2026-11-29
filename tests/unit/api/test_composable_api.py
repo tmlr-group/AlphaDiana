@@ -36,7 +36,9 @@ def test_workspace_json_credentials_redacted_before_persistence(tmp_path, remote
     artifacts = Artifacts(store.path)
     record = artifacts.records()[0]
     for reference in record["artifact_manifest"]["files"]["workspace_files"].values():
-        saved = json.loads((artifacts.artifact_root(record) / reference).read_text())
+        saved = json.loads(
+            (artifacts.artifact_root(record) / reference).read_text(encoding="utf-8")
+        )
         assert saved["env"]["OPENAI_API_KEY"] == "<redacted>"
         assert saved["env"]["OPENCLAW_GATEWAY_TOKEN"] == "<redacted>"
         assert saved["models"]["providers"]["local"]["apiKey"] == "<redacted>"
@@ -70,7 +72,9 @@ def test_nonsecret_workspace_bytes_preserved(tmp_path, content):
     artifacts = Artifacts(store.path)
     record = artifacts.records()[0]
     reference = record["artifact_manifest"]["files"]["workspace_files"]["original.txt"]
-    assert (artifacts.artifact_root(record) / reference).read_text() == content
+    assert (
+        artifacts.artifact_root(record) / reference
+    ).read_text(encoding="utf-8") == content
 
 
 def test_logprob_token_text_preserved_in_response_and_record(tmp_path):
@@ -87,7 +91,12 @@ def test_logprob_token_text_preserved_in_response_and_record(tmp_path):
     record = artifacts.records()[0]
     assert record["response_json"] == payload
     reference = record["artifact_manifest"]["files"]["response_json"]
-    assert json.loads((artifacts.artifact_root(record) / reference).read_text()) == payload
+    assert (
+        json.loads(
+            (artifacts.artifact_root(record) / reference).read_text(encoding="utf-8")
+        )
+        == payload
+    )
 
 
 class TinyBenchmark(Benchmark):

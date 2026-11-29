@@ -8,7 +8,6 @@ include configs/experiments/ale_bench/Containerfile.pi
 recursive-include examples *.md *.py *.yml
 recursive-include install *.md *.py *.sh
 recursive-include scripts *.md *.py *.sh *.cpp
-recursive-include artifacts *.md *.json
 include extensions/README.md
 include extensions/bio/LICENSE extensions/bio/NOTICE.txt
 include extensions/robotics/LICENSE extensions/robotics/NOTICE.txt
@@ -19,11 +18,3 @@ recursive-include extensions/robotics/docs *.md *.png
 recursive-include extensions/bio/src *.md *.py *.txt *.json *.yaml
 recursive-include extensions/robotics/src *.md *.py *.txt *.json *.jsonl *.yaml
 include tests/README.md tests/fixtures/topics-contract.json
-
-# Match public source selection after all recursive and setuptools defaults.
-prune .agents
-prune .claude
-prune .github
-prune docs/validation
-prune scripts/release
-exclude AGENTS.md CLAUDE.md SKILLS.md

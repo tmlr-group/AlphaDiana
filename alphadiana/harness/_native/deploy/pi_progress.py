@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import locale
 import os
 import subprocess
 import sys
@@ -140,7 +139,7 @@ def run_pi_with_progress(command, *, input, env, cwd, timeout, events_path=None)
     after TimeoutExpired. No reader competes with the canonical output consumer.
     """
     progress = PiProgress()
-    encoding = locale.getpreferredencoding(False)
+    encoding = "utf-8"
     # A named events file is the host-visible trace that survives a stopped run.
     with (
         open(events_path, "w+b") if events_path else tempfile.TemporaryFile()
