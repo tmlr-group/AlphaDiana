@@ -45,7 +45,7 @@ The observation and workspace suites require `alphacore.trace_encoding` and
 `alphacore.generation.response_identity`. Full CPU collection also requires
 the Bio companion dependencies, including `anndata` and `scikit-learn`, plus
 `numba` from its `bio-statistics` extra. Workspace tests use
-`openai>=2.54,<3`, as declared by the `workspace` extra. Provision these
+`openai>=2.54,<4`, as declared by the `workspace` extra. Provision these
 prerequisites before collection; do not exclude files to conceal missing dependencies.
 
 ```sh

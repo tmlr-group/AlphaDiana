@@ -1,9 +1,10 @@
 # Release document selection
 
-The current candidate is AlphaDiana 0.2.4. Public dependency distribution is
-blocked: see [installation](../getting-started/installation.md#install-the-package).
-A successful local build does not remove that blocker. This guide selects local
-release candidates; it does not publish a repository, package or documentation site.
+The current release is AlphaDiana 0.2.4. Public GitHub source installation
+(installing `AlphaCore` before `AlphaDiana`) and optional wheelhouse paths are
+documented in [installation](../getting-started/installation.md#install-the-package).
+This guide selects local release candidates; it does not publish a repository,
+package or documentation site.
 
 ## Content boundaries
 

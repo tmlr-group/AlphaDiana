@@ -55,6 +55,7 @@ def _git(root: Path, *arguments: str) -> str:
     return subprocess.check_output(
         ["git", "-C", str(root), *arguments],
         text=True,
+        encoding="utf-8",
         stderr=subprocess.STDOUT,
         env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
     ).strip()

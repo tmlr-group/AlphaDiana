@@ -25,7 +25,8 @@ sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 result = module.evaluate(str(task_dir / "candidate.txt"))
 (task_dir / "result.json").write_text(
-    json.dumps({"metrics": result.metrics, "artifacts": result.artifacts}, allow_nan=False)
+    json.dumps({"metrics": result.metrics, "artifacts": result.artifacts}, allow_nan=False),
+    encoding="utf-8",
 )
 """
 
@@ -71,5 +72,5 @@ def score_prompt(
         result_path = task_dir / "result.json"
         if process.returncode or not result_path.is_file():
             raise RuntimeError(f"Pinned HotPotQA evaluator failed (exit {process.returncode})")
-        result = json.loads(result_path.read_text())
+        result = json.loads(result_path.read_text(encoding="utf-8"))
         return result["metrics"], result["artifacts"]

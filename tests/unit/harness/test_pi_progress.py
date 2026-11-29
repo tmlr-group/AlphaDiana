@@ -19,7 +19,7 @@ from alphadiana.harness._native.deploy.pi_progress import (
 
 def run(script, *, input="", timeout=5):
     return run_pi_with_progress(
-        [sys.executable, "-c", script],
+        [sys.executable, "-X", "utf8", "-c", script],
         input=input,
         env=os.environ.copy(),
         cwd=None,
@@ -65,8 +65,8 @@ def test_live_before_exit_and_exact_input_output(tmp_path, monkeypatch, timeout)
     )
     script = (
         "import sys,time,pathlib; data=sys.stdin.read(); "
-        f"sys.stdout.write({event!r}); sys.stdout.flush(); "
-        f"p=pathlib.Path({str(release)!r})\n"
+        f"sys.stdout.write({event!a}); sys.stdout.flush(); "
+        f"p=pathlib.Path({str(release)!a})\n"
         "while not p.exists(): time.sleep(.02)\n"
         "sys.stdout.write(data); sys.stderr.write('original diagnostic')"
     )

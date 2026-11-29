@@ -208,6 +208,8 @@ class TerminalBench2PiHarborAgent(Agent):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=environment,
             start_new_session=True,
         )
@@ -247,7 +249,7 @@ class TerminalBench2PiHarborAgent(Agent):
             )
         result_path = result_paths[0]
         trial_dir = result_path.parent
-        result = json.loads(result_path.read_text())
+        result = json.loads(result_path.read_text(encoding="utf-8"))
         expected_task = task.task_id.removeprefix("tb2_")
         if result.get("task_name") != expected_task:
             raise RuntimeError(
@@ -272,7 +274,9 @@ class TerminalBench2PiHarborAgent(Agent):
         reward = float(raw_reward) if reward_observed else 0.0
         trial_log = trial_dir / "trial.log"
         trial_log_text = (
-            trial_log.read_text(errors="replace") if trial_log.is_file() else ""
+            trial_log.read_text(encoding="utf-8", errors="replace")
+            if trial_log.is_file()
+            else ""
         )
         verifier_timeout_observed = "VerifierTimeoutError" in trial_log_text
         finish_reason = (
@@ -691,7 +695,7 @@ def _duration_seconds(result: dict) -> float:
 def _provider_reasoning_effort(models_path: Path, pi_model: str, reasoning: str) -> str:
     """Resolve Pi's model-level thinking map and reject explicit unsupported levels."""
     try:
-        models_config = json.loads(models_path.read_text())
+        models_config = json.loads(models_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"invalid Pi models config {models_path}: {exc}") from exc
     if "/" not in pi_model:

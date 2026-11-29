@@ -45,7 +45,8 @@ def checkout(tmp_path):
     (task / "config.yaml").write_text(
         yaml.safe_dump(
             {"prompt": {"system_message": "CONSTRUCTED original public task: naïve circle.\n"}}
-        )
+        ),
+        encoding="utf-8",
     )
     (task / "requirements.txt").write_text("numpy\nscipy>=1.14\n")
     (task / "evaluator/requirements.txt").write_text("# Verifier requirements\nnumpy\n")
@@ -97,7 +98,7 @@ def test_prepares_original_relative_assets_without_mutation_or_execution(
     }
     output = tmp_path / "portable results" / "catalog.json"
     catalog = preparer.prepare_catalog(root, revision, "circle_packing_square", output)
-    assert json.loads(output.read_text()) == catalog
+    assert json.loads(output.read_text(encoding="utf-8")) == catalog
     task = _resolved(catalog, output.parent)
     assert task["evaluator_tree_sha256"] == _tree_digest(task_root)
     assert (
@@ -272,7 +273,7 @@ def test_cli_needs_no_model_auth_and_accepts_paths_with_spaces(checkout, tmp_pat
     )
     assert result.returncode == 0, result.stderr
     assert "Prepared circle_packing_square" in result.stdout
-    assert json.loads(output.read_text())["schema_version"] == 1
+    assert json.loads(output.read_text(encoding="utf-8"))["schema_version"] == 1
 
 
 def test_catalog_paths_do_not_depend_on_cwd_and_public_task_has_no_private_binding(
@@ -413,7 +414,7 @@ def test_catalog_resolves_private_mode_assets_helpers_and_data(
             },
         }
     }
-    output.write_text(json.dumps(value))
+    output.write_text(json.dumps(value), encoding="utf-8")
     monkeypatch.chdir(root)
     bound = load_catalog_task(output, "circle_packing_square", "final_held_out")
     assert bound["evaluator_file"] == str(verifier)
@@ -461,7 +462,7 @@ def test_catalog_schema_and_selection_are_explicit(
         value["tasks"] = []
     else:
         task_id = "not-present"
-    output.write_text(json.dumps(value))
+    output.write_text(json.dumps(value), encoding="utf-8")
     with pytest.raises(ValueError):
         load_catalog_task(output, task_id)
 
@@ -474,7 +475,7 @@ def test_prepared_catalog_has_no_task_family_whitelist(preparer, checkout, tmp_p
     value["tasks"] = [
         dict(value["tasks"][0], id=f"prepared_{index}") for index in range(14)
     ]
-    output.write_text(json.dumps(value))
+    output.write_text(json.dumps(value), encoding="utf-8")
     assert [
         load_catalog_task(output, f"prepared_{index}")["id"] for index in range(14)
     ] == [f"prepared_{index}" for index in range(14)]
