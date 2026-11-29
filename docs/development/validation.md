@@ -35,7 +35,7 @@ Python installation without `ensurepip` cannot exercise that contract. Install
 a complete interpreter in the user workspace rather than changing those tests.
 
 Use coordinated Core, CLI, GUI and Apollo artifacts from the source revisions
-recorded in [`artifacts/combination.json`](../../artifacts/combination.json).
+recorded in `artifacts/combination.json` (retained in the development repository).
 Check wheel hashes against that manifest when qualifying the approved bundle.
 A matching package version alone does not establish artifact identity. Record
 source revisions and new hashes separately for wheels rebuilt from pinned source.

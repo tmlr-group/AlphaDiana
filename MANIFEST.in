@@ -25,4 +25,5 @@ prune .agents
 prune .claude
 prune .github
 prune docs/validation
+prune scripts/release
 exclude AGENTS.md CLAUDE.md SKILLS.md

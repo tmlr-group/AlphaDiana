@@ -1,6 +1,6 @@
 # Retrospective four-cell Bio startup
 
-Use [the tested setup and commands](https://example.invalid/private-reference)
+Use [the tested setup and commands](https://github.com/tmlr-group/AlphaApollo/blob/main/docs/domains/bio/release-startup.md)
 for Apollo 0.3.0, Core 0.1.5 and Diana/Bio 0.2.4.
 
 1. Prepare an Apollo deployment using the retained zero-shot archives and
