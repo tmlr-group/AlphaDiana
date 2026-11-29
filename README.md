@@ -10,6 +10,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2da44e"></a>
 </p>
 
+<p align="center">
+  English | <a href="README_zh.md">中文</a>
+</p>
+
 Compare scores, resource use, and execution traces across models and harnesses on verifiable tasks. More experiments and analysis of agent behavior, components, and efficiency can be found in the [**Paper**](https://arxiv.org/abs/2610.20675).
 
 AlphaDiana runs agents on benchmarks, scores answers under explicit contracts, and saves full execution evidence for offline analysis and rescoring.

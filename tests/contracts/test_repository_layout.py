@@ -112,11 +112,15 @@ def test_tracked_text_contains_no_cjk_characters():
         .split("\0")
     )
     cjk = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]")
+    allowed_cjk_paths = {"README_zh.md"}
+    readme_zh_switcher = '<a href="README_zh.md">\u4e2d\u6587</a>'
     violations = []
     for name in filter(None, paths):
         path = ROOT / name
         if cjk.search(name):
             violations.append(f"{name}: filename")
+        if name in allowed_cjk_paths:
+            continue
         if not path.is_file() or path.is_symlink():
             continue
         payload = path.read_bytes()
@@ -128,6 +132,8 @@ def test_tracked_text_contains_no_cjk_characters():
             continue
         if path.suffix == ".json":
             text = json.dumps(json.loads(text), ensure_ascii=False)
+        if name == "README.md":
+            text = text.replace(readme_zh_switcher, "")
         violations.extend(
             f"{name}:{line_number}"
             for line_number, line in enumerate(text.splitlines(), 1)
