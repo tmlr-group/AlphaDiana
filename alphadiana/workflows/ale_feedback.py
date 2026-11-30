@@ -60,12 +60,16 @@ def validate_ale_feedback(config) -> None:
         raise ValueError("ale_feedback requires rounds and parallel_judges")
     if any(type(settings[key]) is not int or settings[key] < 1 for key in limits):
         raise ValueError("ale_feedback limits must be positive integers")
-    if (config.agent_name, config.benchmark_name, config.scorer_name) != (
-        "pi",
+    if config.agent_name not in {"pi", "deepseek_harness"} or (
+        config.benchmark_name,
+        config.scorer_name,
+    ) != (
         "ale_bench",
         "ale_bench",
     ):
-        raise ValueError("ale_feedback requires Pi and the ALE benchmark and scorer")
+        raise ValueError(
+            "ale_feedback requires Pi or DeepSeek Harness and the ALE benchmark and scorer"
+        )
     if (
         config.sandbox_name is not None
         or config.agent_config.get("runtime", "podman") != "podman"
@@ -73,13 +77,18 @@ def validate_ale_feedback(config) -> None:
         or "tool_session" in config.agent_config
         or "workspace_output_file" in config.agent_config
     ):
-        raise ValueError("ale_feedback requires the native Pi Podman runtime")
+        raise ValueError("ale_feedback requires a native Podman solver")
     if (
-        config.benchmark_config.get("lite_version") is not False
+        (
+            config.benchmark_config.get("lite_version", True) is not False
+            and config.benchmark_config.get("public_seed_set") != "full"
+        )
         or config.benchmark_config.get("code_language", "cpp20") != "cpp20"
         or config.benchmark_config.get("execution_profile", "docker") != "docker"
     ):
-        raise ValueError("ale_feedback requires full Docker ALE with cpp20")
+        raise ValueError(
+            "ale_feedback requires Docker ALE with cpp20 and the full public seed set"
+        )
     if (
         config.scorer_config.get("evaluation_mode", "private") != "private"
         or config.scorer_config.get("record_case_results") is not True
@@ -420,7 +429,7 @@ class ALEFeedback:
                     )
                     _add_usage(usage, response.token_usage)
                     if response.finish_reason not in _FINAL_REASONS:
-                        raise RuntimeError("Pi did not complete the current ALE round")
+                        raise RuntimeError("Solver did not complete the current ALE round")
                     entry = {
                         "round": number,
                         "finish_reason": response.finish_reason,
