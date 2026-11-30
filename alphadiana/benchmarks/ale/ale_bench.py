@@ -120,6 +120,9 @@ class ALEBenchBenchmark(Benchmark):
             )
         _ale_bench, data = _require_ale_bench()
         lite_version = bool(config.get("lite_version", True))
+        public_seed_set = config.get("public_seed_set", "default")
+        if public_seed_set not in ("default", "full"):
+            raise ValueError("ALE public_seed_set must be default or full")
         selected = _problem_ids(config.get("problem_ids"))
         available = list(data.list_problem_ids(lite_version=lite_version))
         if selected is None:
@@ -144,6 +147,23 @@ class ALEBenchBenchmark(Benchmark):
                     problem_id=problem_id,
                     lite_version=lite_version,
                 )
+                public_seeds = seeds.public
+                seed_metadata = {}
+                if lite_version and public_seed_set == "full":
+                    # ALE selects both halves with one flag. Bind both official
+                    # sessions so private evaluation keeps the Lite seed manifest.
+                    _, full, _, _, full_root = data.load_problem(
+                        problem_id=problem_id, lite_version=False
+                    )
+                    try:
+                        public_seeds = full.public
+                        seed_metadata = {
+                            "public_seed_set": "full",
+                            "lite_public_seeds_digest": _digest_values(seeds.public),
+                            "full_private_seeds_digest": _digest_values(full.private),
+                        }
+                    finally:
+                        shutil.rmtree(full_root, ignore_errors=True)
                 statement = str(problem.statement)
                 if not statement.strip():
                     raise ValueError(
@@ -157,7 +177,7 @@ class ALEBenchBenchmark(Benchmark):
                     raise ValueError(
                         f"ALE-Bench problem {problem_id} has unsupported score type {score_type!r}"
                     )
-                if not seeds.public:
+                if not public_seeds:
                     raise ValueError(
                         f"ALE-Bench problem {problem_id} has no public seeds"
                     )
@@ -180,8 +200,9 @@ class ALEBenchBenchmark(Benchmark):
                             "judge_version": judge_version,
                             "ale_bench_version": _package_version(),
                             "score_type": score_type,
-                            "public_seed_count": len(seeds.public),
-                            "public_seeds_digest": _digest_values(seeds.public),
+                            **seed_metadata,
+                            "public_seed_count": len(public_seeds),
+                            "public_seeds_digest": _digest_values(public_seeds),
                             "private_seeds_digest": _digest_values(seeds.private),
                         },
                         attachments=_attachments(dict(problem.statement_images)),
@@ -440,18 +461,20 @@ class ALEBenchScorer(Scorer):
             }
             if self._session_duration_seconds is not None:
                 kwargs["session_duration"] = self._session_duration_seconds
+            public_digest = task.metadata["public_seeds_digest"]
+            private_digest = task.metadata["private_seeds_digest"]
+            if task.metadata.get("public_seed_set") == "full":
+                if self._evaluation_mode == "public":
+                    kwargs["lite_version"] = False
+                    private_digest = task.metadata["full_private_seeds_digest"]
+                else:
+                    public_digest = task.metadata["lite_public_seeds_digest"]
             session = ale_bench.start(**kwargs)
-            if (
-                _digest_values(session.public_seeds)
-                != task.metadata["public_seeds_digest"]
-            ):
+            if _digest_values(session.public_seeds) != public_digest:
                 raise RuntimeError(
                     "ALE-Bench public seed set changed after task loading"
                 )
-            if (
-                _digest_values(session._private_seeds)
-                != task.metadata["private_seeds_digest"]
-            ):
+            if _digest_values(session._private_seeds) != private_digest:
                 raise RuntimeError(
                     "ALE-Bench private seed set changed after task loading"
                 )

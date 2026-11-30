@@ -1119,7 +1119,15 @@ def deepseek_patches(config, *, tools_guard_path=None):
         }
     if "stream_idle_timeout" in config:
         provider["streamIdleTimeoutMs"] = config["stream_idle_timeout"] * 1000
-    if provider:
+    if config.get("model_api") == "openai-completions":
+        model = {"id": config["model"], "name": config["model"]}
+        if "context_window" in config:
+            model["contextWindow"] = config["context_window"]
+        route = {**provider, "api": "openai-completions", "apiKeyEnv": "DEEPSEEK_API_KEY",
+                 "baseURL": config["api_base"], "models": [model]}
+        patches.append({"insert": [{"id": "diana-gateway", "name": "@deepseek-ai/dsh-llm-pi-ai",
+                                    "config": {"providers": {"diana-gateway": route}}}]})
+    elif provider:
         patches.append({"id": "llm-deepseek", "config": provider})
     if config.get("disable_tools", False):
         if tools_guard_path is None:
@@ -1204,7 +1212,7 @@ def deepseek_run(request):
 
     config = request["config"]
     options = {
-        "provider": "deepseek-official",
+        "provider": "diana-gateway" if config.get("model_api") == "openai-completions" else "deepseek-official",
         "model": config["model"],
         "cwd": request.get("work_dir", "/work"),
         "runtime_cwd": request.get("work_dir", "/work"),
@@ -1246,6 +1254,26 @@ def deepseek_run(request):
             "}\n"
         )
     patches = deepseek_patches(config, tools_guard_path=tools_guard_path)
+    tool_budget_file = None
+    if "max_tool_calls" in config:
+        tool_budget_file = Path(os.environ["HOME"]) / "diana-tool-budget.json"
+        guard = Path(os.environ["HOME"]) / "diana-tool-budget.mjs"
+        guard.write_text(
+            'import {writeFileSync} from "node:fs";\n'
+            'export const inject = ["tools"];\n'
+            'export function apply(ctx) {\n'
+            f'  const max = {config["max_tool_calls"]};\n'
+            f'  const file = {json.dumps(str(tool_budget_file))};\n'
+            '  let admitted = 0, denied = 0;\n'
+            '  const save = () => writeFileSync(file, JSON.stringify({max_tool_calls:max,admitted,denied}));\n'
+            '  save();\n'
+            '  ctx.tools.guard(() => {\n'
+            '    if (admitted >= max) { denied++; save(); return "Tool call limit reached"; }\n'
+            '    admitted++; save();\n'
+            '  });\n'
+            '}\n'
+        )
+        patches.append({"insert": [{"id": "diana-tool-budget", "name": str(guard)}]})
     if "enable_thinking" in config:
         patches.append(deepseek_thinking_patch(config))
     if patches:
@@ -1307,6 +1335,14 @@ def deepseek_run(request):
                 finish_reason="length",
             )
     trajectory, usage = deepseek_events(result.events)
+    tool_budget = None
+    if tool_budget_file is not None:
+        tool_budget = json.loads(tool_budget_file.read_text())
+        if (tool_budget.get("max_tool_calls") != config["max_tool_calls"]
+                or type(tool_budget.get("admitted")) is not int
+                or not 0 <= tool_budget["admitted"] <= config["max_tool_calls"]
+                or type(tool_budget.get("denied")) is not int or tool_budget["denied"] < 0):
+            raise ValueError("Invalid DeepSeek tool budget receipt")
     return {
         "answer": result.final_response,
         "finish_reason": "length"
@@ -1322,6 +1358,7 @@ def deepseek_run(request):
         "response_json": {
             "native_events": result.events,
             "native_finish_reason": result.finish_reason,
+            **({"tool_budget": tool_budget} if tool_budget is not None else {}),
             **({"turn_budget": turn_budget} if turn_budget else {}),
         },
     }

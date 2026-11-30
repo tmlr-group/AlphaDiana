@@ -15,6 +15,7 @@ from alphacore.execution.container_runtime.podman_cli import PodmanError, Podman
 from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness._native import invocation
+from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 from alphadiana.harness.pi.agent import PiAgent
 from alphadiana.workflows.ale_feedback import ALEFeedback
 from alphadiana.workflows.config.experiment_config import ExperimentConfig
@@ -40,7 +41,9 @@ def make_config(tmp_path):
 
 
 @pytest.fixture
-def protocol(monkeypatch, tmp_path):
+def protocol(monkeypatch, tmp_path, request):
+    harness = getattr(request, "param", "pi")
+    lite = harness == "deepseek_harness"
     public_seeds = list(range(50))
     private_seeds = [200, 201, 202]
     sources = [f"\r\n // Program number {index}\r\nint main() {{}}\r\n" for index in range(1, 6)]
@@ -65,11 +68,13 @@ def protocol(monkeypatch, tmp_path):
     class Session:
         def __init__(self, **settings):
             assert settings["problem_id"] == "ahc002"
-            assert settings["lite_version"] is False
-            self.public_seeds = public_seeds
+            self.lite = settings["lite_version"]
+            assert self.lite is False or lite
+            self.public_seeds = public_seeds[:5] if self.lite else public_seeds
             self._private_seeds = private_seeds
 
         def public_eval(self, source, **options):
+            assert self.lite is False
             state.public_calls.append(source)
             assert options["code_language"] == "cpp20"
             index = sources.index(source)
@@ -82,6 +87,7 @@ def protocol(monkeypatch, tmp_path):
             return result
 
         def private_eval(self, source, **options):
+            assert self.lite is lite
             state.private_calls.append(source)
             assert options["judge_version"] == "202301"
             result = self.result(3, 100, "private-case-marker")
@@ -180,7 +186,12 @@ def protocol(monkeypatch, tmp_path):
     monkeypatch.setattr(ale, "_package_version", lambda: "fixture")
     monkeypatch.setattr(invocation, "PodmanCLI", Podman)
     config = make_config(tmp_path)
-    agent = PiAgent()
+    config = replace(
+        config,
+        agent_name=harness,
+        benchmark_config={"lite_version": lite, "public_seed_set": "full"},
+    )
+    agent = DeepSeekHarnessAgent() if lite else PiAgent()
     agent.setup(config.agent_config)
     state.config = config
     state.agent = agent
@@ -191,7 +202,16 @@ def protocol(monkeypatch, tmp_path):
         "protected-answer-marker",
         metadata={
             "problem_id": "ahc002",
-            "lite_version": False,
+            **(
+                {
+                    "public_seed_set": "full",
+                    "lite_public_seeds_digest": ale._digest_values(public_seeds[:5]),
+                    "full_private_seeds_digest": ale._digest_values(private_seeds),
+                }
+                if lite
+                else {}
+            ),
+            "lite_version": lite,
             "code_language": "cpp20",
             "judge_version": "202301",
             "ale_bench_version": "fixture",
@@ -206,6 +226,7 @@ def protocol(monkeypatch, tmp_path):
     agent.teardown()
 
 
+@pytest.mark.parametrize("protocol", ["pi", "deepseek_harness"], indirect=True)
 @pytest.mark.parametrize("direction", ["maximize", "minimize"])
 def test_rounds_share_workspace_and_privately_judge_first_best_once(
     protocol, direction
