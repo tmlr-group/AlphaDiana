@@ -62,6 +62,8 @@ class RunSummary:
     score_contract: dict = field(default_factory=dict)
     benchmark_metrics: dict[str, dict] = field(default_factory=dict)
     timestamp: str = ""
+    answered: int = 0
+    timed_out: int = 0
 
 
 def _get_category(r: dict) -> str:
@@ -360,6 +362,14 @@ class ReportGenerator:
             score_contract=contract,
             benchmark_metrics=benchmark_metrics,
             timestamp=datetime.now(timezone.utc).isoformat(),
+            answered=sum(
+                bool(str(r.get("raw_output") or "").strip())
+                or (
+                    r.get("predicted") is not None and str(r["predicted"]).strip() != ""
+                )
+                for r in results
+            ),
+            timed_out=sum(r.get("finish_reason") == "timeout" for r in results),
         )
 
     @staticmethod
