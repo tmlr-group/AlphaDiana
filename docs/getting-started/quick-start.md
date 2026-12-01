@@ -195,7 +195,19 @@ Run completed: quickstart_aime_directllm_t1_k1
   Pass@1:     <model-dependent value>
   Avg@1:      <model-dependent value>
   Tasks:      1/1 completed
+  Answered: 1 samples
+  Timed out: 0 samples
+  Scorable: 1 samples
 ```
+
+The CLI presentation belongs to Core CLI; install its matching release candidate
+with Diana to display all three counts. `Answered` counts the latest sample
+with visible output or a nonempty extracted prediction; `Timed out` counts
+`finish_reason: timeout`; `Scorable` counts `valid_scored` samples. A partial
+visible timeout can appear in both response counts. These are sample counts,
+including when `num_samples > 1`; the existing headline metrics and JSONL
+schema retain their scoring semantics. Older Diana providers display an explicit
+unavailable count rather than inferring answers from completed scoring records.
 
 A successful live execution produces one eligible scored record with a
 model answer. Check `score_status`, `predicted` and `finish_reason` in

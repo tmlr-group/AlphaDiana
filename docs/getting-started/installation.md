@@ -46,6 +46,12 @@ python -m pip install -e ".[cli,analysis,benchmarks,agents]"
 python -m pip check
 ```
 
+For a reproducible text/CLI test selection from that environment, install
+`pytest` and follow [the text profile](../../tests/README.md#reproducible-text-and-optional-profiles).
+The broader test directories also contain separate Bio, Robotics and MiLO
+profiles. Their checkout-local extension distributions and scientific extras
+are listed there; the recommended text extras do not install those extensions.
+
 To use the `dashboard` or `workspace` extras, also install `alphacore-gui`
 (and `alphacore-cli[workspace]` for `workspace`) from `AlphaCore` before
 installing `AlphaDiana`:
