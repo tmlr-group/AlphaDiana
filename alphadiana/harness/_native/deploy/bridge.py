@@ -437,6 +437,24 @@ def pi_run(request):
     timeout = config.get("timeout", 120)
     home = Path(os.environ["HOME"]) / ".pi" / "agent"
     home.mkdir(parents=True, exist_ok=True)
+    bundle_loader = None
+    if str(config.get("candidate_entry", "")).endswith(".json"):
+        if __package__:
+            from .pi_bundle import prepare_bundle
+        else:
+            from pi_bundle import prepare_bundle
+        entry = config["candidate_entry"]
+        manifest_path = Path(config.get("candidate_path", "/candidate/" + entry))
+        root = manifest_path
+        for _ in Path(entry).parts:
+            root = root.parent
+        sdk = _pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"))
+        manifest, bundle_loader = prepare_bundle(root, entry, sdk, home)
+        prompt = (root / manifest["system_prompt"]).read_text(encoding="utf-8")
+        original = config.get("system_prompt", "Solve the task using available tools.")
+        config = {**config, "candidate_path": str(root / manifest["extension"]),
+                  "system_prompt": (original + ("\n\n" + prompt if prompt else ""))
+                  if manifest["system_prompt_mode"] == "append" else prompt}
     model = {
         "id": config["model"],
         "name": config["model"],
@@ -566,6 +584,11 @@ def pi_run(request):
         "PI_OFFLINE": "1",
         "PI_TELEMETRY": "0",
     }
+    if bundle_loader is not None:
+        environment["NODE_OPTIONS"] = (
+            environment.get("NODE_OPTIONS", "")
+            + " --experimental-loader=" + json.dumps(bundle_loader.resolve().as_uri())
+        ).strip()
     if not isolated:
         environment["DIANA_MODEL_API_KEY"] = config.get("api_key", "keyless")
     command = [
