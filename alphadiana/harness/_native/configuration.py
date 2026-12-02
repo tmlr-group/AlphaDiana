@@ -480,6 +480,12 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or (check_candidate and tree_digest(root) != config["candidate_digest"])
         ):
             raise ValueError("Candidate content identity differs")
+        if entry.endswith(".json"):
+            if harness != "pi":
+                raise ValueError("Full harness bundles are supported only by Pi")
+            from alphadiana.harness._native.deploy.pi_bundle import validate_bundle
+
+            validate_bundle(root, entry)
     if runtime == "process":
         # Diagnose invalid settings before the platform capability gate. This
         # preserves actionable Pi-specific errors on an unsupported host too.
