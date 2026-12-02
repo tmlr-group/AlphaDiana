@@ -460,11 +460,18 @@ def pi_run(request):
             root = root.parent
         sdk = _pi_sdk_root(config.get("pi_bin", "/opt/pi/node_modules/.bin/pi"))
         manifest, bundle_loader = prepare_bundle(root, entry, sdk, home)
+        # Pinned images may expose a bundled CLI that embeds the SDK modules.
+        # Use the same installed release's source entrypoint so local overrides
+        # affect the code actually executed, rather than unused dist files.
+        source_cli = sdk / "dist" / "cli.js"
+        if not source_cli.is_file():
+            raise ValueError("Pi harness bundles require the installed source CLI")
         prompt = (root / manifest["system_prompt"]).read_text(encoding="utf-8")
         original = config.get("system_prompt", "Solve the task using available tools.")
         config = {
             **config,
             "candidate_path": str(root / manifest["extension"]),
+            "pi_bin": str(source_cli),
             "system_prompt": (original + ("\n\n" + prompt if prompt else ""))
             if manifest["system_prompt_mode"] == "append"
             else prompt,

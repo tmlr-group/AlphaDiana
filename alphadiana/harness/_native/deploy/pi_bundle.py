@@ -49,10 +49,10 @@ def validate_bundle(root: Path, entry: str = "harness.json") -> dict:
         or value.keys() - (required | {"pi_overrides"})
     ):
         raise ValueError("Unexpected Pi harness manifest fields")
-    if value["schema"] != SCHEMA or value["system_prompt_mode"] not in {
+    if value["schema"] != SCHEMA or value["system_prompt_mode"] not in (
         "append",
         "replace",
-    }:
+    ):
         raise ValueError("Unsupported Pi harness bundle schema or prompt mode")
     extension = _member(root, value["extension"])
     if extension.suffix not in {".ts", ".js", ".mjs"}:

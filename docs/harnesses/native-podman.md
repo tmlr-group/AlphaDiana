@@ -624,3 +624,9 @@ ALPHADIANA_PI_BIN=/absolute/path/to/pi \
     tests/unit/harness/test_pi_context_window.py tests/unit/harness/test_pi_bash_timeout.py \
     tests/unit/harness/test_pi_turn_budget.py -q
 ```
+
+Bundle execution uses `dist/cli.js` from the same installed Pi 1.5.0 SDK,
+even when the image's ordinary Pi command selects a bundled executable.
+This is necessary for candidate-local SDK module overrides to affect execution;
+no dependency or Pi version is changed. Missing source CLI files fail before
+starting a model request. Ordinary single-file entrypoints retain their CLI.
