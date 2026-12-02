@@ -349,7 +349,6 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     for field in (
         "presence_penalty",
         "sampling_params",
-        "bash_timeout",
         "model_compat",
         "thinking_budget",
         "thinking_level_map",
@@ -387,8 +386,8 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or (timeout is not None and budget >= timeout)
         ):
             raise ValueError("bash_timeout must be a positive integer below timeout")
-        if runtime != "podman":
-            raise ValueError("bash_timeout requires the Pi Podman image")
+        if harness not in {"pi", "deepseek_harness"} or runtime != "podman":
+            raise ValueError("bash_timeout requires a Pi or DeepSeek Podman image")
     if "input_modalities" in config:
         modalities = config["input_modalities"]
         if (
