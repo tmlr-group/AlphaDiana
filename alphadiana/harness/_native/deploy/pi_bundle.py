@@ -43,11 +43,16 @@ def validate_bundle(root: Path, entry: str = "harness.json") -> dict:
     root = Path(root)
     value = json.loads(_member(root, entry).read_text(), object_pairs_hook=_unique)
     required = {"schema", "extension", "system_prompt", "system_prompt_mode"}
-    if not isinstance(value, dict) or not required <= value.keys() or value.keys() - (
-        required | {"pi_overrides"}
+    if (
+        not isinstance(value, dict)
+        or not required <= value.keys()
+        or value.keys() - (required | {"pi_overrides"})
     ):
         raise ValueError("Unexpected Pi harness manifest fields")
-    if value["schema"] != SCHEMA or value["system_prompt_mode"] not in {"append", "replace"}:
+    if value["schema"] != SCHEMA or value["system_prompt_mode"] not in {
+        "append",
+        "replace",
+    }:
         raise ValueError("Unsupported Pi harness bundle schema or prompt mode")
     extension = _member(root, value["extension"])
     if extension.suffix not in {".ts", ".js", ".mjs"}:
@@ -69,20 +74,26 @@ def validate_bundle(root: Path, entry: str = "harness.json") -> dict:
             or "\\" in target
             or not target.endswith((".js", ".mjs"))
         ):
-            raise ValueError("Pi overrides must target installed Pi implementation modules")
+            raise ValueError(
+                "Pi overrides must target installed Pi implementation modules"
+            )
         if _member(root, member).suffix not in {".js", ".mjs"}:
             raise ValueError("Pi source overrides require JavaScript modules")
     return value
 
 
-def prepare_bundle(root: Path, entry: str, sdk_root: Path, home: Path) -> tuple[dict, Path | None]:
+def prepare_bundle(
+    root: Path, entry: str, sdk_root: Path, home: Path
+) -> tuple[dict, Path | None]:
     """Keep original module URLs so SDK-relative imports retain their meaning."""
     manifest = validate_bundle(root, entry)
     overrides = {}
     modules = sdk_root.parent.parent
     for target, member in manifest.get("pi_overrides", {}).items():
         installed = modules / target
-        if not installed.is_file() or not installed.resolve().is_relative_to(modules.resolve()):
+        if not installed.is_file() or not installed.resolve().is_relative_to(
+            modules.resolve()
+        ):
             raise ValueError(f"Pi override target is not installed: {target}")
         overrides[str(installed.resolve())] = str(_member(root, member).resolve())
     loader = None
