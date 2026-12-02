@@ -104,6 +104,7 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
     )
     if not node or not sdk:
         pytest.skip("Set approved Pi SDK and Node executable")
+    sdk = Path(sdk)
     root = tmp_path / "candidate"
     bundle(root)
     (root / "helper.mjs").write_text("export const hint = 'Bundle helper marker.';\n")
@@ -111,6 +112,25 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
         'import { hint } from "./helper.mjs";\n'
         'export default pi => { pi.on("context", event => ({messages: [...event.messages,\n'
         ' {role: "user", content: hint, timestamp: Date.now()}]})); };\n'
+    )
+    # The image's normal executable may be bundled. Its embedded modules cannot
+    # observe ESM source overrides; bundle mode must select the installed source CLI.
+    bundle_cli = sdk / "dist" / "bundle" / "cli.js"
+    original = sdk / "dist" / "core" / "extensions" / "runner.js"
+    manifest = json.loads((root / "harness.json").read_text())
+    manifest["pi_overrides"] = {
+        "@earendil-works/pi-coding-agent/dist/core/extensions/runner.js": "runner.mjs"
+    }
+    (root / "runner.mjs").write_text(
+        original.read_text() + '\nprocess.env.DIANA_BUNDLE_TEST = "Override marker.";\n'
+    )
+    (root / "harness.json").write_text(json.dumps(manifest))
+    (root / "extension.mjs").write_text(
+        (root / "extension.mjs")
+        .read_text()
+        .replace(
+            "content: hint,", 'content: hint + " " + process.env.DIANA_BUNDLE_TEST,'
+        )
     )
     captured = []
 
@@ -160,7 +180,9 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
                 "config": {
                     "model": "fixture",
                     "api_base": f"http://127.0.0.1:{server.server_port}/v1",
-                    "pi_bin": str(Path(sdk) / "dist/cli.js"),
+                    "pi_bin": str(
+                        bundle_cli if bundle_cli.is_file() else sdk / "dist/cli.js"
+                    ),
                     "timeout": 15,
                     "candidate_entry": "harness.json",
                     "candidate_path": str(root / "harness.json"),
@@ -178,3 +200,4 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
     assert "Fixed base prompt." in messages
     assert "Bundle prompt marker." in messages
     assert "Bundle helper marker." in messages
+    assert "Override marker." in messages
