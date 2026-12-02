@@ -123,17 +123,37 @@ export async function preparePayload(payload, context, settings, kind, signal) {
   for (const key of ["tools", "tool_choice", "mm_processor_kwargs"]) {
     if (ready[key] != null) body[key] = ready[key];
   }
-  const { counts, attempts } = await tokenize(new URL("/tokenize", model.baseUrl), {
-    method: "POST", headers, body: JSON.stringify(body),
-  }, settings.tokenize_retries ?? DEFAULT_TOKENIZER_RETRIES, signal,
-  settings.tokenize_timeout_s == null ? DEFAULT_TOKENIZER_ATTEMPT_MS
-    : Math.ceil(settings.tokenize_timeout_s * 1000));
-  const { count, max_model_len: capacity } = counts ?? {};
-  if (!Number.isSafeInteger(count) || count < 1 ||
-      !Number.isSafeInteger(capacity) || capacity < settings.context_window) {
-    throw new TokenizationError("Invalid token count or insufficient serving context capacity");
+  let attempts = 0;
+  const countInput = async () => {
+    const result = await tokenize(new URL("/tokenize", model.baseUrl), {
+      method: "POST", headers, body: JSON.stringify(body),
+    }, settings.tokenize_retries ?? DEFAULT_TOKENIZER_RETRIES, signal,
+    settings.tokenize_timeout_s == null ? DEFAULT_TOKENIZER_ATTEMPT_MS
+      : Math.ceil(settings.tokenize_timeout_s * 1000));
+    attempts += result.attempts;
+    const { count, max_model_len: capacity } = result.counts ?? {};
+    if (!Number.isSafeInteger(count) || count < 1 ||
+        !Number.isSafeInteger(capacity) || capacity < settings.context_window) {
+      throw new TokenizationError("Invalid token count or insufficient serving context capacity");
+    }
+    if (count >= settings.context_window) throw new ContextExhaustedError(count, settings.context_window);
+    return count;
+  };
+  let count = await countInput();
+  if (kind === "generation") {
+    // This request-local notice is not stored in Pi's dialogue. Count it before
+    // admitting generation; its numbers explicitly describe the input before it.
+    const notice = { role: "user", content:
+      `[Diana token budget] Context window: ${settings.context_window} tokens. ` +
+      `Input before this notice: ${count} tokens. ` +
+      `Remaining context before this notice: ${settings.context_window - count} tokens. ` +
+      "This response, including reasoning, must fit the remaining context after accounting for this notice. " +
+      "There is no separate cumulative solve output-token cap. " +
+      "These counts are refreshed for each request, including after context compaction." };
+    ready.messages.push(notice);
+    body.messages.push(notice);
+    count = await countInput();
   }
-  if (count >= settings.context_window) throw new ContextExhaustedError(count, settings.context_window);
   const remaining = settings.context_window - count;
   const key = ready.max_completion_tokens != null ? "max_completion_tokens" : "max_tokens";
   const requested = ready[key];

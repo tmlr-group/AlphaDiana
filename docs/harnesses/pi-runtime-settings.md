@@ -65,6 +65,16 @@ complete messages and tools, then sets output capacity to `context_window - coun
 Inputs are never silently truncated. The effective request budgets are recorded
 in `response_json.runtime_budgets`.
 
+**Solver token notice.** Each generation request appends a temporary user message
+showing the context window, input-token count and remaining context **before the
+notice**. The notice explains that reasoning and answer tokens share that space
+and that there is no separate cumulative solve output-token cap. A second
+tokenization includes the notice before computing the enforced output allowance;
+the allowance is therefore slightly smaller than the displayed pre-notice space.
+The notice is rebuilt from the current input after tool use and compaction, does
+not accumulate in Pi's saved conversation, and is not added to compaction prompts.
+Existing model, tool, turn, sampling and compaction limits are unchanged.
+
 **Sampling.** Generation and native compaction requests both carry temperature,
 top-p, request seed, optional top-k and chat-template thinking effort. Omitting
 `top_k` leaves the payload unchanged; no value is inserted. When set, the budget
@@ -82,16 +92,16 @@ incomplete model turn without repeating a tool that already ran. Failed stream
 text and unexecuted tool calls stay in raw native events, not in the completed
 dialogue supplied to evaluators or optimizers.
 
-**Tokenizer retries.** Each generation or compaction request first calls
-`/tokenize`:
+**Tokenizer retries.** Generation calls `/tokenize` before and after adding its
+token notice; compaction calls it once. Each count has the same retry policy:
 
 - Retries cover only transient connection failures, HTTP 408/429/500/502/503/504
   and an attempt that exceeds `tokenize_timeout_s`.
 - A server `Retry-After` above 60 seconds stops the request instead of retrying early.
 - Cancellation stops a pending tokenizer request or its retry wait and is never retried.
 - Tokenizer attempts do not consume assistant turns.
-- `runtime_budgets[].tokenize_attempts` records the attempts for each
-  successfully prepared request.
+- `runtime_budgets[].tokenize_attempts` records the total attempts across the
+  counts for each successfully prepared request.
 
 **Failures.** Configuration or context-preparation failures abort the session and
 cannot publish partial text as a valid answer.
