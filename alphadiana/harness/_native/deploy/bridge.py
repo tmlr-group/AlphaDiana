@@ -1148,7 +1148,7 @@ def deepseek_patches(config, *, tools_guard_path=None):
             {"insert": [{"id": "diana-disabled-tools", "name": str(tools_guard_path)}]}
         )
     elif config.get("shell_mode", "persistent") == "subprocess":
-        timeout_ms = config.get("timeout", 120) * 1000
+        timeout_ms = config.get("bash_timeout", config.get("timeout", 120)) * 1000
         patches.extend(
             [
                 {"id": "persistent-bash", "disabled": True},
@@ -1173,6 +1173,8 @@ def deepseek_patches(config, *, tools_guard_path=None):
                 },
             ]
         )
+    elif "bash_timeout" in config:
+        patches.append({"id": "persistent-bash", "config": {"timeoutMs": 1000 * config["bash_timeout"]}})
     if "candidate_entry" in config:
         patches.append(
             {
