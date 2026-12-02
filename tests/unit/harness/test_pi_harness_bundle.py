@@ -29,12 +29,17 @@ def bundle(root):
     return manifest
 
 
-@pytest.mark.parametrize("change", [
-    {"model": "another-model"}, {"max_tool_calls": 999},
-    {"system_prompt": "../private.md"}, {"extension": "/tmp/private.mjs"},
-    {"system_prompt_mode": "unknown"},
-    {"pi_overrides": {"@earendil-works/pi-ai/../../private.js": "extension.mjs"}},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"model": "another-model"},
+        {"max_tool_calls": 999},
+        {"system_prompt": "../private.md"},
+        {"extension": "/tmp/private.mjs"},
+        {"system_prompt_mode": "unknown"},
+        {"pi_overrides": {"@earendil-works/pi-ai/../../private.js": "extension.mjs"}},
+    ],
+)
 def test_manifest_rejects_runtime_changes_and_path_escape(tmp_path, change):
     manifest = {**bundle(tmp_path), **change}
     (tmp_path / "harness.json").write_text(json.dumps(manifest))
@@ -50,7 +55,9 @@ def test_manifest_rejects_symlink_members(tmp_path):
         validate_bundle(tmp_path)
 
 
-def test_override_executes_with_original_relative_imports_and_preserves_installation(tmp_path):
+def test_override_executes_with_original_relative_imports_and_preserves_installation(
+    tmp_path,
+):
     node = os.environ.get("ALPHAHEBE_TEST_NODE")
     if not node:
         pytest.skip("Set the approved Node executable")
@@ -63,7 +70,9 @@ def test_override_executes_with_original_relative_imports_and_preserves_installa
     target.write_text("export default 'original';\n")
     (target.parent / "dependency.mjs").write_text("export default 'dependency';\n")
     source = root / "replacement.mjs"
-    source.write_text("import value from './dependency.mjs'; export default value + '-changed';\n")
+    source.write_text(
+        "import value from './dependency.mjs'; export default value + '-changed';\n"
+    )
     manifest["pi_overrides"] = {
         "@earendil-works/pi-coding-agent/dist/index.js": source.name
     }
@@ -71,9 +80,17 @@ def test_override_executes_with_original_relative_imports_and_preserves_installa
     before = hashlib.sha256(target.read_bytes()).hexdigest()
     _, loader = prepare_bundle(root, "harness.json", sdk, home)
     result = subprocess.run(
-        [node, "--experimental-loader", str(loader), "--input-type=module", "-e",
-         f"import value from {json.dumps(target.as_uri())}; console.log(value);"],
-        capture_output=True, text=True, timeout=10,
+        [
+            node,
+            "--experimental-loader",
+            str(loader),
+            "--input-type=module",
+            "-e",
+            f"import value from {json.dumps(target.as_uri())}; console.log(value);",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "dependency-changed"
@@ -81,7 +98,10 @@ def test_override_executes_with_original_relative_imports_and_preserves_installa
 
 
 def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeypatch):
-    node, sdk = os.environ.get("ALPHAHEBE_TEST_NODE"), os.environ.get("ALPHAHEBE_TEST_PI_SDK")
+    node, sdk = (
+        os.environ.get("ALPHAHEBE_TEST_NODE"),
+        os.environ.get("ALPHAHEBE_TEST_PI_SDK"),
+    )
     if not node or not sdk:
         pytest.skip("Set approved Pi SDK and Node executable")
     root = tmp_path / "candidate"
@@ -99,14 +119,32 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
             pass
 
         def do_POST(self):
-            captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            captured.append(
+                json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            for choice in [{"delta": {"role": "assistant", "content": "ok"}, "finish_reason": None},
-                           {"delta": {}, "finish_reason": "stop"}]:
-                self.wfile.write(("data: " + json.dumps({"id": "fixture", "model": "fixture",
-                    "choices": [{"index": 0, **choice}]}) + "\n\n").encode())
+            for choice in [
+                {
+                    "delta": {"role": "assistant", "content": "ok"},
+                    "finish_reason": None,
+                },
+                {"delta": {}, "finish_reason": "stop"},
+            ]:
+                self.wfile.write(
+                    (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "id": "fixture",
+                                "model": "fixture",
+                                "choices": [{"index": 0, **choice}],
+                            }
+                        )
+                        + "\n\n"
+                    ).encode()
+                )
             self.wfile.write(b"data: [DONE]\n\n")
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -115,13 +153,21 @@ def test_real_pi_loads_bundle_prompt_context_and_helper_module(tmp_path, monkeyp
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(Path(node).parent) + os.pathsep + os.environ["PATH"])
     try:
-        result = bridge.pi_run({
-            "problem": "Reply briefly.", "work_dir": str(tmp_path),
-            "config": {"model": "fixture", "api_base": f"http://127.0.0.1:{server.server_port}/v1",
-                       "pi_bin": str(Path(sdk) / "dist/cli.js"), "timeout": 15,
-                       "candidate_entry": "harness.json", "candidate_path": str(root / "harness.json"),
-                       "system_prompt": "Fixed base prompt."},
-        })
+        result = bridge.pi_run(
+            {
+                "problem": "Reply briefly.",
+                "work_dir": str(tmp_path),
+                "config": {
+                    "model": "fixture",
+                    "api_base": f"http://127.0.0.1:{server.server_port}/v1",
+                    "pi_bin": str(Path(sdk) / "dist/cli.js"),
+                    "timeout": 15,
+                    "candidate_entry": "harness.json",
+                    "candidate_path": str(root / "harness.json"),
+                    "system_prompt": "Fixed base prompt.",
+                },
+            }
+        )
     finally:
         server.shutdown()
         server.server_close()

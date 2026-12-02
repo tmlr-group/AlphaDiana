@@ -45,7 +45,9 @@ def validate_pi_runtime_settings(value: dict, config: dict) -> None:
 
 def validate_pi_final_response_retries(config: dict, harness: str = "pi") -> None:
     """Validate bounded empty-answer recovery without starting a runtime."""
-    from alphadiana.harness._native.deploy.bridge import validate_pi_final_response_retries
+    from alphadiana.harness._native.deploy.bridge import (
+        validate_pi_final_response_retries,
+    )
 
     validate_pi_final_response_retries(config, harness)
 

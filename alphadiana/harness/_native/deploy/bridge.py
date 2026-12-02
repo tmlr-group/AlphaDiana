@@ -112,7 +112,9 @@ def validate_pi_model_call_receipt(receipt, limit):
         or type(receipt.get("exhausted")) is not bool
         or (receipt["exhausted"] and receipt["started_calls"] != limit)
     ):
-        raise RuntimeError("Pi model budget extension did not provide valid usage evidence")
+        raise RuntimeError(
+            "Pi model budget extension did not provide valid usage evidence"
+        )
 
 
 def validate_pi_runtime_settings(value, config):
@@ -129,7 +131,9 @@ def validate_pi_runtime_settings(value, config):
         raise ValueError("Invalid Pi runtime_settings fields")
     window = value["context_window"]
     if "sampling_params" in config:
-        raise ValueError("runtime_settings and sampling_params are conflicting sampling authorities")
+        raise ValueError(
+            "runtime_settings and sampling_params are conflicting sampling authorities"
+        )
     if type(window) is not int or window <= 0 or window != config.get("context_window"):
         raise ValueError("runtime_settings context window must match the model")
     if (
@@ -285,7 +289,11 @@ def _context_exhaustion(stderr, runtime_settings):
         or count < window
     ):
         return None
-    return {"prompt_tokens": count, "context_window": window, "compaction": dict(compaction)}
+    return {
+        "prompt_tokens": count,
+        "context_window": window,
+        "compaction": dict(compaction),
+    }
 
 
 class PiThinkingBudgetRuntimeError(ValueError):
@@ -411,7 +419,9 @@ def _isolated_routes(request):
     config = dict(request["config"])
     base = urlsplit(config["api_base"])
     port = _socket_route(isolation["model_socket"])
-    config["api_base"] = urlunsplit(base._replace(scheme="http", netloc=f"127.0.0.1:{port}"))
+    config["api_base"] = urlunsplit(
+        base._replace(scheme="http", netloc=f"127.0.0.1:{port}")
+    )
     request = {**request, "config": config}
     if request.get("tool_session") is not None:
         port = _socket_route(isolation["tool_socket"])
@@ -452,9 +462,13 @@ def pi_run(request):
         manifest, bundle_loader = prepare_bundle(root, entry, sdk, home)
         prompt = (root / manifest["system_prompt"]).read_text(encoding="utf-8")
         original = config.get("system_prompt", "Solve the task using available tools.")
-        config = {**config, "candidate_path": str(root / manifest["extension"]),
-                  "system_prompt": (original + ("\n\n" + prompt if prompt else ""))
-                  if manifest["system_prompt_mode"] == "append" else prompt}
+        config = {
+            **config,
+            "candidate_path": str(root / manifest["extension"]),
+            "system_prompt": (original + ("\n\n" + prompt if prompt else ""))
+            if manifest["system_prompt_mode"] == "append"
+            else prompt,
+        }
     model = {
         "id": config["model"],
         "name": config["model"],
@@ -587,7 +601,8 @@ def pi_run(request):
     if bundle_loader is not None:
         environment["NODE_OPTIONS"] = (
             environment.get("NODE_OPTIONS", "")
-            + " --experimental-loader=" + json.dumps(bundle_loader.resolve().as_uri())
+            + " --experimental-loader="
+            + json.dumps(bundle_loader.resolve().as_uri())
         ).strip()
     if not isolated:
         environment["DIANA_MODEL_API_KEY"] = config.get("api_key", "keyless")
@@ -833,7 +848,9 @@ export default function(pi) {{
             or type(tool_budget.get("denied")) is not int
             or tool_budget["denied"] < 0
         ):
-            raise RuntimeError("Pi tool budget extension did not provide valid usage evidence")
+            raise RuntimeError(
+                "Pi tool budget extension did not provide valid usage evidence"
+            )
         if delivery_file.exists():
             delivery = json.loads(delivery_file.read_text(encoding="utf-8"))
         if max_model_calls is not None:
@@ -1146,10 +1163,24 @@ def deepseek_patches(config, *, tools_guard_path=None):
         model = {"id": config["model"], "name": config["model"]}
         if "context_window" in config:
             model["contextWindow"] = config["context_window"]
-        route = {**provider, "api": "openai-completions", "apiKeyEnv": "DEEPSEEK_API_KEY",
-                 "baseURL": config["api_base"], "models": [model]}
-        patches.append({"insert": [{"id": "diana-gateway", "name": "@deepseek-ai/dsh-llm-pi-ai",
-                                    "config": {"providers": {"diana-gateway": route}}}]})
+        route = {
+            **provider,
+            "api": "openai-completions",
+            "apiKeyEnv": "DEEPSEEK_API_KEY",
+            "baseURL": config["api_base"],
+            "models": [model],
+        }
+        patches.append(
+            {
+                "insert": [
+                    {
+                        "id": "diana-gateway",
+                        "name": "@deepseek-ai/dsh-llm-pi-ai",
+                        "config": {"providers": {"diana-gateway": route}},
+                    }
+                ]
+            }
+        )
     elif provider:
         patches.append({"id": "llm-deepseek", "config": provider})
     if config.get("disable_tools", False):
@@ -1197,7 +1228,12 @@ def deepseek_patches(config, *, tools_guard_path=None):
             ]
         )
     elif "bash_timeout" in config:
-        patches.append({"id": "persistent-bash", "config": {"timeoutMs": 1000 * config["bash_timeout"]}})
+        patches.append(
+            {
+                "id": "persistent-bash",
+                "config": {"timeoutMs": 1000 * config["bash_timeout"]},
+            }
+        )
     if "candidate_entry" in config:
         patches.append(
             {
@@ -1237,7 +1273,9 @@ def deepseek_run(request):
 
     config = request["config"]
     options = {
-        "provider": "diana-gateway" if config.get("model_api") == "openai-completions" else "deepseek-official",
+        "provider": "diana-gateway"
+        if config.get("model_api") == "openai-completions"
+        else "deepseek-official",
         "model": config["model"],
         "cwd": request.get("work_dir", "/work"),
         "runtime_cwd": request.get("work_dir", "/work"),
@@ -1286,17 +1324,17 @@ def deepseek_run(request):
         guard.write_text(
             'import {writeFileSync} from "node:fs";\n'
             'export const inject = ["tools"];\n'
-            'export function apply(ctx) {\n'
-            f'  const max = {config["max_tool_calls"]};\n'
-            f'  const file = {json.dumps(str(tool_budget_file))};\n'
-            '  let admitted = 0, denied = 0;\n'
-            '  const save = () => writeFileSync(file, JSON.stringify({max_tool_calls:max,admitted,denied}));\n'
-            '  save();\n'
-            '  ctx.tools.guard(() => {\n'
+            "export function apply(ctx) {\n"
+            f"  const max = {config['max_tool_calls']};\n"
+            f"  const file = {json.dumps(str(tool_budget_file))};\n"
+            "  let admitted = 0, denied = 0;\n"
+            "  const save = () => writeFileSync(file, JSON.stringify({max_tool_calls:max,admitted,denied}));\n"
+            "  save();\n"
+            "  ctx.tools.guard(() => {\n"
             '    if (admitted >= max) { denied++; save(); return "Tool call limit reached"; }\n'
-            '    admitted++; save();\n'
-            '  });\n'
-            '}\n'
+            "    admitted++; save();\n"
+            "  });\n"
+            "}\n"
         )
         patches.append({"insert": [{"id": "diana-tool-budget", "name": str(guard)}]})
     if "enable_thinking" in config:
@@ -1363,10 +1401,13 @@ def deepseek_run(request):
     tool_budget = None
     if tool_budget_file is not None:
         tool_budget = json.loads(tool_budget_file.read_text())
-        if (tool_budget.get("max_tool_calls") != config["max_tool_calls"]
-                or type(tool_budget.get("admitted")) is not int
-                or not 0 <= tool_budget["admitted"] <= config["max_tool_calls"]
-                or type(tool_budget.get("denied")) is not int or tool_budget["denied"] < 0):
+        if (
+            tool_budget.get("max_tool_calls") != config["max_tool_calls"]
+            or type(tool_budget.get("admitted")) is not int
+            or not 0 <= tool_budget["admitted"] <= config["max_tool_calls"]
+            or type(tool_budget.get("denied")) is not int
+            or tool_budget["denied"] < 0
+        ):
             raise ValueError("Invalid DeepSeek tool budget receipt")
     return {
         "answer": result.final_response,
