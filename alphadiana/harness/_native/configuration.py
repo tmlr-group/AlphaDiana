@@ -288,7 +288,12 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     timeout = config.get("timeout", 120)
     if timeout is None:
         training = config.get("training")
-        if harness != "pi" or (
+        standalone_gateway = (
+            harness == "deepseek_harness"
+            and config.get("model_api") == "openai-completions"
+            and config.get("shell_mode", "persistent") == "persistent"
+        )
+        if (harness != "pi" and not standalone_gateway) or (
             training is not None
             and (
                 not isinstance(training, Mapping)
@@ -296,7 +301,7 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             )
         ):
             raise ValueError(
-                "timeout=None is supported only by Pi evaluation without "
+                "timeout=None is supported by Pi or the standalone DeepSeek gateway without "
                 "enabled native training capture"
             )
     elif (
@@ -325,20 +330,26 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or not math.isfinite(idle)
             or idle <= 0
             or idle * 1000 > 2147483647
-            or idle > timeout
+            or (timeout is not None and idle > timeout)
         ):
             raise ValueError("stream_idle_timeout must be positive and within the task timeout")
     if "max_tokens" in config and (
         type(config["max_tokens"]) is not int or config["max_tokens"] < 1
     ):
         raise ValueError("max_tokens must be a positive integer")
+    if harness == "deepseek_harness":
+        if "model_api" in config and config["model_api"] != "openai-completions":
+            raise ValueError("DeepSeek model_api supports openai-completions or its native default")
+        if "context_window" in config and config.get("model_api") != "openai-completions":
+            raise ValueError("DeepSeek context_window requires the openai-completions route")
+        if config.get("model_api") == "openai-completions" and (
+            "stream_idle_timeout" in config or "enable_thinking" in config or "training" in config
+        ):
+            raise ValueError("DeepSeek Messages options cannot configure the OpenAI-compatible route")
     for field in (
-        "context_window",
         "presence_penalty",
         "sampling_params",
-        "bash_timeout",
         "model_compat",
-        "model_api",
         "thinking_budget",
         "thinking_level_map",
     ):
@@ -375,8 +386,8 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or (timeout is not None and budget >= timeout)
         ):
             raise ValueError("bash_timeout must be a positive integer below timeout")
-        if runtime != "podman":
-            raise ValueError("bash_timeout requires the Pi Podman image")
+        if harness not in {"pi", "deepseek_harness"} or runtime != "podman":
+            raise ValueError("bash_timeout requires a Pi or DeepSeek Podman image")
     if "input_modalities" in config:
         modalities = config["input_modalities"]
         if (
@@ -416,7 +427,7 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     ):
         raise ValueError("max_turns must be a positive integer")
     if "max_tool_calls" in config and (
-        harness != "pi"
+        harness not in {"pi", "deepseek_harness"}
         or "max_turns" not in config
         or type(config["max_tool_calls"]) is not int
         or config["max_tool_calls"] < 1
@@ -424,7 +435,7 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         or config.get("training") is not None
     ):
         raise ValueError(
-            "max_tool_calls requires enabled tools, explicit max_turns and standalone Pi"
+            "max_tool_calls requires enabled tools, explicit max_turns and a standalone native solver"
         )
     if "system_prompt" in config and not isinstance(config["system_prompt"], str):
         raise ValueError("system_prompt must be a string")
