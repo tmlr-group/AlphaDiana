@@ -415,10 +415,31 @@ class ALEBenchScorer(Scorer):
         """Submit the exact UTF-8 source from a retained workspace file."""
         if not isinstance(source, str):
             raise TypeError("ALE-Bench source must be a string")
-        return self._score(task, source, exact_source=True)
+        return self._score(
+            task,
+            source,
+            exact_source=True,
+            submission_source="workspace",
+        )
+
+    def score_exact_response(self, task: Any, source: str) -> ScoreResult:
+        """Submit exact source extracted from an agent response."""
+        if not isinstance(source, str):
+            raise TypeError("ALE-Bench source must be a string")
+        return self._score(
+            task,
+            source,
+            exact_source=True,
+            submission_source="response",
+        )
 
     def _score(
-        self, task: Any, predicted: str | None, *, exact_source: bool
+        self,
+        task: Any,
+        predicted: str | None,
+        *,
+        exact_source: bool,
+        submission_source: str | None = None,
     ) -> ScoreResult:
         expected = str(task.ground_truth)
         if not predicted or predicted.isspace():
@@ -544,8 +565,10 @@ class ALEBenchScorer(Scorer):
                     metadata["case_results"] = self._case_evidence(result)
             # Record the bytes handed to this judge, not the displayed answer.
             metadata["source_sha256"] = hashlib.sha256(source_bytes).hexdigest()
-            metadata["submission_source"] = "workspace" if exact_source else "response"
-            if exact_source:
+            metadata["submission_source"] = submission_source or (
+                "workspace" if exact_source else "response"
+            )
+            if exact_source and metadata["submission_source"] == "workspace":
                 metadata["submission_path"] = ALE_WORKSPACE_SOURCE
             correct = result.overall_judge_result.value == "ACCEPTED"
             return ScoreResult(
