@@ -240,6 +240,16 @@ def _content_length(value: Any) -> int:
         return len(str(value))
 
 
+def disable_final_thinking(payload: dict[str, Any]) -> None:
+    """Disable visible reasoning for a post-tool-budget delivery request."""
+    options = payload.get("chat_template_kwargs")
+    if isinstance(options, dict):
+        payload["chat_template_kwargs"] = {
+            **options,
+            "enable_thinking": False,
+        }
+
+
 def summarize_chat_completion_request(
     *,
     path: str,
@@ -1079,6 +1089,7 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                     messages[-1].get("content", "")
                 ):
                     messages.append(notice)
+                disable_final_thinking(payload)
             if self.server.inject_logprobs:
                 payload["logprobs"] = True
                 payload["top_logprobs"] = self.server.top_logprobs

@@ -13,6 +13,7 @@ from alphadiana.harness.opencode.agent import OpenCodeAgent
 from alphadiana.harness.proxies.logprob_proxy import (
     ContextLengthExceeded,
     _LogprobProxyHandler,
+    disable_final_thinking,
     normalize_opencode_reasoning_sse_line,
 )
 
@@ -265,20 +266,18 @@ def test_remaining_context_does_not_reserve_space_for_compaction_itself():
 
 
 def test_remaining_context_uses_real_window_after_compaction_threshold():
-    class TokenizeResponse:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {"count": 850, "max_model_len": 1000}
-
     class ProxyServer:
         upstream = "http://model.invalid"
         upstream_api_key = "fixture"
         remaining_context = 1000
         compaction_reserve_tokens = 200
         output_token_cap = 800
-        client = SimpleNamespace(post=lambda *args, **kwargs: TokenizeResponse())
+        client = SimpleNamespace(
+            post=lambda *args, **kwargs: SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {"count": 850, "max_model_len": 1000},
+            )
+        )
 
     handler = object.__new__(_LogprobProxyHandler)
     handler.server = ProxyServer()
@@ -287,7 +286,6 @@ def test_remaining_context_uses_real_window_after_compaction_threshold():
         "messages": [{"role": "user", "content": "question"}],
         "tools": [{"type": "function", "function": {"name": "shell"}}],
     }
-
     assert handler._remaining_context_budget(payload) == 150
 
     ProxyServer.client = SimpleNamespace(
@@ -298,6 +296,15 @@ def test_remaining_context_uses_real_window_after_compaction_threshold():
     )
     with pytest.raises(ContextLengthExceeded, match="count=1000"):
         handler._remaining_context_budget(payload)
+
+
+def test_tool_budget_disables_thinking_only_for_the_final_delivery():
+    payload = {"chat_template_kwargs": {"enable_thinking": True, "other": "keep"}}
+    disable_final_thinking(payload)
+    assert payload["chat_template_kwargs"] == {
+        "enable_thinking": False,
+        "other": "keep",
+    }
 
 
 def test_opencode_direct_podman_mode_uses_owned_foreground_run(tmp_path, monkeypatch):
