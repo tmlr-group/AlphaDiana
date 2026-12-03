@@ -55,11 +55,28 @@ def validate_ale_feedback(config) -> None:
     if (
         not isinstance(settings, dict)
         or not limits <= settings.keys()
-        or (settings.keys() - limits - {"resume_prefix"})
+        or (
+            settings.keys()
+            - limits
+            - {"resume_prefix", "solution_start", "initial_solution"}
+        )
     ):
         raise ValueError("ale_feedback requires rounds and parallel_judges")
     if any(type(settings[key]) is not int or settings[key] < 1 for key in limits):
         raise ValueError("ale_feedback limits must be positive integers")
+    if settings.get("solution_start", "original") not in {"original", "best"}:
+        raise ValueError("ALE solution_start must be original or best")
+    if "initial_solution" in settings:
+        if settings.get("solution_start") != "best":
+            raise ValueError("ALE initial_solution requires solution_start=best")
+        initial = settings["initial_solution"]
+        _validate_initial_solution(initial)
+        if config.num_samples != 1 or config.benchmark_config.get("problem_ids") != [
+            initial["task_id"].removeprefix("ale_bench_")
+        ]:
+            raise ValueError(
+                "ALE initial_solution requires one matching task and sample"
+            )
     if config.agent_name not in {"pi", "deepseek_harness"} or (
         config.benchmark_name,
         config.scorer_name,
@@ -282,6 +299,34 @@ def _validate_prefix(prefix, *, rounds, task=None):
         raise ValueError("ALE resume_prefix has unexpected source files")
 
 
+def _validate_initial_solution(initial, *, task=None):
+    """Accept only exact source bytes paired with eligible public judge evidence."""
+    if not isinstance(initial, dict) or initial.keys() != {
+        "task_id",
+        "source",
+        "public",
+    }:
+        raise ValueError(
+            "ALE initial_solution requires task_id, source and public evidence"
+        )
+    task_id, source = initial["task_id"], initial["source"]
+    if (
+        not isinstance(task_id, str)
+        or not task_id.startswith("ale_bench_")
+        or (task is not None and task_id != task.task_id)
+        or not isinstance(source, str)
+        or not source.strip()
+    ):
+        raise ValueError("ALE initial solution does not match its task or source")
+    content = source.encode("utf-8")
+    if len(content) > MAX_SOURCE_BYTES:
+        raise ValueError("ALE initial solution exceeds the official source limit")
+    public = initial["public"]
+    _require_public_round(public, hashlib.sha256(content).hexdigest(), task=task)
+    if _selection_score(public, public["score_type"]) is None:
+        raise ValueError("ALE initial solution must have an eligible public score")
+
+
 def _public_feedback(report):
     if report is None:
         return "\n\nThe previous round produced no solution.cpp."
@@ -333,6 +378,8 @@ class ALEFeedback:
         validate_ale_feedback(config)
         self.round_count = config.ale_feedback["rounds"]
         self._resume_prefix = deepcopy(config.ale_feedback.get("resume_prefix"))
+        self._solution_start = config.ale_feedback.get("solution_start", "original")
+        self._initial_solution = deepcopy(config.ale_feedback.get("initial_solution"))
         self._judge_slots = threading.BoundedSemaphore(
             config.ale_feedback["parallel_judges"]
         )
@@ -385,6 +432,31 @@ class ALEFeedback:
         latest_feedback = ""
         direction = task.metadata["score_type"]
         resume_source = None
+        continuation_best = None
+        if self._solution_start == "best":
+            report["solution_start"] = "best"
+        if self._initial_solution is not None:
+            initial = self._initial_solution
+            _validate_initial_solution(initial, task=task)
+            public = initial["public"]
+            continuation_best = (
+                _selection_score(public, direction),
+                initial["source"],
+                public,
+            )
+            report["initial_source_sha256"] = public["source_sha256"]
+
+        def retain_public_best(entry, source):
+            nonlocal continuation_best
+            public = entry.get("public")
+            if source is None or public is None:
+                return
+            reward = _selection_score(public, direction)
+            if reward is not None and (
+                continuation_best is None or reward > continuation_best[0]
+            ):
+                continuation_best = (reward, source, public)
+
         if self._resume_prefix is not None:
             _validate_prefix(self._resume_prefix, rounds=self.round_count, task=task)
             report["rounds"] = deepcopy(self._resume_prefix["rounds"])
@@ -397,6 +469,7 @@ class ALEFeedback:
                 best, latest_feedback = _round_state(
                     entry, resume_source, direction, best
                 )
+                retain_public_best(entry, resume_source)
         response = AgentResponse(answer=None)
         number = len(report["rounds"]) + 1
         statement = public_task.problem.replace(
@@ -412,7 +485,21 @@ class ALEFeedback:
                 for number in range(len(report["rounds"]) + 1, self.round_count + 1):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RuntimeError("ALE feedback was cancelled between rounds")
-                    _record_progress(progress, "solver", number, self.round_count, report)
+                    if self._solution_start == "best":
+                        # Inherited source is input context, never an extra solve
+                        # or an entry in this block's public/private selection.
+                        if continuation_best is None:
+                            (work / SOURCE_NAME).unlink(missing_ok=True)
+                            latest_feedback = ""
+                        else:
+                            _, seed_source, seed_public = continuation_best
+                            (work / SOURCE_NAME).write_bytes(
+                                seed_source.encode("utf-8")
+                            )
+                            latest_feedback = _public_feedback(seed_public)
+                    _record_progress(
+                        progress, "solver", number, self.round_count, report
+                    )
                     prompt = (
                         statement
                         + "\n\nWrite the complete C++20 submission to solution.cpp. "
@@ -429,7 +516,9 @@ class ALEFeedback:
                     )
                     _add_usage(usage, response.token_usage)
                     if response.finish_reason not in _FINAL_REASONS:
-                        raise RuntimeError("Solver did not complete the current ALE round")
+                        raise RuntimeError(
+                            "Solver did not complete the current ALE round"
+                        )
                     entry = {
                         "round": number,
                         "finish_reason": response.finish_reason,
@@ -447,7 +536,9 @@ class ALEFeedback:
                         entry["source_sha256"] = hashlib.sha256(
                             source.encode("utf-8")
                         ).hexdigest()
-                        _record_progress(progress, "public", number, self.round_count, report)
+                        _record_progress(
+                            progress, "public", number, self.round_count, report
+                        )
                         judged = self._judge(
                             self._public.score_source,
                             task,
@@ -458,7 +549,10 @@ class ALEFeedback:
                         )
                         entry["public"] = judged.metadata
                     best, latest_feedback = _round_state(entry, source, direction, best)
-                    _record_progress(progress, "round_completed", number, self.round_count, report)
+                    retain_public_best(entry, source)
+                    _record_progress(
+                        progress, "round_completed", number, self.round_count, report
+                    )
         except Exception as exc:
             _record_progress(progress, "error", number, self.round_count, report)
             partial = getattr(exc, "partial_response", response)
@@ -493,7 +587,9 @@ class ALEFeedback:
     def score_final(self, scorer, task, response, *, cancel_event=None, progress=None):
         report = response.metadata["ale_feedback"]
         try:
-            _record_progress(progress, "private", self.round_count, self.round_count, report)
+            _record_progress(
+                progress, "private", self.round_count, self.round_count, report
+            )
             result = self._judge(
                 scorer.score,
                 task,
@@ -502,10 +598,18 @@ class ALEFeedback:
                 attempts=report.setdefault("private_attempts", []),
                 cancel_event=cancel_event,
             )
-            _record_progress(progress, "private_completed", self.round_count, self.round_count, report)
+            _record_progress(
+                progress,
+                "private_completed",
+                self.round_count,
+                self.round_count,
+                report,
+            )
             return result
         except Exception as exc:
-            _record_progress(progress, "error", self.round_count, self.round_count, report)
+            _record_progress(
+                progress, "error", self.round_count, self.round_count, report
+            )
             if getattr(exc, "case_evidence", None) is not None:
                 report["judge_error"] = exc.case_evidence
             exc.partial_response = response
