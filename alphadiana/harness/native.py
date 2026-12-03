@@ -24,6 +24,7 @@ __all__ = [
     "validate_config",
     "validate_pi_runtime_settings",
     "validate_pi_final_response_retries",
+    "validate_pi_harness_bundle",
     "validate_process_settings",
 ]
 
@@ -44,9 +45,18 @@ def validate_pi_runtime_settings(value: dict, config: dict) -> None:
 
 def validate_pi_final_response_retries(config: dict, harness: str = "pi") -> None:
     """Validate bounded empty-answer recovery without starting a runtime."""
-    from alphadiana.harness._native.deploy.bridge import validate_pi_final_response_retries
+    from alphadiana.harness._native.deploy.bridge import (
+        validate_pi_final_response_retries,
+    )
 
     validate_pi_final_response_retries(config, harness)
+
+
+def validate_pi_harness_bundle(root: str | Path, entry: str = "harness.json") -> dict:
+    """Validate an isolated candidate's full Pi harness manifest without execution."""
+    from alphadiana.harness._native.deploy.pi_bundle import validate_bundle
+
+    return validate_bundle(Path(root), entry)
 
 
 def validate_process_settings(config: dict, executable_key: str) -> None:
