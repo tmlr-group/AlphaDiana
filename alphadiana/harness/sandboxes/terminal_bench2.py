@@ -121,6 +121,14 @@ class TerminalBench2ContainerMixin:
             raise ValueError(
                 "terminal_bench2 agent.config.container_engine must be one of docker, podman"
             )
+        verifier_tools = config.get("verifier_tools_dir")
+        self._verifier_tools_dir = (
+            Path(verifier_tools).expanduser().resolve()
+            if isinstance(verifier_tools, str) and verifier_tools.strip()
+            else None
+        )
+        if self._verifier_tools_dir is not None and not self._verifier_tools_dir.is_dir():
+            raise ValueError("terminal_bench2 verifier_tools_dir must be a directory")
         injected_podman = config.get("podman_runtime")
         self._podman = injected_podman if injected_podman is not None else PodmanCLI()
         self._podman_proxy_host_alias = str(
@@ -214,6 +222,8 @@ class TerminalBench2ContainerMixin:
         volumes = [f"{logs_dir}:/logs"]
         if tests_host_dir and Path(tests_host_dir).is_dir():
             volumes.append(f"{tests_host_dir}:/tests:ro")
+        if self._verifier_tools_dir is not None:
+            volumes.append(f"{self._verifier_tools_dir}:/root/.local/bin:ro")
 
         if self._container_engine == "podman":
             network = (
@@ -245,11 +255,20 @@ class TerminalBench2ContainerMixin:
                         docker_image,
                         detach=True,
                         remove=True,
+                        user="0:0",
                         network=network,
                         volumes=volumes,
                         env=container_env,
                         entrypoint="/bin/sh",
-                        extra_args=["--http-proxy=false", "--name", container_name],
+                        # Task images are pre-pulled and checked by the controller.
+                        # Podman 3.4 may otherwise retry a flaky registry even when
+                        # the requested image already exists in local storage.
+                        extra_args=[
+                            "--pull=never",
+                            "--http-proxy=false",
+                            "--name",
+                            container_name,
+                        ],
                         command=["-lc", "sleep infinity"],
                         timeout=timeout,
                     )
@@ -1192,10 +1211,26 @@ exit 1
     def _stop_container(self, container_id: str, task_id: str) -> None:
         try:
             if getattr(self, "_container_engine", "docker") == "podman":
-                result = self._podman.stop(container_id, stop_timeout=10, timeout=120, check=False)
-                if not result.ok:
-                    self._podman.rm(container_id, force=True, timeout=120, check=False)
-                return
+                self._podman.stop(container_id, stop_timeout=10, timeout=120, check=False)
+                removed = self._podman.rm(
+                    container_id, force=True, timeout=120, check=False
+                )
+                deadline = time.monotonic() + 120
+                while True:
+                    remaining_seconds = deadline - time.monotonic()
+                    if remaining_seconds <= 0:
+                        raise RuntimeError(
+                            f"Owned Podman container {container_id} remains: "
+                            f"{removed.stderr}"
+                        )
+                    probe = self._podman.inspect(
+                        container_id,
+                        timeout=min(30, remaining_seconds),
+                        check=False,
+                    )
+                    if not probe.ok:
+                        return
+                    time.sleep(0.25)
             try:
                 stopped = subprocess.run(
                     ["docker", "stop", container_id],

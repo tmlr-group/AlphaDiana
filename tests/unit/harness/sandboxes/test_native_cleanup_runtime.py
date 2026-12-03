@@ -185,3 +185,32 @@ def test_docker_removal_deadline_prevents_a_late_probe(monkeypatch):
     with pytest.raises(RuntimeError,match='remains'):
         sandbox.TerminalBench2ContainerMixin()._stop_container('owned','task')
     assert len(probes)==1 and clock[0]<=120.0
+
+
+def test_podman_stop_always_removes_the_owned_container():
+    from types import SimpleNamespace
+    from alphadiana.harness.sandboxes import terminal_bench2 as sandbox
+
+    calls = []
+
+    class Runtime:
+        def stop(self, container, **kwargs):
+            calls.append(("stop", container, kwargs))
+            return SimpleNamespace(ok=True)
+
+        def rm(self, container, **kwargs):
+            calls.append(("rm", container, kwargs))
+            return SimpleNamespace(ok=True)
+
+        def inspect(self, container, **kwargs):
+            calls.append(("inspect", container, kwargs))
+            return SimpleNamespace(ok=False)
+
+    owner = sandbox.TerminalBench2ContainerMixin()
+    owner._container_engine = "podman"
+    owner._podman = Runtime()
+
+    owner._stop_container("owned", "task")
+
+    assert [call[0] for call in calls] == ["stop", "rm", "inspect"]
+    assert calls[1][2]["force"] is True

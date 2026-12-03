@@ -10,6 +10,7 @@ Workflow per task:
   3. Run ``opencode run --format json --dir <workdir> <problem>`` via exec.
   4. After the run, capture ``git diff HEAD`` from the repo to extract the patch.
 """
+
 from __future__ import annotations
 
 import json
@@ -87,7 +88,12 @@ def _redact_secret_fields(value: Any) -> Any:
         redacted: dict[str, Any] = {}
         for key, item in value.items():
             normalized = str(key).strip().lower().replace("-", "_")
-            if normalized in {"api_key", "apikey", "authorization", "token"} or normalized.endswith("_api_key"):
+            if normalized in {
+                "api_key",
+                "apikey",
+                "authorization",
+                "token",
+            } or normalized.endswith("_api_key"):
                 redacted[key] = "REDACTED"
             else:
                 redacted[key] = _redact_secret_fields(item)
@@ -128,7 +134,9 @@ class OpenCodeContainerRuntimeManager:
 
         settings = {"runtime": "swebench_container", **config}
         if settings["runtime"] != "swebench_container":
-            raise ValueError("OpenCode task-container manager requires swebench_container")
+            raise ValueError(
+                "OpenCode task-container manager requires swebench_container"
+            )
         validate_config(settings)
         self._config = dict(config)
         self._timeout = int(config.get("timeout", 1800))
@@ -139,11 +147,17 @@ class OpenCodeContainerRuntimeManager:
         )
         raw_top_p = config.get("top_p", None)
         self._top_p = None if raw_top_p in (None, "") else float(raw_top_p)
+        raw_top_k = config.get("top_k", None)
+        self._top_k = None if raw_top_k in (None, "") else int(raw_top_k)
         raw_max_tokens = config.get("max_tokens", None)
         self._max_tokens = None if raw_max_tokens in (None, "") else int(raw_max_tokens)
-        self._enable_thinking = _parse_optional_bool(config.get("enable_thinking", None))
+        self._enable_thinking = _parse_optional_bool(
+            config.get("enable_thinking", None)
+        )
         streaming = config.get("streaming")
-        self._streaming: bool | None = bool(streaming) if streaming is not None else None
+        self._streaming: bool | None = (
+            bool(streaming) if streaming is not None else None
+        )
         self._variant = str(config.get("variant", "")).strip()
         self._agent_name = str(config.get("agent", "")).strip()
         self._print_logs = bool(config.get("print_logs", False))
@@ -153,7 +167,9 @@ class OpenCodeContainerRuntimeManager:
             config.get("logprob_proxy_bind_host", "0.0.0.0") or "0.0.0.0"
         ).strip()
         self._logprob_proxy_advertise_host = str(
-            config.get("logprob_proxy_advertise_host", config.get("logprob_proxy_host", ""))
+            config.get(
+                "logprob_proxy_advertise_host", config.get("logprob_proxy_host", "")
+            )
             or ""
         ).strip()
         self._installation = OpenCodeInstallation.from_config(config)
@@ -166,7 +182,9 @@ class OpenCodeContainerRuntimeManager:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _resolve_env_value(self, config_key: str, env_key: str, default: str = "") -> str:
+    def _resolve_env_value(
+        self, config_key: str, env_key: str, default: str = ""
+    ) -> str:
         value = str(self._config.get(config_key, "")).strip()
         if value and value.upper() != "EMPTY":
             return value
@@ -267,11 +285,7 @@ finally:
 
 print(json.dumps(summary, ensure_ascii=False, indent=2))
 """
-        command = (
-            f"DB_PATH={shlex.quote(db_path)} python3 - <<'PY'\n"
-            f"{script}"
-            "PY"
-        )
+        command = f"DB_PATH={shlex.quote(db_path)} python3 - <<'PY'\n{script}PY"
         try:
             result = sandbox.execute(command)
         except Exception:
@@ -298,6 +312,8 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             overrides["temperature"] = self._temperature
         if self._top_p is not None:
             overrides["top_p"] = self._top_p
+        if self._top_k is not None:
+            overrides["top_k"] = self._top_k
         if self._max_tokens is not None:
             overrides["max_tokens"] = self._max_tokens
         return overrides
@@ -343,7 +359,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
                         model_name: {
                             "name": model_name,
                             "tool_call": self._tool_call,
-                            "options": model_request_options(self._config, self._logprob_capture),
+                            "options": model_request_options(
+                                self._config, self._logprob_capture
+                            ),
                         }
                     },
                 }
@@ -388,7 +406,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
 
         # Install once per sandbox lifetime
         if sandbox_id not in self._installation_receipts:
-            self._installation_receipts[sandbox_id] = self._install_opencode_if_needed(sandbox)
+            self._installation_receipts[sandbox_id] = self._install_opencode_if_needed(
+                sandbox
+            )
         installation_receipt = self._installation_receipts[sandbox_id]
 
         # Resolve repo working directory from sandbox metadata
@@ -437,8 +457,10 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
 
             # Build the opencode CLI invocation
             opencode_args = [
-                "opencode", "run",
-                "--format", "json",
+                "opencode",
+                "run",
+                "--format",
+                "json",
             ]
             if workdir:
                 opencode_args.extend(["--dir", workdir])
@@ -455,20 +477,23 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
                 opencode_args.extend(["--log-level", self._log_level])
             opencode_args.append(problem)
 
-            shell_cmd = "\n".join([
-                f"export XDG_CONFIG_HOME={OPENCODE_XDG_DIR}",
-                f"export PATH=\"{NODE_RUNTIME_BIN}:{TESTBED_TOOL_PATH}:$PATH\"",
-                f"export OPENAI_API_KEY={shlex.quote(effective_api_key)}",
-                f"export OPENAI_BASE_URL={shlex.quote(effective_api_base)}",
-                # Clear proxy variables that may interfere with model calls
-                "unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy 2>/dev/null || true",
-                # Wrap with timeout to avoid indefinite hangs
-                f"timeout {self._timeout} {shlex.join(opencode_args)}",
-            ])
+            shell_cmd = "\n".join(
+                [
+                    f"export XDG_CONFIG_HOME={OPENCODE_XDG_DIR}",
+                    f'export PATH="{NODE_RUNTIME_BIN}:{TESTBED_TOOL_PATH}:$PATH"',
+                    f"export OPENAI_API_KEY={shlex.quote(effective_api_key)}",
+                    f"export OPENAI_BASE_URL={shlex.quote(effective_api_base)}",
+                    # Clear proxy variables that may interfere with model calls
+                    "unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy 2>/dev/null || true",
+                    # Wrap with timeout to avoid indefinite hangs
+                    f"timeout {self._timeout} {shlex.join(opencode_args)}",
+                ]
+            )
 
             _logger.info(
                 "Running opencode inside container for task_id=%s timeout=%ds",
-                task_id, self._timeout,
+                task_id,
+                self._timeout,
             )
             start = time.time()
             run_result = sandbox.execute(shell_cmd)
@@ -489,7 +514,8 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             else:
                 _logger.debug(
                     "git diff failed (exit %d): %s",
-                    diff_result.exit_code, diff_result.stderr[:500],
+                    diff_result.exit_code,
+                    diff_result.stderr[:500],
                 )
 
         if run_result.exit_code == 124:
@@ -499,7 +525,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
         elif run_result.exit_code != 0:
             _logger.warning(
                 "opencode exited with code %d for task_id=%s. stderr: %s",
-                run_result.exit_code, task_id, run_result.stderr[:500],
+                run_result.exit_code,
+                task_id,
+                run_result.stderr[:500],
             )
 
         return {
@@ -547,7 +575,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
 
         config_text = self._read_text_best_effort(sandbox, OPENCODE_CONFIG_PATH)
         if config_text.strip():
-            workspace_file_contents["opencode_config.json"] = _sanitize_json_text(config_text)
+            workspace_file_contents["opencode_config.json"] = _sanitize_json_text(
+                config_text
+            )
             manifest_files["runtime_config"] = "opencode_config.json"
             state_files.append("opencode_config.json")
 
@@ -565,20 +595,27 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             state_files.append(session_alias)
             break
 
-        db_paths = [path for path in artifact_paths if Path(path).name.startswith("opencode.db")]
+        db_paths = [
+            path for path in artifact_paths if Path(path).name.startswith("opencode.db")
+        ]
         if db_paths:
             inventory_alias = "memory/opencode_db_files.json"
             workspace_file_contents[inventory_alias] = json.dumps(
                 {
                     "files": [
                         {
-                            "path": Path(path).relative_to(Path(artifact_root)).as_posix(),
+                            "path": Path(path)
+                            .relative_to(Path(artifact_root))
+                            .as_posix(),
                             "size_bytes": int(
                                 getattr(
-                                    sandbox.execute(f"wc -c < {shlex.quote(path)} || true"),
+                                    sandbox.execute(
+                                        f"wc -c < {shlex.quote(path)} || true"
+                                    ),
                                     "stdout",
                                     "0",
-                                ).strip() or "0"
+                                ).strip()
+                                or "0"
                             ),
                         }
                         for path in db_paths
@@ -590,7 +627,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             manifest_files["memory_inventory"] = inventory_alias
             memory_files.append(inventory_alias)
 
-            primary_db = next((path for path in db_paths if Path(path).name == "opencode.db"), "")
+            primary_db = next(
+                (path for path in db_paths if Path(path).name == "opencode.db"), ""
+            )
             if primary_db:
                 summary_text = self._summarize_sqlite_db(sandbox, primary_db)
                 if summary_text.strip():
@@ -616,7 +655,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
             workspace_file_contents[alias] = text
             state_files.append(alias)
 
-        artifact_manifest: dict[str, Any] = {"files": manifest_files} if manifest_files else {}
+        artifact_manifest: dict[str, Any] = (
+            {"files": manifest_files} if manifest_files else {}
+        )
         if state_files:
             artifact_manifest["state_files"] = list(dict.fromkeys(state_files))
         if memory_files:

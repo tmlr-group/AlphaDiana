@@ -10,7 +10,8 @@ leaderboard execution.
 |---|---|---|
 | `opencode`, `openclaw`, `zeroclaw` macro configs (this page) | Local AlphaDiana evaluation and smoke validation | AlphaDiana `terminal_bench2` loader and scorer |
 | [`terminal_bench2_pi_harbor`](../harnesses/pi-harbor.md) | Harbor-backed Pi integration | Harbor; the completed trial is imported for reporting and optional post-run metrics |
-| [Native Terminus2 through Runner](#native-terminus2-through-runner-and-the-python-api) | Harbor's Terminus2 loop under Diana's Runner | Harbor; Diana keeps native evidence and scores the observed reward |
+| [`terminus2_native`](#native-terminus2-through-runner-and-the-python-api) | Harbor-free Terminus JSON loop on Diana's TB2 sandbox | AlphaDiana owns the persistent shell, original verifier and trajectory |
+| `terminus2` | Historical Harbor-backed Terminus2 route | Harbor; Diana keeps native evidence and scores the observed reward |
 | [Official leaderboard path](#official-leaderboard-path-harbor--terminus-2) | The benchmark-plan `direct_llm` baseline | Standalone Harbor CLI with the upstream `terminus-2` agent and output schema |
 
 | Mode | Checked-in smoke config |
@@ -285,18 +286,21 @@ Timeout normalization follows the
 
 ## Native Terminus2 through Runner and the Python API
 
-Select `agent.name: terminus2` to use `alphadiana/harness/terminus2/agent.py`.
-Runner passes a native TB2 task directory to Harbor. Harbor owns the Terminus2
-agent loop, Docker task environment, and verifier lifecycle; AlphaDiana retains
-the native evidence and scores the observed verifier reward. Omit an external
-`sandbox` for this executor.
+Select `agent.name: terminus2_native` for the study path. Runner creates the
+original TB2 task container, starts one persistent shell, executes bounded
+Terminus JSON command batches, requires two consecutive completion requests, and
+runs the task's original verifier. This route does not import Harbor.
+
+Select `agent.name: terminus2` only for the historical Harbor-backed executor in
+`alphadiana/harness/terminus2/agent.py`.
 
 The three-task, one-sample
-[acceptance config](../../configs/acceptance/api/terminal_bench2_terminus2.yaml)
-requires the installed Harbor executable, official task assets, and model
-provider settings. With `retain_verifier_snapshot: true`, also supply the Harbor
-installation's `python_executable` for the native snapshot callback, and preserve
-the snapshot image and verifier inputs for independent replay.
+[native acceptance config](../../configs/acceptance/api/terminal_bench2_terminus2_native.yaml)
+requires official task assets, Podman, and model-provider settings. It applies a
+40-assistant-turn and 60-command study cap and retains the original verifier
+snapshot. The older
+[Harbor acceptance config](../../configs/acceptance/api/terminal_bench2_terminus2.yaml)
+remains separate.
 
 - [Runtime inputs](../../configs/acceptance/api/README.md#runtime-inputs)
 - [Saved-run rescoring](../getting-started/python-api.md#reopen-and-rescore)

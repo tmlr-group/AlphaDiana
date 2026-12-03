@@ -1,0 +1,42 @@
+agent:
+  name: terminus2_native
+  version: "2"
+  config:
+    container_engine: podman
+    model: ${OPENAI_MODEL_NAME}
+    api_base: ${OPENAI_BASE_URL}
+    api_key: ${OPENAI_API_KEY}
+    max_tokens: 32000
+    temperature: 1.0
+    top_p: 0.95
+    top_k: 20
+    enable_thinking: true
+    command_timeout: 120
+    timeout_sec: 900
+    test_timeout_sec: 120
+    max_turns: 40
+    max_commands: 60
+    retain_verifier_snapshot: true
+    logs_base_dir: ${ALPHADIANA_TB2_LOGS_DIR}
+benchmark:
+  name: terminal_bench2
+  config:
+    tasks_dir: ${TERMINAL_BENCH2_DIR}
+    task_ids:
+      - adaptive-rejection-sampler
+      - db-wal-recovery
+      - overfull-hbox
+    max_tasks: 3
+scorer:
+  name: terminal_bench2
+run_id: api_accept_terminal_bench2_terminus2_native
+output_dir: ${AD_ACCEPTANCE_RESULTS}
+num_samples: 1
+max_concurrent: 1
+task_retries: 0
+strict_report: true
+strict_isolation: true
+metadata:
+  validation_suite: api
+  fixture: terminal_bench2_native
+  capture_requirement: retain original-verifier and Terminus budget evidence

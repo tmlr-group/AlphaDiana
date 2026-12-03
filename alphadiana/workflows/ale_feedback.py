@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import stat
 import tempfile
 import threading
@@ -23,7 +24,7 @@ from alphadiana.harness.base import AgentResponse
 
 SOURCE_NAME = ALE_WORKSPACE_SOURCE
 MAX_SOURCE_BYTES = 512 * 1024
-_FINAL_REASONS = {"stop", "completed", "length"}
+_FINAL_REASONS = {"", "stop", "completed", "length"}
 _ROUND_FIELDS = {"round", "finish_reason", "token_usage", "wall_time_sec"}
 _PUBLIC_FIELDS = {
     "evaluation_mode",
@@ -45,6 +46,10 @@ _PUBLIC_VERDICTS = {
     "MEMORY_LIMIT_EXCEEDED",
     "OUTPUT_LIMIT_EXCEEDED",
 }
+_SOURCE_FENCE = re.compile(
+    r"```(?:cpp|c\+\+|cxx)?\s*\n(?P<source>.*?)```",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def validate_ale_feedback(config) -> None:
@@ -60,33 +65,53 @@ def validate_ale_feedback(config) -> None:
         raise ValueError("ale_feedback requires rounds and parallel_judges")
     if any(type(settings[key]) is not int or settings[key] < 1 for key in limits):
         raise ValueError("ale_feedback limits must be positive integers")
-    if (config.agent_name, config.benchmark_name, config.scorer_name) != (
-        "pi",
-        "ale_bench",
-        "ale_bench",
-    ):
-        raise ValueError("ale_feedback requires Pi and the ALE benchmark and scorer")
-    if (
-        config.sandbox_name is not None
-        or config.agent_config.get("runtime", "podman") != "podman"
-        or config.agent_config.get("training") is not None
-        or "tool_session" in config.agent_config
-        or "workspace_output_file" in config.agent_config
-    ):
-        raise ValueError("ale_feedback requires the native Pi Podman runtime")
+    if (config.benchmark_name, config.scorer_name) != ("ale_bench", "ale_bench"):
+        raise ValueError("ale_feedback requires the ALE benchmark and scorer")
+    if config.agent_name == "pi":
+        if (
+            config.sandbox_name is not None
+            or config.agent_config.get("runtime", "podman") != "podman"
+            or config.agent_config.get("training") is not None
+            or "tool_session" in config.agent_config
+            or "workspace_output_file" in config.agent_config
+        ):
+            raise ValueError("ale_feedback requires the native Pi Podman runtime")
+    elif config.agent_name == "opencode":
+        if config.agent_config.get("opencode_version") != "2.4.1":
+            raise ValueError("OpenCode ALE feedback requires version 2.4.1")
+        if config.agent_config.get("fresh_session") is not True:
+            raise ValueError("OpenCode ALE feedback requires fresh_session=true")
+        if (
+            config.agent_config.get("persistent_memory") is True
+            or config.agent_config.get("memory_enabled") is True
+            or "workspace_output_file" in config.agent_config
+        ):
+            raise ValueError(
+                "OpenCode ALE feedback requires no cross-round solver memory or output capture"
+            )
+        if config.scorer_config.get("submission_source") != "response":
+            raise ValueError(
+                "OpenCode ALE feedback requires response source submissions"
+            )
+    else:
+        raise ValueError(
+            "ale_feedback requires Pi or OpenCode and the ALE benchmark and scorer"
+        )
     if (
         config.benchmark_config.get("lite_version") is not False
         or config.benchmark_config.get("code_language", "cpp20") != "cpp20"
         or config.benchmark_config.get("execution_profile", "docker") != "docker"
     ):
         raise ValueError("ale_feedback requires full Docker ALE with cpp20")
+    expected_source = "response" if config.agent_name == "opencode" else "workspace"
     if (
         config.scorer_config.get("evaluation_mode", "private") != "private"
         or config.scorer_config.get("record_case_results") is not True
-        or config.scorer_config.get("submission_source", "workspace") != "workspace"
+        or config.scorer_config.get("submission_source", "workspace") != expected_source
     ):
         raise ValueError(
-            "ale_feedback requires a private final scorer with exact source records"
+            "ale_feedback requires a private final scorer with exact source records "
+            f"and submission_source={expected_source}"
         )
     if config.redo_all or config.task_retries or "campaign_plan" in config.metadata:
         raise ValueError(
@@ -121,6 +146,23 @@ def _candidate(workspace: Path) -> str | None:
     if len(content) > MAX_SOURCE_BYTES:
         raise ValueError("ALE solution.cpp exceeds the official source limit")
     return content.decode("utf-8") if content.strip() else None
+
+
+def _response_source(response: AgentResponse) -> str | None:
+    raw = str(getattr(response, "raw_output", "") or "")
+    blocks = list(_SOURCE_FENCE.finditer(raw))
+    source = blocks[-1].group("source").strip() if blocks else response.answer
+    if source is None:
+        return None
+    if not isinstance(source, str):
+        raise ValueError("ALE OpenCode source must be a string")
+    try:
+        content = source.encode("utf-8")
+    except UnicodeError as exc:
+        raise ValueError("ALE OpenCode source must be UTF-8") from exc
+    if len(content) > MAX_SOURCE_BYTES:
+        raise ValueError("ALE OpenCode source exceeds the official source limit")
+    return source if source.strip() else None
 
 
 def _selection_score(report, direction):
@@ -370,9 +412,11 @@ class ALEFeedback:
             raise ValueError("ALE feedback requires all 50 official public cases")
         public_attempts = {}
         report = {"rounds": [], "public_attempts": public_attempts}
+        is_opencode = getattr(agent, "name", "pi") == "opencode"
         snapshots = {}
         usage = {}
         best = None
+        latest_source = None
         latest_feedback = ""
         direction = task.metadata["score_type"]
         resume_source = None
@@ -384,6 +428,7 @@ class ALEFeedback:
                 resume_source = self._resume_prefix["sources"].get(str(entry["round"]))
                 if resume_source is not None:
                     snapshots[f"round-{entry['round']}/solution.cpp"] = resume_source
+                    latest_source = resume_source
                 _add_usage(usage, entry["token_usage"])
                 best, latest_feedback = _round_state(
                     entry, resume_source, direction, best
@@ -403,21 +448,37 @@ class ALEFeedback:
                 for number in range(len(report["rounds"]) + 1, self.round_count + 1):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RuntimeError("ALE feedback was cancelled between rounds")
-                    _record_progress(progress, "solver", number, self.round_count, report)
+                    _record_progress(
+                        progress, "solver", number, self.round_count, report
+                    )
                     prompt = (
                         statement
-                        + "\n\nWrite the complete C++20 submission to solution.cpp. "
-                        "Inspect the existing source before revising it."
+                        + (
+                            "\n\nReturn the complete C++20 submission in one fenced "
+                            "```cpp code block. Revise the previous source using only "
+                            "the public feedback."
+                            if is_opencode
+                            else "\n\nWrite the complete C++20 submission to solution.cpp. "
+                            "Inspect the existing source before revising it."
+                        )
                         + latest_feedback
                     )
-                    response = agent._solve(
-                        replace(
-                            public_task,
-                            problem=prompt,
-                            attachments=public_task.attachments if number == 1 else {},
-                        ),
-                        retained_workspace=work,
+                    if is_opencode and latest_source is not None:
+                        prompt += (
+                            "\n\nPrevious complete solution.cpp:\n" + latest_source
+                        )
+                    task_round = replace(
+                        public_task,
+                        problem=prompt,
+                        attachments=public_task.attachments if number == 1 else {},
                     )
+                    if is_opencode:
+                        response = agent.solve(task_round)
+                    else:
+                        response = agent._solve(
+                            task_round,
+                            retained_workspace=work,
+                        )
                     _add_usage(usage, response.token_usage)
                     if response.finish_reason not in _FINAL_REASONS:
                         raise RuntimeError("Pi did not complete the current ALE round")
@@ -429,7 +490,9 @@ class ALEFeedback:
                         "native": response.response_json,
                     }
                     report["rounds"].append(entry)
-                    source = _candidate(work)
+                    source = (
+                        _response_source(response) if is_opencode else _candidate(work)
+                    )
                     if source is None:
                         entry["outcome"] = "no_submission"
                     else:
@@ -438,7 +501,9 @@ class ALEFeedback:
                         entry["source_sha256"] = hashlib.sha256(
                             source.encode("utf-8")
                         ).hexdigest()
-                        _record_progress(progress, "public", number, self.round_count, report)
+                        _record_progress(
+                            progress, "public", number, self.round_count, report
+                        )
                         judged = self._judge(
                             self._public.score_source,
                             task,
@@ -449,7 +514,10 @@ class ALEFeedback:
                         )
                         entry["public"] = judged.metadata
                     best, latest_feedback = _round_state(entry, source, direction, best)
-                    _record_progress(progress, "round_completed", number, self.round_count, report)
+                    latest_source = source
+                    _record_progress(
+                        progress, "round_completed", number, self.round_count, report
+                    )
         except Exception as exc:
             _record_progress(progress, "error", number, self.round_count, report)
             partial = getattr(exc, "partial_response", response)
@@ -484,19 +552,39 @@ class ALEFeedback:
     def score_final(self, scorer, task, response, *, cancel_event=None, progress=None):
         report = response.metadata["ale_feedback"]
         try:
-            _record_progress(progress, "private", self.round_count, self.round_count, report)
-            result = self._judge(
-                scorer.score,
-                task,
-                response,
-                split="private",
-                attempts=report.setdefault("private_attempts", []),
-                cancel_event=cancel_event,
+            _record_progress(
+                progress, "private", self.round_count, self.round_count, report
             )
-            _record_progress(progress, "private_completed", self.round_count, self.round_count, report)
+            if isinstance(response.answer, str) and response.answer.strip():
+                result = self._judge(
+                    scorer.score_source,
+                    task,
+                    response.answer,
+                    split="private",
+                    attempts=report.setdefault("private_attempts", []),
+                    cancel_event=cancel_event,
+                )
+            else:
+                result = self._judge(
+                    scorer.score,
+                    task,
+                    response,
+                    split="private",
+                    attempts=report.setdefault("private_attempts", []),
+                    cancel_event=cancel_event,
+                )
+            _record_progress(
+                progress,
+                "private_completed",
+                self.round_count,
+                self.round_count,
+                report,
+            )
             return result
         except Exception as exc:
-            _record_progress(progress, "error", self.round_count, self.round_count, report)
+            _record_progress(
+                progress, "error", self.round_count, self.round_count, report
+            )
             if getattr(exc, "case_evidence", None) is not None:
                 report["judge_error"] = exc.case_evidence
             exc.partial_response = response
