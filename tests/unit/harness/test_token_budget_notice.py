@@ -365,3 +365,73 @@ def test_explicit_false_removes_legacy_pi_notice_without_changing_cap(
         assert not upstream.tokenize_requests
     finally:
         runner.teardown()
+
+
+def test_runner_identity_is_stable_across_private_proxy_ports(upstream, tmp_path):
+    from types import SimpleNamespace
+
+    config = {
+        "model": "test-model",
+        "api_base": upstream.base_url,
+        "context_window": 10000,
+        "token_budget_notice": True,
+    }
+    runners = [
+        Runner(
+            ExperimentConfig(
+                agent_name="pi",
+                agent_version="1",
+                benchmark_name="test",
+                scorer_name="test",
+                agent_config=deepcopy(config),
+                output_dir=str(tmp_path / str(i)),
+            )
+        )
+        for i in range(2)
+    ]
+    try:
+        material = [runner._agent_setup_config() for runner in runners]
+        assert material[0]["api_base"] != material[1]["api_base"]
+        identities = [
+            runner._agent_execution_identity(
+                SimpleNamespace(
+                    execution_identity=lambda m=m: {
+                        "schema": "test-native",
+                        "settings": {"api_base": m["api_base"], "model": m["model"]},
+                    }
+                )
+            )
+            for runner, m in zip(runners, material)
+        ]
+        assert identities[0] == identities[1]
+        assert identities[0]["agent"]["settings"]["api_base"] == upstream.base_url
+        assert identities[0]["request_policy"]["enabled"] is True
+        runners[1].config.agent_config["context_window"] = 9999
+        assert (
+            runners[1]._agent_execution_identity(
+                SimpleNamespace(execution_identity=lambda: identities[1]["agent"])
+            )
+            != identities[0]
+        )
+    finally:
+        for runner in runners:
+            runner.teardown()
+
+
+def test_policy_is_retained_for_agents_without_native_identity(tmp_path):
+    config = {"token_budget_notice": False}
+    runner = Runner(
+        ExperimentConfig(
+            agent_name="test",
+            agent_version="1",
+            benchmark_name="test",
+            scorer_name="test",
+            agent_config=config,
+            output_dir=str(tmp_path),
+        )
+    )
+    identity = runner._agent_execution_identity(object())
+    assert identity["agent"] is None
+    assert identity["request_policy"]["enabled"] is False
+    config.pop("token_budget_notice")
+    assert runner._agent_execution_identity(object()) is None

@@ -490,6 +490,42 @@ class Runner:
             self._token_budget_agent_config = value
         return deepcopy(self._token_budget_agent_config)
 
+    def _agent_execution_identity(self, agent, *, campaign=False):
+        """Retain declared policy while excluding only its ephemeral proxy route."""
+        from copy import deepcopy
+
+        identity_method = (
+            getattr(agent, "campaign_execution_identity", None) if campaign else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(agent, "execution_identity", None)
+        identity = identity_method() if callable(identity_method) else None
+        declared = self.config.agent_config
+        if "token_budget_notice" not in declared:
+            return identity
+        private = getattr(self, "_token_budget_agent_config", None)
+        bound_endpoint = private.get("api_base") if private else None
+
+        def canonical(value):
+            if isinstance(value, dict):
+                return {key: canonical(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [canonical(item) for item in value]
+            if bound_endpoint is not None and value == bound_endpoint:
+                return declared["api_base"]
+            return deepcopy(value)
+
+        return {
+            "schema": "diana.solver-budget-identity.v1",
+            "agent": canonical(identity),
+            "request_policy": {
+                "enabled": declared["token_budget_notice"],
+                "context_window": declared.get("context_window"),
+                "api_base": declared.get("api_base"),
+                "model": declared.get("model"),
+            },
+        }
+
     def _reset_cross_sample_state(self, shared_session):
         """Recreate harness-native state before the first sample of a new task."""
         old_agent = self.agent
@@ -499,10 +535,8 @@ class Runner:
         new_session = None
         try:
             new_agent.setup(self._agent_setup_config())
-            previous_identity = getattr(old_agent, "execution_identity", None)
-            current_identity = getattr(new_agent, "execution_identity", None)
-            previous = previous_identity() if callable(previous_identity) else None
-            current = current_identity() if callable(current_identity) else None
+            previous = self._agent_execution_identity(old_agent)
+            current = self._agent_execution_identity(new_agent)
             if previous is not None and previous != current:
                 raise ValueError("Agent runtime identity changed during state reset")
             if shared_session is not None and self.sandbox is not None:
@@ -713,7 +747,9 @@ class Runner:
         )
         if not callable(identity_method):
             identity_method = getattr(self.agent, "execution_identity", None)
-        agent_identity = identity_method() if callable(identity_method) else None
+        agent_identity = self._agent_execution_identity(
+            self.agent, campaign="campaign_plan" in self.config.metadata
+        )
         previous_identity = manifest.get("agent_identity")
         if has_results and previous_identity is not None and previous_identity != agent_identity:
             raise ValueError("Agent runtime identity changed; use a new run_id")
@@ -733,7 +769,7 @@ class Runner:
                 task_inputs=self.benchmark.campaign_task_identity(tasks),
             )
         self.result_store.save_manifest({
-            **({"agent_identity": agent_identity} if callable(identity_method) else {}),
+            **({"agent_identity": agent_identity} if callable(identity_method) or "token_budget_notice" in self.config.agent_config else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
