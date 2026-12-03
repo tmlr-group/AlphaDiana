@@ -11,6 +11,7 @@ import pytest
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.opencode.agent import OpenCodeAgent
 from alphadiana.harness.proxies.logprob_proxy import (
+    ContextLengthExceeded,
     _LogprobProxyHandler,
     normalize_opencode_reasoning_sse_line,
 )
@@ -263,13 +264,49 @@ def test_remaining_context_does_not_reserve_space_for_compaction_itself():
     assert compaction == 100
 
 
+def test_remaining_context_uses_real_window_after_compaction_threshold():
+    class TokenizeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"count": 850, "max_model_len": 1000}
+
+    class ProxyServer:
+        upstream = "http://model.invalid"
+        upstream_api_key = "fixture"
+        remaining_context = 1000
+        compaction_reserve_tokens = 200
+        output_token_cap = 800
+        client = SimpleNamespace(post=lambda *args, **kwargs: TokenizeResponse())
+
+    handler = object.__new__(_LogprobProxyHandler)
+    handler.server = ProxyServer()
+    payload = {
+        "model": "fixture",
+        "messages": [{"role": "user", "content": "question"}],
+        "tools": [{"type": "function", "function": {"name": "shell"}}],
+    }
+
+    assert handler._remaining_context_budget(payload) == 150
+
+    ProxyServer.client = SimpleNamespace(
+        post=lambda *args, **kwargs: SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"count": 1000, "max_model_len": 1000},
+        )
+    )
+    with pytest.raises(ContextLengthExceeded, match="count=1000"):
+        handler._remaining_context_budget(payload)
+
+
 def test_opencode_direct_podman_mode_uses_owned_foreground_run(tmp_path, monkeypatch):
     observed = {}
 
     class Runtime:
         def run(self, **kwargs):
             observed.update(kwargs)
-            return SimpleNamespace(returncode=0, stdout='{"type":"text"}\n', stderr='')
+            return SimpleNamespace(returncode=0, stdout='{"type":"text"}\n', stderr="")
 
         def rm(self, *args, **kwargs):
             raise AssertionError("successful --rm run must not need explicit cleanup")

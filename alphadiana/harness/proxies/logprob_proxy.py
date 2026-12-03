@@ -29,6 +29,18 @@ logger = logging.getLogger(__name__)
 _LOOPBACK_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
 
 
+class ContextLengthExceeded(ValueError):
+    """The serialized request cannot be paired with any model output token."""
+
+    def __init__(self, *, count: int, window: int):
+        self.count = count
+        self.window = window
+        super().__init__(
+            "No output budget remains after serialized input tokenization "
+            f"(count={count}, window={window})"
+        )
+
+
 def follows_tool_result(messages: Any) -> bool:
     """Whether the immediate model request ends with explicit tool feedback."""
     if (
@@ -240,12 +252,17 @@ def summarize_chat_completion_request(
     outbound_messages = payload.get("messages")
     original_roles = _message_roles(original_messages)
     outbound_roles = _message_roles(outbound_messages)
-    last = original_messages[-1] if isinstance(original_messages, list) and original_messages else None
+    last = (
+        original_messages[-1]
+        if isinstance(original_messages, list) and original_messages
+        else None
+    )
     last_content = last.get("content") if isinstance(last, dict) else None
     return {
         "last_message_content_sha256": (
             hashlib.sha256(last_content.encode("utf-8")).hexdigest()
-            if isinstance(last_content, str) else None
+            if isinstance(last_content, str)
+            else None
         ),
         "path": path,
         "model": payload.get("model", ""),
@@ -467,7 +484,9 @@ def opencode_sse_tool_call_indices(line: str) -> set[int]:
         return set()
     indices: set[int] = set()
     choices = payload.get("choices") if isinstance(payload, dict) else None
-    for fallback_index, choice in enumerate(choices if isinstance(choices, list) else []):
+    for fallback_index, choice in enumerate(
+        choices if isinstance(choices, list) else []
+    ):
         if not isinstance(choice, dict):
             continue
         delta = choice.get("delta")
@@ -925,12 +944,26 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
             and not compacting
         ):
             budget_window -= int(self.server.compaction_reserve_tokens)
+        full_window_budget = int(self.server.remaining_context) - count
+        if full_window_budget <= 0:
+            raise ContextLengthExceeded(
+                count=count,
+                window=budget_window,
+            )
         budget = budget_window - count
         if budget <= 0:
-            raise ValueError(
-                "No output budget remains after serialized input tokenization "
-                f"(count={count}, window={budget_window})"
+            # OpenCode may cross its proactive-compaction threshold by a small
+            # amount. Preserve a usable response from the real context window;
+            # the next request can compact normally instead of failing here with
+            # a transport-level socket reset.
+            logger.warning(
+                "OpenCode crossed compaction threshold count=%d limit=%d; "
+                "using full-window residual=%d",
+                count,
+                budget_window,
+                full_window_budget,
             )
+            budget = full_window_budget
         cap = self.server.output_token_cap
         if cap is not None:
             budget = min(budget, int(cap))
@@ -1001,7 +1034,29 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 if inserted_user_message:
                     payload["messages"] = user_normalized_messages
             if self.server.remaining_context is not None:
-                payload["max_tokens"] = self._remaining_context_budget(payload)
+                try:
+                    payload["max_tokens"] = self._remaining_context_budget(payload)
+                except ContextLengthExceeded as error:
+                    err_body = json.dumps(
+                        {
+                            "error": {
+                                "message": (
+                                    "This model's maximum context length is "
+                                    f"{int(self.server.remaining_context)} tokens. "
+                                    f"However, your request resulted in {error.count} tokens."
+                                ),
+                                "type": "invalid_request_error",
+                                "param": None,
+                                "code": "context_length_exceeded",
+                            }
+                        }
+                    ).encode()
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(err_body)))
+                    self.end_headers()
+                    self.wfile.write(err_body)
+                    return
                 payload.pop("max_completion_tokens", None)
             if (
                 self.server.max_tool_calls is not None
@@ -1031,7 +1086,8 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
             messages = payload.get("messages")
             if self.server.normalize_empty_tool_content and isinstance(messages, list):
                 empty_tool_indices = [
-                    i for i, message in enumerate(messages)
+                    i
+                    for i, message in enumerate(messages)
                     if isinstance(message, dict)
                     and message.get("role") == "assistant"
                     and message.get("content") == ""
@@ -1040,7 +1096,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 ]
                 if empty_tool_indices:
                     payload["messages"] = [
-                        dict(message, content=None) if i in empty_tool_indices else message
+                        dict(message, content=None)
+                        if i in empty_tool_indices
+                        else message
                         for i, message in enumerate(messages)
                     ]
             payload.update(self.server.request_overrides)
@@ -1074,7 +1132,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 if dropped_fields:
                     summary["dropped_request_fields"] = dropped_fields
                 if empty_tool_indices:
-                    summary["normalized_empty_tool_content_indices"] = empty_tool_indices
+                    summary["normalized_empty_tool_content_indices"] = (
+                        empty_tool_indices
+                    )
                 if downstream_stream != bool(payload.get("stream", False)):
                     summary["downstream_stream"] = downstream_stream
                     summary["upstream_stream_forced"] = True
@@ -1225,9 +1285,7 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                                 opencode_thinking,
                             )
                             if not aggregate_downstream:
-                                self.wfile.write(
-                                    (parsed_line + "\n").encode("utf-8")
-                                )
+                                self.wfile.write((parsed_line + "\n").encode("utf-8"))
                                 self.wfile.flush()
                         self._extract_sse_logprobs(parsed_line)
                         if stream_summary is not None:
@@ -1247,7 +1305,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                         with self.server.lock:
                             self.server.response_summaries.append(
                                 dict(
-                                    finalize_chat_completion_stream_summary(stream_summary),
+                                    finalize_chat_completion_stream_summary(
+                                        stream_summary
+                                    ),
                                     **self._capture_context,
                                 )
                             )
