@@ -6,6 +6,39 @@ container, workspace, home and session; do not configure a second sandbox. Host
 execution requires the explicit [process configuration](#explicit-host-process-execution).
 No host credentials or configuration are discovered by the solvers.
 
+## Full Pi harness candidates
+
+A Pi candidate may select a JSON manifest as `candidate_entry` instead of a
+single JS/TS extension. The existing `candidate_root` and `candidate_digest`
+bind the complete read-only bundle. The public
+`alphadiana.harness.native.validate_pi_harness_bundle` operation validates it
+without loading candidate code.
+
+```json
+{
+  "schema": "diana.pi-harness-bundle.v1",
+  "extension": "extension.ts",
+  "system_prompt": "system.md",
+  "system_prompt_mode": "append",
+  "pi_overrides": {
+    "@earendil-works/pi-agent-core/dist/agent-loop.js": "pi/agent-loop.mjs"
+  }
+}
+```
+
+The extension may use the pinned SDK's context, tool, feedback and control hooks
+and import candidate-local helper files. The prompt may append to or replace the
+fixed initial prompt. Optional `pi_overrides` replace existing `dist` JavaScript
+modules in `pi-coding-agent`, `pi-agent-core` or `pi-ai` for this child only. A Node
+loader retains original module URLs and relative imports; installed files are
+never rewritten. A manifest cannot set model, dataset, transport or budget fields.
+External accounting, protected evaluation and the selected Pi version stay fixed.
+
+This needs an image rebuilt with the matching `bridge.py` and `pi_bundle.py`.
+Existing single-extension candidates keep their existing runtime path. Changes
+in edit scope belong to a new recorded experiment identity, not an in-place
+rewrite of a running candidate.
+
 Contents:
 
 - [Build and select the immutable runtime](#build-and-select-the-immutable-runtime)
@@ -591,3 +624,9 @@ ALPHADIANA_PI_BIN=/absolute/path/to/pi \
     tests/unit/harness/test_pi_context_window.py tests/unit/harness/test_pi_bash_timeout.py \
     tests/unit/harness/test_pi_turn_budget.py -q
 ```
+
+Bundle execution uses `dist/cli.js` from the same installed Pi 1.5.0 SDK,
+even when the image's ordinary Pi command selects a bundled executable.
+This is necessary for candidate-local SDK module overrides to affect execution;
+no dependency or Pi version is changed. Missing source CLI files fail before
+starting a model request. Ordinary single-file entrypoints retain their CLI.

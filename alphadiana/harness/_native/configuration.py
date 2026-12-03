@@ -82,6 +82,7 @@ def relative_file(value: str) -> str:
         raise ValueError("Expected a safe relative file path")
     return str(path)
 
+
 def tree_digest(root: Path) -> str:
     """Hash all retained files/modes; reject symlinks and special files."""
     digest = hashlib.sha256()
@@ -99,6 +100,7 @@ def tree_digest(root: Path) -> str:
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
+
 def snapshot_candidate(config: dict, destination: Path) -> None:
     """Admit external candidate bytes once into the agent's private directory."""
     source = Path(config["candidate_root"])
@@ -112,7 +114,9 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
             target.chmod(0o755)
         else:
             # The descriptor reader rejects special files and substituted links.
-            content = read_bytes(source, relative.as_posix(), limit=max(1, path.stat().st_size))
+            content = read_bytes(
+                source, relative.as_posix(), limit=max(1, path.stat().st_size)
+            )
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             target.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
@@ -122,7 +126,11 @@ def snapshot_candidate(config: dict, destination: Path) -> None:
 
 def _validate_sampling_params(value: object) -> None:
     ranges = {"temperature": (0, 2), "top_p": (0, 1)}
-    if not isinstance(value, dict) or not value or set(value) - (set(ranges) | {"top_k"}):
+    if (
+        not isinstance(value, dict)
+        or not value
+        or set(value) - (set(ranges) | {"top_k"})
+    ):
         raise ValueError(
             "sampling_params must set temperature, top_p, or top_k and no other fields"
         )
@@ -137,11 +145,15 @@ def _validate_sampling_params(value: object) -> None:
             or not bounds[0] <= item <= bounds[1]
         ):
             raise ValueError(f"sampling_params.{name} is outside its supported range")
-    if "top_k" in value and (type(value["top_k"]) is not int or not 1 <= value["top_k"] <= 1000):
+    if "top_k" in value and (
+        type(value["top_k"]) is not int or not 1 <= value["top_k"] <= 1000
+    ):
         raise ValueError("sampling_params.top_k must be an integer from 1 to 1000")
 
 
-def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool = True) -> None:
+def validate_config(
+    config: dict, *, harness: str = "pi", check_candidate: bool = True
+) -> None:
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
     from .deploy.bridge import (
@@ -173,10 +185,14 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         ):
             raise ValueError("network_isolation applies only to Pi task containers")
         training = config.get("training")
-        if config["network_isolation"] and training is not None and (
-            not isinstance(training, Mapping) or training.get("enabled", True)
+        if (
+            config["network_isolation"]
+            and training is not None
+            and (not isinstance(training, Mapping) or training.get("enabled", True))
         ):
-            raise ValueError("network_isolation does not support native training capture")
+            raise ValueError(
+                "network_isolation does not support native training capture"
+            )
     if "disable_tools" in config and type(config["disable_tools"]) is not bool:
         raise ValueError("disable_tools must be a boolean")
     if config.get("disable_tools", False):
@@ -242,8 +258,15 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or config.get("training") is not None
             or "tool_session" in config
         ):
-            raise ValueError("workspace_output_file requires standalone Pi Podman evaluation")
-    for field in ("shell_mode", "request_retries", "stream_idle_timeout", "enable_thinking"):
+            raise ValueError(
+                "workspace_output_file requires standalone Pi Podman evaluation"
+            )
+    for field in (
+        "shell_mode",
+        "request_retries",
+        "stream_idle_timeout",
+        "enable_thinking",
+    ):
         if field in config and harness != "deepseek_harness":
             raise ValueError(f"{field} is supported only by DeepSeek")
     if "enable_thinking" in config:
@@ -253,11 +276,16 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         if effort is not None and config["enable_thinking"] != (effort != "off"):
             raise ValueError("DeepSeek enable_thinking conflicts with reasoning")
         training = config.get("training")
-        if config["enable_thinking"] and isinstance(training, Mapping) and training.get("enabled", True):
+        if (
+            config["enable_thinking"]
+            and isinstance(training, Mapping)
+            and training.get("enabled", True)
+        ):
             raise ValueError("DeepSeek training requires enable_thinking=false")
     if "shell_mode" in config:
         if not isinstance(config["shell_mode"], str) or config["shell_mode"] not in {
-            "persistent", "subprocess"
+            "persistent",
+            "subprocess",
         }:
             raise ValueError("DeepSeek shell_mode must be persistent or subprocess")
     if (
@@ -321,7 +349,9 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         type(config["request_retries"]) is not int
         or not 0 <= config["request_retries"] <= 9007199254740991
     ):
-        raise ValueError("request_retries must be a nonnegative JavaScript-safe integer")
+        raise ValueError(
+            "request_retries must be a nonnegative JavaScript-safe integer"
+        )
     if "stream_idle_timeout" in config:
         idle = config["stream_idle_timeout"]
         if (
@@ -332,20 +362,33 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
             or idle * 1000 > 2147483647
             or (timeout is not None and idle > timeout)
         ):
-            raise ValueError("stream_idle_timeout must be positive and within the task timeout")
+            raise ValueError(
+                "stream_idle_timeout must be positive and within the task timeout"
+            )
     if "max_tokens" in config and (
         type(config["max_tokens"]) is not int or config["max_tokens"] < 1
     ):
         raise ValueError("max_tokens must be a positive integer")
     if harness == "deepseek_harness":
         if "model_api" in config and config["model_api"] != "openai-completions":
-            raise ValueError("DeepSeek model_api supports openai-completions or its native default")
-        if "context_window" in config and config.get("model_api") != "openai-completions":
-            raise ValueError("DeepSeek context_window requires the openai-completions route")
-        if config.get("model_api") == "openai-completions" and (
-            "stream_idle_timeout" in config or "enable_thinking" in config or "training" in config
+            raise ValueError(
+                "DeepSeek model_api supports openai-completions or its native default"
+            )
+        if (
+            "context_window" in config
+            and config.get("model_api") != "openai-completions"
         ):
-            raise ValueError("DeepSeek Messages options cannot configure the OpenAI-compatible route")
+            raise ValueError(
+                "DeepSeek context_window requires the openai-completions route"
+            )
+        if config.get("model_api") == "openai-completions" and (
+            "stream_idle_timeout" in config
+            or "enable_thinking" in config
+            or "training" in config
+        ):
+            raise ValueError(
+                "DeepSeek Messages options cannot configure the OpenAI-compatible route"
+            )
     for field in (
         "presence_penalty",
         "sampling_params",
@@ -404,7 +447,9 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
     if "transient_retry" in config:
         retry = config["transient_retry"]
         number = (int, float)
-        runtime_retries = (config.get("runtime_settings") or {}).get("transient_retries")
+        runtime_retries = (config.get("runtime_settings") or {}).get(
+            "transient_retries"
+        )
         if (
             harness != "pi"
             or not isinstance(retry, dict)
@@ -475,15 +520,21 @@ def validate_config(config: dict, *, harness: str = "pi", check_candidate: bool 
         root = Path(config["candidate_root"])
         if not root.is_dir() or root.is_symlink() or not (root / entry).is_file():
             raise ValueError("Candidate root/entry is unavailable")
-        if (
-            not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"])
-            or (check_candidate and tree_digest(root) != config["candidate_digest"])
+        if not re.fullmatch(r"[0-9a-f]{64}", config["candidate_digest"]) or (
+            check_candidate and tree_digest(root) != config["candidate_digest"]
         ):
             raise ValueError("Candidate content identity differs")
+        if entry.endswith(".json"):
+            if harness != "pi":
+                raise ValueError("Full harness bundles are supported only by Pi")
+            from alphadiana.harness._native.deploy.pi_bundle import validate_bundle
+
+            validate_bundle(root, entry)
     if runtime == "process":
         # Diagnose invalid settings before the platform capability gate. This
         # preserves actionable Pi-specific errors on an unsupported host too.
         validate_process_settings(config, "pi_bin" if harness == "pi" else "dsh_python")
+
 
 def _validate_pi_thinking(config: dict) -> None:
     """Validate Pi-native model mappings before starting a process or container."""
