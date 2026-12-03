@@ -148,33 +148,47 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         self._setup_container_config(config)
         self._api_base = self._resolve_setting(config, "api_base", "OPENAI_BASE_URL")
         self._api_key = self._resolve_setting(config, "api_key", "OPENAI_API_KEY")
-        self._model_name = self._resolve_setting(config, "model_name", "OPENAI_MODEL_NAME")
+        self._model_name = self._resolve_setting(
+            config, "model_name", "OPENAI_MODEL_NAME"
+        )
         self._model = str(config.get("model", "") or "").strip()
         if not self._model and self._model_name:
             self._model = f"custom/{self._model_name}"
         self._tool_call = bool(config.get("tool_call", True))
-        self._solver_timeout_sec = int(config.get("solver_timeout_sec", config.get("timeout", 1800)))
+        self._solver_timeout_sec = int(
+            config.get("solver_timeout_sec", config.get("timeout", 1800))
+        )
         self._variant = str(config.get("variant", "")).strip()
         self._print_logs = bool(config.get("print_logs", False))
         self._log_level = str(config.get("log_level", "")).strip()
-        self._opencode_bin = str(config.get("opencode_bin", "opencode") or "opencode").strip()
+        self._opencode_bin = str(
+            config.get("opencode_bin", "opencode") or "opencode"
+        ).strip()
         raw_temperature = config.get("temperature", None)
         self._temperature = (
             None if raw_temperature in (None, "") else float(raw_temperature)
         )
         raw_top_p = config.get("top_p", None)
         self._top_p = None if raw_top_p in (None, "") else float(raw_top_p)
+        raw_top_k = config.get("top_k", None)
+        self._top_k = None if raw_top_k in (None, "") else int(raw_top_k)
         raw_max_tokens = config.get("max_tokens", None)
         self._max_tokens = None if raw_max_tokens in (None, "") else int(raw_max_tokens)
         self._model_limits = {
             target: int(config[source])
-            for source, target in (("context_limit", "context"), ("output_limit", "output"), ("input_limit", "input"))
+            for source, target in (
+                ("context_limit", "context"),
+                ("output_limit", "output"),
+                ("input_limit", "input"),
+            )
             if config.get(source) is not None
         }
         if any(value <= 0 for value in self._model_limits.values()):
             raise ValueError("Model context/output limits must be positive")
         self._enable_thinking = config.get("enable_thinking")
-        if self._enable_thinking is not None and not isinstance(self._enable_thinking, bool):
+        if self._enable_thinking is not None and not isinstance(
+            self._enable_thinking, bool
+        ):
             raise ValueError("enable_thinking must be a boolean")
         self._streaming = config.get("streaming") if "streaming" in config else None
         self._logprob_capture = resolve_logprob_capture_config(config)
@@ -182,7 +196,9 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             config.get("logprob_proxy_bind_host", "0.0.0.0") or "0.0.0.0"
         ).strip()
         self._logprob_proxy_advertise_host = str(
-            config.get("logprob_proxy_advertise_host", config.get("logprob_proxy_host", ""))
+            config.get(
+                "logprob_proxy_advertise_host", config.get("logprob_proxy_host", "")
+            )
             or ""
         ).strip()
         self._runtime_source_image = self._resolve_runtime_source_image(
@@ -207,10 +223,14 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             overrides["temperature"] = self._temperature
         if self._top_p is not None:
             overrides["top_p"] = self._top_p
+        if self._top_k is not None:
+            overrides["top_k"] = self._top_k
         if self._max_tokens is not None:
             overrides["max_tokens"] = self._max_tokens
         if self._enable_thinking is not None:
-            overrides["chat_template_kwargs"] = {"enable_thinking": self._enable_thinking}
+            overrides["chat_template_kwargs"] = {
+                "enable_thinking": self._enable_thinking
+            }
         return overrides
 
     @staticmethod
@@ -235,7 +255,11 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
                     continue
             errors.append(str(error or "OpenCode emitted an error event"))
         if returncode != 0 and non_error_events == 0:
-            return stderr.strip() or ("; ".join(errors)) or f"OpenCode exited with status {returncode}"
+            return (
+                stderr.strip()
+                or ("; ".join(errors))
+                or f"OpenCode exited with status {returncode}"
+            )
         if errors and non_error_events == 0:
             return "; ".join(errors)
         return ""
@@ -268,7 +292,11 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
                         self._model_name: {
                             "name": self._model_name,
                             "tool_call": self._tool_call,
-                            **({"limit": self._model_limits} if self._model_limits else {}),
+                            **(
+                                {"limit": self._model_limits}
+                                if self._model_limits
+                                else {}
+                            ),
                         }
                     },
                 }
@@ -320,7 +348,7 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
                 f"find {shlex.quote(remote_opencode_home)} -type f -name '*.jsonl' -print | sort | "
                 "while IFS= read -r path; do "
                 "printf '# file: %s\\n' \"$path\"; "
-                "cat \"$path\"; "
+                'cat "$path"; '
                 "printf '\\n'; "
                 "done; "
                 "fi"
@@ -329,7 +357,9 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         )
         return result.stdout
 
-    def solve(self, task: BenchmarkTask, sandbox: Optional[Any] = None) -> AgentResponse:
+    def solve(
+        self, task: BenchmarkTask, sandbox: Optional[Any] = None
+    ) -> AgentResponse:
         del sandbox
         t_start = time.time()
         reward_content = ""
@@ -368,7 +398,11 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
                 self._container_engine == "docker"
                 and self._container_reachable_url(self._api_base) != self._api_base
             )
-            if self._logprob_capture["enabled"] or needs_provider_bridge or self._provider_request_overrides():
+            if (
+                self._logprob_capture["enabled"]
+                or needs_provider_bridge
+                or self._provider_request_overrides()
+            ):
                 upstream = normalize_openai_proxy_upstream(self._api_base)
                 advertise_host = (
                     self._docker_host_alias
@@ -429,7 +463,7 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
                     "unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy 2>/dev/null || true\n"
                     f"export ALPHADIANA_PROMPT_FILE={shlex.quote(remote_prompt_path)}\n"
                     f"prompt=$(cat {shlex.quote(remote_prompt_path)})\n"
-                    f"timeout --kill-after=15s {self._solver_timeout_sec}s {runner} \"$prompt\""
+                    f'timeout --kill-after=15s {self._solver_timeout_sec}s {runner} "$prompt"'
                 ),
                 env=env,
                 cwd=container_workdir,
@@ -440,7 +474,9 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             returncode = exec_result.returncode
             fatal_error = self._fatal_run_error(raw_output, returncode, stderr)
             if fatal_error:
-                raise RuntimeError(f"OpenCode failed before verification: {fatal_error}")
+                raise RuntimeError(
+                    f"OpenCode failed before verification: {fatal_error}"
+                )
             if logprob_proxy is not None:
                 logprob_proxy_records = logprob_proxy.drain_records()
             session_trace = self._collect_session_trace(
@@ -477,14 +513,23 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
         finally:
             if logprob_proxy is not None:
                 logprob_proxy.stop()
-            artifact_files = self._collect_text_artifacts({
-                "/terminal_bench2/opencode/TASK.md": runtime.workdir / "TASK.md",
-                "/terminal_bench2/opencode/PROMPT.txt": runtime.workdir / "PROMPT.txt",
-                "/terminal_bench2/opencode/opencode_stdout.log": runtime.workdir / "opencode_stdout.log",
-                "/terminal_bench2/opencode/opencode_stderr.log": runtime.workdir / "opencode_stderr.log",
-                "/terminal_bench2/opencode/opencode_session.jsonl": runtime.workdir / "opencode_session.jsonl",
-                "/terminal_bench2/opencode/xdg-config/opencode/opencode.json": runtime.workdir / "xdg-config" / "opencode" / "opencode.json",
-            })
+            artifact_files = self._collect_text_artifacts(
+                {
+                    "/terminal_bench2/opencode/TASK.md": runtime.workdir / "TASK.md",
+                    "/terminal_bench2/opencode/PROMPT.txt": runtime.workdir
+                    / "PROMPT.txt",
+                    "/terminal_bench2/opencode/opencode_stdout.log": runtime.workdir
+                    / "opencode_stdout.log",
+                    "/terminal_bench2/opencode/opencode_stderr.log": runtime.workdir
+                    / "opencode_stderr.log",
+                    "/terminal_bench2/opencode/opencode_session.jsonl": runtime.workdir
+                    / "opencode_session.jsonl",
+                    "/terminal_bench2/opencode/xdg-config/opencode/opencode.json": runtime.workdir
+                    / "xdg-config"
+                    / "opencode"
+                    / "opencode.json",
+                }
+            )
             self._cleanup_runtime(runtime)
 
         output = _parse_opencode_output(raw_output)

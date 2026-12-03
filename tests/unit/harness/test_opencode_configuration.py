@@ -9,10 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.harness.opencode import OPENCODE_CONFIG_API_VERSION, validate_config
-from alphadiana.harness.opencode.agent import OpenCodeAgent
+from alphadiana.harness.opencode.agent import OpenCodeAgent, run_supports_directory
 from alphadiana.harness.opencode.container_runtime import (
     OpenCodeContainerRuntimeManager,
 )
+from alphadiana.harness.opencode.installation import OpenCodeInstallation
 
 
 @pytest.mark.parametrize(
@@ -111,6 +112,40 @@ Return the numeric result.
 """
         }
     )
+    validate_config(
+        {
+            "agent_md_content": """---
+steps: 18
+permission:
+  webfetch: deny
+  websearch: deny
+---
+Use only the local task workspace.
+"""
+        }
+    )
+
+
+def test_fresh_session_can_be_ephemeral_and_version_prefix_is_normalized():
+    validate_config({"fresh_session": True})
+    validate_config({"seed": 0})
+    with pytest.raises(ValueError, match="seed must be a non-negative integer"):
+        validate_config({"seed": -1})
+    assert OpenCodeInstallation._normalize_version("opencode v2.4.1\nextra") == "2.4.1"
+
+
+def test_runner_budget_notice_fields_are_accepted():
+    validate_config({"token_budget_notice": True, "context_window": 131072})
+    with pytest.raises(ValueError, match="token_budget_notice must be a boolean"):
+        validate_config({"token_budget_notice": 1})
+    with pytest.raises(ValueError, match="context_window"):
+        validate_config({"context_window": 0})
+
+
+def test_opencode_2_4_1_does_not_emit_removed_directory_flag():
+    assert run_supports_directory("1.3.2") is True
+    assert run_supports_directory("2.4.0") is True
+    assert run_supports_directory("2.4.1") is False
 
 
 @pytest.mark.parametrize(
@@ -124,6 +159,8 @@ Return the numeric result.
         ({"temperature": float("nan")}, "temperature"),
         ({"temperature": -1}, "temperature"),
         ({"top_p": 1.1}, "top_p"),
+        ({"top_k": 0}, "top_k"),
+        ({"max_tool_calls": 0}, "max_tool_calls"),
         ({"max_tokens": True}, "max_tokens"),
         ({"max_tokens": 0}, "max_tokens"),
         ({"timeout": 0.5}, "timeout"),
@@ -164,9 +201,26 @@ Return the numeric result.
         ({"context_limit": 100}, "including defaults"),
         ({"context_limit": 100, "output_limit": 100}, "output_limit"),
         ({"context_limit": 100, "output_limit": 20, "input_limit": 101}, "input_limit"),
+        ({"output_budget": "unbounded"}, "output_budget"),
+        (
+            {
+                "output_budget": "remaining_context",
+                "context_limit": 64000,
+                "max_tokens": 32000,
+            },
+            "fixed max_tokens",
+        ),
+        ({"output_budget": "remaining_context"}, "requires context_limit"),
+        (
+            {
+                "output_budget": "remaining_context",
+                "context_limit": 64000,
+                "compaction_reserve_tokens": 64000,
+            },
+            "smaller than context_limit",
+        ),
         ({"top_logprobs": 1}, "capture_logprobs"),
         ({"capture_logprobs": True, "top_logprobs": -1}, "top_logprobs"),
-        ({"fresh_session": True}, "persistent_memory"),
         ({"memory_freeze": True, "persistent_memory": True}, "requires a controller"),
         ({"compact_after_task": True, "persistent_memory": True}, "requires Docker"),
         ({"strict_memory": True}, "memory_enabled"),
@@ -216,6 +270,7 @@ def test_public_contract_is_no_execution_and_preserves_inputs(monkeypatch):
         "opencode_bin": "/not-installed/opencode",
         "temperature": 0.2,
         "top_p": 0.9,
+        "top_k": 20,
         "max_tokens": 64,
         "enable_thinking": False,
         "streaming": None,
@@ -241,6 +296,7 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(
         "api_key": "fixture",
         "temperature": 0.2,
         "top_p": 0.9,
+        "top_k": 20,
         "max_tokens": request_cap,
         "enable_thinking": False,
         "streaming": True,
@@ -290,6 +346,7 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(
         "options": {
             "temperature": 0.2,
             "top_p": 0.9,
+            "top_k": 20,
             **({"max_tokens": request_cap} if request_cap is not None else {}),
             "chat_template_kwargs": {"enable_thinking": False},
         },

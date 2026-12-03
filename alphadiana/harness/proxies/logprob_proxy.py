@@ -29,6 +29,18 @@ logger = logging.getLogger(__name__)
 _LOOPBACK_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
 
 
+class ContextLengthExceeded(ValueError):
+    """The serialized request cannot be paired with any model output token."""
+
+    def __init__(self, *, count: int, window: int):
+        self.count = count
+        self.window = window
+        super().__init__(
+            "No output budget remains after serialized input tokenization "
+            f"(count={count}, window={window})"
+        )
+
+
 def follows_tool_result(messages: Any) -> bool:
     """Whether the immediate model request ends with explicit tool feedback."""
     if (
@@ -228,6 +240,16 @@ def _content_length(value: Any) -> int:
         return len(str(value))
 
 
+def disable_final_thinking(payload: dict[str, Any]) -> None:
+    """Disable visible reasoning for a post-tool-budget delivery request."""
+    options = payload.get("chat_template_kwargs")
+    options = options if isinstance(options, dict) else {}
+    payload["chat_template_kwargs"] = {
+        **options,
+        "enable_thinking": False,
+    }
+
+
 def summarize_chat_completion_request(
     *,
     path: str,
@@ -388,6 +410,105 @@ def _empty_stream_summary(path: str, model: str, status_code: int) -> dict[str, 
 def _content_from_stream_delta(delta: dict[str, Any], key: str) -> int:
     value = delta.get(key)
     return _content_length(value)
+
+
+def normalize_opencode_reasoning_sse_line(
+    line: str,
+    thinking: dict[int, bool],
+) -> str:
+    """Move reasoning deltas into visible text for OpenCode's AI SDK path.
+
+    OpenCode 2.4.1 can create an empty reasoning part and then wait indefinitely
+    when the provider emits only ``reasoning`` / ``reasoning_content`` deltas.
+    Wrapping those deltas in ``<think>`` content keeps the stream progressing
+    while preserving the reasoning text and any tool calls in the completion.
+    """
+
+    text = str(line or "")
+    if not text.startswith("data:"):
+        return text
+    raw_json = text[len("data:") :].strip()
+    if not raw_json or raw_json == "[DONE]":
+        return text
+    try:
+        payload = json.loads(raw_json)
+    except (json.JSONDecodeError, ValueError):
+        return text
+    if not isinstance(payload, dict):
+        return text
+
+    changed = False
+    choices = payload.get("choices")
+    for fallback_index, choice in enumerate(
+        choices if isinstance(choices, list) else []
+    ):
+        if not isinstance(choice, dict):
+            continue
+        index = choice.get("index")
+        if not isinstance(index, int) or index < 0:
+            index = fallback_index
+        delta = choice.get("delta")
+        if not isinstance(delta, dict):
+            continue
+        reasoning = delta.pop("reasoning", None)
+        if reasoning in (None, ""):
+            reasoning = delta.pop("reasoning_content", None)
+        else:
+            delta.pop("reasoning_content", None)
+        delta.pop("reasoning_details", None)
+        content = delta.get("content") or ""
+        in_thinking = bool(thinking.get(index, False))
+        if isinstance(reasoning, str) and reasoning:
+            delta["content"] = (
+                "<think>" + reasoning if not in_thinking else reasoning
+            ) + content
+            in_thinking = True
+            changed = True
+        elif content and in_thinking:
+            delta["content"] = "</think>\n" + content
+            in_thinking = False
+            changed = True
+        finish_reason = choice.get("finish_reason")
+        if finish_reason and in_thinking:
+            delta["content"] = (delta.get("content") or "") + "\n"
+            in_thinking = False
+            changed = True
+        thinking[index] = in_thinking
+
+    if not changed:
+        return text
+    return "data: " + json.dumps(payload, ensure_ascii=False)
+
+
+def opencode_sse_tool_call_indices(line: str) -> set[int]:
+    """Return native tool-call indices present in one SSE chunk."""
+    text = str(line or "")
+    if not text.startswith("data:"):
+        return set()
+    raw_json = text[len("data:") :].strip()
+    if not raw_json or raw_json == "[DONE]":
+        return set()
+    try:
+        payload = json.loads(raw_json)
+    except (json.JSONDecodeError, ValueError):
+        return set()
+    indices: set[int] = set()
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    for fallback_index, choice in enumerate(
+        choices if isinstance(choices, list) else []
+    ):
+        if not isinstance(choice, dict):
+            continue
+        delta = choice.get("delta")
+        if not isinstance(delta, dict):
+            continue
+        calls = delta.get("tool_calls")
+        for call_index, call in enumerate(calls if isinstance(calls, list) else []):
+            if isinstance(call, dict) and type(call.get("index")) is int:
+                indices.add(call["index"])
+            else:
+                indices.add(call_index)
+    return indices
 
 
 def update_chat_completion_stream_summary(
@@ -793,6 +914,78 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
         # This metadata belongs to local evidence, never the downstream response.
         return dict(payload, _alphadiana_capture=dict(self._capture_context))
 
+    def _remaining_context_budget(self, payload: dict[str, Any]) -> int:
+        body = {
+            "model": payload.get("model", ""),
+            "messages": payload.get("messages", []),
+            "add_generation_prompt": True,
+        }
+        for key in ("tools", "tool_choice", "chat_template_kwargs"):
+            if key in payload:
+                body[key] = payload[key]
+        headers = {}
+        if self.server.upstream_api_key:
+            headers["Authorization"] = f"Bearer {self.server.upstream_api_key}"
+        response = self.server.client.post(
+            self.server.upstream.rstrip("/") + "/tokenize",
+            json=body,
+            headers=headers,
+        )
+        response.raise_for_status()
+        value = response.json()
+        count = value.get("count")
+        if type(count) is not int or count < 0:
+            raise ValueError("Provider /tokenize must return a non-negative count")
+        budget_window = int(self.server.remaining_context)
+        messages = payload.get("messages", [])
+        compacting = isinstance(messages, list) and any(
+            isinstance(message.get("content"), str)
+            and (
+                "The following is a summary and serialized record of earlier conversation"
+                in message["content"]
+                or "Summarize what was done in this conversation" in message["content"]
+            )
+            for message in messages
+            if isinstance(message, dict)
+        )
+        if (
+            payload.get("tools")
+            and self.server.compaction_reserve_tokens
+            and not compacting
+        ):
+            budget_window -= int(self.server.compaction_reserve_tokens)
+        full_window_budget = int(self.server.remaining_context) - count
+        if full_window_budget <= 0:
+            raise ContextLengthExceeded(
+                count=count,
+                window=budget_window,
+            )
+        budget = budget_window - count
+        if budget <= 0:
+            # OpenCode may cross its proactive-compaction threshold by a small
+            # amount. Preserve a usable response from the real context window;
+            # the next request can compact normally instead of failing here with
+            # a transport-level socket reset.
+            logger.warning(
+                "OpenCode crossed compaction threshold count=%d limit=%d; "
+                "using full-window residual=%d",
+                count,
+                budget_window,
+                full_window_budget,
+            )
+            budget = full_window_budget
+        cap = self.server.output_token_cap
+        if cap is not None:
+            budget = min(budget, int(cap))
+        logger.info(
+            "OpenCode model budget count=%d window=%d output=%d compacting=%s",
+            count,
+            budget_window,
+            budget,
+            compacting,
+        )
+        return budget
+
     def _extract_sse_logprobs(self, line: str) -> None:
         if not line.startswith("data:") or line.strip() == "data: [DONE]":
             return
@@ -858,6 +1051,53 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 )
                 if inserted_user_message:
                     payload["messages"] = user_normalized_messages
+            if self.server.remaining_context is not None:
+                try:
+                    payload["max_tokens"] = self._remaining_context_budget(payload)
+                except ContextLengthExceeded as error:
+                    err_body = json.dumps(
+                        {
+                            "error": {
+                                "message": (
+                                    "This model's maximum context length is "
+                                    f"{int(self.server.remaining_context)} tokens. "
+                                    f"However, your request resulted in {error.count} tokens."
+                                ),
+                                "type": "invalid_request_error",
+                                "param": None,
+                                "code": "context_length_exceeded",
+                            }
+                        }
+                    ).encode()
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(err_body)))
+                    self.end_headers()
+                    self.wfile.write(err_body)
+                    return
+                payload.pop("max_completion_tokens", None)
+            if (
+                self.server.max_tool_calls is not None
+                and self.server.tool_calls_observed >= self.server.max_tool_calls
+            ):
+                if payload.get("tools"):
+                    payload["tool_choice"] = "none"
+                messages = payload.get("messages")
+                if not isinstance(messages, list):
+                    messages = []
+                    payload["messages"] = messages
+                notice = {
+                    "role": "user",
+                    "content": (
+                        "Tool-call budget exhausted. Do not request more tools; "
+                        "return the final answer now."
+                    ),
+                }
+                if not messages or "Tool-call budget exhausted." not in str(
+                    messages[-1].get("content", "")
+                ):
+                    messages.append(notice)
+                disable_final_thinking(payload)
             if self.server.inject_logprobs:
                 payload["logprobs"] = True
                 payload["top_logprobs"] = self.server.top_logprobs
@@ -1030,19 +1270,37 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                         if isinstance(payload, dict)
                         else ""
                     )
+                    opencode_thinking: dict[int, bool] = {}
                     if not aggregate_downstream:
                         sse_response = True
                         response_started = True
                         self._forward_headers(resp, skip_length=True)
                     sse_buf = ""
+                    tool_call_indices: set[int] = set()
                     for raw in resp.iter_bytes(chunk_size=512):
-                        if not aggregate_downstream:
+                        if (
+                            not aggregate_downstream
+                            and not self.server.opencode_reasoning
+                        ):
                             self.wfile.write(raw)
                             self.wfile.flush()
                         sse_buf += raw.decode("utf-8", errors="replace")
                         while "\n" in sse_buf:
                             line, sse_buf = sse_buf.split("\n", 1)
                             parsed_line = line.rstrip("\r")
+                            tool_call_indices.update(
+                                opencode_sse_tool_call_indices(parsed_line)
+                            )
+                            if self.server.opencode_reasoning:
+                                parsed_line = normalize_opencode_reasoning_sse_line(
+                                    parsed_line,
+                                    opencode_thinking,
+                                )
+                                if not aggregate_downstream:
+                                    self.wfile.write(
+                                        (parsed_line + "\n").encode("utf-8")
+                                    )
+                                    self.wfile.flush()
                             self._extract_sse_logprobs(parsed_line)
                             if stream_summary is not None:
                                 update_chat_completion_stream_summary(
@@ -1056,6 +1314,17 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                                 )
                     if sse_buf.strip():
                         parsed_line = sse_buf.rstrip("\r")
+                        tool_call_indices.update(
+                            opencode_sse_tool_call_indices(parsed_line)
+                        )
+                        if self.server.opencode_reasoning:
+                            parsed_line = normalize_opencode_reasoning_sse_line(
+                                parsed_line,
+                                opencode_thinking,
+                            )
+                            if not aggregate_downstream:
+                                self.wfile.write((parsed_line + "\n").encode("utf-8"))
+                                self.wfile.flush()
                         self._extract_sse_logprobs(parsed_line)
                         if stream_summary is not None:
                             update_chat_completion_stream_summary(
@@ -1067,6 +1336,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                                 stream_aggregate,
                                 parsed_line,
                             )
+                    if tool_call_indices:
+                        with self.server.lock:
+                            self.server.tool_calls_observed += len(tool_call_indices)
                     if stream_summary is not None:
                         with self.server.lock:
                             self.server.response_summaries.append(
@@ -1100,6 +1372,20 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                         except (json.JSONDecodeError, ValueError):
                             response_payload = None
                         if isinstance(response_payload, dict):
+                            tool_calls = 0
+                            for choice in response_payload.get("choices", []) or []:
+                                message = (
+                                    choice.get("message")
+                                    if isinstance(choice, dict)
+                                    else None
+                                )
+                                if isinstance(message, dict) and isinstance(
+                                    message.get("tool_calls"), list
+                                ):
+                                    tool_calls += len(message["tool_calls"])
+                            if tool_calls:
+                                with self.server.lock:
+                                    self.server.tool_calls_observed += tool_calls
                             with self.server.lock:
                                 self.server.raw_responses.append(
                                     self._captured_payload(response_payload)
@@ -1193,6 +1479,11 @@ class _LogprobCaptureServer(socketserver.ThreadingMixIn, http.server.HTTPServer)
         inject_logprobs: bool = True,
         normalize_system_messages: bool = True,
         normalize_empty_tool_content: bool = False,
+        opencode_reasoning: bool = False,
+        remaining_context: int | None = None,
+        compaction_reserve_tokens: int = 0,
+        max_tool_calls: int | None = None,
+        output_token_cap: int | None = None,
         capture_request_summary: bool = False,
         upstream_stream: bool = False,
         trust_env: bool = False,
@@ -1209,6 +1500,12 @@ class _LogprobCaptureServer(socketserver.ThreadingMixIn, http.server.HTTPServer)
         self.inject_logprobs = bool(inject_logprobs)
         self.normalize_system_messages = bool(normalize_system_messages)
         self.normalize_empty_tool_content = bool(normalize_empty_tool_content)
+        self.opencode_reasoning = bool(opencode_reasoning)
+        self.remaining_context = remaining_context
+        self.compaction_reserve_tokens = int(compaction_reserve_tokens)
+        self.max_tool_calls = max_tool_calls
+        self.output_token_cap = output_token_cap
+        self.tool_calls_observed = 0
         self.capture_request_summary = bool(capture_request_summary)
         self.upstream_stream = bool(upstream_stream)
         self.request_summaries: list[dict] = []
@@ -1240,6 +1537,11 @@ class LogprobCaptureProxy:
         inject_logprobs: bool = True,
         normalize_system_messages: bool = True,
         normalize_empty_tool_content: bool = False,
+        opencode_reasoning: bool = False,
+        remaining_context: int | None = None,
+        compaction_reserve_tokens: int = 0,
+        max_tool_calls: int | None = None,
+        output_token_cap: int | None = None,
         capture_request_summary: bool = False,
         upstream_stream: bool = False,
         trust_env: bool = False,
@@ -1258,6 +1560,11 @@ class LogprobCaptureProxy:
         self._inject_logprobs = bool(inject_logprobs)
         self._normalize_system_messages = bool(normalize_system_messages)
         self._normalize_empty_tool_content = bool(normalize_empty_tool_content)
+        self._opencode_reasoning = bool(opencode_reasoning)
+        self._remaining_context = remaining_context
+        self._compaction_reserve_tokens = int(compaction_reserve_tokens)
+        self._max_tool_calls = max_tool_calls
+        self._output_token_cap = output_token_cap
         self._capture_request_summary = bool(capture_request_summary)
         self._upstream_stream = bool(upstream_stream)
         self._trust_env = bool(trust_env)
@@ -1281,6 +1588,11 @@ class LogprobCaptureProxy:
             inject_logprobs=self._inject_logprobs,
             normalize_system_messages=self._normalize_system_messages,
             normalize_empty_tool_content=self._normalize_empty_tool_content,
+            opencode_reasoning=self._opencode_reasoning,
+            remaining_context=self._remaining_context,
+            compaction_reserve_tokens=self._compaction_reserve_tokens,
+            max_tool_calls=self._max_tool_calls,
+            output_token_cap=self._output_token_cap,
             capture_request_summary=self._capture_request_summary,
             upstream_stream=self._upstream_stream,
             trust_env=self._trust_env,

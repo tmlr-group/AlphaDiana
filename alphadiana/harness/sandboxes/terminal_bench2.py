@@ -45,6 +45,7 @@ def _proxy_bypass_hosts_from_urls(*urls: str) -> list[str]:
             hosts.append(host)
     return hosts
 
+
 AGENT_GUIDANCE = """# Terminal Bench 2 Workspace
 
 This workspace controls a running terminal-bench-2 task container.
@@ -108,19 +109,38 @@ class TerminalBench2ContainerMixin:
     """Container lifecycle shared by task execution and official verifier replay."""
 
     def _setup_container_config(self, config: dict) -> None:
-        self._retain_verifier_snapshot = bool(config.get("retain_verifier_snapshot", False))
+        self._retain_verifier_snapshot = bool(
+            config.get("retain_verifier_snapshot", False)
+        )
         self._timeout_sec = int(config.get("timeout_sec", 300))
         self._test_timeout_sec = int(config.get("test_timeout_sec", 120))
         # A100 official task-image startup exceeded the original 60s deadline.
-        self._docker_start_timeout_sec = int(config.get("docker_start_timeout_sec", 180))
+        self._docker_start_timeout_sec = int(
+            config.get("docker_start_timeout_sec", 180)
+        )
         if self._docker_start_timeout_sec <= 0:
             raise ValueError("docker_start_timeout_sec must be positive")
-        self._logs_base_dir = Path(config.get("logs_base_dir", "/tmp/tb2_logs")).expanduser().resolve()
-        self._container_engine = str(config.get("container_engine", "docker") or "docker").strip().lower()
+        self._logs_base_dir = (
+            Path(config.get("logs_base_dir", "/tmp/tb2_logs")).expanduser().resolve()
+        )
+        self._container_engine = (
+            str(config.get("container_engine", "docker") or "docker").strip().lower()
+        )
         if self._container_engine not in {"docker", "podman"}:
             raise ValueError(
                 "terminal_bench2 agent.config.container_engine must be one of docker, podman"
             )
+        verifier_tools = config.get("verifier_tools_dir")
+        self._verifier_tools_dir = (
+            Path(verifier_tools).expanduser().resolve()
+            if isinstance(verifier_tools, str) and verifier_tools.strip()
+            else None
+        )
+        if (
+            self._verifier_tools_dir is not None
+            and not self._verifier_tools_dir.is_dir()
+        ):
+            raise ValueError("terminal_bench2 verifier_tools_dir must be a directory")
         injected_podman = config.get("podman_runtime")
         self._podman = injected_podman if injected_podman is not None else PodmanCLI()
         self._podman_proxy_host_alias = str(
@@ -129,13 +149,16 @@ class TerminalBench2ContainerMixin:
         ).strip()
         self._podman_network = (
             str(config["podman_network"] or "").strip()
-            if "podman_network" in config else None
+            if "podman_network" in config
+            else None
         )
         self._docker_host_alias = str(
             config.get("docker_host_alias", "host.docker.internal")
             or "host.docker.internal"
         ).strip()
-        forward_proxy_env = config.get("forward_proxy_env", config.get("podman_forward_proxy_env", True))
+        forward_proxy_env = config.get(
+            "forward_proxy_env", config.get("podman_forward_proxy_env", True)
+        )
         if isinstance(forward_proxy_env, str):
             self._forward_proxy_env = forward_proxy_env.strip().lower() not in {
                 "0",
@@ -155,7 +178,13 @@ class TerminalBench2ContainerMixin:
             return value
         port = f":{parsed.port}" if parsed.port is not None else ""
         return urlunsplit(
-            (parsed.scheme, f"{self._docker_host_alias}{port}", parsed.path, parsed.query, parsed.fragment)
+            (
+                parsed.scheme,
+                f"{self._docker_host_alias}{port}",
+                parsed.path,
+                parsed.query,
+                parsed.fragment,
+            )
         )
 
     def _setup_controller_config(
@@ -165,11 +194,17 @@ class TerminalBench2ContainerMixin:
         default_mode: str = "host",
         default_image: str = "",
     ) -> None:
-        self._controller_mode = str(config.get("controller_mode", default_mode) or default_mode).strip()
-        self._controller_image = str(config.get("controller_image", default_image) or default_image).strip()
+        self._controller_mode = str(
+            config.get("controller_mode", default_mode) or default_mode
+        ).strip()
+        self._controller_image = str(
+            config.get("controller_image", default_image) or default_image
+        ).strip()
         self._unsafe_network_host = bool(config.get("unsafe_network_host", False))
         explicit_network = str(config.get("controller_network", "") or "").strip()
-        self._controller_network = explicit_network or ("host" if self._unsafe_network_host else "")
+        self._controller_network = explicit_network or (
+            "host" if self._unsafe_network_host else ""
+        )
         self._mount_docker_socket = bool(
             config.get(
                 "mount_docker_socket",
@@ -207,20 +242,27 @@ class TerminalBench2ContainerMixin:
             )
         return docker_image
 
-    def _start_container(self, docker_image: str, logs_dir: Path, task: BenchmarkTask) -> str:
+    def _start_container(
+        self, docker_image: str, logs_dir: Path, task: BenchmarkTask
+    ) -> str:
         task_dir = task.metadata.get("task_dir", "")
         tests_host_dir = str(Path(task_dir) / "tests") if task_dir else ""
 
         volumes = [f"{logs_dir}:/logs"]
         if tests_host_dir and Path(tests_host_dir).is_dir():
             volumes.append(f"{tests_host_dir}:/tests:ro")
+        if self._verifier_tools_dir is not None:
+            volumes.append(f"{self._verifier_tools_dir}:/root/.local/bin:ro")
 
         if self._container_engine == "podman":
             network = (
                 self._podman.host_loopback_network()
-                if self._podman_network is None else self._podman_network or None
+                if self._podman_network is None
+                else self._podman_network or None
             )
-            logger.info("Task %s — starting Podman container: %s", task.task_id, docker_image)
+            logger.info(
+                "Task %s — starting Podman container: %s", task.task_id, docker_image
+            )
             container_env: dict[str, str] = {}
             if self._forward_proxy_env:
                 no_proxy_hosts = _proxy_bypass_hosts_from_urls(
@@ -245,11 +287,20 @@ class TerminalBench2ContainerMixin:
                         docker_image,
                         detach=True,
                         remove=True,
+                        user="0:0",
                         network=network,
                         volumes=volumes,
                         env=container_env,
                         entrypoint="/bin/sh",
-                        extra_args=["--http-proxy=false", "--name", container_name],
+                        # Task images are pre-pulled and checked by the controller.
+                        # Podman 3.4 may otherwise retry a flaky registry even when
+                        # the requested image already exists in local storage.
+                        extra_args=[
+                            "--pull=never",
+                            "--http-proxy=false",
+                            "--name",
+                            container_name,
+                        ],
                         command=["-lc", "sleep infinity"],
                         timeout=timeout,
                     )
@@ -279,7 +330,9 @@ class TerminalBench2ContainerMixin:
             if not container_id:
                 if last_error is not None:
                     raise last_error
-                raise RuntimeError(f"Podman container start produced no container ID for task {task.task_id}")
+                raise RuntimeError(
+                    f"Podman container start produced no container ID for task {task.task_id}"
+                )
             # First exec on a freshly-started container occasionally takes
             # several seconds under podman + slirp4netns/host-network setup
             # contention. Give it a generous window and retry once on a
@@ -348,7 +401,12 @@ class TerminalBench2ContainerMixin:
 
         logger.info("Task %s — starting container: %s", task.task_id, docker_image)
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=self._docker_start_timeout_sec)
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=self._docker_start_timeout_sec,
+            )
             if result.returncode != 0:
                 raise RuntimeError(
                     f"docker run failed for task {task.task_id} "
@@ -357,7 +415,9 @@ class TerminalBench2ContainerMixin:
                 )
             container_id = result.stdout.strip()
             if not container_id:
-                raise RuntimeError(f"docker run produced no container ID for task {task.task_id}")
+                raise RuntimeError(
+                    f"docker run produced no container ID for task {task.task_id}"
+                )
             subprocess.run(
                 ["docker", "exec", container_id, "mkdir", "-p", "/logs/verifier"],
                 capture_output=True,
@@ -370,9 +430,18 @@ class TerminalBench2ContainerMixin:
                 owned_id = cidfile.read_text().strip()
                 if re.fullmatch(r"[0-9a-f]{64}", owned_id):
                     try:
-                        subprocess.run(["docker", "rm", "-f", owned_id], capture_output=True, timeout=30)
+                        subprocess.run(
+                            ["docker", "rm", "-f", owned_id],
+                            capture_output=True,
+                            timeout=30,
+                        )
                     except Exception as exc:
-                        logger.warning("Task %s — failed startup cleanup for %s: %s", task.task_id, owned_id, exc)
+                        logger.warning(
+                            "Task %s — failed startup cleanup for %s: %s",
+                            task.task_id,
+                            owned_id,
+                            exc,
+                        )
             raise
         return container_id
 
@@ -427,7 +496,8 @@ class TerminalBench2ContainerMixin:
                 tempdir.cleanup()
             except OSError:
                 logger.exception(
-                    "Task %s — failed to clean temp runtime after start error", task.task_id
+                    "Task %s — failed to clean temp runtime after start error",
+                    task.task_id,
                 )
             raise
 
@@ -466,7 +536,11 @@ class TerminalBench2ContainerMixin:
             self._stop_container(runtime.container_id, runtime.task.task_id)
         except Exception:
             retained = runtime.retain_workspace()
-            logger.warning("Task %s — retained failed cleanup workspace: %s", runtime.task.task_id, retained)
+            logger.warning(
+                "Task %s — retained failed cleanup workspace: %s",
+                runtime.task.task_id,
+                retained,
+            )
             raise
         try:
             runtime.cleanup()
@@ -492,22 +566,22 @@ class TerminalBench2ContainerMixin:
         container_engine = getattr(self, "_container_engine", "docker")
         runtime_pythonpath = shlex.quote(str(Path(__file__).resolve().parents[3]))
         runtime_python = shlex.quote(sys.executable or "python3")
-        runtime_env = f"export PYTHONPATH={runtime_pythonpath}:\"${{PYTHONPATH:-}}\""
+        runtime_env = f'export PYTHONPATH={runtime_pythonpath}:"${{PYTHONPATH:-}}"'
         if container_engine == "podman":
             exec_command = (
                 f"{runtime_env}\n"
                 f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
-                f"exec {quoted_container} bash -lc \"$*\""
+                f'exec {quoted_container} bash -lc "$*"'
             )
             copy_from_command = (
                 f"{runtime_env}\n"
                 f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
-                f"cp {quoted_container}:\"$1\" \"$2\""
+                f'cp {quoted_container}:"$1" "$2"'
             )
             copy_to_command = (
                 f"{runtime_env}\n"
                 f"exec {runtime_python} -m alphadiana.harness.sandboxes.container_runtime.task_cli "
-                f"cp \"$1\" {quoted_container}:\"$2\""
+                f'cp "$1" {quoted_container}:"$2"'
             )
             test_command = (
                 f"{runtime_env}\n"
@@ -515,9 +589,9 @@ class TerminalBench2ContainerMixin:
                 f"exec {quoted_container} bash /tests/test.sh"
             )
         else:
-            exec_command = f"docker exec {quoted_container} bash -lc \"$*\""
-            copy_from_command = f"docker cp {quoted_container}:\"$1\" \"$2\""
-            copy_to_command = f"docker cp \"$1\" {quoted_container}:\"$2\""
+            exec_command = f'docker exec {quoted_container} bash -lc "$*"'
+            copy_from_command = f'docker cp {quoted_container}:"$1" "$2"'
+            copy_to_command = f'docker cp "$1" {quoted_container}:"$2"'
             test_command = f"docker exec {quoted_container} bash /tests/test.sh"
         helper_paths = {
             "task": workdir / "TASK.md",
@@ -531,40 +605,52 @@ class TerminalBench2ContainerMixin:
         }
         task_text = task.problem
         if task_note:
-            task_text = f"{task.problem.rstrip()}\n\n--- Task Hints ---\n{task_note.rstrip()}\n"
+            task_text = (
+                f"{task.problem.rstrip()}\n\n--- Task Hints ---\n{task_note.rstrip()}\n"
+            )
         helper_paths["task"].write_text(task_text, encoding="utf-8")
         if task_note:
-            helper_paths["task_hints"].write_text(task_note.rstrip() + "\n", encoding="utf-8")
+            helper_paths["task_hints"].write_text(
+                task_note.rstrip() + "\n", encoding="utf-8"
+            )
         helper_paths["exec"].write_text(
-            "\n".join([
-                "#!/usr/bin/env bash",
-                "set -euo pipefail",
-                exec_command,
-            ]),
+            "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set -euo pipefail",
+                    exec_command,
+                ]
+            ),
             encoding="utf-8",
         )
         helper_paths["copy_from"].write_text(
-            "\n".join([
-                "#!/usr/bin/env bash",
-                "set -euo pipefail",
-                copy_from_command,
-            ]),
+            "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set -euo pipefail",
+                    copy_from_command,
+                ]
+            ),
             encoding="utf-8",
         )
         helper_paths["copy_to"].write_text(
-            "\n".join([
-                "#!/usr/bin/env bash",
-                "set -euo pipefail",
-                copy_to_command,
-            ]),
+            "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set -euo pipefail",
+                    copy_to_command,
+                ]
+            ),
             encoding="utf-8",
         )
         helper_paths["test"].write_text(
-            "\n".join([
-                "#!/usr/bin/env bash",
-                "set -euo pipefail",
-                test_command,
-            ]),
+            "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set -euo pipefail",
+                    test_command,
+                ]
+            ),
             encoding="utf-8",
         )
         for key in ("exec", "copy_from", "copy_to", "test"):
@@ -580,17 +666,21 @@ class TerminalBench2ContainerMixin:
         if test_helper is None:
             return
         test_helper.write_text(
-            "\n".join([
-                "#!/usr/bin/env bash",
-                "set -euo pipefail",
-                "echo 'tb2-test is disabled for native agents. Stop after copying outputs; the harness will run verification.'",
-                "exit 0",
-            ]),
+            "\n".join(
+                [
+                    "#!/usr/bin/env bash",
+                    "set -euo pipefail",
+                    "echo 'tb2-test is disabled for native agents. Stop after copying outputs; the harness will run verification.'",
+                    "exit 0",
+                ]
+            ),
             encoding="utf-8",
         )
         os.chmod(test_helper, 0o755)
 
-    def _task_runtime_note(self, task: BenchmarkTask, workdir: Path | None = None) -> str:
+    def _task_runtime_note(
+        self, task: BenchmarkTask, workdir: Path | None = None
+    ) -> str:
         task_dir_name = Path(str(task.metadata.get("task_dir", "") or "")).name
         if task.task_id != "tb2_db-wal-recovery" and task_dir_name != "db-wal-recovery":
             return ""
@@ -600,7 +690,7 @@ class TerminalBench2ContainerMixin:
             "- Initial workspace copies of `/app/main.db` and `/app/main.db-wal` should be available under `./bootstrap/app/`.",
             "- Untouched backups should be available under `./bootstrap/original/`. If your working WAL copy disappears after local inspection, restore it from there instead of re-touching the live container.",
             "- Prefer working from the local copies first. Opening `/app/main.db` in default read-write mode can mutate or remove the live WAL sidecar before you recover it.",
-            "- If you must inspect the live database before recovery, prefer `sqlite3 \"file:/app/main.db?mode=ro\" ...`.",
+            '- If you must inspect the live database before recovery, prefer `sqlite3 "file:/app/main.db?mode=ro" ...`.',
             "- Produce `recovered.json` in the workspace and copy it back with `./tb2-copy-to recovered.json /app/recovered.json`.",
         ]
         if workdir is not None:
@@ -610,7 +700,9 @@ class TerminalBench2ContainerMixin:
                 for name in ("main.db", "main.db-wal"):
                     path = snapshot_dir / name
                     if path.exists():
-                        snapshot_lines.append(f"- Workspace snapshot ready: `./bootstrap/{prefix}/{name}`")
+                        snapshot_lines.append(
+                            f"- Workspace snapshot ready: `./bootstrap/{prefix}/{name}`"
+                        )
             if snapshot_lines:
                 lines.extend(["", "Initial workspace state:"])
                 lines.extend(snapshot_lines)
@@ -644,7 +736,12 @@ class TerminalBench2ContainerMixin:
                 )
             else:
                 result = subprocess.run(
-                    ["docker", "cp", f"{container_id}:{remote_path}", str(snapshot_path)],
+                    [
+                        "docker",
+                        "cp",
+                        f"{container_id}:{remote_path}",
+                        str(snapshot_path),
+                    ],
                     capture_output=True,
                     text=True,
                     timeout=20,
@@ -703,12 +800,9 @@ class TerminalBench2ContainerMixin:
                 if now - start_time > timeout_sec:
                     raise subprocess.TimeoutExpired(cmd, timeout_sec)
                 current_progress_mtime = self._latest_progress_mtime(progress_paths)
-                if (
-                    current_progress_mtime is not None
-                    and (
-                        last_progress_mtime is None
-                        or current_progress_mtime > last_progress_mtime + 1e-6
-                    )
+                if current_progress_mtime is not None and (
+                    last_progress_mtime is None
+                    or current_progress_mtime > last_progress_mtime + 1e-6
                 ):
                     last_progress = now
                     last_progress_mtime = current_progress_mtime
@@ -790,7 +884,10 @@ class TerminalBench2ContainerMixin:
             )
 
         controller_env = dict(env)
-        controller_username = str(os.environ.get("USER", "controller") or "controller").strip() or "controller"
+        controller_username = (
+            str(os.environ.get("USER", "controller") or "controller").strip()
+            or "controller"
+        )
         controller_home = cwd / ".controller-home"
         controller_cache = cwd / ".controller-cache"
         controller_tmp = cwd / ".controller-tmp"
@@ -848,7 +945,16 @@ class TerminalBench2ContainerMixin:
             if socket_gid is not None:
                 docker_cmd.extend(["--group-add", str(socket_gid)])
             docker_cmd.extend(["-v", "/var/run/docker.sock:/var/run/docker.sock"])
-        docker_cmd.extend(["-v", f"{cwd}:{cwd}", "-v", f"{controller_home}:{container_home}", "-w", str(cwd)])
+        docker_cmd.extend(
+            [
+                "-v",
+                f"{cwd}:{cwd}",
+                "-v",
+                f"{controller_home}:{container_home}",
+                "-w",
+                str(cwd),
+            ]
+        )
         for key, value in sorted(controller_env.items()):
             docker_cmd.extend(["-e", f"{key}={value}"])
         docker_cmd.extend(["--entrypoint", "/bin/bash", image, "-lc", shlex.join(cmd)])
@@ -883,13 +989,17 @@ class TerminalBench2ContainerMixin:
                 output += result.stderr
             return output.strip()
         except subprocess.TimeoutExpired:
-            logger.warning("Local helper command timed out after %ds: %s", timeout, cmd[:100])
+            logger.warning(
+                "Local helper command timed out after %ds: %s", timeout, cmd[:100]
+            )
             return f"[TIMEOUT after {timeout}s]"
         except Exception as exc:
             logger.warning("Local helper command failed: %s", exc)
             return f"[ERROR: {exc}]"
 
-    def _exec_command(self, container_id: str, cmd: str, timeout_sec: int | None = None) -> str:
+    def _exec_command(
+        self, container_id: str, cmd: str, timeout_sec: int | None = None
+    ) -> str:
         timeout = timeout_sec if timeout_sec is not None else self._timeout_sec
         if getattr(self, "_container_engine", "docker") == "podman":
             try:
@@ -908,7 +1018,9 @@ class TerminalBench2ContainerMixin:
                 return f"[ERROR: {exc}]"
         exec_cmd = ["docker", "exec", container_id, "bash", "-c", cmd]
         try:
-            result = subprocess.run(exec_cmd, capture_output=True, text=True, timeout=timeout)
+            result = subprocess.run(
+                exec_cmd, capture_output=True, text=True, timeout=timeout
+            )
             output = result.stdout
             if result.stderr:
                 output += result.stderr
@@ -943,7 +1055,9 @@ class TerminalBench2ContainerMixin:
                 return f"[ERROR: {exc}]"
         exec_cmd = ["docker", "exec", container_id, "bash", "/tests/test.sh"]
         try:
-            result = subprocess.run(exec_cmd, capture_output=True, text=True, timeout=timeout)
+            result = subprocess.run(
+                exec_cmd, capture_output=True, text=True, timeout=timeout
+            )
             output = result.stdout
             if result.stderr:
                 output += result.stderr
@@ -955,18 +1069,24 @@ class TerminalBench2ContainerMixin:
             logger.warning("tests/test.sh exec error: %s", exc)
             return f"[ERROR: {exc}]"
 
-    def _verifier_results_ready(self, runtime: TerminalBench2RuntimeContext, test_output: str) -> bool:
+    def _verifier_results_ready(
+        self, runtime: TerminalBench2RuntimeContext, test_output: str
+    ) -> bool:
         """Reject dependency failures and require the official script's report."""
         if re.search(
             r"(?m)^(?:/usr/local/bin/uvx: line \d+: python3: command not found|"
-            r"/usr/bin/python3: No module named (?:pip|ensurepip))$", test_output
+            r"/usr/bin/python3: No module named (?:pip|ensurepip))$",
+            test_output,
         ):
             return False
         task_dir = runtime.task.metadata.get("task_dir")
         if not task_dir:
             return True
         script = Path(task_dir) / "tests/test.sh"
-        if not script.is_file() or "--ctrf /logs/verifier/ctrf.json" not in script.read_text():
+        if (
+            not script.is_file()
+            or "--ctrf /logs/verifier/ctrf.json" not in script.read_text()
+        ):
             return True
         try:
             report = json.loads((runtime.logs_dir / "verifier/ctrf.json").read_text())
@@ -981,14 +1101,21 @@ class TerminalBench2ContainerMixin:
         *,
         timeout_sec: int | None = None,
     ) -> VerifierResult:
-        if getattr(self, "_retain_verifier_snapshot", False) and "verifier_snapshot" not in runtime.task.metadata:
+        if (
+            getattr(self, "_retain_verifier_snapshot", False)
+            and "verifier_snapshot" not in runtime.task.metadata
+        ):
             runtime.task.metadata["verifier_snapshot"] = capture_snapshot(self, runtime)
         reward_path = self._verifier_reward_path(runtime.logs_dir)
         verifier_output_path = reward_path.parent
         saved_output_path = runtime.logs_dir / "verifier-test-output.txt"
-        existing_reward = self._read_reward_if_exists(runtime.logs_dir, runtime.task.task_id)
+        existing_reward = self._read_reward_if_exists(
+            runtime.logs_dir, runtime.task.task_id
+        )
         if existing_reward is not None:
-            saved_output = saved_output_path.read_text() if saved_output_path.is_file() else ""
+            saved_output = (
+                saved_output_path.read_text() if saved_output_path.is_file() else ""
+            )
             results_ready = self._verifier_results_ready(runtime, saved_output)
             return VerifierResult(
                 test_output=saved_output or "[reused existing verifier reward.txt]",
@@ -998,15 +1125,25 @@ class TerminalBench2ContainerMixin:
                 verifier_output_path=str(verifier_output_path),
             )
 
-        running_verifier, probe_status = self._probe_running_verifier(runtime.container_id)
+        running_verifier, probe_status = self._probe_running_verifier(
+            runtime.container_id
+        )
         if running_verifier:
-            wait_timeout = timeout_sec if timeout_sec is not None else self._test_timeout_sec
-            reused_output, reused_reward, reused_status = self._wait_for_existing_verifier(
-                runtime,
-                timeout_sec=wait_timeout,
+            wait_timeout = (
+                timeout_sec if timeout_sec is not None else self._test_timeout_sec
+            )
+            reused_output, reused_reward, reused_status = (
+                self._wait_for_existing_verifier(
+                    runtime,
+                    timeout_sec=wait_timeout,
+                )
             )
             if reused_reward is not None:
-                saved_output = saved_output_path.read_text() if saved_output_path.is_file() else reused_output
+                saved_output = (
+                    saved_output_path.read_text()
+                    if saved_output_path.is_file()
+                    else reused_output
+                )
                 results_ready = self._verifier_results_ready(runtime, saved_output)
                 return VerifierResult(
                     test_output=saved_output,
@@ -1130,10 +1267,14 @@ exit 1
                     timeout=10,
                 )
         except subprocess.TimeoutExpired:
-            logger.warning("Verifier probe timed out for container %s", container_id[:12])
+            logger.warning(
+                "Verifier probe timed out for container %s", container_id[:12]
+            )
             return False, "probe_error"
         except Exception as exc:
-            logger.warning("Verifier probe failed for container %s: %s", container_id[:12], exc)
+            logger.warning(
+                "Verifier probe failed for container %s: %s", container_id[:12], exc
+            )
             return False, "probe_error"
         if result.returncode == 0:
             return True, "ok"
@@ -1192,10 +1333,28 @@ exit 1
     def _stop_container(self, container_id: str, task_id: str) -> None:
         try:
             if getattr(self, "_container_engine", "docker") == "podman":
-                result = self._podman.stop(container_id, stop_timeout=10, timeout=120, check=False)
-                if not result.ok:
-                    self._podman.rm(container_id, force=True, timeout=120, check=False)
-                return
+                self._podman.stop(
+                    container_id, stop_timeout=10, timeout=120, check=False
+                )
+                removed = self._podman.rm(
+                    container_id, force=True, timeout=120, check=False
+                )
+                deadline = time.monotonic() + 120
+                while True:
+                    remaining_seconds = deadline - time.monotonic()
+                    if remaining_seconds <= 0:
+                        raise RuntimeError(
+                            f"Owned Podman container {container_id} remains: "
+                            f"{removed.stderr}"
+                        )
+                    probe = self._podman.inspect(
+                        container_id,
+                        timeout=min(30, remaining_seconds),
+                        check=False,
+                    )
+                    if not probe.ok:
+                        return
+                    time.sleep(0.25)
             try:
                 stopped = subprocess.run(
                     ["docker", "stop", container_id],
@@ -1204,13 +1363,17 @@ exit 1
                     timeout=30,
                 )
                 if stopped.returncode:
-                    logger.warning("Task %s — Docker stop failed: %s", task_id, stopped.stderr)
+                    logger.warning(
+                        "Task %s — Docker stop failed: %s", task_id, stopped.stderr
+                    )
             except (OSError, subprocess.TimeoutExpired) as exc:
                 logger.warning("Task %s — Docker stop failed: %s", task_id, exc)
             # --rm teardown may still be in progress when Docker stop returns.
             removed = subprocess.run(
                 ["docker", "rm", "--force", container_id],
-                capture_output=True, text=True, timeout=120,
+                capture_output=True,
+                text=True,
+                timeout=120,
             )
             deadline = time.monotonic() + 120
             while True:
@@ -1220,12 +1383,25 @@ exit 1
                         f"Owned Docker container {container_id} remains: {removed.stderr}"
                     )
                 remaining = subprocess.run(
-                    ["docker", "ps", "-aq", "--no-trunc", "--filter", f"id={container_id}"],
-                    capture_output=True, text=True, check=True, timeout=min(30, remaining_seconds),
+                    [
+                        "docker",
+                        "ps",
+                        "-aq",
+                        "--no-trunc",
+                        "--filter",
+                        f"id={container_id}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=min(30, remaining_seconds),
                 )
                 if not remaining.stdout.strip():
                     return
-                removing = removed.returncode == 0 or "is already in progress" in removed.stderr
+                removing = (
+                    removed.returncode == 0
+                    or "is already in progress" in removed.stderr
+                )
                 remaining_seconds = deadline - time.monotonic()
                 if not removing or remaining_seconds <= 0:
                     raise RuntimeError(
@@ -1268,7 +1444,7 @@ def _snapshot_image_id(value: str, *, engine: str) -> str:
         raise ValueError("Invalid snapshot image identity")
     identity = value.strip()
     if engine == "docker" and identity.startswith(notice + "\n"):
-        identity = identity[len(notice) + 1:]
+        identity = identity[len(notice) + 1 :]
     if not re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", identity):
         raise ValueError("Invalid snapshot image identity")
     return identity
