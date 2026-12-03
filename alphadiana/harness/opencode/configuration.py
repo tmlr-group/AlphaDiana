@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import yaml
 
 _BOOLEAN = {
+    "token_budget_notice",
     "tool_call",
     "print_logs",
     "capture_logprobs",
@@ -55,6 +56,7 @@ _TEXT = {
 _POSITIVE_INTEGER = {
     "timeout",
     "max_tokens",
+    "context_window",
     "context_limit",
     "output_limit",
     "input_limit",

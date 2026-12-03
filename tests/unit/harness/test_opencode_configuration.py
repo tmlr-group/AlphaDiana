@@ -137,6 +137,14 @@ def test_fresh_session_can_be_ephemeral_and_version_prefix_is_normalized():
     )
 
 
+def test_runner_budget_notice_fields_are_accepted():
+    validate_config({"token_budget_notice": True, "context_window": 131072})
+    with pytest.raises(ValueError, match="token_budget_notice must be a boolean"):
+        validate_config({"token_budget_notice": 1})
+    with pytest.raises(ValueError, match="context_window"):
+        validate_config({"context_window": 0})
+
+
 def test_opencode_2_4_1_does_not_emit_removed_directory_flag():
     assert run_supports_directory("1.3.2") is True
     assert run_supports_directory("2.4.0") is True
