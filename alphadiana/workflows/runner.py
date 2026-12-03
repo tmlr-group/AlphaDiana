@@ -408,6 +408,8 @@ class Runner:
         self._components_torn_down = False
         self._closed = False
         self._attempt_authority = None
+        self._token_budget_proxy = None
+        self._token_budget_agent_config = None
 
     def _require_open(self) -> None:
         if self._closed:
@@ -452,6 +454,78 @@ class Runner:
         # so service replacement/config operations cannot use a literal '~'.
         self.config.output_dir = str(output_dir)
 
+    def _agent_setup_config(self) -> dict:
+        """Keep declared policy in provenance and private routing out of it."""
+        from copy import deepcopy
+
+        if "token_budget_notice" not in self.config.agent_config:
+            return self.config.agent_config
+        enabled = self.config.agent_config["token_budget_notice"]
+        if type(enabled) is not bool:
+            raise ValueError("token_budget_notice must be boolean")
+        if not enabled and (
+            not self.config.agent_config.get("runtime_settings")
+            or not self.config.agent_config.get("api_base")
+        ):
+            return {
+                key: value
+                for key, value in self.config.agent_config.items()
+                if key != "token_budget_notice"
+            }
+        if self._token_budget_agent_config is None:
+            from alphadiana.harness._native.token_budget import TokenBudgetNoticeProxy
+
+            proxy = TokenBudgetNoticeProxy(
+                self.config.agent_config, Path(self.config.output_dir)
+            )
+            try:
+                proxy.start()
+                value = deepcopy(self.config.agent_config)
+                value.pop("token_budget_notice")
+                value.update(api_base=proxy.api_base, api_key=proxy.api_key)
+            except BaseException:
+                proxy.stop()
+                raise
+            self._token_budget_proxy = proxy
+            self._token_budget_agent_config = value
+        return deepcopy(self._token_budget_agent_config)
+
+    def _agent_execution_identity(self, agent, *, campaign=False):
+        """Retain declared policy while excluding only its ephemeral proxy route."""
+        from copy import deepcopy
+
+        identity_method = (
+            getattr(agent, "campaign_execution_identity", None) if campaign else None
+        )
+        if not callable(identity_method):
+            identity_method = getattr(agent, "execution_identity", None)
+        identity = identity_method() if callable(identity_method) else None
+        declared = self.config.agent_config
+        if "token_budget_notice" not in declared:
+            return identity
+        private = getattr(self, "_token_budget_agent_config", None)
+        bound_endpoint = private.get("api_base") if private else None
+
+        def canonical(value):
+            if isinstance(value, dict):
+                return {key: canonical(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [canonical(item) for item in value]
+            if bound_endpoint is not None and value == bound_endpoint:
+                return declared["api_base"]
+            return deepcopy(value)
+
+        return {
+            "schema": "diana.solver-budget-identity.v1",
+            "agent": canonical(identity),
+            "request_policy": {
+                "enabled": declared["token_budget_notice"],
+                "context_window": declared.get("context_window"),
+                "api_base": declared.get("api_base"),
+                "model": declared.get("model"),
+            },
+        }
+
     def _reset_cross_sample_state(self, shared_session):
         """Recreate harness-native state before the first sample of a new task."""
         old_agent = self.agent
@@ -460,11 +534,9 @@ class Runner:
         new_agent.version = self.config.agent_version
         new_session = None
         try:
-            new_agent.setup(self.config.agent_config)
-            previous_identity = getattr(old_agent, "execution_identity", None)
-            current_identity = getattr(new_agent, "execution_identity", None)
-            previous = previous_identity() if callable(previous_identity) else None
-            current = current_identity() if callable(current_identity) else None
+            new_agent.setup(self._agent_setup_config())
+            previous = self._agent_execution_identity(old_agent)
+            current = self._agent_execution_identity(new_agent)
             if previous is not None and previous != current:
                 raise ValueError("Agent runtime identity changed during state reset")
             if shared_session is not None and self.sandbox is not None:
@@ -533,7 +605,7 @@ class Runner:
             agent_cls = AgentRegistry.get(self.config.agent_name)
             self.agent = agent_cls()
             self.agent.version = self.config.agent_version
-            self.agent.setup(self.config.agent_config)
+            self.agent.setup(self._agent_setup_config())
 
             # Resolve and instantiate sandbox (if configured).
             if self.config.sandbox_name:
@@ -675,7 +747,9 @@ class Runner:
         )
         if not callable(identity_method):
             identity_method = getattr(self.agent, "execution_identity", None)
-        agent_identity = identity_method() if callable(identity_method) else None
+        agent_identity = self._agent_execution_identity(
+            self.agent, campaign="campaign_plan" in self.config.metadata
+        )
         previous_identity = manifest.get("agent_identity")
         if has_results and previous_identity is not None and previous_identity != agent_identity:
             raise ValueError("Agent runtime identity changed; use a new run_id")
@@ -695,7 +769,7 @@ class Runner:
                 task_inputs=self.benchmark.campaign_task_identity(tasks),
             )
         self.result_store.save_manifest({
-            **({"agent_identity": agent_identity} if callable(identity_method) else {}),
+            **({"agent_identity": agent_identity} if callable(identity_method) or "token_budget_notice" in self.config.agent_config else {}),
             **({"score_contract": score_contract} if score_contract.get("kind") == "continuous" else {}),
             "run_id": self.config.run_id,
             "benchmark_name": self.config.benchmark_name,
@@ -1793,5 +1867,11 @@ class Runner:
                 self.sandbox.teardown()
             except Exception as exc:
                 logger.warning("Sandbox teardown error: %s", exc)
+        if getattr(self, "_token_budget_proxy", None) is not None:
+            try:
+                self._token_budget_proxy.stop()
+            finally:
+                self._token_budget_proxy = None
+                self._token_budget_agent_config = None
         self._components_torn_down = True
         logger.info("Teardown complete for run %s", self.config.run_id)
