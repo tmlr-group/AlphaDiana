@@ -630,3 +630,30 @@ even when the image's ordinary Pi command selects a bundled executable.
 This is necessary for candidate-local SDK module overrides to affect execution;
 no dependency or Pi version is changed. Missing source CLI files fail before
 starting a model request. Ordinary single-file entrypoints retain their CLI.
+
+
+## Solver token-budget notices
+
+Set `agent_config.token_budget_notice: true` and a positive `context_window` in
+Diana's Runner configuration. Hebe exposes these as
+`target.config.token_budget_notice` and `target.config.context_window` in its
+existing Bash recipes. The Runner applies one request policy to Pi and native
+engineering agents through their normal API binding; the native agent does not
+need its own prompt template change.
+
+The selected OpenAI-compatible chat endpoint must expose `/tokenize` with a
+provider-rendered count and `max_model_len`. Each request receives a labelled
+pre-notice input count and remaining context. A second count includes the notice
+before the final output cap is chosen. Fixed response caps are retained and
+never expanded. Tools, sampling and streaming remain under their original
+runtime. Tokenizer failures prevent generation; unsupported generation routes
+are rejected rather than silently missing the notice.
+
+The policy refreshes after tools and compaction and replaces an existing trailing
+Pi budget notice instead of accumulating messages in the dialogue. Explicit
+`false` also removes the earlier Pi notice when legacy runtime settings enable
+it; omission retains the harness's original behavior. Content-free request
+counts, effective caps and canonical request hashes are retained in
+`solver-token-budget.jsonl` under the run output. Credentials and full prompts
+are not included in this receipt. Existing runs require an explicit recorded
+settings transition; a library installation alone does not migrate them.

@@ -408,6 +408,8 @@ class Runner:
         self._components_torn_down = False
         self._closed = False
         self._attempt_authority = None
+        self._token_budget_proxy = None
+        self._token_budget_agent_config = None
 
     def _require_open(self) -> None:
         if self._closed:
@@ -452,6 +454,42 @@ class Runner:
         # so service replacement/config operations cannot use a literal '~'.
         self.config.output_dir = str(output_dir)
 
+    def _agent_setup_config(self) -> dict:
+        """Keep declared policy in provenance and private routing out of it."""
+        from copy import deepcopy
+
+        if "token_budget_notice" not in self.config.agent_config:
+            return self.config.agent_config
+        enabled = self.config.agent_config["token_budget_notice"]
+        if type(enabled) is not bool:
+            raise ValueError("token_budget_notice must be boolean")
+        if not enabled and (
+            not self.config.agent_config.get("runtime_settings")
+            or not self.config.agent_config.get("api_base")
+        ):
+            return {
+                key: value
+                for key, value in self.config.agent_config.items()
+                if key != "token_budget_notice"
+            }
+        if self._token_budget_agent_config is None:
+            from alphadiana.harness._native.token_budget import TokenBudgetNoticeProxy
+
+            proxy = TokenBudgetNoticeProxy(
+                self.config.agent_config, Path(self.config.output_dir)
+            )
+            try:
+                proxy.start()
+                value = deepcopy(self.config.agent_config)
+                value.pop("token_budget_notice")
+                value.update(api_base=proxy.api_base, api_key=proxy.api_key)
+            except BaseException:
+                proxy.stop()
+                raise
+            self._token_budget_proxy = proxy
+            self._token_budget_agent_config = value
+        return deepcopy(self._token_budget_agent_config)
+
     def _reset_cross_sample_state(self, shared_session):
         """Recreate harness-native state before the first sample of a new task."""
         old_agent = self.agent
@@ -460,7 +498,7 @@ class Runner:
         new_agent.version = self.config.agent_version
         new_session = None
         try:
-            new_agent.setup(self.config.agent_config)
+            new_agent.setup(self._agent_setup_config())
             previous_identity = getattr(old_agent, "execution_identity", None)
             current_identity = getattr(new_agent, "execution_identity", None)
             previous = previous_identity() if callable(previous_identity) else None
@@ -533,7 +571,7 @@ class Runner:
             agent_cls = AgentRegistry.get(self.config.agent_name)
             self.agent = agent_cls()
             self.agent.version = self.config.agent_version
-            self.agent.setup(self.config.agent_config)
+            self.agent.setup(self._agent_setup_config())
 
             # Resolve and instantiate sandbox (if configured).
             if self.config.sandbox_name:
@@ -1793,5 +1831,11 @@ class Runner:
                 self.sandbox.teardown()
             except Exception as exc:
                 logger.warning("Sandbox teardown error: %s", exc)
+        if getattr(self, "_token_budget_proxy", None) is not None:
+            try:
+                self._token_budget_proxy.stop()
+            finally:
+                self._token_budget_proxy = None
+                self._token_budget_agent_config = None
         self._components_torn_down = True
         logger.info("Teardown complete for run %s", self.config.run_id)
