@@ -243,11 +243,11 @@ def _content_length(value: Any) -> int:
 def disable_final_thinking(payload: dict[str, Any]) -> None:
     """Disable visible reasoning for a post-tool-budget delivery request."""
     options = payload.get("chat_template_kwargs")
-    if isinstance(options, dict):
-        payload["chat_template_kwargs"] = {
-            **options,
-            "enable_thinking": False,
-        }
+    options = options if isinstance(options, dict) else {}
+    payload["chat_template_kwargs"] = {
+        **options,
+        "enable_thinking": False,
+    }
 
 
 def summarize_chat_completion_request(
