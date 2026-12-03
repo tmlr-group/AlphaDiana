@@ -13,7 +13,7 @@ import socketserver
 import subprocess
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -240,12 +240,17 @@ def summarize_chat_completion_request(
     outbound_messages = payload.get("messages")
     original_roles = _message_roles(original_messages)
     outbound_roles = _message_roles(outbound_messages)
-    last = original_messages[-1] if isinstance(original_messages, list) and original_messages else None
+    last = (
+        original_messages[-1]
+        if isinstance(original_messages, list) and original_messages
+        else None
+    )
     last_content = last.get("content") if isinstance(last, dict) else None
     return {
         "last_message_content_sha256": (
             hashlib.sha256(last_content.encode("utf-8")).hexdigest()
-            if isinstance(last_content, str) else None
+            if isinstance(last_content, str)
+            else None
         ),
         "path": path,
         "model": payload.get("model", ""),
@@ -813,6 +818,14 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length)
         path = self.path
+        if (
+            self.server.allowed_post_paths is not None
+            and urlsplit(path).path not in self.server.allowed_post_paths
+        ):
+            self.send_error(
+                422, "Unsupported provider route for the configured request policy"
+            )
+            return
         is_completions = "/chat/completions" in path
 
         downstream_stream = False
@@ -852,7 +865,8 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
             messages = payload.get("messages")
             if self.server.normalize_empty_tool_content and isinstance(messages, list):
                 empty_tool_indices = [
-                    i for i, message in enumerate(messages)
+                    i
+                    for i, message in enumerate(messages)
                     if isinstance(message, dict)
                     and message.get("role") == "assistant"
                     and message.get("content") == ""
@@ -861,7 +875,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 ]
                 if empty_tool_indices:
                     payload["messages"] = [
-                        dict(message, content=None) if i in empty_tool_indices else message
+                        dict(message, content=None)
+                        if i in empty_tool_indices
+                        else message
                         for i, message in enumerate(messages)
                     ]
             payload.update(self.server.request_overrides)
@@ -883,6 +899,25 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                     stream_options = {}
                 stream_options.setdefault("include_usage", True)
                 payload["stream_options"] = stream_options
+            if self.server.request_transform is not None:
+                try:
+                    payload = self.server.request_transform(payload, self.server.client)
+                except Exception as error:
+                    response = json.dumps(
+                        {
+                            "error": {
+                                "message": "Request budget preparation failed: "
+                                + type(error).__name__,
+                                "type": "request_preparation_error",
+                            }
+                        }
+                    ).encode()
+                    self.send_response(422)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(response)))
+                    self.end_headers()
+                    self.wfile.write(response)
+                    return
             if self.server.capture_request_summary:
                 summary = summarize_chat_completion_request(
                     path=path,
@@ -895,7 +930,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                 if dropped_fields:
                     summary["dropped_request_fields"] = dropped_fields
                 if empty_tool_indices:
-                    summary["normalized_empty_tool_content_indices"] = empty_tool_indices
+                    summary["normalized_empty_tool_content_indices"] = (
+                        empty_tool_indices
+                    )
                 if downstream_stream != bool(payload.get("stream", False)):
                     summary["downstream_stream"] = downstream_stream
                     summary["upstream_stream_forced"] = True
@@ -1034,7 +1071,9 @@ class _LogprobProxyHandler(http.server.BaseHTTPRequestHandler):
                         with self.server.lock:
                             self.server.response_summaries.append(
                                 dict(
-                                    finalize_chat_completion_stream_summary(stream_summary),
+                                    finalize_chat_completion_stream_summary(
+                                        stream_summary
+                                    ),
                                     **self._capture_context,
                                 )
                             )
@@ -1146,7 +1185,7 @@ class _LogprobCaptureServer(socketserver.ThreadingMixIn, http.server.HTTPServer)
         top_logprobs: int,
         *,
         bind_host: str,
-        client_timeout: float,
+        client_timeout: float | None,
         upstream_api_key: str = "",
         proxy_api_key: str = "",
         request_overrides: dict[str, Any] | None = None,
@@ -1157,6 +1196,8 @@ class _LogprobCaptureServer(socketserver.ThreadingMixIn, http.server.HTTPServer)
         capture_request_summary: bool = False,
         upstream_stream: bool = False,
         trust_env: bool = False,
+        request_transform: Callable[[dict, httpx.Client], dict] | None = None,
+        allowed_post_paths: tuple[str, ...] | None = None,
     ) -> None:
         super().__init__((bind_host, 0), _LogprobProxyHandler)
         self.upstream = upstream
@@ -1176,6 +1217,8 @@ class _LogprobCaptureServer(socketserver.ThreadingMixIn, http.server.HTTPServer)
         self.streaming_logprobs: list[dict] = []
         self.next_call_index = 0
         self.lock = threading.Lock()
+        self.allowed_post_paths = allowed_post_paths
+        self.request_transform = request_transform
         self.client = httpx.Client(timeout=client_timeout, trust_env=trust_env)
 
 
@@ -1189,7 +1232,7 @@ class LogprobCaptureProxy:
         *,
         bind_host: str = "127.0.0.1",
         advertise_host: str = "",
-        client_timeout: float = 120.0,
+        client_timeout: float | None = 120.0,
         upstream_api_key: str = "",
         proxy_api_key: str = "",
         request_overrides: dict[str, Any] | None = None,
@@ -1200,12 +1243,14 @@ class LogprobCaptureProxy:
         capture_request_summary: bool = False,
         upstream_stream: bool = False,
         trust_env: bool = False,
+        request_transform: Callable[[dict, httpx.Client], dict] | None = None,
+        allowed_post_paths: tuple[str, ...] | None = None,
     ) -> None:
         self._upstream = normalize_openai_proxy_upstream(upstream)
         self._top_logprobs = int(top_logprobs)
         self._bind_host = str(bind_host or "127.0.0.1").strip()
         self._advertise_host = str(advertise_host or "").strip()
-        self._client_timeout = float(client_timeout)
+        self._client_timeout = None if client_timeout is None else float(client_timeout)
         self._upstream_api_key = str(upstream_api_key or "").strip()
         self._proxy_api_key = str(proxy_api_key or "").strip()
         self._request_overrides = dict(request_overrides or {})
@@ -1216,6 +1261,8 @@ class LogprobCaptureProxy:
         self._capture_request_summary = bool(capture_request_summary)
         self._upstream_stream = bool(upstream_stream)
         self._trust_env = bool(trust_env)
+        self._request_transform = request_transform
+        self._allowed_post_paths = allowed_post_paths
         self._server: _LogprobCaptureServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -1237,6 +1284,8 @@ class LogprobCaptureProxy:
             capture_request_summary=self._capture_request_summary,
             upstream_stream=self._upstream_stream,
             trust_env=self._trust_env,
+            request_transform=self._request_transform,
+            allowed_post_paths=self._allowed_post_paths,
         )
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
