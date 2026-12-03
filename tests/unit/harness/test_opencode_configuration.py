@@ -131,10 +131,7 @@ def test_fresh_session_can_be_ephemeral_and_version_prefix_is_normalized():
     validate_config({"seed": 0})
     with pytest.raises(ValueError, match="seed must be a non-negative integer"):
         validate_config({"seed": -1})
-    assert (
-        OpenCodeInstallation._normalize_version("opencode v2.4.1\nextra")
-        == "2.4.1"
-    )
+    assert OpenCodeInstallation._normalize_version("opencode v2.4.1\nextra") == "2.4.1"
 
 
 def test_runner_budget_notice_fields_are_accepted():
