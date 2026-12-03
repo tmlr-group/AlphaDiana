@@ -15,6 +15,7 @@ from alphacore.execution.container_runtime.podman_cli import PodmanError, Podman
 from alphadiana.benchmarks.ale import ale_bench as ale
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness._native import invocation
+from alphadiana.harness.base import AgentResponse
 from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 from alphadiana.harness.pi.agent import PiAgent
 from alphadiana.workflows.ale_feedback import ALEFeedback
@@ -46,7 +47,10 @@ def protocol(monkeypatch, tmp_path, request):
     lite = harness == "deepseek_harness"
     public_seeds = list(range(50))
     private_seeds = [200, 201, 202]
-    sources = [f"\r\n // Program number {index}\r\nint main() {{}}\r\n" for index in range(1, 6)]
+    sources = [
+        f"\r\n // Program number {index}\r\nint main() {{}}\r\n"
+        for index in range(1, 6)
+    ]
     state = SimpleNamespace(
         public_calls=[],
         private_calls=[],
@@ -314,6 +318,185 @@ def test_no_candidate_has_no_public_or_private_eval(protocol):
     assert run.public_calls == run.private_calls == []
 
 
+def test_opencode_best_continues_from_exact_public_source(protocol):
+    run = protocol
+    run.sources[:] = [source.strip() for source in run.sources]
+    config = replace(
+        run.config,
+        agent_name="opencode",
+        agent_version="2.4.1",
+        agent_config={
+            "opencode_version": "2.4.1",
+            "fresh_session": True,
+            "persistent_memory": False,
+            "memory_enabled": False,
+            "model": "fixture",
+            "api_base": "http://model.invalid/v1",
+        },
+        scorer_config={
+            "evaluation_mode": "private",
+            "record_case_results": True,
+            "submission_source": "response",
+        },
+        ale_feedback={
+            **run.config.ale_feedback,
+            "solution_start": "best",
+        },
+    )
+    prompts = []
+
+    class Agent:
+        name = "opencode"
+
+        def solve(self, task):
+            prompts.append(task.problem)
+            index = len(prompts) - 1
+            raw = (
+                "Exploratory fragment:\n"
+                "```cpp\nint incomplete = 0;\n```\n"
+                f"Final program:\n```cpp\n{run.sources[index]}\n```"
+            )
+            return AgentResponse(
+                answer=raw,
+                raw_output=raw,
+                finish_reason="",
+                token_usage={"completion_tokens": index + 1},
+                wall_time_sec=1,
+                response_json={"session_id": f"fresh-session-{index}"},
+            )
+
+    feedback = ALEFeedback(config)
+    response = feedback.solve(
+        Agent(), run.task, ale.ALEBenchBenchmark().public_task(run.task)
+    )
+    assert response.answer == run.sources[1]
+    assert response.metadata["ale_feedback"]["selected_round"] == 2
+    assert run.public_calls == run.sources
+    assert "Previous complete solution.cpp:" not in prompts[0]
+    assert run.sources[0] in prompts[1]
+    assert "fixture-round-1" in prompts[1]
+    assert run.sources[1] in prompts[2]
+    assert run.sources[2] not in prompts[2]
+    assert "fixture-round-2" in prompts[2]
+    assert run.sources[1] in prompts[3]
+    assert run.sources[2] not in prompts[3]
+    assert "fixture-round-2" in prompts[3]
+    assert "protected-answer-marker" not in "\n".join(prompts)
+    assert "private_seeds_digest" not in "\n".join(prompts)
+
+    final = ale.ALEBenchScorer()
+    final.setup(config.scorer_config)
+    result = feedback.score_final(final, run.task, response)
+    assert run.private_calls == [run.sources[1]]
+    assert result.metadata["submission_source"] == "response"
+    assert (
+        result.metadata["source_sha256"]
+        == hashlib.sha256(run.sources[1].encode()).hexdigest()
+    )
+
+
+def test_opencode_no_submission_does_not_replace_public_best(protocol):
+    run = protocol
+    run.sources[:] = [source.strip() for source in run.sources]
+    run.sources[2] = None
+    run.scores[:] = [9, 3, 0, 1, 2]
+    config = replace(
+        run.config,
+        agent_name="opencode",
+        agent_version="2.4.1",
+        agent_config={
+            "opencode_version": "2.4.1",
+            "fresh_session": True,
+            "persistent_memory": False,
+            "memory_enabled": False,
+        },
+        scorer_config={
+            "evaluation_mode": "private",
+            "record_case_results": True,
+            "submission_source": "response",
+        },
+        ale_feedback={
+            **run.config.ale_feedback,
+            "solution_start": "best",
+        },
+    )
+    prompts = []
+
+    class Agent:
+        name = "opencode"
+
+        def solve(self, task):
+            prompts.append(task.problem)
+            index = len(prompts) - 1
+            source = run.sources[index]
+            if source is None:
+                return AgentResponse(answer=None, raw_output="", finish_reason="")
+            raw = f"```cpp\n{source}\n```"
+            return AgentResponse(
+                answer=raw,
+                raw_output=raw,
+                finish_reason="completed",
+            )
+
+    feedback = ALEFeedback(config)
+    response = feedback.solve(
+        Agent(), run.task, ale.ALEBenchBenchmark().public_task(run.task)
+    )
+    assert response.answer == run.sources[0]
+    assert response.metadata["ale_feedback"]["selected_round"] == 1
+    assert run.public_calls == [
+        run.sources[0],
+        run.sources[1],
+        run.sources[3],
+        run.sources[4],
+    ]
+    assert run.sources[0] in prompts[3]
+    assert run.sources[1] not in prompts[3]
+    assert "fixture-round-1" in prompts[3]
+
+
+@pytest.mark.parametrize(
+    "agent_change,scorer_change,error",
+    [
+        ({"opencode_version": "latest"}, {}, "version 2.4.1"),
+        ({"fresh_session": False}, {}, "fresh_session=true"),
+        ({"memory_enabled": True}, {}, "no cross-round solver memory"),
+        (
+            {"persistent_memory": True},
+            {},
+            "no cross-round solver memory",
+        ),
+        ({}, {"submission_source": "workspace"}, "submission_source=response"),
+    ],
+)
+def test_opencode_ale_feedback_rejects_unfrozen_runtime(
+    protocol,
+    agent_change,
+    scorer_change,
+    error,
+):
+    config = replace(
+        protocol.config,
+        agent_name="opencode",
+        agent_version="2.4.1",
+        agent_config={
+            "opencode_version": "2.4.1",
+            "fresh_session": True,
+            "persistent_memory": False,
+            "memory_enabled": False,
+            **agent_change,
+        },
+        scorer_config={
+            "evaluation_mode": "private",
+            "record_case_results": True,
+            "submission_source": "response",
+            **scorer_change,
+        },
+    )
+    with pytest.raises(ValueError, match=error):
+        ALEFeedback(config)
+
+
 def test_infrastructure_error_keeps_partial_source_and_stops_rounds(
     protocol, monkeypatch
 ):
@@ -501,15 +684,21 @@ def test_runner_persists_only_the_selected_final_judgment(protocol, monkeypatch)
 
 
 @pytest.mark.parametrize("failing_round", [None, 3])
-def test_runner_publishes_round_before_solver_and_judge(protocol, monkeypatch, failing_round):
+def test_runner_publishes_round_before_solver_and_judge(
+    protocol, monkeypatch, failing_round
+):
     from alphadiana.workflows.runner import Runner
 
     run = protocol
     run.faulty_round = failing_round
-    monkeypatch.setattr(ale.ALEBenchBenchmark, "load_tasks", lambda self, config: [run.task])
+    monkeypatch.setattr(
+        ale.ALEBenchBenchmark, "load_tasks", lambda self, config: [run.task]
+    )
     runner = Runner(run.config)
     observed = []
-    monkeypatch.setattr("alphadiana.workflows.ale_feedback.time.sleep", lambda _delay: None)
+    monkeypatch.setattr(
+        "alphadiana.workflows.ale_feedback.time.sleep", lambda _delay: None
+    )
 
     def current_status():
         root = Path(runner.config.output_dir) / runner.config.run_id
@@ -554,16 +743,26 @@ def test_runner_publishes_round_before_solver_and_judge(protocol, monkeypatch, f
     assert status["total_rounds"] == 5
 
 
-def test_progress_write_failure_preserves_readable_status_and_other_samples(tmp_path, monkeypatch):
+def test_progress_write_failure_preserves_readable_status_and_other_samples(
+    tmp_path, monkeypatch
+):
     from alphadiana.workflows.progress import ALEFeedbackProgress
 
     first = ALEFeedbackProgress(
-        tmp_path / "sample_0.json", tmp_path / "sample_0.jsonl",
-        run_id="run", task_id="task", sample_index=0, attempt_id="first",
+        tmp_path / "sample_0.json",
+        tmp_path / "sample_0.jsonl",
+        run_id="run",
+        task_id="task",
+        sample_index=0,
+        attempt_id="first",
     )
     second = ALEFeedbackProgress(
-        tmp_path / "sample_1.json", tmp_path / "sample_1.jsonl",
-        run_id="run", task_id="task", sample_index=1, attempt_id="second",
+        tmp_path / "sample_1.json",
+        tmp_path / "sample_1.jsonl",
+        run_id="run",
+        task_id="task",
+        sample_index=1,
+        attempt_id="second",
     )
     first.update("solver", current_round=3)
     second.update("solver", current_round=8)
@@ -581,12 +780,16 @@ def test_progress_write_failure_preserves_readable_status_and_other_samples(tmp_
 
 def _workspace_agent(protocol):
     agent = PiAgent()
-    agent.setup({**protocol.config.agent_config, "workspace_output_file": "solution.cpp"})
+    agent.setup(
+        {**protocol.config.agent_config, "workspace_output_file": "solution.cpp"}
+    )
     return agent
 
 
 @pytest.mark.parametrize("answer", ["", "```cpp\nint main() { return 7; }\n```"])
-def test_runner_single_rollout_binds_public_score_to_workspace_file(protocol, monkeypatch, answer):
+def test_runner_single_rollout_binds_public_score_to_workspace_file(
+    protocol, monkeypatch, answer
+):
     from alphadiana.workflows.runner import Runner
 
     run = protocol
@@ -599,7 +802,10 @@ def test_runner_single_rollout_binds_public_score_to_workspace_file(protocol, mo
     run.bridge_answer = answer
     config = replace(
         run.config,
-        agent_config={**run.config.agent_config, "workspace_output_file": "solution.cpp"},
+        agent_config={
+            **run.config.agent_config,
+            "workspace_output_file": "solution.cpp",
+        },
         scorer_config={"evaluation_mode": "public", "submission_source": "workspace"},
         ale_feedback=None,
     )
@@ -622,7 +828,9 @@ def test_runner_single_rollout_binds_public_score_to_workspace_file(protocol, mo
     metadata = row["score_metadata"]
     assert metadata["submission_source"] == "workspace"
     assert metadata["submission_path"] == "solution.cpp"
-    assert metadata["source_sha256"] == hashlib.sha256(run.sources[0].encode()).hexdigest()
+    assert (
+        metadata["source_sha256"] == hashlib.sha256(run.sources[0].encode()).hexdigest()
+    )
     assert "case_results" not in metadata
     workspace_files = row["artifact_manifest"]["files"]["workspace_files"]
     assert set(workspace_files) == {"solution.cpp"}
@@ -635,7 +843,9 @@ def test_runner_single_rollout_binds_public_score_to_workspace_file(protocol, mo
 
 
 @pytest.mark.parametrize("timeout", [False, True])
-def test_pi_workspace_file_is_not_scored_when_missing_or_rollout_timed_out(protocol, timeout):
+def test_pi_workspace_file_is_not_scored_when_missing_or_rollout_timed_out(
+    protocol, timeout
+):
     run = protocol
     if not timeout:
         run.sources[0] = None
@@ -681,12 +891,15 @@ def test_pi_workspace_capture_rejects_unsafe_file(protocol, tmp_path, artifact):
     assert protocol.public_calls == protocol.private_calls == []
 
 
-@pytest.mark.parametrize("config", [
-    {"workspace_output_file": "../solution.cpp"},
-    {"workspace_output_file": "subdir/solution.cpp"},
-    {"workspace_output_file": "solution.cpp", "runtime": "process"},
-    {"workspace_output_file": "solution.cpp", "training": {"enabled": False}},
-])
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"workspace_output_file": "../solution.cpp"},
+        {"workspace_output_file": "subdir/solution.cpp"},
+        {"workspace_output_file": "solution.cpp", "runtime": "process"},
+        {"workspace_output_file": "solution.cpp", "training": {"enabled": False}},
+    ],
+)
 def test_pi_workspace_output_config_fails_before_runtime(monkeypatch, config):
     def unexpected_runtime():
         pytest.fail("Invalid capture configuration opened the runtime")
