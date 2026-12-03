@@ -36,15 +36,17 @@ def load_builtin_benchmarks() -> None:
     import alphadiana.benchmarks.mmmu_pro.benchmark  # noqa: F401
     import alphadiana.benchmarks.swe_bench.benchmark  # noqa: F401
     import alphadiana.benchmarks.terminal_bench2.benchmark  # noqa: F401
-    load_extension_components("benchmark")
 
+    load_extension_components("benchmark")
 
 
 def load_builtin_agents() -> None:
     import alphadiana.harness.studio.agent
     import alphadiana.harness.apollo.agent  # noqa: F401
     import alphadiana.harness.sweagent.agent  # noqa: F401
+    import alphadiana.harness.mini_swe_agent.agent  # noqa: F401
     import alphadiana.harness.terminus2.agent  # noqa: F401
+    import alphadiana.harness.terminus2.native  # noqa: F401
     import alphadiana.harness.swebench_docker.agent  # noqa: F401
     import alphadiana.harness.direct_llm.terminal  # noqa: F401
     import alphadiana.harness.openclaw.terminal  # noqa: F401
@@ -57,8 +59,8 @@ def load_builtin_agents() -> None:
     import alphadiana.harness.openclaw.agent  # noqa: F401
     import alphadiana.harness.opencode.agent  # noqa: F401
     import alphadiana.harness.zeroclaw.agent  # noqa: F401
-    load_extension_components("agent")
 
+    load_extension_components("agent")
 
 
 def load_builtin_agent_validators() -> None:
@@ -67,8 +69,8 @@ def load_builtin_agent_validators() -> None:
     import alphadiana.harness.pi.harbor  # noqa: F401
     import alphadiana.harness.apollo.agent  # noqa: F401
     import alphadiana.harness.opencode.agent  # noqa: F401
-    load_extension_components("agent")
 
+    load_extension_components("agent")
 
 
 def load_builtin_sandboxes() -> None:
@@ -78,12 +80,10 @@ def load_builtin_sandboxes() -> None:
     import alphadiana.harness.sandboxes.swebench_container  # noqa: F401
 
 
-
-
 def load_builtin_metrics() -> None:
     import alphadiana.measurement.observations  # noqa: F401
-    load_extension_components("metric")
 
+    load_extension_components("metric")
 
 
 def register_builtin_components() -> None:

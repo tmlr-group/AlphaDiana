@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import yaml
 
 _BOOLEAN = {
+    "token_budget_notice",
     "tool_call",
     "print_logs",
     "capture_logprobs",
@@ -47,6 +48,7 @@ _TEXT = {
     "opencode_version",
     "podman_host_ip",
     "memory_scope",
+    "output_budget",
     "logprob_proxy_bind_host",
     "logprob_proxy_advertise_host",
     "logprob_proxy_host",
@@ -54,15 +56,21 @@ _TEXT = {
 _POSITIVE_INTEGER = {
     "timeout",
     "max_tokens",
+    "context_window",
     "context_limit",
     "output_limit",
     "input_limit",
+    "top_k",
+    "max_tool_calls",
+    "compaction_reserve_tokens",
 }
+_NONNEGATIVE_INTEGER = {"seed"}
 _FIELDS = (
     _BOOLEAN
     | _OPTIONAL_BOOLEAN
     | _TEXT
     | _POSITIVE_INTEGER
+    | _NONNEGATIVE_INTEGER
     | {
         "temperature",
         "top_p",
@@ -175,6 +183,9 @@ def validate_config(config: Mapping) -> None:
             continue
         if type(value) is not int or value <= 0:
             raise ValueError(f"OpenCode {key} must be a positive integer")
+    for key in _NONNEGATIVE_INTEGER.intersection(config):
+        if type(config[key]) is not int or config[key] < 0:
+            raise ValueError(f"OpenCode {key} must be a non-negative integer")
     for key in {"temperature", "top_p"}.intersection(config):
         value = config[key]
         if value is not None and (
@@ -398,6 +409,19 @@ def _validate_limits(config, runtime):
         raise ValueError("OpenCode always streams; streaming=false is not supported")
     if config.get("variant"):
         raise ValueError("OpenCode custom models do not define selectable variants")
+    output_budget = config.get("output_budget", "fixed")
+    if output_budget not in {"fixed", "remaining_context"}:
+        raise ValueError("OpenCode output_budget must be fixed or remaining_context")
+    if output_budget == "remaining_context":
+        if context is None:
+            raise ValueError("remaining_context requires context_limit")
+        if config.get("max_tokens") is not None:
+            raise ValueError("remaining_context forbids a fixed max_tokens")
+    if config.get("max_tool_calls") is not None and config["max_tool_calls"] < 1:
+        raise ValueError("OpenCode max_tool_calls must be positive")
+    reserve = config.get("compaction_reserve_tokens")
+    if reserve is not None and context is not None and reserve >= context:
+        raise ValueError("compaction_reserve_tokens must be smaller than context_limit")
     if (
         output is not None
         and config.get("max_tokens") is not None
@@ -417,7 +441,6 @@ def _validate_limits(config, runtime):
 def _validate_memory(config, mode):
     persistent = config.get("persistent_memory", False)
     for key in (
-        "fresh_session",
         "memory_freeze",
         "oracle_feedback",
         "compact_after_task",

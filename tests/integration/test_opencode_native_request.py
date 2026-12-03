@@ -83,6 +83,7 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
         "timeout": 30,
         "temperature": 0.2,
         "top_p": 0.9,
+        "top_k": 20,
         "max_tokens": 128,
         "context_limit": 8192,
         "output_limit": 256,
@@ -133,6 +134,7 @@ def test_native_opencode_transmits_controls_and_isolates_host_state(
     assert body["max_tokens"] == 128
     assert body["temperature"] == 0.2
     assert body["top_p"] == 0.9
+    assert body["top_k"] == 20
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
     assert body["stream"] is True
     assert "native-contract-marker" in json.dumps(body["messages"])
