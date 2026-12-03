@@ -19,7 +19,7 @@ from alphadiana.benchmarks.registry import BenchmarkRegistry
 from alphadiana.scorer.base import Scorer, ScoreResult
 from alphadiana.scorer.registry import ScorerRegistry
 
-from .._source_output import complete_source_output
+from .._source_output import complete_source_output, select_complete_source
 
 _REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
@@ -122,7 +122,9 @@ def _problem_specs(value: Any) -> list[dict[str, Any]]:
         if isinstance(item, str):
             item = {"path": item}
         if not isinstance(item, dict) or not item.get("path"):
-            raise ValueError("Each EvoX problem must be a path string or mapping with 'path'")
+            raise ValueError(
+                "Each EvoX problem must be a path string or mapping with 'path'"
+            )
         specs.append(dict(item))
     return specs
 
@@ -133,7 +135,9 @@ class EvoXProblemsBenchmark(Benchmark):
     name = "evox_problems"
 
     def load_tasks(self, config: dict) -> list[BenchmarkTask]:
-        root, revision = _verify_checkout(config.get("repository_path"), config.get("revision"))
+        root, revision = _verify_checkout(
+            config.get("repository_path"), config.get("revision")
+        )
         max_source_chars = int(config.get("max_source_chars", 200_000))
         if max_source_chars < 1:
             raise ValueError("max_source_chars must be positive")
@@ -154,23 +158,38 @@ class EvoXProblemsBenchmark(Benchmark):
                 config_path = problem_root / "config.yaml"
             native = _load_config(config_path)
             kernelbench = raw_spec.get("kernelbench")
-            sky_festival = problem_root == root / "benchmarks" / "image_gen" / "sky_festival"
-            hotpot_qa = problem_root == root / "benchmarks" / "prompt_optimization" / "hotpot_qa"
+            sky_festival = (
+                problem_root == root / "benchmarks" / "image_gen" / "sky_festival"
+            )
+            hotpot_qa = (
+                problem_root
+                == root / "benchmarks" / "prompt_optimization" / "hotpot_qa"
+            )
             gpu_root = root / "benchmarks" / "gpu_mode"
             gpu_mode_task = problem_root.parent == gpu_root
             if gpu_mode_task and (
                 problem_root.name not in {"vecadd", "grayscale", "trimul", "mla_decode"}
                 or config_path != problem_root / "config.yaml"
-                or any(key in raw_spec for key in ("initial_program", "evaluator", "kernelbench"))
+                or any(
+                    key in raw_spec
+                    for key in ("initial_program", "evaluator", "kernelbench")
+                )
             ):
-                raise ValueError("GPU Mode requires its original task, seed, and evaluator")
+                raise ValueError(
+                    "GPU Mode requires its original task, seed, and evaluator"
+                )
             if sky_festival:
                 if config_path != problem_root / "config.yaml" or any(
-                    key in raw_spec for key in ("initial_program", "evaluator", "kernelbench")
+                    key in raw_spec
+                    for key in ("initial_program", "evaluator", "kernelbench")
                 ):
-                    raise ValueError("Sky Festival requires its original image benchmark assets")
+                    raise ValueError(
+                        "Sky Festival requires its original image benchmark assets"
+                    )
                 evaluator = _safe_path(
-                    root, problem_root.relative_to(root) / "evaluator.py", kind="evaluator"
+                    root,
+                    problem_root.relative_to(root) / "evaluator.py",
+                    kind="evaluator",
                 )
                 initial_bytes = b""
                 initial_path = None
@@ -205,9 +224,13 @@ class EvoXProblemsBenchmark(Benchmark):
                     or "initial_program" in raw_spec
                     or "evaluator" in raw_spec
                 ):
-                    raise ValueError("KernelBench requires its original resolver and evaluator")
+                    raise ValueError(
+                        "KernelBench requires its original resolver and evaluator"
+                    )
                 with _checkout_import(root):
-                    resolution = resolve_kernelbench(problem_root, native["benchmark"], kernelbench)
+                    resolution = resolve_kernelbench(
+                        problem_root, native["benchmark"], kernelbench
+                    )
                 evaluator = resolution.evaluator_path
                 initial_path = None
                 initial_bytes = resolution.initial_source.encode("utf-8")
@@ -215,12 +238,17 @@ class EvoXProblemsBenchmark(Benchmark):
                 kernelbench_env = resolution.env_vars
             if hotpot_qa and (
                 config_path
-                not in {problem_root / "config_evox.yaml", problem_root / "config_adaevolve.yaml"}
+                not in {
+                    problem_root / "config_evox.yaml",
+                    problem_root / "config_adaevolve.yaml",
+                }
                 or evaluator != problem_root / "evaluator.py"
                 or initial_path
                 != (problem_root / "initial_prompt.txt").relative_to(root).as_posix()
             ):
-                raise ValueError("HotPotQA requires its original prompt and evaluator assets")
+                raise ValueError(
+                    "HotPotQA requires its original prompt and evaluator assets"
+                )
             initial_text = initial_bytes.decode("utf-8")
             if len(initial_text) > max_source_chars:
                 raise ValueError(
@@ -251,7 +279,9 @@ class EvoXProblemsBenchmark(Benchmark):
             )
             if sky_festival:
                 if not system_message or native.get("language") != "image":
-                    raise ValueError("Sky Festival requires the original public image prompt")
+                    raise ValueError(
+                        "Sky Festival requires the original public image prompt"
+                    )
                 prompt = (
                     f"{system_message}\n\nReturn only the detailed image-generation prompt. "
                     "A separate generator will render it."
@@ -291,7 +321,9 @@ class EvoXProblemsBenchmark(Benchmark):
                         "language": language,
                         "mode": mode,
                         "evaluator_timeout": int(evaluator_config.get("timeout", 360)),
-                        "evaluator_max_retries": int(evaluator_config.get("max_retries", 0)),
+                        "evaluator_max_retries": int(
+                            evaluator_config.get("max_retries", 0)
+                        ),
                         "cascade_evaluation": bool(
                             evaluator_config.get("cascade_evaluation", True)
                         ),
@@ -356,7 +388,9 @@ class EvoXProblemsScorer(Scorer):
         self._provider_base = config.get("api_base")
         if self._image_config is not None or self._hotpot_config is not None:
             if not isinstance(self._provider_key, str) or not self._provider_key:
-                raise ValueError("SkyDiscover model-based evaluation requires a scorer API key")
+                raise ValueError(
+                    "SkyDiscover model-based evaluation requires a scorer API key"
+                )
         if self._hotpot_config is not None and (
             not isinstance(self._hotpot_config, dict)
             or self._hotpot_config.keys() != {"index_root", "hf_home"}
@@ -371,7 +405,9 @@ class EvoXProblemsScorer(Scorer):
                 "generator_model",
                 "judge_model",
             }:
-                raise ValueError("Sky Festival accepts only generator_model and judge_model")
+                raise ValueError(
+                    "Sky Festival accepts only generator_model and judge_model"
+                )
             if any(
                 not isinstance(value, str) or not value.strip()
                 for value in self._image_config.values()
@@ -386,7 +422,10 @@ class EvoXProblemsScorer(Scorer):
             raise ValueError("EvoX Problems failure_score must be finite")
 
     def validate_task(self, task: BenchmarkTask) -> None:
-        gpu_task = "kernelbench_env" in task.metadata or "gpu_mode_tree_digest" in task.metadata
+        gpu_task = (
+            "kernelbench_env" in task.metadata
+            or "gpu_mode_tree_digest" in task.metadata
+        )
         if gpu_task != (self._kernelbench_gpu is not None):
             raise ValueError("GPU tasks require an explicit local image and GPU device")
         if ("sky_festival" in task.metadata) != (self._image_config is not None):
@@ -400,7 +439,9 @@ class EvoXProblemsScorer(Scorer):
                 and (index / "wiki.abstracts.2017.jsonl").is_file()
                 and Path(self._hotpot_config["hf_home"]).is_dir()
             ):
-                raise ValueError("HotPotQA requires the staged index, corpus, and dataset cache")
+                raise ValueError(
+                    "HotPotQA requires the staged index, corpus, and dataset cache"
+                )
 
     def score(self, task: Any, response: Any) -> ScoreResult:
         expected = str(task.ground_truth)
@@ -415,7 +456,9 @@ class EvoXProblemsScorer(Scorer):
             root, revision = _verify_checkout(
                 task.metadata["repository_path"], task.metadata["revision"]
             )
-            evaluator_path = _safe_path(root, task.metadata["evaluator"], kind="evaluator")
+            evaluator_path = _safe_path(
+                root, task.metadata["evaluator"], kind="evaluator"
+            )
             kernelbench_env = task.metadata.get("kernelbench_env")
             image_prompt = task.metadata.get("sky_festival")
             gpu_mode_digest = task.metadata.get("gpu_mode_tree_digest")
@@ -426,14 +469,20 @@ class EvoXProblemsScorer(Scorer):
                     evaluator_path.parent.parent != gpu_root
                     or _tree_digest(gpu_root) != gpu_mode_digest
                 ):
-                    raise RuntimeError("SkyDiscover GPU Mode assets changed after task loading")
+                    raise RuntimeError(
+                        "SkyDiscover GPU Mode assets changed after task loading"
+                    )
             if kernelbench_env is None and image_prompt is None:
-                initial = _safe_path(root, task.metadata["initial_program"], kind="initial_program")
+                initial = _safe_path(
+                    root, task.metadata["initial_program"], kind="initial_program"
+                )
                 if (
                     hashlib.sha256(initial.read_bytes()).hexdigest()
                     != task.metadata["initial_digest"]
                 ):
-                    raise RuntimeError("EvoX Problems initial program changed after task loading")
+                    raise RuntimeError(
+                        "EvoX Problems initial program changed after task loading"
+                    )
             if _tree_digest(evaluator_path) != task.metadata["evaluator_digest"]:
                 raise RuntimeError("EvoX Problems evaluator changed after task loading")
             config_path_value = task.metadata.get("config")
@@ -443,7 +492,9 @@ class EvoXProblemsScorer(Scorer):
                     hashlib.sha256(config_path.read_bytes()).hexdigest()
                     != task.metadata["config_digest"]
                 ):
-                    raise RuntimeError("EvoX Problems config changed after task loading")
+                    raise RuntimeError(
+                        "EvoX Problems config changed after task loading"
+                    )
             hotpot = bool(task.metadata.get("hotpot_qa"))
             if hotpot:
                 from ._problems.hotpot import score_prompt
@@ -488,7 +539,9 @@ class EvoXProblemsScorer(Scorer):
                         prompt=predicted,
                         task_prompt=image_prompt,
                         client=client,
-                        generator_model=self._image_config.get("generator_model", "gpt-5"),
+                        generator_model=self._image_config.get(
+                            "generator_model", "gpt-5"
+                        ),
                         judge_model=self._image_config.get("judge_model", "gpt-5"),
                     )
                 return ScoreResult(
@@ -496,14 +549,20 @@ class EvoXProblemsScorer(Scorer):
                     image_score["combined_score"],
                     expected,
                     predicted,
-                    metadata={"revision": revision, "mode": task.metadata["mode"], **image_score},
+                    metadata={
+                        "revision": revision,
+                        "mode": task.metadata["mode"],
+                        **image_score,
+                    },
                 )
             with _checkout_import(root):
                 from skydiscover.config import EvaluatorConfig
                 from skydiscover.evaluation import create_evaluator
-                from skydiscover.utils.code_utils import parse_full_rewrite
 
-                source = parse_full_rewrite(predicted, str(task.metadata["language"]))
+                source = select_complete_source(
+                    predicted,
+                    str(task.metadata["language"]),
+                )
                 if not source or not source.strip():
                     raise ValueError("EvoX Problems answer contains no source")
 
@@ -605,7 +664,9 @@ class EvoXProblemsScorer(Scorer):
             metadata = {
                 "revision": revision,
                 "mode": task.metadata["mode"],
-                "container_runtime": "podman" if evaluator_path.is_dir() or gpu_task else None,
+                "container_runtime": "podman"
+                if evaluator_path.is_dir() or gpu_task
+                else None,
                 "evaluator_image": getattr(evaluator, "image_tag", None),
                 **(
                     {

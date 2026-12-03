@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.benchmarks.skydiscover._codec import Codec, WireError, dispatch
+from alphadiana.benchmarks._source_output import select_complete_source
 from alphadiana.benchmarks.skydiscover.scorer import (
     EvoXNativeScorer,
     _correctness,
@@ -62,7 +63,40 @@ def test_scorer_uses_runtime_owned_private_registry_and_teardown(tmp_path, monke
     assert captured["closed"] is True and scorer.runner is None
 
 
-def test_scorer_forwards_supervisor_registry_without_changing_identity(tmp_path, monkeypatch):
+def test_select_complete_source_prefers_final_valid_python_block():
+    text = (
+        "Exploration:\n"
+        "```python\nprint('fragment')\n```\n"
+        "More exploration:\n"
+        "```python\ndef run_packing():\n    return 1\n```\n"
+    )
+    assert select_complete_source(text, "python") == (
+        "def run_packing():\n    return 1"
+    )
+
+
+def test_select_complete_source_skips_invalid_trailing_fence():
+    text = (
+        "```python\ndef run_packing():\n    return 1\n```\n```python\nfor i<j:\n```\n"
+    )
+    assert select_complete_source(text, "python") == (
+        "def run_packing():\n    return 1"
+    )
+
+
+def test_select_complete_source_preserves_unfenced_source():
+    text = "def run_packing():\n    return 1\n"
+    assert select_complete_source(text, "python") == text.strip()
+
+
+def test_select_complete_source_uses_last_complete_cpp_fence():
+    text = "```cpp\nint old_value;\n```\n```cpp\nint main() { return 0; }\n```\n"
+    assert select_complete_source(text, "cpp") == "int main() { return 0; }"
+
+
+def test_scorer_forwards_supervisor_registry_without_changing_identity(
+    tmp_path, monkeypatch
+):
     from alphadiana.harness import native_program as native_runtime
 
     captured = {}
