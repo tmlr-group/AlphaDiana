@@ -32,6 +32,7 @@ FIELDS = frozenset(
         "timeout",
         "max_tokens",
         "runtime_settings",
+        "token_budget_notice",
         "progress_logging",
         "context_window",
         "model_compat",
@@ -154,6 +155,15 @@ def _validate_sampling_params(value: object) -> None:
 def validate_config(
     config: dict, *, harness: str = "pi", check_candidate: bool = True
 ) -> None:
+    if (
+        "token_budget_notice" in config
+        and type(config["token_budget_notice"]) is not bool
+    ):
+        raise ValueError("token_budget_notice must be boolean")
+    if config.get("token_budget_notice") and (
+        type(config.get("context_window")) is not int or config["context_window"] < 1
+    ):
+        raise ValueError("token_budget_notice requires context_window")
     if set(config) - FIELDS:
         raise ValueError("Unsupported native Podman harness configuration fields")
     from .deploy.bridge import (
