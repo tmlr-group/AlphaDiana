@@ -9,7 +9,11 @@ from types import SimpleNamespace
 import pytest
 
 from alphadiana.harness.opencode import OPENCODE_CONFIG_API_VERSION, validate_config
-from alphadiana.harness.opencode.agent import OpenCodeAgent, run_supports_directory
+from alphadiana.harness.opencode.agent import (
+    OpenCodeAgent,
+    _podman_launch_command,
+    run_supports_directory,
+)
 from alphadiana.harness.opencode.container_runtime import (
     OpenCodeContainerRuntimeManager,
 )
@@ -353,6 +357,19 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(
     }
     assert observed["agent"] == settings["agent_md_content"]
     assert settings["system_prompt"] in observed["command"][-1]
+
+
+def test_large_podman_prompt_is_file_backed(tmp_path):
+    prompt = "complete public-best source\n" + "x" * 200_000
+    launch = _podman_launch_command(
+        ["/usr/local/bin/opencode", "run", "--format", "json", "--", prompt],
+        str(tmp_path),
+    )
+    prompt_path = tmp_path / ".opencode-prompt.txt"
+    assert prompt_path.read_text() == prompt
+    assert len(launch) < 4_096
+    assert prompt not in launch
+    assert str(prompt_path) in launch
 
 
 def test_direct_task_container_owner_rejects_ignored_options():

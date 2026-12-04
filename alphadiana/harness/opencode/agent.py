@@ -325,6 +325,17 @@ def _build_prompt(
     return prompt
 
 
+def _podman_launch_command(cmd: list[str], workdir: str) -> str:
+    """Keep large prompts out of the container command-line argument."""
+    arguments = ["opencode", *cmd[1:]]
+    if len(arguments) < 3 or arguments[-2] != "--":
+        return shlex.join(arguments)
+    prompt_path = Path(workdir).resolve() / ".opencode-prompt.txt"
+    prompt_path.write_text(arguments[-1], encoding="utf-8")
+    prefix = shlex.join(arguments[:-1])
+    return f'{prefix} "$(cat {shlex.quote(str(prompt_path))})"'
+
+
 def _derive_api_model(cli_model: str, model_name: str) -> str:
     """Derive the provider model name when the config does not set api_model."""
     if model_name:
@@ -1560,7 +1571,7 @@ class OpenCodeAgent(Agent):
         for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "XDG_CONFIG_HOME"):
             if key in source_env:
                 exec_env[key] = source_env[key]
-        launch = with_node_path(shlex.join(["opencode", *cmd[1:]]))
+        launch = with_node_path(_podman_launch_command(cmd, workdir))
         self._last_controller_metadata = {
             "controller_mode": "podman",
             "transport": "opencode_cli_podman_direct",
