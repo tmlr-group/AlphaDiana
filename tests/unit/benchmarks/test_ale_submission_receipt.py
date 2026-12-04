@@ -104,6 +104,16 @@ def test_exact_response_judges_selected_source_without_reparsing(judge):
     assert "submission_path" not in result.metadata
 
 
+def test_ale_configures_container_api_timeout(monkeypatch):
+    import docker.client as docker_client
+
+    monkeypatch.setattr(docker_client, "DEFAULT_TIMEOUT_SECONDS", 60)
+    ale._configure_docker_client_timeout()
+    assert (
+        docker_client.DEFAULT_TIMEOUT_SECONDS == ale.ALE_DOCKER_CLIENT_TIMEOUT_SECONDS
+    )
+
+
 @pytest.mark.parametrize("saved", [None, "  \n"])
 def test_missing_workspace_does_not_fall_back_or_invent_a_judge_receipt(
     judge, saved, tmp_path

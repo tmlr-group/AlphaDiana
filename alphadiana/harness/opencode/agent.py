@@ -332,8 +332,15 @@ def _podman_launch_command(cmd: list[str], workdir: str) -> str:
         return shlex.join(arguments)
     prompt_path = Path(workdir).resolve() / ".opencode-prompt.txt"
     prompt_path.write_text(arguments[-1], encoding="utf-8")
-    prefix = shlex.join(arguments[:-1])
-    return f'{prefix} "$(cat {shlex.quote(str(prompt_path))})"'
+    return shlex.join(
+        [
+            *arguments[:-2],
+            "--file",
+            str(prompt_path),
+            "--",
+            "Use the attached task specification.",
+        ]
+    )
 
 
 def _derive_api_model(cli_model: str, model_name: str) -> str:
