@@ -22,6 +22,7 @@ from .._source_output import complete_source_output
 
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_+.-]*)\s*\n(.*?)```", re.DOTALL)
 ALE_WORKSPACE_SOURCE = "solution.cpp"
+ALE_DOCKER_CLIENT_TIMEOUT_SECONDS = 900
 _LANGUAGE_ALIASES = {
     "c++": "cpp20",
     "cc": "cpp20",
@@ -45,6 +46,15 @@ def _require_ale_bench():
             "install AlphaDiana with .[ale-bench]"
         ) from exc
     return ale_bench, data
+
+
+def _configure_docker_client_timeout() -> None:
+    """Allow a contended container API to finish official setup requests."""
+    try:
+        import docker.client as docker_client
+    except ImportError:
+        return
+    docker_client.DEFAULT_TIMEOUT_SECONDS = ALE_DOCKER_CLIENT_TIMEOUT_SECONDS
 
 
 class ALEBenchEvaluationError(RuntimeError):
@@ -490,6 +500,7 @@ class ALEBenchScorer(Scorer):
                     private_digest = task.metadata["full_private_seeds_digest"]
                 else:
                     public_digest = task.metadata["lite_public_seeds_digest"]
+            _configure_docker_client_timeout()
             session = ale_bench.start(**kwargs)
             if _digest_values(session.public_seeds) != public_digest:
                 raise RuntimeError(

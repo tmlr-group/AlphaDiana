@@ -370,6 +370,8 @@ def test_large_podman_prompt_is_file_backed(tmp_path):
     assert len(launch) < 4_096
     assert prompt not in launch
     assert str(prompt_path) in launch
+    assert " --file " in launch
+    assert "Use the attached task specification." in launch
 
 
 def test_direct_task_container_owner_rejects_ignored_options():
