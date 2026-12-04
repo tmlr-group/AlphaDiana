@@ -31,11 +31,9 @@ def test_invalid_bash_timeout_rejected(budget):
         validate_config(config(bash_timeout=budget))
 
 
-def test_deepseek_rejects_bash_timeout():
-    from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
-
-    with pytest.raises(ValueError, match="bash_timeout is supported only by Pi"):
-        DeepSeekHarnessAgent().setup(config())
+def test_deepseek_podman_preserves_bash_timeout():
+    validate_config(config(), harness="deepseek_harness")
+    assert {"id": "persistent-bash", "config": {"timeoutMs": 1000}} in bridge.deepseek_patches(config())
 
 
 def test_process_runtime_rejects_bash_timeout(tmp_path):
@@ -46,7 +44,7 @@ def test_process_runtime_rejects_bash_timeout(tmp_path):
     )
     settings.pop("image")
     tmp_path.chmod(0o700)
-    with pytest.raises(ValueError, match="requires the Pi Podman image"):
+    with pytest.raises(ValueError, match="requires a Pi or DeepSeek Podman image"):
         validate_config(settings)
 
 

@@ -94,10 +94,10 @@ def test_small_context_windows_preserve_native_compaction_policy(window, recent)
     }
 
 
-def test_other_harness_rejects_pi_only_setting():
+def test_deepseek_default_route_rejects_context_window():
     from alphadiana.harness.deepseek_harness.agent import DeepSeekHarnessAgent
 
-    with pytest.raises(ValueError, match="supported only by Pi"):
+    with pytest.raises(ValueError, match="context_window requires the openai-completions route"):
         DeepSeekHarnessAgent().setup(config())
 
 

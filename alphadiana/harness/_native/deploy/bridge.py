@@ -1170,6 +1170,9 @@ def deepseek_patches(config, *, tools_guard_path=None):
         model = {"id": config["model"], "name": config["model"]}
         if "context_window" in config:
             model["contextWindow"] = config["context_window"]
+        if config["model"] == "gpt-6-luna" and config.get("reasoning") == "medium":
+            # The SDK's custom route has no installed catalog entry for Luna.
+            model["reasoningEfforts"] = {"medium": "medium"}
         route = {
             **provider,
             "api": "openai-completions",
