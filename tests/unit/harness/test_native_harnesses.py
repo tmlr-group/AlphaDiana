@@ -104,12 +104,12 @@ def test_context_window_does_not_impose_fixed_output_headroom():
     native.validate_config({**CONFIG, "context_window": 4096})
 
 
-def test_deepseek_rejects_pi_window_before_runtime_start(monkeypatch):
+def test_deepseek_window_requires_openai_route_before_runtime_start(monkeypatch):
     def unexpected_runtime():
         pytest.fail("Unsupported configuration must fail before creating a runtime")
 
     monkeypatch.setattr(native, "PodmanCLI", unexpected_runtime)
-    with pytest.raises(ValueError, match="supported only by Pi"):
+    with pytest.raises(ValueError, match="context_window requires the openai-completions route"):
         DeepSeekHarnessAgent().setup({**CONFIG, "context_window": 49152})
 
 
@@ -118,17 +118,21 @@ def test_output_budget_does_not_impose_an_implicit_context_window():
     native.validate_config({**CONFIG, "max_tokens": 128000}, harness="pi")
 
 
-@pytest.mark.parametrize("agent_name", ["pi", "deepseek_harness"])
-def test_experiment_validation_applies_harness_window_scope(agent_name):
+@pytest.mark.parametrize(
+    "agent_name,route,requires_route",
+    [("pi", {}, False), ("deepseek_harness", {}, True),
+     ("deepseek_harness", {"model_api": "openai-completions"}, False)],
+)
+def test_experiment_validation_applies_harness_window_scope(agent_name, route, requires_route):
     from alphadiana.workflows.config.experiment_config import ExperimentConfig
     from alphadiana.workflows.config.validator import ConfigValidator
 
     config = ExperimentConfig(
         agent_name=agent_name, agent_version="fixture", benchmark_name="custom",
-        scorer_name="numeric", agent_config={**CONFIG, "context_window": 49152},
+        scorer_name="numeric", agent_config={**CONFIG, **route, "context_window": 49152},
     )
     errors = ConfigValidator().validate(config)
-    assert ("context_window is supported only by Pi" in errors) == (agent_name == "deepseek_harness")
+    assert ("DeepSeek context_window requires the openai-completions route" in errors) == requires_route
 
 
 @pytest.mark.parametrize("agent_class", [PiAgent, DeepSeekHarnessAgent])
