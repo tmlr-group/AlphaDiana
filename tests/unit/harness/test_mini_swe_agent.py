@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import yaml
+import pytest
 
 from alphadiana.benchmarks.base import BenchmarkTask
 from alphadiana.harness.mini_swe_agent import agent as module
@@ -124,3 +125,12 @@ def test_luna_does_not_inherit_qwen_sampling(tmp_path, monkeypatch):
     assert response.finish_reason == "length"
     assert "top_k" not in captured["model"]["model_kwargs"]
     assert "temperature" not in captured["model"]["model_kwargs"]
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_seed_reaches_native_model_configuration(tmp_path, seed):
+    agent = module.MiniSWEAgent()
+    agent.setup(_config(tmp_path, seed=seed))
+    path = tmp_path / "config.yaml"
+    agent._runtime_config(path)
+    assert yaml.safe_load(path.read_text())["model"]["model_kwargs"]["seed"] == seed

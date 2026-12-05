@@ -336,6 +336,8 @@ def test_actual_cli_configuration_consumer_preserves_declared_controls(
         assert agent.solve(BenchmarkTask("fixture", "question", "42")).answer == "42"
     finally:
         agent.teardown()
+    assert observed["config"]["tools"] == {"*": False}
+    assert observed["config"]["permission"] == {"*": "deny"}
     provider = observed["config"]["provider"]["custom"]
     assert provider["npm"] == "@ai-sdk/openai-compatible"
     assert provider["options"] == {
