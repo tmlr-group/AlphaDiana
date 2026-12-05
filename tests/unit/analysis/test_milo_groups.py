@@ -4,6 +4,7 @@ np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 ad = pytest.importorskip("anndata")
 sparse = pytest.importorskip("scipy.sparse")
+pytest.importorskip("numba", reason="MiLO profile requires alphadiana-bio[bio-statistics]")
 
 from alphadiana.analysis.milo_abundance import (  # noqa: E402 - optional dependency guards must run first
     add_milo_sample_covariates,

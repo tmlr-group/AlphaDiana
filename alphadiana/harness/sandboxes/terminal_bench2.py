@@ -114,7 +114,7 @@ class TerminalBench2ContainerMixin:
         )
         self._timeout_sec = int(config.get("timeout_sec", 300))
         self._test_timeout_sec = int(config.get("test_timeout_sec", 120))
-        # A100 official task-image startup exceeded the original 60s deadline.
+        # Official task-image startup exceeded the original 60s deadline.
         self._docker_start_timeout_sec = int(
             config.get("docker_start_timeout_sec", 180)
         )
