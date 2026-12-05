@@ -13,7 +13,7 @@ from alphadiana.analysis.insights.reports import write_behavior_insight_outputs
 
 def test_behavior_writer_preserves_evidence_and_writes_one_report(tmp_path):
     denominators = [{"corpus_label": "fixture", "selected_records": 2, "valid_scored": 1}]
-    events = [{"task_id": "task", "text_span": "Reasoning evidence /home/release-user/run/input"}]
+    events = [{"task_id": "task", "text_span": "Reasoning evidence /Users/fixture-user/run/input"}]
     cases = [{"trajectory_snippet": "Read /private/var/folders/fixture/private.log successfully"}]
     paths = write_behavior_insight_outputs(
         tmp_path,

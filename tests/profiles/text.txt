@@ -1,0 +1,22 @@
+# Text evaluation, reporting and CLI contracts; no Bio/Robotics extension.
+tests/unit/api
+tests/unit/scorer/test_answer_candidates.py
+tests/unit/results/test_direct_request_graph.py
+tests/unit/results/test_provider_capture.py
+tests/unit/results/test_rescore_evaluator_error.py
+tests/unit/results/test_response_counts.py
+tests/unit/results/test_timeout_status.py
+tests/unit/results/test_trace_multiplicity.py
+tests/unit/analysis/test_general_analysis.py
+tests/unit/harness/test_direct_llm_provider_parameters.py
+tests/unit/workflows/test_attempt_authority.py
+tests/unit/workflows/test_committed_result_failure.py
+tests/unit/workflows/test_metric_persistence_boundary.py
+tests/unit/workflows/test_observational_metrics.py
+tests/unit/workflows/test_run_ownership.py
+tests/unit/workflows/test_single_rollout.py
+tests/unit/workflows/test_task_dispatcher.py
+tests/unit/workflows/test_workflow_observation.py
+tests/unit/workflows/test_workflow_ownership.py
+tests/integration/test_cli_run.py
+tests/integration/test_cli_analysis.py
