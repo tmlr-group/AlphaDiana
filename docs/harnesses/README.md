@@ -19,7 +19,8 @@ These memory paths are opt-in. They are not implied by ordinary fresh-per-task r
 | --- | --- |
 | `pi`, `deepseek_harness` | [Rootless Podman native agents](native-podman.md) |
 | `sweagent` | [Native SWE-Agent on SWE-bench Verified Mini](../benchmarks/swebench-verified-mini.md) |
-| `terminus2` | [Native Terminus2 with Harbor on Terminal-Bench 2](../benchmarks/terminal-bench-2.md) |
+| `terminus2_native` | [Harbor-free Terminus 2 on Terminal-Bench 2](../benchmarks/terminal-bench-2.md) |
+| `terminus2` | Historical Harbor-backed Terminus2 route |
 | `direct_vla` | [LIBERO-PRO and RoboCasa Direct VLA](../../extensions/robotics/docs/benchmarks/robotics.md), [execution through Apollo](direct-vla-native-harness.md), [resident policy execution](resident-direct-vla.md) |
 
 These executors retain their native agent loops. Their guides define runtime
