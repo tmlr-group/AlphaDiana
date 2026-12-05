@@ -22,6 +22,7 @@ from .._source_output import complete_source_output
 
 _FENCE_RE = re.compile(r"```([A-Za-z0-9_+.-]*)\s*\n(.*?)```", re.DOTALL)
 ALE_WORKSPACE_SOURCE = "solution.cpp"
+ALE_DOCKER_CLIENT_TIMEOUT_SECONDS = 900
 _LANGUAGE_ALIASES = {
     "c++": "cpp20",
     "cc": "cpp20",
@@ -45,6 +46,15 @@ def _require_ale_bench():
             "install AlphaDiana with .[ale-bench]"
         ) from exc
     return ale_bench, data
+
+
+def _configure_docker_client_timeout() -> None:
+    """Allow a contended container API to finish official setup requests."""
+    try:
+        import docker.client as docker_client
+    except ImportError:
+        return
+    docker_client.DEFAULT_TIMEOUT_SECONDS = ALE_DOCKER_CLIENT_TIMEOUT_SECONDS
 
 
 class ALEBenchEvaluationError(RuntimeError):
@@ -415,10 +425,31 @@ class ALEBenchScorer(Scorer):
         """Submit the exact UTF-8 source from a retained workspace file."""
         if not isinstance(source, str):
             raise TypeError("ALE-Bench source must be a string")
-        return self._score(task, source, exact_source=True)
+        return self._score(
+            task,
+            source,
+            exact_source=True,
+            submission_source="workspace",
+        )
+
+    def score_exact_response(self, task: Any, source: str) -> ScoreResult:
+        """Submit exact source extracted from an agent response."""
+        if not isinstance(source, str):
+            raise TypeError("ALE-Bench source must be a string")
+        return self._score(
+            task,
+            source,
+            exact_source=True,
+            submission_source="response",
+        )
 
     def _score(
-        self, task: Any, predicted: str | None, *, exact_source: bool
+        self,
+        task: Any,
+        predicted: str | None,
+        *,
+        exact_source: bool,
+        submission_source: str | None = None,
     ) -> ScoreResult:
         expected = str(task.ground_truth)
         if not predicted or predicted.isspace():
@@ -469,6 +500,7 @@ class ALEBenchScorer(Scorer):
                     private_digest = task.metadata["full_private_seeds_digest"]
                 else:
                     public_digest = task.metadata["lite_public_seeds_digest"]
+            _configure_docker_client_timeout()
             session = ale_bench.start(**kwargs)
             if _digest_values(session.public_seeds) != public_digest:
                 raise RuntimeError(
@@ -544,8 +576,10 @@ class ALEBenchScorer(Scorer):
                     metadata["case_results"] = self._case_evidence(result)
             # Record the bytes handed to this judge, not the displayed answer.
             metadata["source_sha256"] = hashlib.sha256(source_bytes).hexdigest()
-            metadata["submission_source"] = "workspace" if exact_source else "response"
-            if exact_source:
+            metadata["submission_source"] = submission_source or (
+                "workspace" if exact_source else "response"
+            )
+            if exact_source and metadata["submission_source"] == "workspace":
                 metadata["submission_path"] = ALE_WORKSPACE_SOURCE
             correct = result.overall_judge_result.value == "ACCEPTED"
             return ScoreResult(

@@ -19,11 +19,12 @@ from alphadiana.benchmarks.ale.ale_bench import (
     ALEBenchEvaluationError,
     ALEBenchScorer,
 )
+from alphadiana.benchmarks._source_output import select_complete_source
 from alphadiana.harness.base import AgentResponse
 
 SOURCE_NAME = ALE_WORKSPACE_SOURCE
 MAX_SOURCE_BYTES = 512 * 1024
-_FINAL_REASONS = {"stop", "completed", "length"}
+_FINAL_REASONS = {"", "stop", "completed", "length"}
 _ROUND_FIELDS = {"round", "finish_reason", "token_usage", "wall_time_sec"}
 _PUBLIC_FIELDS = {
     "evaluation_mode",
@@ -66,18 +67,7 @@ def validate_ale_feedback(config) -> None:
         raise ValueError("ale_feedback limits must be positive integers")
     if settings.get("solution_start", "original") not in {"original", "best"}:
         raise ValueError("ALE solution_start must be original or best")
-    if "initial_solution" in settings:
-        if settings.get("solution_start") != "best":
-            raise ValueError("ALE initial_solution requires solution_start=best")
-        initial = settings["initial_solution"]
-        _validate_initial_solution(initial)
-        if config.num_samples != 1 or config.benchmark_config.get("problem_ids") != [
-            initial["task_id"].removeprefix("ale_bench_")
-        ]:
-            raise ValueError(
-                "ALE initial_solution requires one matching task and sample"
-            )
-    if config.agent_name not in {"pi", "deepseek_harness"} or (
+    if config.agent_name not in {"pi", "deepseek_harness", "opencode"} or (
         config.benchmark_name,
         config.scorer_name,
     ) != (
@@ -85,8 +75,24 @@ def validate_ale_feedback(config) -> None:
         "ale_bench",
     ):
         raise ValueError(
-            "ale_feedback requires Pi or DeepSeek Harness and the ALE benchmark and scorer"
+            "ale_feedback requires Pi, DeepSeek Harness or OpenCode "
+            "and the ALE benchmark and scorer"
         )
+    expected_source = "response" if config.agent_name == "opencode" else "workspace"
+    if config.agent_name == "opencode":
+        if config.agent_config.get("opencode_version") != "2.4.1":
+            raise ValueError("OpenCode ALE feedback requires version 2.4.1")
+        if config.agent_config.get("fresh_session") is not True:
+            raise ValueError("OpenCode ALE feedback requires fresh_session=true")
+        if (
+            config.agent_config.get("persistent_memory") is True
+            or config.agent_config.get("memory_enabled") is True
+            or "workspace_output_file" in config.agent_config
+        ):
+            raise ValueError(
+                "OpenCode ALE feedback requires no cross-round solver memory "
+                "or output capture"
+            )
     if (
         config.sandbox_name is not None
         or config.agent_config.get("runtime", "podman") != "podman"
@@ -109,18 +115,37 @@ def validate_ale_feedback(config) -> None:
     if (
         config.scorer_config.get("evaluation_mode", "private") != "private"
         or config.scorer_config.get("record_case_results") is not True
-        or config.scorer_config.get("submission_source", "workspace") != "workspace"
+        or config.scorer_config.get("submission_source", "workspace") != expected_source
     ):
         raise ValueError(
-            "ale_feedback requires a private final scorer with exact source records"
+            "ale_feedback requires a private final scorer with exact source records "
+            f"and submission_source={expected_source}"
         )
     if config.redo_all or config.task_retries or "campaign_plan" in config.metadata:
         raise ValueError(
             "ale_feedback requires fresh-task attempts without automatic replay"
         )
+    if "initial_solution" in settings:
+        if settings.get("solution_start") != "best":
+            raise ValueError("ALE initial_solution requires solution_start=best")
+        initial = settings["initial_solution"]
+        _validate_initial_solution(
+            initial,
+            submission_source=expected_source,
+        )
+        if config.num_samples != 1 or config.benchmark_config.get("problem_ids") != [
+            initial["task_id"].removeprefix("ale_bench_")
+        ]:
+            raise ValueError(
+                "ALE initial_solution requires one matching task and sample"
+            )
     if "resume_prefix" in settings:
         prefix = settings["resume_prefix"]
-        _validate_prefix(prefix, rounds=settings["rounds"])
+        _validate_prefix(
+            prefix,
+            rounds=settings["rounds"],
+            submission_source=expected_source,
+        )
         problem = prefix["task_id"].removeprefix("ale_bench_")
         if config.num_samples != 1 or config.benchmark_config.get("problem_ids") != [
             problem
@@ -149,6 +174,26 @@ def _candidate(workspace: Path) -> str | None:
     return content.decode("utf-8") if content.strip() else None
 
 
+def _response_source(response: AgentResponse) -> str | None:
+    raw = str(getattr(response, "raw_output", "") or "")
+    answer = getattr(response, "answer", None)
+    source = select_complete_source(raw, "cpp") if raw.strip() else answer
+    if source is None:
+        return None
+    if not isinstance(source, str):
+        raise ValueError("ALE OpenCode source must be a string")
+    source = source.strip()
+    if not source:
+        return None
+    try:
+        content = source.encode("utf-8")
+    except UnicodeError as exc:
+        raise ValueError("ALE OpenCode source must be UTF-8") from exc
+    if len(content) > MAX_SOURCE_BYTES:
+        raise ValueError("ALE OpenCode source exceeds the official source limit")
+    return source
+
+
 def _selection_score(report, direction):
     allowed = report["judge_result"] == "ACCEPTED" or report["allow_score_non_ac"]
     if not allowed or not any(
@@ -173,7 +218,13 @@ def _finite_number(value):
     return type(value) is int or type(value) is float and math.isfinite(value)
 
 
-def _require_public_round(public, source_digest, *, task=None):
+def _require_public_round(
+    public,
+    source_digest,
+    *,
+    task=None,
+    submission_source="workspace",
+):
     if (
         not isinstance(public, dict)
         or not _PUBLIC_FIELDS <= public.keys()
@@ -189,7 +240,7 @@ def _require_public_round(public, source_digest, *, task=None):
     direction = public["score_type"]
     if (
         public["evaluation_mode"] != "public"
-        or public.get("submission_source", "workspace") != "workspace"
+        or public.get("submission_source", "workspace") != submission_source
         or public["source_sha256"] != source_digest
         or type(public["allow_score_non_ac"]) is not bool
         or type(public["public_seed_count"]) is not int
@@ -231,7 +282,13 @@ def _require_public_round(public, source_digest, *, task=None):
         )
 
 
-def _validate_prefix(prefix, *, rounds, task=None):
+def _validate_prefix(
+    prefix,
+    *,
+    rounds,
+    task=None,
+    submission_source="workspace",
+):
     if not isinstance(prefix, dict) or prefix.keys() != {
         "task_id",
         "rounds",
@@ -294,12 +351,22 @@ def _validate_prefix(prefix, *, rounds, task=None):
             raise ValueError(
                 "ALE resume_prefix source size or digest does not match the judgment"
             )
-        _require_public_round(entry["public"], source_digest, task=task)
+        _require_public_round(
+            entry["public"],
+            source_digest,
+            task=task,
+            submission_source=submission_source,
+        )
     if sources.keys() != expected_sources:
         raise ValueError("ALE resume_prefix has unexpected source files")
 
 
-def _validate_initial_solution(initial, *, task=None):
+def _validate_initial_solution(
+    initial,
+    *,
+    task=None,
+    submission_source="workspace",
+):
     """Accept only exact source bytes paired with eligible public judge evidence."""
     if not isinstance(initial, dict) or initial.keys() != {
         "task_id",
@@ -322,7 +389,12 @@ def _validate_initial_solution(initial, *, task=None):
     if len(content) > MAX_SOURCE_BYTES:
         raise ValueError("ALE initial solution exceeds the official source limit")
     public = initial["public"]
-    _require_public_round(public, hashlib.sha256(content).hexdigest(), task=task)
+    _require_public_round(
+        public,
+        hashlib.sha256(content).hexdigest(),
+        task=task,
+        submission_source=submission_source,
+    )
     if _selection_score(public, public["score_type"]) is None:
         raise ValueError("ALE initial solution must have an eligible public score")
 
@@ -376,6 +448,9 @@ def _record_progress(progress, phase, number, total, report):
 class ALEFeedback:
     def __init__(self, config):
         validate_ale_feedback(config)
+        self._submission_source = (
+            "response" if config.agent_name == "opencode" else "workspace"
+        )
         self.round_count = config.ale_feedback["rounds"]
         self._resume_prefix = deepcopy(config.ale_feedback.get("resume_prefix"))
         self._solution_start = config.ale_feedback.get("solution_start", "original")
@@ -424,6 +499,7 @@ class ALEFeedback:
     def solve(self, agent, task, public_task, *, cancel_event=None, progress=None):
         if task.metadata["public_seed_count"] != 50:
             raise ValueError("ALE feedback requires all 50 official public cases")
+        is_opencode = self._submission_source == "response"
         public_attempts = {}
         report = {"rounds": [], "public_attempts": public_attempts}
         snapshots = {}
@@ -432,12 +508,17 @@ class ALEFeedback:
         latest_feedback = ""
         direction = task.metadata["score_type"]
         resume_source = None
+        latest_source = None
         continuation_best = None
         if self._solution_start == "best":
             report["solution_start"] = "best"
         if self._initial_solution is not None:
             initial = self._initial_solution
-            _validate_initial_solution(initial, task=task)
+            _validate_initial_solution(
+                initial,
+                task=task,
+                submission_source=self._submission_source,
+            )
             public = initial["public"]
             continuation_best = (
                 _selection_score(public, direction),
@@ -458,7 +539,12 @@ class ALEFeedback:
                 continuation_best = (reward, source, public)
 
         if self._resume_prefix is not None:
-            _validate_prefix(self._resume_prefix, rounds=self.round_count, task=task)
+            _validate_prefix(
+                self._resume_prefix,
+                rounds=self.round_count,
+                task=task,
+                submission_source=self._submission_source,
+            )
             report["rounds"] = deepcopy(self._resume_prefix["rounds"])
             report["resumed_rounds"] = len(report["rounds"])
             for entry in report["rounds"]:
@@ -500,20 +586,49 @@ class ALEFeedback:
                     _record_progress(
                         progress, "solver", number, self.round_count, report
                     )
-                    prompt = (
-                        statement
-                        + "\n\nWrite the complete C++20 submission to solution.cpp. "
-                        "Inspect the existing source before revising it."
-                        + latest_feedback
-                    )
-                    response = agent._solve(
-                        replace(
+                    if is_opencode:
+                        prompt = (
+                            statement
+                            + "\n\nReturn the complete C++20 submission in one "
+                            "fenced ```cpp code block. Revise the previous source "
+                            "using only the public feedback." + latest_feedback
+                        )
+                        inherited_source = (
+                            continuation_best[1]
+                            if self._solution_start == "best"
+                            and continuation_best is not None
+                            else latest_source
+                            if self._solution_start == "original"
+                            else None
+                        )
+                        if inherited_source is not None:
+                            prompt += (
+                                "\n\nPrevious complete solution.cpp:\n"
+                                + inherited_source
+                            )
+                        task_round = replace(
                             public_task,
                             problem=prompt,
                             attachments=public_task.attachments if number == 1 else {},
-                        ),
-                        retained_workspace=work,
-                    )
+                        )
+                        response = agent.solve(task_round)
+                    else:
+                        prompt = (
+                            statement
+                            + "\n\nWrite the complete C++20 submission to solution.cpp. "
+                            "Inspect the existing source before revising it."
+                            + latest_feedback
+                        )
+                        response = agent._solve(
+                            replace(
+                                public_task,
+                                problem=prompt,
+                                attachments=public_task.attachments
+                                if number == 1
+                                else {},
+                            ),
+                            retained_workspace=work,
+                        )
                     _add_usage(usage, response.token_usage)
                     if response.finish_reason not in _FINAL_REASONS:
                         raise RuntimeError(
@@ -527,7 +642,9 @@ class ALEFeedback:
                         "native": response.response_json,
                     }
                     report["rounds"].append(entry)
-                    source = _candidate(work)
+                    source = (
+                        _response_source(response) if is_opencode else _candidate(work)
+                    )
                     if source is None:
                         entry["outcome"] = "no_submission"
                     else:
@@ -539,8 +656,13 @@ class ALEFeedback:
                         _record_progress(
                             progress, "public", number, self.round_count, report
                         )
+                        public_score = (
+                            self._public.score_exact_response
+                            if self._submission_source == "response"
+                            else self._public.score_source
+                        )
                         judged = self._judge(
-                            self._public.score_source,
+                            public_score,
                             task,
                             source,
                             split="public",
@@ -550,6 +672,7 @@ class ALEFeedback:
                         entry["public"] = judged.metadata
                     best, latest_feedback = _round_state(entry, source, direction, best)
                     retain_public_best(entry, source)
+                    latest_source = source
                     _record_progress(
                         progress, "round_completed", number, self.round_count, report
                     )
@@ -590,14 +713,33 @@ class ALEFeedback:
             _record_progress(
                 progress, "private", self.round_count, self.round_count, report
             )
-            result = self._judge(
-                scorer.score,
-                task,
-                response,
-                split="private",
-                attempts=report.setdefault("private_attempts", []),
-                cancel_event=cancel_event,
-            )
+            if (
+                self._submission_source == "response"
+                and isinstance(response.answer, str)
+                and response.answer.strip()
+            ):
+                result = self._judge(
+                    scorer.score_exact_response,
+                    task,
+                    response.answer,
+                    split="private",
+                    attempts=report.setdefault("private_attempts", []),
+                    cancel_event=cancel_event,
+                )
+            else:
+                submission = (
+                    replace(response, answer=None, raw_output="")
+                    if self._submission_source == "response"
+                    else response
+                )
+                result = self._judge(
+                    scorer.score,
+                    task,
+                    submission,
+                    split="private",
+                    attempts=report.setdefault("private_attempts", []),
+                    cancel_event=cancel_event,
+                )
             _record_progress(
                 progress,
                 "private_completed",

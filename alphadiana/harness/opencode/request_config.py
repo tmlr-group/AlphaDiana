@@ -7,7 +7,7 @@ def model_request_options(config, capture):
     """Provider SDK constructor options do not become completion request fields."""
     options = {
         key: config[key]
-        for key in ("temperature", "top_p", "max_tokens")
+        for key in ("temperature", "top_p", "top_k", "max_tokens", "seed")
         if config.get(key) is not None
     }
     if config.get("enable_thinking") is not None:

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from typing import Any
 
-_FENCE_RE = re.compile(r"```[A-Za-z0-9_+.-]*\s*\n.*?```", re.DOTALL)
+_FENCE_RE = re.compile(
+    r"```(?P<language>[A-Za-z0-9_+.-]*)\s*\n(?P<source>.*?)```",
+    re.DOTALL,
+)
 _SOURCE_RE = re.compile(
     r"(?:^|\n)\s*(?:#include\b|from\s+\S+\s+import\b|import\s+\S+|"
     r"def\s+\w+\s*\(|class\s+\w+\b|fn\s+main\s*\(|package\s+\w+\b)|"
@@ -43,4 +47,40 @@ def complete_source_output(response: Any) -> str | None:
     return answer or raw or None
 
 
-__all__ = ["complete_source_output"]
+def select_complete_source(text: str | None, language: str) -> str:
+    """Prefer the last complete program when an agent emits exploratory fences.
+
+    SkyDiscover's legacy parser takes the first fence. Agents may emit
+    intermediate code fragments while reasoning and put the final program in a
+    later fence. For Python, select the last syntactically valid block; retain
+    the legacy first-block behavior when no block is parseable.
+    """
+    value = str(text or "").strip()
+    if not value:
+        return value
+    blocks = list(_FENCE_RE.finditer(value))
+    if not blocks:
+        return value
+
+    requested = str(language or "").lower()
+    if requested in {"python", "py"}:
+        candidates = []
+        for block in blocks:
+            block_language = block.group("language").lower()
+            source = block.group("source").strip()
+            if block_language not in {"", "python", "py"} or not source:
+                continue
+            try:
+                ast.parse(source)
+            except SyntaxError:
+                continue
+            candidates.append(source)
+        if candidates:
+            return candidates[-1]
+
+    # Non-Python programs cannot be syntax-checked here. Preserve the
+    # deterministic last-complete-fence rule for the source contract.
+    return blocks[-1].group("source").strip()
+
+
+__all__ = ["complete_source_output", "select_complete_source"]
