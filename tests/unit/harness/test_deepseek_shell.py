@@ -104,6 +104,14 @@ def test_subprocess_patch_preserves_candidate_and_explicit_deadline():
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
     assert bridge.deepseek_patches({}) == []
+    config = {**CONFIG, "model_api": "openai-completions", "runtime": "podman", "bash_timeout": 600, "timeout": None}
+    configuration.validate_config(config, harness="deepseek_harness")
+    assert bridge.deepseek_patches({"bash_timeout": 600}) == [
+        {"id": "persistent-bash", "config": {"timeoutMs": 600_000}}
+    ]
+    local_bash = bridge.deepseek_patches({"bash_timeout": 600, "timeout": None, "shell_mode": "subprocess"})
+    assert local_bash[2]["insert"][0]["config"]["maxTimeoutMs"] == 600_000
+
     fractional = bridge.deepseek_patches(
         {"shell_mode": "subprocess", "timeout": 0.0005}
     )

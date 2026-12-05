@@ -158,9 +158,13 @@ checks in addition to the benchmark-specific preflight:
 
 ## Support boundary
 
-This runbook provides opt-in diagnostic paths. Support depends on the benchmark,
-harness, and runtime combination; consult each benchmark guide's recorded
-evidence. Docker and ROCK remain available for their documented paths.
+- This runbook documents opt-in diagnostic paths; it does not itself establish
+  repo-level support because this repository checkout excludes the matching
+  result and reviewer-evidence archives.
+- Existing benchmark pages document stronger, benchmark-specific historical
+  evidence where available.
+- No new claim is made here for OpenClaw, a full scale-readiness matrix, global
+  default promotion, or removal of Docker/ROCK paths.
 
 ## What is checked
 

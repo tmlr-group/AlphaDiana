@@ -235,4 +235,10 @@ def test_native_pi_real_sdk_policy(tmp_path, monkeypatch, bad_capacity):
         and requests[0]["temperature"] == 0
     )
     assert requests[0]["chat_template_kwargs"]["reasoning_effort"] == "xhigh"
+    assert requests[0]["messages"][-1]["content"].startswith("[Diana token budget]")
+    assert (
+        "Remaining context before this notice: 261823 tokens"
+        in requests[0]["messages"][-1]["content"]
+    )
     assert result["response_json"]["runtime_budgets"][0]["prompt_tokens"] == 321
+    assert result["response_json"]["runtime_budgets"][0]["tokenize_attempts"] == 2

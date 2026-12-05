@@ -20,7 +20,9 @@ def read_trajectory(source, record):
         raise ValueError("Harbor evidence must contain objects")
     if raw.get("schema_version") != "ATIF-v1.7":
         raise ValueError("Unsupported Harbor trajectory schema")
-    if not isinstance(result.get("task_id"), dict) or not isinstance(raw.get("agent"), dict):
+    if not isinstance(result.get("task_id"), dict) or not isinstance(
+        raw.get("agent"), dict
+    ):
         raise ValueError("Harbor task and agent identities must be objects")
     expected = (record.get("task_metadata") or {}).get("task_dir")
     if not expected or (result.get("task_id") or {}).get("path") != expected:
@@ -63,15 +65,20 @@ def native_events(record, evidence):
             "label": str(step.get("source", "unknown")),
             "source": source,
             "timestamp": step.get("timestamp"),
-            "outputs": [{"id": identity + ":message", "content": step.get("message", "")}],
+            "outputs": [
+                {"id": identity + ":message", "content": step.get("message", "")}
+            ],
         }
         if step.get("metrics"):
             event["usage"] = step["metrics"]
         if step.get("reasoning_content"):
-            event["outputs"].append({
-                "id": identity + ":reasoning", "kind": "reasoning",
-                "content": step["reasoning_content"],
-            })
+            event["outputs"].append(
+                {
+                    "id": identity + ":reasoning",
+                    "kind": "reasoning",
+                    "content": step["reasoning_content"],
+                }
+            )
         events.append(event)
         calls = step.get("tool_calls") or []
         results = (step.get("observation") or {}).get("results") or []
@@ -80,9 +87,12 @@ def native_events(record, evidence):
         if not isinstance(calls, list) or not isinstance(results, list):
             raise ValueError("Harbor calls and observations must be lists")
         batch = {
-            "id": identity + ":batch", "kind": "tool_batch",
-            "label": "Terminal command batch", "source": source,
-            "inputs": [], "outputs": [],
+            "id": identity + ":batch",
+            "kind": "tool_batch",
+            "label": "Terminal command batch",
+            "source": source,
+            "inputs": [],
+            "outputs": [],
         }
         events.append(batch)
         for index, call in enumerate(calls):
@@ -91,19 +101,28 @@ def native_events(record, evidence):
             arguments = f"{identity}:arguments:{index}"
             event["outputs"].append({"id": arguments, "content": call.get("arguments")})
             batch["inputs"].append(arguments)
-            events.append({
-                "id": f"{identity}:call:{index}", "kind": "tool_call",
-                "label": str(call.get("function_name") or "tool"),
-                "parent_id": batch["id"], "inputs": [arguments], "outputs": [],
-                "source": {**source, "native_call_id": call.get("tool_call_id")},
-            })
+            events.append(
+                {
+                    "id": f"{identity}:call:{index}",
+                    "kind": "tool_call",
+                    "label": str(call.get("function_name") or "tool"),
+                    "parent_id": batch["id"],
+                    "inputs": [arguments],
+                    "outputs": [],
+                    "source": {**source, "native_call_id": call.get("tool_call_id")},
+                }
+            )
         for index, result in enumerate(results):
             if not isinstance(result, dict):
                 raise ValueError("Harbor observation must be an object")
-            batch["outputs"].append({
-                "id": f"{identity}:feedback:{index}", "kind": "tool_result",
-                "content": result.get("content", ""), "source": source,
-            })
+            batch["outputs"].append(
+                {
+                    "id": f"{identity}:feedback:{index}",
+                    "kind": "tool_result",
+                    "content": result.get("content", ""),
+                    "source": source,
+                }
+            )
         if results:
             batch["gaps"] = ["terminal_feedback_is_batch_scoped"]
     return events

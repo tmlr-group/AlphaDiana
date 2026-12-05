@@ -31,9 +31,9 @@ function fetchFixture(t, responses) {
 }
 
 test("retries transient HTTP and transport failures, preserving each request budget", async (t) => {
-  const requests = fetchFixture(t, [() => status(502), () => { throw new TypeError("private"); }, valid]);
+  const requests = fetchFixture(t, [() => status(502), () => { throw new TypeError("private"); }, valid, valid]);
   const prepared = await preparePayload(payload, context, settings, "generation");
-  assert.equal(requests(), 3);
+  assert.equal(requests(), 4);
   assert.equal(prepared.max_tokens, 131072 - 281);
   assert.equal(prepared.seed, 0);
   assert.equal(payload.max_tokens, 2000);
@@ -43,10 +43,10 @@ test("retries transient HTTP and transport failures, preserving each request bud
 const pendingFetch = ({ signal }) => delay(10_000, undefined, { signal });
 
 test("retries a tokenizer attempt that exceeds its timeout", { timeout: 3000 }, async (t) => {
-  const requests = fetchFixture(t, [pendingFetch, valid]);
+  const requests = fetchFixture(t, [pendingFetch, valid, valid]);
   const prepared = await preparePayload(payload, context, { ...settings, tokenize_timeout_s: 0.05 },
     "generation", new AbortController().signal);
-  assert.equal(requests(), 2);
+  assert.equal(requests(), 3);
   assert.equal(prepared.max_tokens, 131072 - 281);
 });
 
@@ -68,6 +68,23 @@ test("explicit zero does not retry a tokenizer failure", async (t) => {
   const requests = fetchFixture(t, [() => status(502)]);
   await assert.rejects(preparePayload(payload, context, { ...settings, tokenize_retries: 0, transient_retries: 2 }, "generation"), /HTTP 502/);
   assert.equal(requests(), 1);
+});
+
+test("notice tokenization retries without generating or dropping the notice", async (t) => {
+  const requests = fetchFixture(t, [valid, () => status(502), (init) => {
+    const body = JSON.parse(init.body);
+    assert.match(body.messages.at(-1).content, /Remaining context before this notice: 130791 tokens/);
+    return Response.json({ count: 381, max_model_len: 131072 });
+  }]);
+  const prepared = await preparePayload(payload, context, settings, "generation");
+  assert.equal(requests(), 3);
+  assert.equal(prepared.max_tokens, 131072 - 381);
+});
+
+test("notice tokenization failure stops request preparation", async (t) => {
+  const requests = fetchFixture(t, [valid, () => status(401)]);
+  await assert.rejects(preparePayload(payload, context, settings, "generation"), /HTTP 401/);
+  assert.equal(requests(), 2);
 });
 
 for (const [name, response, expected] of [
