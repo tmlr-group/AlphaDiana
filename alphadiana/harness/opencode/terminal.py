@@ -304,6 +304,9 @@ class TerminalBench2OpenCodeAgent(TerminalBench2InContainerMixin, Agent):
             "model": self._model,
             "small_model": self._model,
         }
+        if not self._tool_call:
+            provider_config["tools"] = {"*": False}
+            provider_config["permission"] = {"*": "deny"}
         config_path.write_text(
             json.dumps(provider_config, indent=2),
             encoding="utf-8",

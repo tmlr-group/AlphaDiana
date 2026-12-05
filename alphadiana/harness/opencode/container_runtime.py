@@ -379,6 +379,9 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
         permission_cfg = self._config.get("permission")
         if isinstance(permission_cfg, dict) and permission_cfg:
             cfg["permission"] = permission_cfg
+        if not self._tool_call:
+            cfg["tools"] = {"*": False}
+            cfg["permission"] = {"*": "deny"}
         sandbox.upload(OPENCODE_CONFIG_PATH, json.dumps(cfg, indent=2).encode("utf-8"))
 
     # ------------------------------------------------------------------

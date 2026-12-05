@@ -1978,6 +1978,9 @@ class OpenCodeAgent(Agent):
                 "model": cli_model,
                 "small_model": cli_model,
             }
+            if not self._tool_call:
+                provider_config["tools"] = {"*": False}
+                provider_config["permission"] = {"*": "deny"}
             # OpenCode's CLI always streams; its proxy can capture SSE logprobs.
             proxy: LogprobCaptureProxy | None = None
             effective_api_base = self._api_base

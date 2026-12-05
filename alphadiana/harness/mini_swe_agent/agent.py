@@ -80,7 +80,7 @@ class MiniSWEAgent(Agent):
             "drop_params": True,
             "parallel_tool_calls": True,
         }
-        for key in ("temperature", "top_p", "max_tokens"):
+        for key in ("temperature", "top_p", "max_tokens", "seed"):
             if self.config.get(key) is not None:
                 model_kwargs[key] = self.config[key]
         if (
