@@ -89,6 +89,31 @@ def test_explicit_workspace_judges_and_hashes_exact_saved_source(judge, answer):
     assert "case_results" not in result.metadata
 
 
+def test_exact_response_judges_selected_source_without_reparsing(judge):
+    task, observed = judge
+    scorer = ale.ALEBenchScorer()
+    scorer.setup({"evaluation_mode": "public", "submission_source": "response"})
+    result = scorer.score_exact_response(task, ANSWER_SOURCE)
+    assert observed.calls[0][1] == ANSWER_SOURCE
+    assert result.correct
+    assert result.metadata["submission_source"] == "response"
+    assert (
+        result.metadata["source_sha256"]
+        == hashlib.sha256(ANSWER_SOURCE.encode("utf-8")).hexdigest()
+    )
+    assert "submission_path" not in result.metadata
+
+
+def test_ale_configures_container_api_timeout(monkeypatch):
+    import docker.client as docker_client
+
+    monkeypatch.setattr(docker_client, "DEFAULT_TIMEOUT_SECONDS", 60)
+    ale._configure_docker_client_timeout()
+    assert (
+        docker_client.DEFAULT_TIMEOUT_SECONDS == ale.ALE_DOCKER_CLIENT_TIMEOUT_SECONDS
+    )
+
+
 @pytest.mark.parametrize("saved", [None, "  \n"])
 def test_missing_workspace_does_not_fall_back_or_invent_a_judge_receipt(
     judge, saved, tmp_path

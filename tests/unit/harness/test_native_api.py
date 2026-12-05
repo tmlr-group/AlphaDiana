@@ -99,12 +99,16 @@ def test_configuration_rejects_invalid_existing_fields(patch, message):
 
 def test_harness_specific_configuration_is_not_normalized():
     native.validate_config({**CONFIG, "timeout": None}, harness="pi")
-    with pytest.raises(ValueError, match="supported only by Pi"):
+    with pytest.raises(ValueError, match="standalone DeepSeek gateway"):
         native.validate_config({**CONFIG, "timeout": None}, harness="deepseek_harness")
-    with pytest.raises(ValueError, match="supported only by Pi"):
+    with pytest.raises(ValueError, match="context_window requires the openai-completions route"):
         native.validate_config(
             {**CONFIG, "context_window": 4096}, harness="deepseek_harness"
         )
+    native.validate_config(
+        {**CONFIG, "timeout": None, "context_window": 4096, "model_api": "openai-completions"},
+        harness="deepseek_harness",
+    )
 
 
 def test_process_configuration_preserves_private_root_and_platform_checks(tmp_path):
@@ -148,7 +152,7 @@ def test_podman_cleanup_preserves_label_and_bounded_removal_protocol():
     native.cleanup_podman_execution("a" * 32, runtime)
     assert calls == [
         ("list", {"labels": {"alphadiana.execution": "a" * 32}}),
-        ("stop", "owned", {"stop_timeout": 0, "timeout": 5, "check": False}),
+        ("stop", "owned", {"stop_timeout": 0, "timeout": 10, "check": False}),
         (
             "remove",
             "owned",

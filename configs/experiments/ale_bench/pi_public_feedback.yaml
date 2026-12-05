@@ -7,6 +7,7 @@ num_samples: 1
 task_retries: 0
 
 ale_feedback:
+  solution_start: best
   rounds: 5
   parallel_judges: 2
 

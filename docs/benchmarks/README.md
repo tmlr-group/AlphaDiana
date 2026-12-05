@@ -238,3 +238,20 @@ available in the active installation.
 - Keep public feedback separate from protected evaluation references. Link experiment recipes instead of copying them into each page.
 
 Parent guide: [AlphaDiana documentation](../README.md).
+
+## ALE public-best continuation
+
+The native `ale_feedback` loop accepts `solution_start: best` to restore the best
+eligible public-scored source and its matching public feedback before every
+solve. The default remains `original` for existing configurations. In best mode,
+a worse, invalid or missing submission cannot replace the continuation source.
+
+An optimizer may supply `initial_solution` with exactly `task_id`, `source` and
+`public`. This requires one matching problem and one sample. The projected public
+receipt must match the source SHA-256, score direction and all 50 public cases;
+private metadata is rejected. This source is input context, not an extra solve
+or a newly judged round. Block selection and private final scoring still use
+only that block's freshly submitted, publicly judged rounds. Across harness
+updates, Hebe owns the independent run's public-best pool and passes its input
+through this same native loop. Resume prefixes retain their consumed rounds;
+best continuation restores the best eligible source, rather than the latest.

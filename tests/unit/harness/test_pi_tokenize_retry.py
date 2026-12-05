@@ -31,12 +31,17 @@ def test_packaged_tokenizer_policy():
 @pytest.mark.parametrize(
     "statuses, generation_status, expected_requests",
     [
-        ((502, 200), 200, ["tokenize", "tokenize", "generate"]),
-        ((502, 429, 200), 200, ["tokenize", "tokenize", "tokenize", "generate"]),
+        ((502, 200, 200), 200, ["tokenize", "tokenize", "tokenize", "generate"]),
+        (
+            (502, 429, 200, 200),
+            200,
+            ["tokenize", "tokenize", "tokenize", "tokenize", "generate"],
+        ),
         ((401,), 200, ["tokenize"]),
         ((400,), 200, ["tokenize"]),
         ((503, 503, 503), 200, ["tokenize", "tokenize", "tokenize"]),
-        ((502, 200), 502, ["tokenize", "tokenize", "generate"]),
+        ((502, 200, 200), 502, ["tokenize", "tokenize", "tokenize", "generate"]),
+        ((200, 401), 200, ["tokenize", "tokenize"]),
     ],
 )
 def test_pinned_pi_never_generates_until_tokenizer_succeeds(

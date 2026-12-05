@@ -111,7 +111,7 @@ class OpenCodeInstallation:
         check = execute(
             with_node_path("command -v opencode >/dev/null 2>&1 && opencode --version")
         )
-        actual = check.stdout.strip() if check.exit_code == 0 else ""
+        actual = self._normalize_version(check.stdout) if check.exit_code == 0 else ""
         if actual and (not self.version or actual == self.version):
             return self._receipt(actual, installed=False)
         if actual and not replace:
@@ -124,7 +124,7 @@ class OpenCodeInstallation:
         if result.exit_code != 0:
             raise RuntimeError(f"Failed to install OpenCode (exit {result.exit_code})")
         check = execute(with_node_path("opencode --version"))
-        actual = check.stdout.strip()
+        actual = self._normalize_version(check.stdout)
         if (
             check.exit_code != 0
             or not actual
@@ -132,6 +132,11 @@ class OpenCodeInstallation:
         ):
             raise RuntimeError("Installed OpenCode does not match opencode_version")
         return self._receipt(actual, installed=True)
+
+    @staticmethod
+    def _normalize_version(output: str) -> str:
+        value = output.strip().splitlines()[0].strip() if output.strip() else ""
+        return value.removeprefix("opencode ").removeprefix("v")
 
     def _receipt(self, actual: str, *, installed: bool) -> dict:
         return {

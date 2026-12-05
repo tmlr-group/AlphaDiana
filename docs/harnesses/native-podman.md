@@ -6,6 +6,39 @@ container, workspace, home and session; do not configure a second sandbox. Host
 execution requires the explicit [process configuration](#explicit-host-process-execution).
 No host credentials or configuration are discovered by the solvers.
 
+## Full Pi harness candidates
+
+A Pi candidate may select a JSON manifest as `candidate_entry` instead of a
+single JS/TS extension. The existing `candidate_root` and `candidate_digest`
+bind the complete read-only bundle. The public
+`alphadiana.harness.native.validate_pi_harness_bundle` operation validates it
+without loading candidate code.
+
+```json
+{
+  "schema": "diana.pi-harness-bundle.v1",
+  "extension": "extension.ts",
+  "system_prompt": "system.md",
+  "system_prompt_mode": "append",
+  "pi_overrides": {
+    "@earendil-works/pi-agent-core/dist/agent-loop.js": "pi/agent-loop.mjs"
+  }
+}
+```
+
+The extension may use the pinned SDK's context, tool, feedback and control hooks
+and import candidate-local helper files. The prompt may append to or replace the
+fixed initial prompt. Optional `pi_overrides` replace existing `dist` JavaScript
+modules in `pi-coding-agent`, `pi-agent-core` or `pi-ai` for this child only. A Node
+loader retains original module URLs and relative imports; installed files are
+never rewritten. A manifest cannot set model, dataset, transport or budget fields.
+External accounting, protected evaluation and the selected Pi version stay fixed.
+
+This needs an image rebuilt with the matching `bridge.py` and `pi_bundle.py`.
+Existing single-extension candidates keep their existing runtime path. Changes
+in edit scope belong to a new recorded experiment identity, not an in-place
+rewrite of a running candidate.
+
 Contents:
 
 - [Build and select the immutable runtime](#build-and-select-the-immutable-runtime)
@@ -591,3 +624,36 @@ ALPHADIANA_PI_BIN=/absolute/path/to/pi \
     tests/unit/harness/test_pi_context_window.py tests/unit/harness/test_pi_bash_timeout.py \
     tests/unit/harness/test_pi_turn_budget.py -q
 ```
+
+Bundle execution uses `dist/cli.js` from the same installed Pi 1.5.0 SDK,
+even when the image's ordinary Pi command selects a bundled executable.
+This is necessary for candidate-local SDK module overrides to affect execution;
+no dependency or Pi version is changed. Missing source CLI files fail before
+starting a model request. Ordinary single-file entrypoints retain their CLI.
+
+
+## Solver token-budget notices
+
+Set `agent_config.token_budget_notice: true` and a positive `context_window` in
+Diana's Runner configuration. Hebe exposes these as
+`target.config.token_budget_notice` and `target.config.context_window` in its
+existing Bash recipes. The Runner applies one request policy to Pi and native
+engineering agents through their normal API binding; the native agent does not
+need its own prompt template change.
+
+The selected OpenAI-compatible chat endpoint must expose `/tokenize` with a
+provider-rendered count and `max_model_len`. Each request receives a labelled
+pre-notice input count and remaining context. A second count includes the notice
+before the final output cap is chosen. Fixed response caps are retained and
+never expanded. Tools, sampling and streaming remain under their original
+runtime. Tokenizer failures prevent generation; unsupported generation routes
+are rejected rather than silently missing the notice.
+
+The policy refreshes after tools and compaction and replaces an existing trailing
+Pi budget notice instead of accumulating messages in the dialogue. Explicit
+`false` also removes the earlier Pi notice when legacy runtime settings enable
+it; omission retains the harness's original behavior. Content-free request
+counts, effective caps and canonical request hashes are retained in
+`solver-token-budget.jsonl` under the run output. Credentials and full prompts
+are not included in this receipt. Existing runs require an explicit recorded
+settings transition; a library installation alone does not migrate them.

@@ -60,6 +60,8 @@ def test_omitted_network_selects_connected_server_before_container(
     assert calls[0] == ["podman", "info", "--format=json"]
     actual = next(call for call in calls if call[1] == "run")
     assert actual[actual.index("--network") + 1] == network
+    assert actual[actual.index("--user") + 1] == "0:0"
+    assert "--pull=never" in actual
     assert "--http-proxy=false" in actual
     assert "--rm" in actual
 
@@ -119,6 +121,37 @@ def test_docker_path_does_not_query_podman_or_add_network(tmp_path, monkeypatch)
     )
     assert not calls
     assert len(docker_calls) == 2 and docker_calls[0][:2] == ["docker", "run"]
-    assert docker_calls[1] == ["docker", "exec", "docker-owned", "mkdir", "-p", "/logs/verifier"]
+    assert docker_calls[1] == [
+        "docker",
+        "exec",
+        "docker-owned",
+        "mkdir",
+        "-p",
+        "/logs/verifier",
+    ]
     assert "--network" not in docker_calls[0]
     assert "--add-host" in docker_calls[0]
+
+
+def test_verifier_tools_directory_is_mounted_at_expected_path(tmp_path):
+    tools = tmp_path / "verifier-tools"
+    tools.mkdir()
+    value, calls = owner(
+        tmp_path,
+        json.dumps({"version": {"Version": "6.0.2"}}),
+        config={"verifier_tools_dir": str(tools)},
+    )
+    value._start_container(
+        "image", tmp_path, BenchmarkTask("fixture", "public", "private")
+    )
+    run = next(call for call in calls if call[1] == "run")
+    assert f"{tools}:/root/.local/bin:ro" in run
+
+
+def test_missing_verifier_tools_directory_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="verifier_tools_dir"):
+        owner(
+            tmp_path,
+            "unreadable",
+            config={"verifier_tools_dir": str(tmp_path / "missing")},
+        )
