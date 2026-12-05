@@ -91,7 +91,7 @@ def remove_container(cli: PodmanCLI, container: str) -> None:
     """Bounded force-stop/removal; absent containers are already cleaned."""
     for attempt in range(3):
         try:
-            cli.stop(container, stop_timeout=0, timeout=5, check=False)
+            cli.stop(container, stop_timeout=0, timeout=10, check=False)
             cli.rm(container, force=True, ignore_missing=True, check=True, timeout=15)
             return
         except PodmanError as exc:

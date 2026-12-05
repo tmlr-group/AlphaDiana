@@ -152,7 +152,7 @@ def test_podman_cleanup_preserves_label_and_bounded_removal_protocol():
     native.cleanup_podman_execution("a" * 32, runtime)
     assert calls == [
         ("list", {"labels": {"alphadiana.execution": "a" * 32}}),
-        ("stop", "owned", {"stop_timeout": 0, "timeout": 5, "check": False}),
+        ("stop", "owned", {"stop_timeout": 0, "timeout": 10, "check": False}),
         (
             "remove",
             "owned",
